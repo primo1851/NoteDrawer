@@ -1578,9 +1578,9 @@ struct DomainWorkspace: View {
 
     private var workspaceToolbar: some View {
         ViewThatFits(in: .horizontal) {
-            workspaceToolbarRow(showsTitle: true, showsPageArrows: true)
-            workspaceToolbarRow(showsTitle: true, showsPageArrows: false)
-            workspaceToolbarRow(showsTitle: false, showsPageArrows: false)
+            AnyView(workspaceToolbarRow(showsTitle: true, showsPageArrows: true))
+            AnyView(workspaceToolbarRow(showsTitle: true, showsPageArrows: false))
+            AnyView(workspaceToolbarRow(showsTitle: false, showsPageArrows: false))
             ReleaseToolbarLayout {
                 tool("books.vertical", "Library", action: openLibrary)
                 HStack(spacing: 0) { inkingTool(labeled: false); nibTool }
@@ -1590,7 +1590,7 @@ struct DomainWorkspace: View {
                 if guidesPinned { guidesButton(labeled: false) }
                 workspacePagesMenu
                 addPageTool(labeled: false)
-                moreTools
+                AnyView(moreTools)
             }
         }
         .padding(.horizontal, ReleaseAppearance.Spacing.control)
@@ -1624,7 +1624,7 @@ struct DomainWorkspace: View {
                         .disabled(pageIndex + 1 >= model.document.pages.count)
                 }
                 addPageTool(labeled: showsTitle)
-                moreTools
+                AnyView(moreTools)
             }.fixedSize(horizontal: true, vertical: false)
         }
     }
@@ -1773,7 +1773,7 @@ struct DomainWorkspace: View {
         }.id(model.document.id)
     }
     var body: some View {
-        workspaceBody.overlay { if library { releaseGallery } }
+        AnyView(workspaceBody).overlay { if library { releaseGallery } }
             .grimoireHoverHost()
             .tint(ReleaseAppearance.accent)
             .preferredColorScheme(ReleaseAppearance.scheme(appearance))
@@ -1802,7 +1802,9 @@ struct DomainWorkspace: View {
             }
     }
     private var workspaceBody: some View {
-        workspaceLookupSheets
+        // Type erasure bounds SwiftUI's generic nesting; without it the runtime
+        // overflows the device's main-thread stack resolving this view's type.
+        AnyView(workspaceLookupSheets)
             .alert("Notebook status", isPresented: $statusAlert) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -1816,7 +1818,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceLookupSheets: some View {
-        workspaceManuscriptSheets
+        AnyView(workspaceManuscriptSheets)
             .sheet(isPresented: $recognizing) {
                 HandwritingPanel28(model: model, pageID: page.id, notebookID: model.document.id)
             }
@@ -1849,7 +1851,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceManuscriptSheets: some View {
-        workspaceConnectionSheets
+        AnyView(workspaceConnectionSheets)
             .sheet(isPresented: $showingSetups) {
                 PageSetupLibrary(model: model, page: page,
                     changePaper: { style in edit { $0.paperStyle = style } },
@@ -1912,7 +1914,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceConnectionSheets: some View {
-        workspaceEditingSheets
+        AnyView(workspaceEditingSheets)
             .sheet(isPresented: $searching) {
                 GlobalSearch28(model: model) { hit in
                     guard model.open(hit.notebookID) else { return false }
@@ -1932,7 +1934,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceEditingSheets: some View {
-        workspaceSelectionEvents
+        AnyView(workspaceSelectionEvents)
             .sheet(isPresented: $showWritingBrushSettings) { writingBrushSettings }
             .onChange(of: model.document.id) { _, _ in resetWorkspaceForNotebook() }
             .sheet(isPresented: $editingVectorHandles) {
@@ -1972,7 +1974,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceSelectionEvents: some View {
-        workspaceNotebookSheets
+        AnyView(workspaceNotebookSheets)
             .onChange(of: page.id) { _, _ in resetWorkspaceForPage() }
             .onChange(of: active) { _, next in updateWorkspaceSelection(next) }
             .onChange(of: currentLayer?.brushSize) { _, _ in syncSize() }
@@ -1982,7 +1984,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceNotebookSheets: some View {
-        workspaceSceneEvents
+        AnyView(workspaceSceneEvents)
             .sheet(isPresented: $notebookTools) { notebookToolsPanel }
             .sheet(isPresented: $restoreHistory) { historyPanel }
             .sheet(isPresented: $backupSheet, onDismiss: cleanupBackupExport) {
@@ -1993,7 +1995,7 @@ struct DomainWorkspace: View {
     }
 
     private var workspaceSceneEvents: some View {
-        workspaceLayout
+        AnyView(workspaceLayout)
             .onChange(of: hasWorkspacePanel) { _, visible in
                 if !visible { panelPlacement = .toolbar }
             }
@@ -2007,10 +2009,10 @@ struct DomainWorkspace: View {
 
     private var workspaceLayout: some View {
         VStack(spacing: 0) {
-            if !focus { workspaceHeader }
-            workspacePageArea
+            if !focus { AnyView(workspaceHeader) }
+            AnyView(workspacePageArea)
                 .overlay(alignment: .bottomLeading) {
-                    if !welcomeSeen && !focus { WelcomeCard { welcomeSeen = true }.padding(16) }
+                    if !welcomeSeen && !focus { AnyView(WelcomeCard { welcomeSeen = true }.padding(16)) }
                 }
         }
         .ignoresSafeArea(.container, edges: focus ? .all : [])
@@ -2038,7 +2040,7 @@ struct DomainWorkspace: View {
 
     private var workspaceHeader: some View {
         VStack(spacing: 0) {
-            workspaceToolbar
+            AnyView(workspaceToolbar)
             Divider()
         }
     }
@@ -2050,30 +2052,30 @@ struct DomainWorkspace: View {
             HStack(spacing: 0) {
                 let hasRailSpace = toolMode != .write || geometry.size.width >= 980
                 let showsPages = showPageRail && !focus && horizontalSizeClass == .regular && hasRailSpace
-                if showsPages && docked { pageRail }
-                workspaceCanvas
-                if showsPages && !docked { pageRail }
+                if showsPages && docked { AnyView(pageRail) }
+                AnyView(workspaceCanvas)
+                if showsPages && !docked { AnyView(pageRail) }
                 if docked {
                     Divider()
-                    layerPanel.frame(width: 320).background(ReleaseAppearance.panel)
+                    AnyView(layerPanel).frame(width: 320).background(ReleaseAppearance.panel)
                 }
             }
-            .overlay(alignment: .topTrailing) { if !focus { workspacePanelOverlay(dockedLayers: docked) } }
+            .overlay(alignment: .topTrailing) { if !focus { AnyView(workspacePanelOverlay(dockedLayers: docked)) } }
         }
     }
 
     private var workspaceCanvas: some View {
         ZStack {
-            workspaceCanvasContent
+            AnyView(workspaceCanvasContent)
             if !focus && toolMode == .draw && showSidebar && !precisionMode {
-                workspaceDrawingControls
+                AnyView(workspaceDrawingControls)
             }
             if !focus && toolMode == .write && activeWritingLayer == nil && !precisionMode && !transforming && !pickingColor {
-                workspaceWritingPrompt
+                AnyView(workspaceWritingPrompt)
             }
-            if !focus && pickingColor { workspaceColorPrompt }
+            if !focus && pickingColor { AnyView(workspaceColorPrompt) }
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {
-                floatingReferencePanel(image)
+                AnyView(floatingReferencePanel(image))
             }
         }
     }
@@ -2081,15 +2083,15 @@ struct DomainWorkspace: View {
     @ViewBuilder
     private var workspaceCanvasContent: some View {
         if !focus && precisionMode {
-            precisionWorkspace
+            AnyView(precisionWorkspace)
         } else if !focus && writingMode {
-            writingWorkspace
+            AnyView(writingWorkspace)
         } else if !focus && spreadMode {
-            spreadCanvas
+            AnyView(spreadCanvas)
         } else if !focus && continuous {
-            continuousCanvas
+            AnyView(continuousCanvas)
         } else {
-            editableCanvas(page, embedded: false)
+            AnyView(editableCanvas(page, embedded: false))
         }
     }
 
@@ -2207,7 +2209,7 @@ struct DomainWorkspace: View {
                             .onTapGesture { closePanels() }
                             .accessibilityHidden(true)
                     }
-                    presentedWorkspacePanel(in: geometry.size)
+                    AnyView(presentedWorkspacePanel(in: geometry.size))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
@@ -2221,18 +2223,18 @@ struct DomainWorkspace: View {
         let height = max(1, available.height - 16)
         if quickActions {
             let size = CGSize(width: min(276, width), height: min(184, height))
-            WorkspaceFloatingPanel(size: size, opacity: effectiveMenuOpacity, content: squeezeMenu)
+            WorkspaceFloatingPanel(size: size, opacity: effectiveMenuOpacity, content: AnyView(squeezeMenu))
                 .position(panelPlacement.center(available: available, panel: size))
         } else if let section = actionsSection {
             let maxHeight: CGFloat = section == .notebook ? 510 : (section == .view ? 500 : 320)
             let size = CGSize(width: min(344, width), height: min(maxHeight, height))
-            WorkspaceFloatingPanel(size: size, opacity: effectiveMenuOpacity, content: actionsPanel(section))
+            WorkspaceFloatingPanel(size: size, opacity: effectiveMenuOpacity, content: AnyView(actionsPanel(section)))
                 .position(PencilPanelPlacement.toolbarLeft.center(available: available, panel: size))
         } else {
             let maxWidth: CGFloat = studio ? 560 : (pages ? 510 : (layers ? 400 : 350))
             let size = CGSize(width: min(maxWidth, width), height: min(studio ? 620 : 510, height))
             let opacity = studio || layers || pages ? 1 : effectiveMenuOpacity
-            WorkspaceFloatingPanel(size: size, opacity: opacity, content: workspacePanelContent)
+            WorkspaceFloatingPanel(size: size, opacity: opacity, content: AnyView(workspacePanelContent))
                 .position(panelPlacement.center(available: available, panel: size))
         }
     }
