@@ -1109,12 +1109,31 @@ struct DomainWorkspace: View {
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).grimoireTip(title)
     }
+    private var currentLayout: NotebookLayout {
+        writingMode ? .writing : spreadMode ? .spread : continuous ? .scrolling : .single
+    }
+    /// A page layout choice that shows, and tells VoiceOver, which layout is active.
+    private func layoutRow(_ title: String, _ symbol: String, _ layout: NotebookLayout) -> some View {
+        let active = currentLayout == layout
+        return Button { closePanels(); applyNotebookLayout(layout) } label: {
+            HStack {
+                Label(title, systemImage: symbol).font(.subheadline)
+                Spacer(minLength: 4)
+                if active { Image(systemName: "checkmark").foregroundStyle(ReleaseAppearance.accent).accessibilityHidden(true) }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+        .grimoireTip(title)
+    }
     private func actionHeading(_ title:String)->some View {
         Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top,6)
     }
     private func actionsPanel(_ section:WorkspaceActionsSection)->some View {
         VStack(alignment:.leading,spacing:8){
-            HStack{Text(section.rawValue).font(.headline);Spacer();Button{closePanels()}label:{Image(systemName:"xmark").frame(width:36,height:36)}.buttonStyle(.plain).grimoireTip("Close actions")}
+            HStack{Text(section.rawValue).font(.headline);Spacer();Button{closePanels()}label:{Image(systemName:"xmark").frame(width:44,height:44)}.buttonStyle(.plain).grimoireTip("Close actions")}
             HStack(spacing:4){ForEach(WorkspaceActionsSection.allCases){tab in
                 Button{actionsSection=tab;backupActionsExpanded=false}label:{
                     VStack(spacing:4){Image(systemName:tab.symbol).font(.system(size:17));Text(tab.rawValue).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)}
@@ -1142,9 +1161,9 @@ struct DomainWorkspace: View {
                         actionRow("Settings","gearshape"){settingsOpen=true}
                     case .view:
                         actionHeading("Page layout")
-                        actionRow("Single page","rectangle.portrait"){applyNotebookLayout(.single)}
-                        actionRow("Continuous scrolling","rectangle.stack"){applyNotebookLayout(.scrolling)}
-                        actionRow("Two-page spread","book"){applyNotebookLayout(.spread)}
+                        layoutRow("Single page","rectangle.portrait",.single)
+                        layoutRow("Continuous scrolling","rectangle.stack",.scrolling)
+                        layoutRow("Two-page spread","book",.spread)
                         actionRow("Writing zoom","magnifyingglass"){openWritingZoom()}
                         Divider()
                         actionHeading("Navigation and canvas")

@@ -305,6 +305,37 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-601 · Library: Rename and Duplicate from Notebook actions; both survive relaunch; the copy moves to Recently Deleted on its own.")
     }
 
+    // MARK: GRI-603 · Layout
+
+    func test603_LayoutChoiceSurvivesRelaunch() throws {
+        launch()
+        func openViewActions() {
+            more.tap()
+            app.buttons["View"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Two-page spread"].waitForExistence(timeout: 5), "View actions did not open")
+        }
+        openViewActions()
+        XCTAssertTrue(app.buttons["Single page"].isSelected || app.buttons["Continuous scrolling"].isSelected,
+                      "No page layout reports itself as selected")
+        app.buttons["Two-page spread"].tap()
+        settle(1.5)
+        capture("603-spread")
+
+        relaunch()
+        settle(1.5)
+        openViewActions()
+        XCTAssertTrue(app.buttons["Two-page spread"].isSelected, "The spread layout was not restored after relaunch")
+        XCTAssertFalse(app.buttons["Single page"].isSelected)
+        assertTouchTarget("Close actions", app.buttons["Close actions"])
+        app.buttons["Single page"].tap()
+        settle()
+        relaunch()
+        openViewActions()
+        XCTAssertTrue(app.buttons["Single page"].isSelected, "Returning to single page was not remembered")
+        app.buttons["Close actions"].tap()
+        record("GRI-603 · Layout: the chosen page layout is marked as selected and survives relaunch (spread, then single page).")
+    }
+
     // MARK: GRI-203 · Tool controls
 
     func test203_ToolControlsOfferRailSide() throws {
