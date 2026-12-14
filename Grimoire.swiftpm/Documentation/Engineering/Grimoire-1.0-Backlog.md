@@ -210,7 +210,7 @@ Audit VoiceOver focus and selected state, large text, contrast, reduced motion, 
 ### GRI-1105 · Make regression and release builds repeatable
 **Task · P0 · Depends on GRI-502 and GRI-1101 · In progress**
 
-**Progress.** `.github/workflows/build.yml` runs on every push: the domain harness on Linux, an unsigned Release build for iOS devices with a compiler warning summary, and an iPad simulator launch test that keeps screenshots and the accessibility hierarchy. Archive, signing, package and export fixtures, and performance sampling remain.
+**Progress.** `.github/workflows/build.yml` runs on every push: the domain harness on Linux, an unsigned Release build for iOS devices with a compiler warning summary, and the iPad simulator acceptance suite, which keeps screenshots, the accessibility hierarchy and a per-issue results list in the job log. Since 14 December 2026 the harness step fails on a crash or failed precondition (it previously ran through `tee` without `pipefail`) and prints every PASS line before a failure; when all checks pass on the development branch, `testflight.yml` archives, signs and uploads the build, with build numbers `<package build>.<run>.<attempt>` tracing each upload to its run and commit (inactive until its secrets are set, see [TestFlight setup](TestFlight-Setup.md)). Package and export fixtures beyond the harness, and performance sampling, remain.
 
 Document or automate deterministic domain tests, Apple SDK build and archive, UI smoke tests, representative package and export fixtures, and native performance sampling. Record toolchains, archive hash, source revision, and failure artifacts. Keep test notebooks synthetic or explicitly approved for testing.
 
