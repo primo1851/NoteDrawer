@@ -1346,8 +1346,16 @@ do {
     let complex = try KritaImageTip.decode(complexHeader + first + second, filename: "test.gih")
     precondition(complex.selection == .unsupported && complex.frames.count == 2)
 
-    for invalid in [Data("test pipe\n65 sel0:random\n".utf8), header + first, header + first + second.dropLast(),
-                    header + first + second + Data([0]), header + gbr(width: 4096, height: 1, coverage: [255]) + second] {
+    let complete: Data = header + first + second
+    let oversized: Data = gbr(width: 4096, height: 1, coverage: [255])
+    let malformedPipes: [Data] = [
+        Data("test pipe\n65 sel0:random\n".utf8),
+        header + first,
+        Data(complete.dropLast()),
+        complete + Data([0]),
+        header + oversized + second,
+    ]
+    for invalid in malformedPipes {
         do {
             _ = try KritaImageTip.decode(invalid, filename: "test.gih")
             preconditionFailure("Malformed brush pipe was accepted")
