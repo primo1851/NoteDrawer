@@ -9,7 +9,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-${{ github.ref }}
+  # A new push replaces an older push run; manual runs (with the simulator suite) are kept.
+  group: build-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -85,6 +86,9 @@ jobs:
 
   ios-simulator:
     name: iPad simulator tests
+    # About 25 minutes, so not on every push: run it from Actions → Build → Run workflow,
+    # or put [simulator] in a commit message.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[simulator]')
     runs-on: macos-15
     timeout-minutes: 80
     steps:
@@ -184,8 +188,13 @@ jobs:
 
   testflight:
     name: TestFlight
-    # Only pushes and manual runs on the development branch, and only once every check passed.
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/vigilant-archimedes-7a83kc'
+    # Only pushes and manual runs on the development branch, once the harness and device build
+    # passed and the simulator suite, when it ran, passed too.
+    if: >-
+      always() && github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/claude/vigilant-archimedes-7a83kc' &&
+      needs.domain-tests.result == 'success' && needs.ios-build.result == 'success' &&
+      (needs.ios-simulator.result == 'success' || needs.ios-simulator.result == 'skipped')
     needs: [domain-tests, ios-build, ios-simulator]
     uses: ./.github/workflows/testflight.yml
     secrets: inherit

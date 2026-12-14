@@ -48,14 +48,14 @@ swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/main.swift -o /
 
 ## Continuous integration
 
-Every push and pull request runs three jobs:
+Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow**, or a commit message containing `[simulator]`.
 
 | Job | Runner | Checks |
 |---|---|---|
 | Domain harness | Ubuntu | Compiles and runs `Verification/main.swift` against `Sources/Core/Domain`. |
 | iPad app (Xcode, unsigned) | macOS | Release build for `generic/platform=iOS`; lists Swift compiler warnings in the job summary. |
-| iPad simulator launch test | macOS | Launches the app on an iPad simulator, rotates, relaunches, and records screenshots and the accessibility hierarchy. Evidence is uploaded as the `simulator-evidence` artifact. |
+| iPad simulator tests (on demand) | macOS | Runs the acceptance suite in `UITests/` on an iPad simulator and records screenshots, the accessibility hierarchy and per-issue results in the job log. Evidence is uploaded as the `simulator-evidence` artifact. |
 
-When all three pass on the development branch and the app changed, a fourth job archives, signs and uploads the build to TestFlight (`.github/workflows/testflight.yml`). It stays inactive until its App Store Connect secrets are set; see [TestFlight setup](Grimoire.swiftpm/Documentation/Engineering/TestFlight-Setup.md). No certificate or profile is stored: signing uses an App Store Connect API key with Apple-managed certificates.
+When the harness and device build pass on the development branch (and the simulator suite, when it ran) and the app changed, a fourth job archives, signs and uploads the build to TestFlight (`.github/workflows/testflight.yml`). It stays inactive until its App Store Connect secrets are set; see [TestFlight setup](Grimoire.swiftpm/Documentation/Engineering/TestFlight-Setup.md). No certificate or profile is stored: signing uses an App Store Connect API key with Apple-managed certificates.
 
 Simulator results are supplemental evidence; device acceptance still happens on a physical iPad.
