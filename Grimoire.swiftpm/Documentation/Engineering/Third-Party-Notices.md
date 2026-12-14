@@ -24,4 +24,4 @@ Grimoire reads Procreate (`.brush`, `.brushset`) and Krita (`.kpp`, `.bundle`) b
 
 No license notices are required in the app for build 97. All bundled artwork is original to the project.
 
-Earlier commits of this public repository still contain the replaced cover JPEGs in their history. Removing them from history means rewriting the branch, which only the owner can decide.
+The replaced cover JPEGs were removed from the repository's history on 14 December 2026: every earlier commit was rewritten to carry the code-drawn covers instead, so commit IDs before that date changed. GitHub can keep serving unreferenced old objects by direct ID until its own clean-up; the owner can ask GitHub Support to purge them.
