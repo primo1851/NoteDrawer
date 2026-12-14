@@ -58,16 +58,35 @@ import UniformTypeIdentifiers
         }
     }
     func execute(_ commands:[DomainCommand]){do{try history.execute(commands);scheduleSave()}catch{status=error.localizedDescription}}
+    /// Linked assets this notebook uses that the asset library no longer holds (GRI-903).
+    @Published private(set) var missingAssets: Set<UUID> = []
     func synchronizeAssets(_ assets: [ReusableAsset]? = nil) {
         guard document.pages.contains(where: { page in
             LayerTree.rows(page.layers).contains { $0.layer.assetID != nil }
-        }) else { return }
+        }) else { missingAssets = []; return }
         do {
             let masters = try assets ?? AssetLibrary(notebooks: root).load()
+            missingAssets = document.missingLinkedAssets(in: masters)
             let updates = try document.updatesForLinkedAssets(masters)
             if !updates.isEmpty { execute(updates.map { .replacePage($0) }) }
         } catch {
             status = "Could not update linked assets. \(error.localizedDescription)"
+        }
+    }
+    /// Puts a missing master back in the library, rebuilt from one of its linked layers.
+    func restoreMissingAsset(from layer: DomainLayer) {
+        let store = AssetLibrary(notebooks: root)
+        do {
+            var assets = try store.load()
+            let asset = try ReusableAsset.recovered(from: layer)
+            guard !assets.contains(where: { $0.id == asset.id }) else { synchronizeAssets(assets); return }
+            guard assets.count < 100 else { status = "The asset library is full (100 assets). Delete one, then try again."; return }
+            assets.append(asset)
+            try store.save(assets)
+            synchronizeAssets(assets)
+            status = "Restored \"\(asset.name)\" to the asset library."
+        } catch {
+            status = "Could not restore the asset. \(error.localizedDescription)"
         }
     }
     func undo(){history.undo();scheduleSave()};func redo(){history.redo();scheduleSave()}
@@ -2548,6 +2567,21 @@ struct DomainWorkspace: View {
         opacityDraft = inkOpacity ?? currentLayer?.vectorBrushProfile?.opacity ?? activeBrush?.settings.opacity ?? 1
     }
     func syncSize(){sizeDraft=currentLayer?.brushSize ?? activeBrush?.settings.size ?? 24; let range=activeBrush?.sizeRange ?? BrushControlRange(minimum:nil,maximum:nil);sizeDraft=range.value(range.fraction(sizeDraft))}
+    @ViewBuilder func linkedAssetStatus(_ l: DomainLayer) -> some View {
+        if let id = l.assetID {
+            if model.missingAssets.contains(id) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Label("Linked asset missing", systemImage: "exclamationmark.triangle").font(.caption.weight(.semibold))
+                    Text("This layer links to an asset that is not in this iPad's asset library, so it no longer receives updates. Its artwork is kept.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Restore asset from this layer", systemImage: "arrow.uturn.backward") { model.restoreMissingAsset(from: l) }
+                        .font(.caption)
+                }
+            } else {
+                Label("Linked asset", systemImage: "link").font(.caption)
+            }
+        }
+    }
     func geometryControls(_ l:DomainLayer)->some View {
         let item=l.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem()
         func update(_ change:(inout GeometryItem)->Void){updateLayer(l.id){var value=$0.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem();change(&value);$0.payload=try? JSONEncoder().encode(value)}}
@@ -3289,7 +3323,7 @@ struct DomainWorkspace: View {
             }else if let l=currentLayer {
                 Divider()
                 DisclosureGroup("Layer properties",isExpanded:$layerDetails){ScrollView{VStack(alignment:.leading,spacing:10){
-                    if l.assetID != nil { Label("Linked asset", systemImage: "link").font(.caption) }; TextField("Layer name",text:Binding(get:{currentLayer?.name ?? l.name},set:{v in updateLayer(l.id){$0.name=v}})).textFieldStyle(.roundedBorder)
+                    linkedAssetStatus(l); TextField("Layer name",text:Binding(get:{currentLayer?.name ?? l.name},set:{v in updateLayer(l.id){$0.name=v}})).textFieldStyle(.roundedBorder)
                     HStack{Text("Opacity");Spacer();Text("\(Int(l.opacity*100))%").monospacedDigit()}.font(.caption)
                     Slider(value:Binding(get:{currentLayer?.opacity ?? l.opacity},set:{v in updateLayer(l.id){$0.opacity=v}}),in:0...1)
                     Picker("Blend mode",selection:Binding(get:{LayerBlend.resolve(currentLayer?.blendMode) ?? .normal},set:{mode in updateLayer(l.id){$0.blendMode=mode.rawValue}})){ForEach(LayerBlend.allCases,id:\.self){mode in Text(mode.title).tag(mode)}}

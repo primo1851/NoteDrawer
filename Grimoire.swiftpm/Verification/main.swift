@@ -2231,3 +2231,64 @@ func layeredFixtureTest() throws {
     print("PASS: layered fixture duplicated, merged, refused a masked merge, grouped, restored from backup and re-exported identically")
 }
 try layeredFixtureTest()
+
+func assetRecoveryTest() throws {
+    // GRI-903: source asset, independent copy and linked instance keep their update behaviour
+    // through backup and restore; on an install without the master the link is reported
+    // missing, and the master can be rebuilt from the instance without changing its artwork.
+    var ink = DomainLayer.vectorInk(); ink.name = "Seal"
+    ink.payload = try JSONEncoder().encode(VectorInkArtwork(strokes: [
+        VectorInkStroke(samples: [VectorInkSample(x: 10, y: 10, radius: 2), VectorInkSample(x: 30, y: 12, radius: 3)], rgba: [0.5, 0, 0, 1]),
+        VectorInkStroke(samples: [VectorInkSample(x: 12, y: 30, radius: 2)], rgba: [0, 0, 0, 1])
+    ]))
+    let master = ReusableAsset(name: "Seal", layer: ink)
+    let copy = master.instance()
+    var linked = try master.linkedInstance(); linked.transform = LayerTransform(x: 20)
+    var group = DomainLayer(name: "Group", kind: .group); group.children = [linked]
+    var document = DomainDocument(); document.pages[0].layers = [copy, group]
+    precondition(copy.assetID == nil && linked.assetID == master.id)
+    precondition(document.missingLinkedAssets(in: [master]).isEmpty)
+    precondition(document.missingLinkedAssets(in: []) == [master.id])
+    do { _ = try ReusableAsset.recovered(from: copy); fatalError("independent copy recovered as master") } catch {}
+
+    // Backup and restore onto a separate install: the master comes along and nothing is missing.
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let books = root.appendingPathComponent("Books"), empty = root.appendingPathComponent("Empty")
+    let other = root.appendingPathComponent("Other"), backup = root.appendingPathComponent("Backup")
+    try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+    try DomainPackage(root: books.appendingPathComponent(document.id.uuidString + ".grimoire")).save(document)
+    try AssetLibrary(notebooks: books).save([master])
+    try PortableBackup.make(at: backup, notebooks: books, archives: empty, brushes: empty)
+    let report = try PortableBackup.restore(from: backup, notebooks: other, archives: root.appendingPathComponent("A"),
+                                            brushes: root.appendingPathComponent("B"))
+    precondition(report.contains("0 failed"))
+    let restored = try DomainPackage(root: other.appendingPathComponent(document.id.uuidString + ".grimoire")).load()
+    let restoredAssets = try AssetLibrary(notebooks: other).load()
+    precondition(restored == document && restoredAssets == [master])
+    precondition(restored.missingLinkedAssets(in: restoredAssets).isEmpty)
+
+    // The master is deleted (or never arrived): the link is reported, then rebuilt from the instance.
+    precondition(restored.missingLinkedAssets(in: []) == [master.id])
+    let rebuilt = try ReusableAsset.recovered(from: linked)
+    precondition(rebuilt.id == master.id && rebuilt.layer.assetID == nil && rebuilt.layer.id != linked.id)
+    let rebuiltInk = try VectorInkArtwork.decode(rebuilt.layer.payload), masterInk = try VectorInkArtwork.decode(master.layer.payload)
+    precondition(rebuiltInk == masterInk)
+    let unchanged = try restored.updatesForLinkedAssets([rebuilt])
+    precondition(unchanged.isEmpty)
+    precondition(restored.missingLinkedAssets(in: [rebuilt]).isEmpty)
+
+    // Editing the rebuilt master updates the linked instance only, keeping its IDs and transform.
+    var edited = rebuilt
+    var artwork = try VectorInkArtwork.decode(edited.layer.payload)
+    artwork.strokes[0].samples[0].x = 44
+    edited.layer.payload = try JSONEncoder().encode(artwork)
+    let updates = try restored.updatesForLinkedAssets([edited])
+    precondition(updates.count == 1)
+    let updatedLinked = updates[0].layers[1].children[0], before = try VectorInkArtwork.decode(linked.payload)
+    let after = try VectorInkArtwork.decode(updatedLinked.payload)
+    precondition(after.strokes.map(\.id) == before.strokes.map(\.id) && after.strokes[0].samples[0].x == 44)
+    precondition(updatedLinked.transform?.x == 20 && updates[0].layers[0] == copy)
+    print("PASS: asset copy and linked instance survive backup restore; a missing master is reported and rebuilt from its instance")
+}
+try assetRecoveryTest()
