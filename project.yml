@@ -7,7 +7,9 @@
 #
 # The bundle ID, version and build number below mirror Package.swift. CI reads
 # the version and build number from Package.swift and passes them to xcodebuild,
-# so a mismatch here only affects local builds.
+# so a mismatch here only affects local builds. TestFlight uploads use the
+# bundle ID below and the team from the APPLE_TEAM_ID secret
+# (see Documentation/Engineering/TestFlight-Setup.md).
 
 name: Grimoire
 options:
@@ -23,6 +25,9 @@ targets:
     platform: iOS
     sources:
       - path: Grimoire.swiftpm/Sources
+      # App Store privacy manifest; native builds only (Playgrounds ignores it).
+      - path: AppSupport/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: Grimoire
@@ -36,6 +41,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # No custom cryptography: skips the export-compliance question on each TestFlight build.
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: >-
           UIInterfaceOrientationPortrait
           UIInterfaceOrientationPortraitUpsideDown

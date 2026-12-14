@@ -1,6 +1,7 @@
 name: Build
 
-# Compile checks only: nothing here signs, archives or uploads the app.
+# Compile checks and tests. When they all pass on the development branch, the
+# TestFlight job (testflight.yml) signs and uploads the app if its secrets are set.
 
 on:
   push:
@@ -177,3 +178,11 @@ jobs:
             ${{ runner.temp }}/evidence
             ${{ runner.temp }}/xcodebuild-test.log
           if-no-files-found: ignore
+
+  testflight:
+    name: TestFlight
+    # Only pushes and manual runs on the development branch, and only once every check passed.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/claude/vigilant-archimedes-7a83kc'
+    needs: [domain-tests, ios-build, ios-simulator]
+    uses: ./.github/workflows/testflight.yml
+    secrets: inherit

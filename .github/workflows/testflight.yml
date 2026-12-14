@@ -1,0 +1,149 @@
+name: TestFlight
+
+# Archives, signs and uploads Grimoire to TestFlight. Called by the Build
+# workflow after the domain harness, device build and simulator tests pass.
+# Signing is automatic: Xcode uses the App Store Connect API key to create the
+# distribution profile and signs with an Apple-managed (cloud) certificate, so
+# no certificate or profile is stored in this repository or its secrets.
+#
+# Setup: Grimoire.swiftpm/Documentation/Engineering/TestFlight-Setup.md
+# Secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8.
+# Until all four exist the job reports "not configured" and succeeds.
+
+on:
+  workflow_call:
+    inputs:
+      force:
+        description: Upload even if no app sources changed
+        type: boolean
+        default: false
+
+jobs:
+  upload:
+    name: Upload to TestFlight
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          missing=""
+          for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=TestFlight not configured::Add these repository secrets to enable uploads:$missing"
+            echo "TestFlight upload skipped: missing secrets$missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.config.outputs.ready == 'true'
+        with:
+          fetch-depth: 0
+      - name: Check for app changes
+        id: changes
+        if: steps.config.outputs.ready == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+          FORCE: ${{ inputs.force || github.event_name == 'workflow_dispatch' }}
+        run: |
+          # Documentation-only pushes do not need a new TestFlight build.
+          if [ "$FORCE" = "true" ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            echo "upload=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if git diff --quiet "$BEFORE" HEAD -- Grimoire.swiftpm/Sources Grimoire.swiftpm/Package.swift project.yml AppSupport; then
+            echo "No app changes since $BEFORE; skipping upload." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "upload=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "upload=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Prepare signing key and versions
+        if: steps.changes.outputs.upload == 'true'
+        run: |
+          key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$key"
+          chmod 600 "$key"
+          grep -q "BEGIN PRIVATE KEY" "$key" || { echo "::error::ASC_KEY_P8 must be the full contents of the .p8 file, including the BEGIN and END lines"; exit 1; }
+          echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
+
+          manifest=Grimoire.swiftpm/Package.swift
+          version=$(sed -nE 's/.*displayVersion: "([^"]+)".*/\1/p' "$manifest")
+          build=$(sed -nE 's/.*bundleVersion: "([^"]+)".*/\1/p' "$manifest")
+          bundle=$(sed -nE 's/^ *PRODUCT_BUNDLE_IDENTIFIER: *([^ ]+) *$/\1/p' project.yml | head -1)
+          test -n "$version" && test -n "$build" && test -n "$bundle"
+          # Unique and increasing for every upload: <package build>.<CI run>.<attempt>, e.g. 97.41.1.
+          upload_build="$build.${{ github.run_number }}.${{ github.run_attempt }}"
+          echo "MARKETING_VERSION=$version" >> "$GITHUB_ENV"
+          echo "UPLOAD_BUILD=$upload_build" >> "$GITHUB_ENV"
+          echo "BUNDLE_ID=$bundle" >> "$GITHUB_ENV"
+          echo "Grimoire $version ($upload_build), $bundle" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install XcodeGen
+        if: steps.changes.outputs.upload == 'true'
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        if: steps.changes.outputs.upload == 'true'
+        run: xcodegen generate
+      - name: Archive
+        if: steps.changes.outputs.upload == 'true'
+        run: |
+          set -o pipefail
+          # Unsigned archive; the export step signs it for App Store distribution.
+          xcodebuild archive \
+            -project Grimoire.xcodeproj \
+            -scheme Grimoire \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Grimoire.xcarchive" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$UPLOAD_BUILD" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee "$RUNNER_TEMP/archive.log" \
+            | grep -E 'error:|ARCHIVE (SUCCEEDED|FAILED)|\*\* ' || true
+          grep -q 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
+      - name: Sign and upload
+        if: steps.changes.outputs.upload == 'true'
+        run: |
+          set -o pipefail
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>testFlightInternalTestingOnly</key><true/>
+          </dict>
+          </plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Grimoire.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$ASC_KEY_PATH" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -qE 'EXPORT SUCCEEDED|Upload succeeded|Uploaded' "$RUNNER_TEMP/export.log"; then
+            echo "Uploaded Grimoire $MARKETING_VERSION ($UPLOAD_BUILD). It appears in TestFlight after Apple finishes processing, usually within 30 minutes." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### Export failed" >> "$GITHUB_STEP_SUMMARY"
+            grep -E 'error|Error|No profiles|No Account|not found|denied' "$RUNNER_TEMP/export.log" | sort -u | head -30 >> "$GITHUB_STEP_SUMMARY" || true
+            exit 1
+          fi
+      - name: Remove signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
