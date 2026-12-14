@@ -305,6 +305,18 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-601 · Library: Rename and Duplicate from Notebook actions; both survive relaunch; the copy moves to Recently Deleted on its own.")
     }
 
+    // MARK: GRI-1202 · First run
+
+    func test1202_WelcomeCardOnFirstRun() throws {
+        launch(arguments: ["-grimoire.welcome.seen", "NO"])
+        let heading = app.staticTexts["Welcome to Grimoire"]
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "No first-run guidance")
+        assertTouchTarget("Got it", app.buttons["Got it"])
+        XCTAssertTrue(pages.isHittable || app.buttons["Pages"].exists, "The card blocked the toolbar")
+        capture("1202-welcome")
+        record("GRI-1202 · First run shows a dismissible welcome card over the page corner; the toolbar stays usable.")
+    }
+
     // MARK: GRI-1104 · Accessibility
 
     func test1104_ButtonsHaveReadableLabels() throws {

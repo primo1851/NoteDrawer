@@ -27,7 +27,8 @@ class WorkspaceTestCase: XCTestCase {
     func launch(orientation: UIDeviceOrientation = .portrait, arguments: [String] = []) -> XCUIApplication {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
-        app.launchArguments = arguments
+        // The first-run card covers part of the page; tests that need it pass "-grimoire.welcome.seen NO".
+        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + arguments
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")

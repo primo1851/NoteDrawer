@@ -735,6 +735,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.page.rail") private var showPageRail=false
     /// Interface preference only: shows a Guides shortcut in the toolbar. Guide visibility stays a page edit.
     @AppStorage("grimoire.guides.pinned") private var guidesPinned=false
+    @AppStorage("grimoire.welcome.seen") private var welcomeSeen = false
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") private var resumeInk = ""
     @AppStorage("grimoire.resume.tool") private var resumeTool = ToolResume.Tool.pen.rawValue
@@ -1989,6 +1990,9 @@ struct DomainWorkspace: View {
         VStack(spacing: 0) {
             if !focus { workspaceHeader }
             workspacePageArea
+                .overlay(alignment: .bottomLeading) {
+                    if !welcomeSeen && !focus { WelcomeCard { welcomeSeen = true }.padding(16) }
+                }
         }
         .ignoresSafeArea(.container, edges: focus ? .all : [])
         // Fill the home-indicator inset with the desk color; content stays in the safe area.
@@ -3915,4 +3919,34 @@ struct BackupExportPicker:UIViewControllerRepresentable {
     func makeCoordinator()->Coordinator{Coordinator(onFinished)}
     func makeUIViewController(context:Context)->UIDocumentPickerViewController{let picker=UIDocumentPickerViewController(forExporting:[url],asCopy:true);picker.delegate=context.coordinator;return picker}
     func updateUIViewController(_ uiViewController:UIDocumentPickerViewController,context:Context){}
+}
+
+/// Shown once, over the corner of the page, until dismissed (GRI-1202). Non-modal: the page
+/// and toolbar stay usable, and nothing here starts a tour or asks for anything.
+private struct WelcomeCard: View {
+    let dismiss: () -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Welcome to Grimoire").font(.system(.headline, design: .serif))
+                .accessibilityAddTraits(.isHeader)
+            Label("Apple Pencil writes and draws. Your finger never leaves ink.", systemImage: "applepencil")
+            Label("Pinch to zoom. Double-tap with a finger to fit the page.", systemImage: "hand.tap")
+            Label("Tap the page counter for pages, outline and paper. Notebooks live in the Library.", systemImage: "book")
+            Label("Settings › About shows the version and how to report a problem.", systemImage: "info.circle")
+            HStack {
+                Spacer()
+                Button("Got it", action: dismiss)
+                    .buttonStyle(.borderedProminent)
+                    .frame(minHeight: 44)
+            }
+        }
+        .font(.subheadline)
+        .padding(16)
+        .frame(maxWidth: 420, alignment: .leading)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ReleaseAppearance.border))
+        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Welcome to Grimoire")
+    }
 }
