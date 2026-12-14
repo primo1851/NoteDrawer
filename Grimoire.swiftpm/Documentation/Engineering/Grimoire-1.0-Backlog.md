@@ -128,6 +128,8 @@ Verify hybrid raster, vector, ink, image, and text layers. Cover groups, masks, 
 
 **Accept when** a layered fixture can be edited, merged where supported, saved, restored, and exported. Preview and export agree within the fixture tolerance. Failed operations leave the prior revision usable.
 
+**Source audit, 14 December 2026 (build 97).** Layers cover raster, vector ink, native vector, image, text, geometry and nested groups, with visibility, opacity, 17 blend modes, transforms, PNG and vector masks, clipping chains, alpha lock, solo, reorder and moves into and out of groups that keep clipping chains intact. Duplicate gives new layer and stroke IDs and detaches linked assets; merge down joins two neutral layers of the same vector type and keeps stroke IDs and order; flattening is an explicit, separate action. Every edit is one `replacePage` command, so undo and redo restore whole states. Existing harness tests cover each operation alone; `layeredFixtureTest` now chains them: duplicate, merge, a refused merge of a masked layer (page and revision unchanged), group with opacity, undo and redo, save, portable backup and restore, and an identical vector SVG from the restored notebook. The Ungroup refusal now names every condition it checks. Preview against export is a rendering comparison that needs the iPad or simulator.
+
 ## GRI-900 · Connected knowledge and reuse
 
 ### GRI-901 · Complete offline search and indexing

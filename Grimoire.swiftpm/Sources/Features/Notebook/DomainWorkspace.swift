@@ -3088,7 +3088,7 @@ struct DomainWorkspace: View {
     private func toggleLayerSelection(_ id:UUID){if !selectedLayers.insert(id).inserted{selectedLayers.remove(id)}}
     private func bulkVisibility(_ visible:Bool){let ids=selectedLayers;edit{p in for id in ids{LayerTree.edit(&p.layers,id){$0.visible=visible}}}}
     private func groupSelected(){var p=page;let id=UUID();guard LayerTree.group(&p.layers,ids:selectedLayers,id:id) else{layerActionMessage="Select adjacent layers in the same group, including complete clipping chains, to preserve stacking order.";return};model.execute([.replacePage(p)]);selectingLayers=false;selectedLayers=[];selected=id}
-    private func ungroup(_ id:UUID){var p=page;guard LayerTree.ungroup(&p.layers,id:id) else{layerActionMessage="Ungroup requires a visible group at 100% opacity without a mask or transform.";return};model.execute([.replacePage(p)]);selected=nil}
+    private func ungroup(_ id:UUID){var p=page;guard LayerTree.ungroup(&p.layers,id:id) else{layerActionMessage="Ungroup requires a visible group at 100% opacity, with no mask, transform, blend mode or layer clipped to it.";return};model.execute([.replacePage(p)]);selected=nil}
     private func mergeDown(_ id:UUID){var p=page;do{let result=try LayerTree.mergeDown(&p.layers,id:id);model.execute([.replacePage(p)]);selected=result}catch{layerActionMessage="Merge down requires two adjacent layers of the same vector type with no masks, transforms, linked assets or dependent clipping layers."}}
     private func moveLayerBetweenGroups(_ id: UUID, destination: LayerTree.GroupMove) -> Bool {
         var updated = page

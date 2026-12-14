@@ -2167,3 +2167,67 @@ func calibrationFixtureTest() throws {
     print("PASS: calibration fixture built, adjusted, undone, reopened and measured in exported SVG within 0.01 mm")
 }
 try calibrationFixtureTest()
+
+func layeredFixtureTest() throws {
+    // GRI-803: one layered fixture is edited, merged, refused an unsupported merge, grouped,
+    // saved, backed up and restored; the restored page exports the same vector SVG.
+    func ink(_ x: Double, _ rgba: [Double]) throws -> DomainLayer {
+        var layer = DomainLayer.vectorInk()
+        layer.name = "Ink \(Int(x))"
+        layer.payload = try JSONEncoder().encode(VectorInkArtwork(strokes: [VectorInkStroke(samples: [
+            VectorInkSample(x: x, y: 40, radius: 3), VectorInkSample(x: x + 30, y: 60, radius: 4)
+        ], rgba: rgba)]))
+        return layer
+    }
+    let base = try ink(20, [0, 0, 0, 1]), top = try ink(400, [0, 0, 1, 1])
+    var masked = try ink(200, [1, 0, 0, 1]); masked.vectorMask = VectorLayerMask(shape: .ellipse)
+    var document = DomainDocument(); document.pages[0].layers = [base, masked, top]
+    var history = try DomainHistory(document: document)
+    func page() -> DomainPage { history.document.pages[0] }
+
+    // Duplicate the base layer, then merge the copy back down: strokes stay editable with unique IDs.
+    var p = page(); let copy = base.cloned(); p.layers.insert(copy, at: 1)
+    try history.execute([.replacePage(p)])
+    p = page(); let merged = try LayerTree.mergeDown(&p.layers, id: copy.id)
+    try history.execute([.replacePage(p)])
+    let strokes = try VectorInkArtwork.decode(LayerTree.find(page().layers, merged)?.payload).strokes
+    precondition(merged == base.id && strokes.count == 2 && Set(strokes.map(\.id)).count == 2)
+    precondition(!LayerTree.contains(page().layers, copy.id) && page().layers.count == 3)
+
+    // A merge the model cannot represent (masked layer) is refused and leaves the revision usable.
+    let revision = history.document.revision, beforeFailure = history.document
+    p = page()
+    do { _ = try LayerTree.mergeDown(&p.layers, id: masked.id); fatalError("masked merge accepted") } catch {}
+    precondition(p == page() && history.document == beforeFailure && history.document.revision == revision)
+
+    // Group the masked and top layers with group opacity; undo and redo restore each state exactly.
+    p = page(); let groupID = UUID()
+    precondition(LayerTree.group(&p.layers, ids: [masked.id, top.id], id: groupID))
+    LayerTree.edit(&p.layers, groupID) { $0.opacity = 0.8 }
+    try history.execute([.replacePage(p)])
+    let grouped = history.document
+    history.undo(); precondition(history.document == beforeFailure)
+    history.redo(); precondition(history.document == grouped)
+    let exported = String(decoding: try VectorInkSVG.data(grouped.pages[0]), as: UTF8.self)
+    precondition(exported.components(separatedBy: "<path id=\"stroke-").count - 1 == 4)
+    precondition(exported.contains("clip-path=\"url(#mask-\(masked.id.uuidString))\"") && exported.contains("opacity=\"0.80000\""))
+
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let books = root.appendingPathComponent("Books"), backup = root.appendingPathComponent("Backup")
+    let empty = root.appendingPathComponent("Empty"), restored = root.appendingPathComponent("Restored")
+    try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+    let package = DomainPackage(root: books.appendingPathComponent(grouped.id.uuidString + ".grimoire"))
+    try package.save(grouped)
+    let reopened = try package.load(); precondition(reopened == grouped)
+    try PortableBackup.make(at: backup, notebooks: books, archives: empty, brushes: empty)
+    let report = try PortableBackup.restore(from: backup, notebooks: restored, archives: root.appendingPathComponent("A"),
+                                            brushes: root.appendingPathComponent("B"))
+    precondition(report.contains("0 failed"))
+    let back = try DomainPackage(root: restored.appendingPathComponent(grouped.id.uuidString + ".grimoire")).load()
+    precondition(back == grouped)
+    let again = String(decoding: try VectorInkSVG.data(back.pages[0]), as: UTF8.self)
+    precondition(again == exported)
+    print("PASS: layered fixture duplicated, merged, refused a masked merge, grouped, restored from backup and re-exported identically")
+}
+try layeredFixtureTest()
