@@ -131,6 +131,8 @@ Verify notebook, page, and object links, backlinks, graph navigation, and return
 
 **Accept when** a link survives rename and reordering, backlinks resolve, graph navigation opens its target, and return restores the correct passage. Test removal and restore of a target and copying notebooks with shared links.
 
+**Source audit, 14 December 2026 (build 97).** Links store notebook and page IDs, so rename and reorder cannot break them; following and returning is covered by `test302_FollowLinkThenReturn`. Duplicating a notebook (GRI-601) remaps links between its own pages to the copy and keeps links to other notebooks, and links from other notebooks keep pointing at the original (`notebookCopyTest`). Gap fixed: an unopenable link only read "Unavailable page". Outgoing links now say whether the page was removed, the notebook is in Recently Deleted (with **Restore notebook** in place), or the notebook is not in this library (`LinkTargetState`, covered by `linkTargetStateTest`, including a real trash and restore). Connections also reads other open notebooks' unsaved edits instead of their last saved version. Graph layout and object-link navigation need iPad checks.
+
 ### GRI-903 · Complete reusable assets, references, and palettes
 **Story · P1 · Depends on GRI-803 and GRI-902**
 

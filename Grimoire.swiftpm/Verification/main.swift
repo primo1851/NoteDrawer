@@ -1958,3 +1958,44 @@ func abandonedRestoreTest() throws {
     print("PASS: abandoned restore stages removed at launch, notebooks untouched, repeated restore skips without duplicates")
 }
 try abandonedRestoreTest()
+
+func linkTargetStateTest() throws {
+    // GRI-902: every unavailable link says why, using stable IDs only.
+    let book = UUID(), trashedBook = UUID(), page = UUID(), removed = UUID()
+    let library: Set<UUID> = [book], trashed: Set<UUID> = [trashedBook]
+    let pages: (UUID) -> Set<UUID>? = { $0 == book ? [page] : nil }
+    func state(_ notebook: UUID, _ pageID: UUID) -> LinkTargetState {
+        LinkTargetState.of(PageAddress(notebookID: notebook, pageID: pageID), library: library, trashed: trashed, pages: pages)
+    }
+    precondition(state(book, page) == .available)
+    precondition(state(book, removed) == .removedPage)
+    precondition(state(trashedBook, page) == .recentlyDeleted)
+    precondition(state(UUID(), page) == .missingNotebook)
+    // A notebook listed but unreadable is reported as missing rather than opened.
+    precondition(LinkTargetState.of(PageAddress(notebookID: book, pageID: page), library: library, trashed: [], pages: { _ in nil }) == .missingNotebook)
+    // Restoring the notebook from Recently Deleted makes the same link available again.
+    precondition(LinkTargetState.of(PageAddress(notebookID: trashedBook, pageID: page), library: [book, trashedBook], trashed: [],
+                                    pages: { _ in [page] }) == .available)
+    precondition([LinkTargetState.removedPage, .recentlyDeleted, .missingNotebook].allSatisfy { !$0.explanation.isEmpty && $0.explanation != "Available" })
+
+    // End to end with real packages: trash and restore the target notebook.
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let target = DomainDocument()
+    try DomainPackage(root: root.appendingPathComponent(target.id.uuidString + ".grimoire")).save(target)
+    let trash = NotebookTrash(notebooks: root)
+    let link = PageAddress(notebookID: target.id, pageID: target.pages[0].id)
+    func live() throws -> LinkTargetState {
+        let ids = Set(try fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil).compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) })
+        let binned = Set(try trash.titles().keys)
+        return LinkTargetState.of(link, library: ids, trashed: binned) { id in
+            (try? DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire")).load()).map { Set($0.pages.map(\.id)) }
+        }
+    }
+    let before = try live(); try trash.moveToTrash(target.id)
+    let binned = try live(); try trash.restore(target.id)
+    let after = try live()
+    precondition(before == .available && binned == .recentlyDeleted && after == .available)
+    print("PASS: link target states for removed pages, Recently Deleted and missing notebooks; trash and restore reconnects")
+}
+try linkTargetStateTest()

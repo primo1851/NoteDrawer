@@ -16,6 +16,7 @@ import SwiftUI
     @State private var objectPage: PageAddress?
     @State private var objectCandidates: [NotebookObject] = []
     @State private var category="Links"
+    @State private var trashed: Set<UUID> = []
     private var address:PageAddress { PageAddress(notebookID:model.document.id,pageID:pageID) }
     private var page:DomainPage? { model.document.pages.first{$0.id==pageID} }
     private var graph:KnowledgeGraph { KnowledgeGraph(pages:otherPages.filter{$0.address.notebookID != model.document.id}+KnowledgeGraph([model.document]).pages) }
@@ -23,6 +24,43 @@ import SwiftUI
     private func edit(_ action:(inout DomainPage)->Void) { guard var p=page else{return};action(&p);model.execute([.replacePage(p)]) }
     private func open(_ target:PageAddress) { guard graph.resolve(target) != nil else { message="Target page is unavailable.";return };guard openPage(target) else{message=model.status;return};dismiss() }
     private func name(_ target:PageAddress)->String { graph.resolve(target).map{"\($0.notebook) · \($0.title)"} ?? "Unavailable page" }
+    private func state(_ target: PageAddress) -> LinkTargetState {
+        LinkTargetState.of(target, library: Set(model.books), trashed: trashed) { id in
+            model.snapshot(id).map { Set($0.pages.map(\.id)) }
+        }
+    }
+    private func reloadLibrary() {
+        otherPages = model.books.filter { $0 != model.document.id }.flatMap { id in
+            model.snapshot(id).map { KnowledgeGraph([$0]).pages } ?? []
+        }
+        trashed = Set(((try? NotebookTrash(notebooks: model.root).titles()) ?? [:]).keys)
+    }
+    /// An outgoing link: opens when available; otherwise says why and offers the way back.
+    private func outgoingRow(_ target: PageAddress) -> some View {
+        let status = state(target)
+        return HStack {
+            if status == .available {
+                Button(name(target)) { open(target) }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name(target)).foregroundStyle(.secondary)
+                    Text(status.explanation).font(.caption).foregroundStyle(.secondary)
+                    if status == .recentlyDeleted {
+                        Button("Restore notebook", systemImage: "arrow.uturn.backward") {
+                            model.restoreTrashedNotebook(target.notebookID)
+                            reloadLibrary()
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+            Spacer()
+            Button(role: .destructive) { edit { $0.links = ($0.links ?? []).filter { $0 != target } } } label: {
+                Image(systemName: "link.badge.minus").frame(width: 44, height: 44)
+            }
+            .buttonStyle(.borderless).grimoireTip("Remove link")
+        }
+    }
     private func loadObjects(_ target: PageAddress) {
         let document = model.snapshot(target.notebookID)
         objectPage = target
@@ -72,7 +110,7 @@ import SwiftUI
         NavigationStack { VStack(spacing:0){Picker("Connections",selection:$category){ForEach(["Links","Objects","Tags","Graph"],id:\.self){Text($0)}}.pickerStyle(.segmented).padding(12);List {
             if category == "Objects" { objectsSection }
             if category=="Tags" { Section("Tags") { TextField("Tags separated by commas",text:$tagText);Button("Save tags"){edit{$0.tags=KnowledgeGraph.tags(tagText)};tagText=(page?.tags ?? []).joined(separator:", ")};Text((page?.tags ?? []).map{"#"+$0}.joined(separator:"  ")).foregroundStyle(.secondary) }
-            };if category=="Links" { Section("Outgoing links") { if (page?.links ?? []).isEmpty {Text("No links yet").foregroundStyle(.secondary)};ForEach(page?.links ?? []) { target in HStack{Button(name(target)){open(target)}.disabled(graph.resolve(target)==nil);Spacer();Button(role:.destructive){edit{$0.links=($0.links ?? []).filter{$0 != target}}}label:{Image(systemName:"link.badge.minus")}.buttonStyle(.borderless).grimoireTip("Remove link")} } }
+            };if category=="Links" { Section("Outgoing links") { if (page?.links ?? []).isEmpty {Text("No links yet").foregroundStyle(.secondary)};ForEach(page?.links ?? []) { target in outgoingRow(target) } }
             Section("Backlinks") { if graph.backlinks(address).isEmpty {Text("No backlinks").foregroundStyle(.secondary)};ForEach(graph.backlinks(address)){ node in Button("\(node.notebook) · \(node.title)"){open(node.address)} } }
             };if category=="Graph" {
                 Section("Local knowledge graph") {
@@ -96,7 +134,7 @@ import SwiftUI
             if category=="Links" { Section("Link to another page") { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]}}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(.secondary)} }
             };if !message.isEmpty {Text(message).foregroundStyle(.orange)}
         }.scrollContentBackground(.hidden)
-        }.grimoireSheetSurface().navigationTitle("Connections").toolbar{Button("Done"){dismiss()}}.onAppear{category=requestedCategory.wrappedValue;tagText=(page?.tags ?? []).joined(separator:", ");otherPages=model.books.filter{$0 != model.document.id}.flatMap{id in (try? model.package(id).load()).map{KnowledgeGraph([$0]).pages} ?? []}} }
+        }.grimoireSheetSurface().navigationTitle("Connections").toolbar{Button("Done"){dismiss()}}.onAppear{category=requestedCategory.wrappedValue;tagText=(page?.tags ?? []).joined(separator:", ");reloadLibrary()} }
     }
 }
 

@@ -199,3 +199,27 @@ struct AssetLibrary {
         try data.write(to:file,options:.atomic)
     }
 }
+
+/// Why a saved link can or cannot be opened (GRI-902). Links keep their stable IDs in every
+/// case, so a restored notebook or page makes the link work again without editing it.
+enum LinkTargetState: Equatable {
+    case available, removedPage, recentlyDeleted, missingNotebook
+
+    static func of(_ target: PageAddress, library: Set<UUID>, trashed: Set<UUID>,
+                   pages: (UUID) -> Set<UUID>?) -> LinkTargetState {
+        if library.contains(target.notebookID) {
+            guard let ids = pages(target.notebookID) else { return .missingNotebook }
+            return ids.contains(target.pageID) ? .available : .removedPage
+        }
+        return trashed.contains(target.notebookID) ? .recentlyDeleted : .missingNotebook
+    }
+
+    var explanation: String {
+        switch self {
+        case .available: return "Available"
+        case .removedPage: return "The page was removed from its notebook. Restoring an earlier version of that notebook brings it back."
+        case .recentlyDeleted: return "The notebook is in Recently Deleted."
+        case .missingNotebook: return "The notebook is not in this library. Importing it or its backup reconnects the link."
+        }
+    }
+}
