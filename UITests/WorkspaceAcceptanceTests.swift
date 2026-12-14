@@ -155,7 +155,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertEqual(inkHex, "#B93D42", "Choosing a swatch should update the toolbar swatch")
         dismissTransientUI()
         relaunch()
-        record("GRI-105 · Ink after choosing #B93D42 and relaunching: \(inkHex).")
+        record("GRI-105, GRI-601 · Ink after choosing #B93D42 and relaunching: \(inkHex).")
+        XCTAssertEqual(inkHex, "#B93D42", "The chosen ink did not survive relaunch")
         resetInk()
     }
 
@@ -198,6 +199,24 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertEqual(pagePosition.current, position.current, "Sampling moved to another page")
         capture("105-after-sampling")
         resetInk()
+    }
+
+    // MARK: GRI-601 · Resume tools
+
+    func test601_EraserResumesAfterRelaunch() throws {
+        launch()
+        if !eraser.isSelected { eraser.tap(); settle() }
+        XCTAssertTrue(eraser.isSelected, "Eraser did not become active")
+        relaunch()
+        XCTAssertTrue(eraser.isSelected, "The eraser was not restored after relaunch")
+        XCTAssertFalse(pen.isSelected, "Pen and eraser both report selected")
+        capture("601-eraser-restored")
+        pen.tap()
+        settle()
+        XCTAssertFalse(eraser.isSelected)
+        relaunch()
+        XCTAssertFalse(eraser.isSelected, "Switching back to the pen was not remembered")
+        record("GRI-601 · Eraser and pen each survive relaunch.")
     }
 
     // MARK: GRI-203 · Tool controls

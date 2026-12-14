@@ -1712,3 +1712,20 @@ func colorHexTest() {
     print("PASS: ink hex rounding, clamping and repeated save without drift")
 }
 colorHexTest()
+
+func toolResumeTest() {
+    let ink = ToolResume.encodeInk(red: Double(0xB9) / 255, green: Double(0x3D) / 255, blue: Double(0x42) / 255)
+    guard let decoded = ToolResume.decodeInk(ink) else { preconditionFailure("ink did not decode") }
+    precondition(ColorHex.string(red: decoded.red, green: decoded.green, blue: decoded.blue) == "B93D42")
+    let p3 = ToolResume.decodeInk(ToolResume.encodeInk(red: 1.0930, green: -0.2267, blue: -0.1501))
+    precondition(p3 != nil && abs(p3!.red - 1.093) < 1e-6 && abs(p3!.green + 0.2267) < 1e-6)
+    for bad in ["", "1,2", "a,b,c", "0.1,0.2,nan", "0.1,0.2,inf", "9,0,0", "0.1,0.2,0.3,0.4", "0.1,,0.3"] {
+        precondition(ToolResume.decodeInk(bad) == nil, "accepted \(bad)")
+    }
+    precondition(ToolResume.tool(eraser: true, smudge: false) == .eraser)
+    precondition(ToolResume.tool(eraser: true, smudge: true) == .smudge)
+    precondition(ToolResume.tool(eraser: false, smudge: false) == .pen)
+    precondition(ToolResume.decodeTool("eraser") == .eraser && ToolResume.decodeTool("unknown") == .pen && ToolResume.decodeTool("") == .pen)
+    print("PASS: ink and tool resume encoding, extended-range colors, malformed values and default tool")
+}
+toolResumeTest()

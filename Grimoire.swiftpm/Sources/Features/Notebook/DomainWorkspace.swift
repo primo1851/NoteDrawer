@@ -688,6 +688,10 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.page.rail") private var showPageRail=false
     /// Interface preference only: shows a Guides shortcut in the toolbar. Guide visibility stays a page edit.
     @AppStorage("grimoire.guides.pinned") private var guidesPinned=false
+    /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
+    @AppStorage("grimoire.resume.ink") private var resumeInk = ""
+    @AppStorage("grimoire.resume.tool") private var resumeTool = ToolResume.Tool.pen.rawValue
+    @State private var toolStateRestored = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var maskPhoto:PhotosPickerItem?
     @State private var layerDetails=false
@@ -777,6 +781,41 @@ struct DomainWorkspace: View {
             selected = remembered
         }
         syncToolControls()
+    }
+
+    /// Applies the last ink and tool once per launch, after the notebook's own writing setup,
+    /// so the writer's most recent choice wins.
+    private func restoreInkAndTool() {
+        guard !toolStateRestored else { return }
+        defer { toolStateRestored = true }
+        if let ink = ToolResume.decodeInk(resumeInk) {
+            inkColor = Color(uiColor: UIColor(red: ink.red, green: ink.green, blue: ink.blue, alpha: 1))
+        }
+        switch ToolResume.decodeTool(resumeTool) {
+        case .pen:
+            break
+        case .eraser:
+            smudgeInk = false
+            eraseInk = true
+        case .smudge:
+            // Smudge needs a textured layer; otherwise resume with the pen and no alert.
+            if currentLayer?.kind == .raster, currentLayer?.brushDefinition != nil {
+                eraseInk = false
+                smudgeInk = true
+            }
+        }
+    }
+
+    private func storeInk() {
+        guard toolStateRestored else { return }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
+        guard UIColor(inkColor).getRed(&r, green: &g, blue: &b, alpha: &a) else { return }
+        resumeInk = ToolResume.encodeInk(red: Double(r), green: Double(g), blue: Double(b))
+    }
+
+    private func storeTool() {
+        guard toolStateRestored else { return }
+        resumeTool = ToolResume.tool(eraser: eraseInk, smudge: smudgeInk).rawValue
     }
 
     private var storedToolModes: [String: String] {
@@ -1616,7 +1655,13 @@ struct DomainWorkspace: View {
             .sheet(isPresented: $settingsOpen) { releaseSettings.grimoireHoverHost() }
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
             .onChange(of: page.id) { _, _ in pendingRecognition = nil }
-            .onAppear { restoreNotebookLayout() }
+            .onAppear {
+                restoreNotebookLayout()
+                restoreInkAndTool()
+            }
+            .onChange(of: inkColor) { _, _ in storeInk() }
+            .onChange(of: eraseInk) { _, _ in storeTool() }
+            .onChange(of: smudgeInk) { _, _ in storeTool() }
             .task(id: automaticOCR && !recognizing && scenePhase == .active ? pendingRecognition : nil) {
                 guard automaticOCR, !recognizing, scenePhase == .active,
                       let request = pendingRecognition else { return }
