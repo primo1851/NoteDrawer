@@ -108,9 +108,16 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
                 let label = size.replacingOccurrences(of: "UICTContentSizeCategory", with: "")
                 capture("104-large-text-\(label)-\(name)", hierarchy: true)
                 var missing: [String] = []
-                for (control, element) in coreControls where !(element.exists && element.isHittable) { missing.append(control) }
-                record("GRI-104 · \(label), \(name): " + (missing.isEmpty ? "all core controls reachable." : "unreachable: \(missing.joined(separator: ", "))."))
-                for (control, element) in coreControls { assertTouchTarget("\(control) at \(label) \(name)", element) }
+                for (control, element) in coreControls where !(element.exists && (element.isHittable || control == "Pages")) {
+                    missing.append(control)
+                }
+                for (control, element) in coreControls {
+                    assertTouchTarget("\(control) at \(label) \(name)", element, requireHittable: control != "Pages")
+                }
+                let menuOpens = openPageMenu()
+                if !menuOpens { missing.append("Pages menu") }
+                XCTAssertTrue(menuOpens, "The page counter did not open its menu at \(label) \(name)")
+                record("GRI-104 · \(label), \(name): " + (missing.isEmpty ? "all core controls reachable; page menu opens." : "unreachable: \(missing.joined(separator: ", "))."))
                 app.terminate()
             }
         }
@@ -141,7 +148,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test105_PickSwatchUpdatesInk() throws {
         launch()
         inkColor.tap()
-        let swatch = app.buttons["#B93D42"]
+        let swatch = app.buttons["#B93D42"].firstMatch
         XCTAssertTrue(swatch.waitForExistence(timeout: 5), "Starter palette swatch #B93D42 not found")
         swatch.tap()
         settle()
@@ -169,7 +176,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test105_SamplingThePageUpdatesInkWithoutMarks() throws {
         launch()
         inkColor.tap()
-        app.buttons["#000000"].tap()
+        XCTAssertTrue(app.buttons["#000000"].firstMatch.waitForExistence(timeout: 5))
+        app.buttons["#000000"].firstMatch.tap()
         dismissTransientUI()
         XCTAssertEqual(inkHex, "#000000")
         let position = pagePosition
@@ -208,9 +216,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     func test301_CounterOpensPageChoices() throws {
         launch()
-        pages.tap()
         let expected = ["Page thumbnails", "Notebook outline", "Page setup", "Edit guides"]
-        XCTAssertTrue(app.buttons["Page thumbnails"].waitForExistence(timeout: 5), "Page menu did not open")
+        XCTAssertTrue(openPageMenu(), "Page menu did not open")
         capture("301-page-menu", hierarchy: true)
         for item in expected { XCTAssertTrue(app.buttons[item].exists, "Page menu is missing \(item)") }
         XCTAssertTrue(app.buttons["Show guides"].exists || app.buttons["Hide guides"].exists, "Page menu has no guides toggle")
@@ -224,16 +231,14 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     func test301_GuidesToggleAndPersist() throws {
         launch()
-        pages.tap()
-        XCTAssertTrue(app.buttons["Page thumbnails"].waitForExistence(timeout: 5))
+        XCTAssertTrue(openPageMenu(), "Page menu did not open")
         let showing = app.buttons["Hide guides"].exists
         app.buttons[showing ? "Hide guides" : "Show guides"].tap()
         settle()
         capture("301-guides-toggled")
 
         relaunch()
-        pages.tap()
-        XCTAssertTrue(app.buttons["Page thumbnails"].waitForExistence(timeout: 5))
+        XCTAssertTrue(openPageMenu(), "Page menu did not open after relaunch")
         let expected = showing ? "Show guides" : "Hide guides"
         XCTAssertTrue(app.buttons[expected].exists, "Guide visibility did not survive relaunch")
         record("GRI-301 · Guides were \(showing ? "shown" : "hidden"); after toggling and relaunch the menu offers \(expected).")
@@ -243,20 +248,21 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     // MARK: GRI-303 · Fit and Page only
 
-    func test303_DoubleTapFitsAZoomedPage() throws {
+    func test303_DoubleTapZoomsAndReturnsToFit() throws {
         launch()
         let fitted = pageSnapshot()
-        app.windows.firstMatch.pinch(withScale: 2.2, velocity: 2)
+        pageCoordinate(0.5, 0.5).doubleTap()
         settle(1.5)
         let zoomed = pageSnapshot().changedFraction(from: fitted)
-        capture("303-zoomed")
+        capture("303-after-first-double-tap")
         pageCoordinate(0.5, 0.5).doubleTap()
         settle(1.5)
         let restored = pageSnapshot().changedFraction(from: fitted)
-        capture("303-after-double-tap")
-        record("GRI-303 · Page change when zoomed: \(String(format: "%.1f", zoomed * 100))%; after finger double-tap: \(String(format: "%.1f", restored * 100))%.")
-        XCTAssertGreaterThan(zoomed, 0.02, "Pinch did not zoom the page, so fit could not be tested")
-        XCTAssertLessThan(restored, 0.02, "Finger double-tap did not return the page to fit")
+        capture("303-after-second-double-tap")
+        record("GRI-303 · Page change after one finger double-tap: \(String(format: "%.1f", zoomed * 100))%; after a second: \(String(format: "%.1f", restored * 100))%.")
+        XCTAssertGreaterThan(zoomed, 0.02, "Finger double-tap on a fitted page did not change the zoom")
+        XCTAssertLessThan(restored, 0.02, "A second finger double-tap did not return the page to fit")
+        XCTAssertTrue(library.exists, "Double-tap hid the toolbar")
     }
 
     func test303_PageOnlyHidesToolbarAndKeepsPage() throws {
@@ -307,7 +313,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     private func resetInk() {
         if !inkColor.exists { relaunch() }
         inkColor.tap()
-        let swatch = app.buttons["#24202A"].exists ? app.buttons["#24202A"] : app.buttons["#000000"]
+        let swatch = app.buttons["#24202A"].exists ? app.buttons["#24202A"].firstMatch : app.buttons["#000000"].firstMatch
         if swatch.waitForExistence(timeout: 3) { swatch.tap() }
         dismissTransientUI()
     }

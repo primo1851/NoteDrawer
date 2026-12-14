@@ -132,12 +132,26 @@ class WorkspaceTestCase: XCTestCase {
         add(attachment)
     }
 
-    func assertTouchTarget(_ name: String, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    /// Taps an element's center by screen position.
+    ///
+    /// XCUITest reports the page counter menu as not hittable although nothing
+    /// covers it, so tapping by position opens it the way a finger does.
+    func tapCenter(_ element: XCUIElement) {
+        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+
+    func openPageMenu() -> Bool {
+        tapCenter(pages)
+        return app.buttons["Page thumbnails"].waitForExistence(timeout: 5)
+    }
+
+    func assertTouchTarget(_ name: String, _ element: XCUIElement, requireHittable: Bool = true,
+                           file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.exists, "\(name) is missing", file: file, line: line)
         guard element.exists else { return }
         let frame = element.frame
         let window = app.windows.firstMatch.frame
-        XCTAssertTrue(element.isHittable, "\(name) is not hittable", file: file, line: line)
+        if requireHittable { XCTAssertTrue(element.isHittable, "\(name) is not hittable", file: file, line: line) }
         XCTAssertGreaterThanOrEqual(frame.width.rounded(), 44, "\(name) is narrower than 44 points: \(frame)", file: file, line: line)
         XCTAssertGreaterThanOrEqual(frame.height.rounded(), 44, "\(name) is shorter than 44 points: \(frame)", file: file, line: line)
         XCTAssertTrue(window.contains(frame.insetBy(dx: 1, dy: 1)), "\(name) extends past the window: \(frame)", file: file, line: line)
