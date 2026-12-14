@@ -1773,3 +1773,56 @@ func passageMemoryTest() {
     print("PASS: passage memory round trip, independent notebooks, removed-page fallback, invalid values and pruning")
 }
 passageMemoryTest()
+
+func notebookCopyTest() throws {
+    // Copy names: one suffix, numbered past names already in the Library, case-insensitive.
+    precondition(NotebookNaming.copyTitle("Botany", existing: ["Botany"]) == "Botany copy")
+    precondition(NotebookNaming.copyTitle("Botany", existing: ["Botany", "botany COPY"]) == "Botany copy 2")
+    precondition(NotebookNaming.copyTitle("Botany copy 2", existing: ["Botany copy", "Botany copy 2", "Botany copy 3"]) == "Botany copy 4")
+    precondition(NotebookNaming.copyTitle("Botany copy", existing: ["Botany copy"]) == "Botany copy 2")
+    precondition(NotebookNaming.copyTitle("Model T copy edition", existing: []) == "Model T copy edition copy")
+    precondition(NotebookNaming.copyTitle("   ", existing: []) == "Untitled notebook copy")
+    precondition(NotebookNaming.copyTitle(String(repeating: "x", count: 400), existing: []).count <= NotebookNaming.maximumLength)
+    // Rename: trimmed, capped, blank or unchanged names change nothing.
+    precondition(NotebookNaming.rename("  Herbarium  ", current: "Botany") == "Herbarium")
+    precondition(NotebookNaming.rename(" \n ", current: "Botany") == nil && NotebookNaming.rename("Botany", current: "Botany") == nil)
+    precondition(NotebookNaming.rename(String(repeating: "y", count: 300), current: "")?.count == NotebookNaming.maximumLength)
+
+    // An independent copy: new identity, own internal links, outside links kept, fresh revisions.
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let outside = PageAddress(notebookID: UUID(), pageID: UUID())
+    var source = DomainDocument(); source.title = "Botany"
+    source.pages[0].layers = [.vectorInk()]
+    var history = try DomainHistory(document: source)
+    try history.execute([.renameDocument("Botany")])
+    var edited = history.document
+    edited.pages[0].links = [PageAddress(notebookID: edited.id, pageID: edited.pages[0].id), outside]
+    try history.execute([.replacePage(edited.pages[0])])
+    source = history.document
+    let sourcePackage = DomainPackage(root: root.appendingPathComponent(source.id.uuidString + ".grimoire"))
+    try sourcePackage.save(source)
+
+    let copy = try sourcePackage.load().independentCopy(title: "Botany copy")
+    precondition(copy.id != source.id && copy.revision == 0 && copy.title == "Botany copy")
+    precondition(copy.pages.map(\.id) == source.pages.map(\.id) && copy.pages[0].layers == source.pages[0].layers)
+    precondition(copy.pages[0].links == [PageAddress(notebookID: copy.id, pageID: copy.pages[0].id), outside])
+    let copyPackage = DomainPackage(root: root.appendingPathComponent(copy.id.uuidString + ".grimoire"))
+    try copyPackage.save(copy)
+
+    // Editing and renaming the original leaves the copy as it was.
+    var originalPage = source.pages[0]; originalPage.name = "Changed after copying"
+    try history.execute([.replacePage(originalPage)])
+    try sourcePackage.save(history.document.renamed(to: "Herbarium"))
+    let reloadedSource = try sourcePackage.load(), reloadedCopy = try copyPackage.load()
+    precondition(reloadedSource.title == "Herbarium" && reloadedSource.pages[0].name == "Changed after copying")
+    precondition(reloadedSource.revision == history.document.revision + 1)
+    precondition(reloadedCopy == copy && reloadedCopy.pages[0].name != "Changed after copying")
+    // A rename of a closed notebook is a new saved revision; the old one stays recoverable.
+    let renamedCopy = try reloadedCopy.renamed(to: "Field notes")
+    try copyPackage.save(renamedCopy)
+    let renamedLoaded = try copyPackage.load(), recovered = try copyPackage.recover(id: copy.id)
+    precondition(renamedLoaded.title == "Field notes" && renamedCopy.revision == 1 && recovered.id == copy.id)
+    print("PASS: notebook copy names, rename rules, independent copies with remapped links, rename of saved notebooks")
+}
+try notebookCopyTest()

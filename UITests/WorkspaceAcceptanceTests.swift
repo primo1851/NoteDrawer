@@ -248,6 +248,63 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertLessThan(reopened, 0.02, "Returning to fit was not remembered")
     }
 
+    func test601_LibraryRenamesAndDuplicates() throws {
+        launch()
+        library.tap()
+        let actions = app.buttons.matching(identifier: "Notebook actions")
+        XCTAssertTrue(actions.firstMatch.waitForExistence(timeout: 5), "The Library shows no notebook actions")
+        let original = actions.firstMatch.value as? String ?? ""
+        XCTAssertFalse(original.isEmpty, "Notebook actions do not name their notebook")
+        let renamed = "Rename check \(Int.random(in: 1000...9999))"
+
+        func menu(for title: String) -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label == 'Notebook actions' AND value == %@", title)).firstMatch
+        }
+        func rename(_ from: String, to name: String) {
+            menu(for: from).tap()
+            app.buttons["Rename"].tap()
+            let field = app.alerts["Rename notebook"].textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "Rename did not ask for a name")
+            // The alert focuses its field with the cursor after the current name.
+            if (field.value(forKey: "hasKeyboardFocus") as? Bool) != true {
+                field.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            }
+            field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: from.count + 4) + name)
+            app.alerts["Rename notebook"].buttons["Rename"].tap()
+            settle()
+        }
+
+        rename(original, to: renamed)
+        XCTAssertTrue(menu(for: renamed).waitForExistence(timeout: 5), "The Library did not show the new name")
+        XCTAssertFalse(menu(for: original).exists, "The old name is still listed")
+        capture("601-library-renamed")
+
+        menu(for: renamed).tap()
+        app.buttons["Duplicate"].tap()
+        let copy = menu(for: renamed + " copy")
+        XCTAssertTrue(copy.waitForExistence(timeout: 5), "Duplicate did not add an independent copy")
+        XCTAssertTrue(menu(for: renamed).exists, "Duplicate replaced the original")
+        let count = actions.count
+        capture("601-library-duplicated")
+
+        // Survives relaunch, then tidy up: trash the copy and restore the original name.
+        relaunch()
+        library.tap()
+        XCTAssertTrue(menu(for: renamed + " copy").waitForExistence(timeout: 5), "The copy did not survive relaunch")
+        XCTAssertTrue(menu(for: renamed).exists, "The rename did not survive relaunch")
+        menu(for: renamed + " copy").tap()
+        app.buttons["Move to Recently Deleted"].tap()
+        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Move to Recently Deleted'")).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        settle()
+        XCTAssertFalse(menu(for: renamed + " copy").exists, "The copy was not moved to Recently Deleted")
+        XCTAssertEqual(actions.count, count - 1)
+        rename(renamed, to: original)
+        XCTAssertTrue(menu(for: original).waitForExistence(timeout: 5))
+        record("GRI-601 · Library: Rename and Duplicate from Notebook actions; both survive relaunch; the copy moves to Recently Deleted on its own.")
+    }
+
     // MARK: GRI-203 · Tool controls
 
     func test203_ToolControlsOfferRailSide() throws {

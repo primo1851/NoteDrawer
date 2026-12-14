@@ -11,6 +11,7 @@ import UIKit
     let onSettings:()->Void
     let onRecover:(UUID)->Void
     let onClose:()->Void
+    var onDuplicate: (UUID) -> Void = { _ in }
     @AppStorage("grimoire.gallery.favorites") private var favoriteStorage=""
     @AppStorage("grimoire.gallery.grid") private var grid=true
     @State private var query=""
@@ -28,6 +29,8 @@ import UIKit
     @State private var deletedTitles: [UUID: String] = [:]
     @State private var assigning:UUID?
     @State private var folderDraft=""
+    @State private var renaming: UUID?
+    @State private var nameDraft = ""
     var favorites:Set<String>{Set(favoriteStorage.split(separator:",").map(String.init))}
     var folderNames:[String]{InterfaceLibrary.folderTree(Array(folders.values))}
     var filtered:[GalleryEntry]{
@@ -91,6 +94,14 @@ import UIKit
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
             Button("Cancel",role:.cancel){assigning=nil}
+        }
+        .alert("Rename notebook", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Notebook name", text: $nameDraft)
+            Button("Rename") {
+                if let id = renaming { model.renameNotebook(id, to: nameDraft); reload() }
+                renaming = nil
+            }
+            Button("Cancel", role: .cancel) { renaming = nil }
         }
     }
     private var filterTitle: String {
@@ -302,6 +313,10 @@ import UIKit
                     .foregroundStyle(ReleaseAppearance.accent).frame(width: 44, height: 44)
             }.buttonStyle(.plain).grimoireTip(favorite ? "Remove from favorites" : "Add to favorites")
             Menu {
+                Button("Rename", systemImage: "pencil") {
+                    nameDraft = entry.title; renaming = entry.id
+                }
+                Button("Duplicate", systemImage: "plus.square.on.square") { onDuplicate(entry.id) }
                 Button("Move to folder", systemImage: "folder") {
                     folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
                 }
@@ -315,6 +330,7 @@ import UIKit
                 Button("Move to Recently Deleted", systemImage: "trash", role: .destructive) { deleting = entry }
                 Button("Recover a separate copy", systemImage: "clock.arrow.circlepath") { onRecover(entry.id) }
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                .accessibilityValue(Text(entry.title))
                 .grimoireTip("Notebook actions")
         }
     }

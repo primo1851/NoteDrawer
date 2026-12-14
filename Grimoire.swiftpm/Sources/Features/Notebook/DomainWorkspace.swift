@@ -116,6 +116,48 @@ import UniformTypeIdentifiers
     @discardableResult func recoverCopy(_ id:UUID)->Bool {
         do {var copy=try package(id).recover(id:id);copy.assignImportedIdentity(UUID());copy.revision=0;copy.title += " (recovered)";return insert(copy)}catch{status="No recoverable revision: \(error.localizedDescription)";return false}
     }
+    /// Writes an independent copy into the Library without opening it; returns the copy's id.
+    @discardableResult func duplicateNotebook(_ id: UUID) -> UUID? {
+        guard save() else { return nil }
+        writer.waitUntilIdle()
+        guard let source = snapshot(id) else { status = "Could not read the notebook to duplicate."; return nil }
+        let name = NotebookNaming.copyTitle(source.title, existing: books.map { title($0) })
+        let copy = source.independentCopy(title: name)
+        do {
+            try package(copy.id).save(copy)
+            refresh()
+            status = "Duplicated as \(name)"
+            return copy.id
+        } catch {
+            status = "Could not duplicate the notebook. \(error.localizedDescription)"
+            return nil
+        }
+    }
+    /// Renames any notebook in the Library, open or not, keeping its saved revisions.
+    @discardableResult func renameNotebook(_ id: UUID, to proposed: String) -> Bool {
+        guard let current = snapshot(id) else { return false }
+        guard let name = NotebookNaming.rename(proposed, current: current.title) else { return true }
+        if id == document.id {
+            execute([.renameDocument(name)])
+            tabTitles[id] = name
+            return true
+        }
+        do {
+            if var cached = sessions[id] {
+                try cached.execute([.renameDocument(name)])
+                try package(id).save(cached.document)
+                sessions[id] = cached
+            } else {
+                try package(id).save(current.renamed(to: name))
+            }
+            tabTitles[id] = name
+            status = "Renamed to \(name)"
+            return true
+        } catch {
+            status = "Could not rename the notebook. \(error.localizedDescription)"
+            return false
+        }
+    }
     func trashNotebook(_ id: UUID) {
         guard books.contains(id), save() else { return }
         if document.id == id {
@@ -2500,7 +2542,11 @@ struct DomainWorkspace: View {
         readingPosition.surface?.restoreReadingPosition()
     }
 
-    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false})}
+    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary)}
+    func duplicateFromLibrary(_ id: UUID) {
+        guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }
+        if let folder = folders[id.uuidString], !folder.isEmpty { folderName = folder; assignFolder(copy) }
+    }
     @AppStorage("grimoire.hover.help") private var hoverHelpEnabled=true
     private enum SettingsCategory: String, CaseIterable, Identifiable {
         case appearance = "Appearance", drawing = "Drawing", pencil = "Pencil quick actions"
