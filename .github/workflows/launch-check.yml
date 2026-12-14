@@ -1,7 +1,8 @@
 name: Launch check
 
 # Builds the app the way TestFlight does (Xcode 26, Release), installs it on a
-# fresh iPad simulator, launches it twice and prints any crash report to the log.
+# fresh iPad simulator, launches it three times, and prints screenshots, the system log about its
+# process and any crash report to the log.
 # Run from Actions → Launch check → Run workflow. About 10 minutes.
 
 on:
@@ -50,20 +51,32 @@ jobs:
           xcrun simctl bootstatus "$udid" -b
           echo "UDID=$udid" >> "$GITHUB_ENV"
           touch "$RUNNER_TEMP/start"
-      - name: Install and launch twice
+      - name: Install and launch three times
         run: |
           xcrun simctl install "$UDID" "$APP"
-          for attempt in 1 2; do
+          sleep 5
+          for attempt in 1 2 3; do
             echo "== LAUNCH $attempt =="
-            # --console prints the app's own output, including Swift fatal error messages.
-            ( xcrun simctl launch --console --terminate-running-process "$UDID" "$BUNDLE_ID" > "$RUNNER_TEMP/console-$attempt.txt" 2>&1 & )
-            sleep 20
+            date -u +%Y-%m-%dT%H:%M:%S > "$RUNNER_TEMP/launch-$attempt.time"
+            xcrun simctl launch "$UDID" "$BUNDLE_ID" 2>&1 | tee "$RUNNER_TEMP/launch-$attempt.txt" || true
+            sleep 30
             if xcrun simctl spawn "$UDID" launchctl list | grep -q "$BUNDLE_ID"; then
-              echo "Launch $attempt: running after 20 s" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Launch $attempt: running after 30 s" | tee -a "$GITHUB_STEP_SUMMARY"
             else
-              echo "Launch $attempt: NOT running after 20 s (crashed or exited)" | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Launch $attempt: NOT running after 30 s" | tee -a "$GITHUB_STEP_SUMMARY"
             fi
-            echo "-- console --"; tail -80 "$RUNNER_TEMP/console-$attempt.txt"
+            xcrun simctl io "$UDID" screenshot "$RUNNER_TEMP/launch-$attempt.png" >/dev/null 2>&1 || true
+            if [ -f "$RUNNER_TEMP/launch-$attempt.png" ]; then
+              sips -s format jpeg -s formatOptions 50 -Z 700 "$RUNNER_TEMP/launch-$attempt.png" --out "$RUNNER_TEMP/launch-$attempt.jpg" >/dev/null
+              echo "== IMAGE launch-$attempt =="; base64 -i "$RUNNER_TEMP/launch-$attempt.jpg" | tr -d '\n'; echo; echo "== END IMAGE =="
+            fi
+            echo "== SYSTEM LOG $attempt =="
+            # Why the process ended: the app's own messages (including Swift fatal errors),
+            # and what RunningBoard, FrontBoard and SpringBoard recorded about it.
+            xcrun simctl spawn "$UDID" log show --style compact --start "$(sed 's/T/ /' "$RUNNER_TEMP/launch-$attempt.time")" \
+              --predicate 'process == "Grimoire" OR eventMessage CONTAINS[c] "com.primo.grimoire" OR eventMessage CONTAINS "Grimoire["' \
+              2>/dev/null | grep -viE "Metadata extraction|^Timestamp" | tail -120 || true
+            echo "== END SYSTEM LOG =="
             xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
             sleep 3
           done
