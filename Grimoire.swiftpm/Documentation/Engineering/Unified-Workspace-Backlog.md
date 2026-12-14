@@ -130,6 +130,8 @@ As a writer, I can change what the active tool needs without showing a permanent
 
 The current source adds a capability-aware Tool controls sheet, a preview and direct Brush Studio entry for an active textured brush, and a handedness choice for the optional painting rail. Writing erasers use their own adjustable size and opacity. The UI exposes size and opacity only where the selected tool applies them. iPad verification is pending.
 
+**Source audit, 14 December 2026.** In Beta 39.30 the rail toggle and its side ("Right-hand sidebar") existed only in Settings, and Tool controls had no brush preview or Brush Studio route. Tool controls now shows a Left or Right choice when the painting controls are on, and for an active textured brush a preview with **Brush Library and Studio**. Covered by `test203_ToolControlsOfferRailSide`.
+
 - Group size, opacity, and applicable actions in Tool controls. Keep pressure, tilt, spacing, and grain in the inspector when supported. Show the existing brush preview where useful.
 - Make the floating size and opacity rail optional and respect handedness. Give lasso, smudge, transform, and Layers clear entry points with context-aware availability.
 - **Accept when** changing size and opacity affects the intended tool, opening settings preserves the passage and selection, and both handedness options leave notebook navigation usable.
@@ -152,6 +154,8 @@ As a writer, I can find actions that modify the page from a predictable place an
 
 The current source adds Pin Guides and Writing Zoom to the page menu. Pinning is an interface preference. Guide visibility still edits the current page through the existing ruling action. iPad verification is pending.
 
+**Source audit, 14 December 2026.** Neither item was in Beta 39.30; Writing Zoom was only in More. The page menu now has **Pin guides to toolbar** / **Unpin guides** (stored as `grimoire.guides.pinned`) and **Writing zoom**. A pinned Guides shortcut sits after the ink swatch in every toolbar layout, reports On or Off to VoiceOver, and uses the existing ruling edit. Covered by `test301_PinGuidesAddsToolbarShortcut`, `test301_PageMenuOpensWritingZoom` and `test301_GuidesToggleAndPersist`.
+
 - Keep Add page next to the page counter. Use the counter to enter thumbnails, outline, and Page setup. Group paper, texture, guides, and Writing Zoom with page controls.
 - Add an optional Guides shortcut. Expose its state to VoiceOver and reuse the current ruling edit. Keep custom practice hand proportions and setup inheritance.
 - **Accept when** Add page takes one tap, the counter opens page choices, and Guides can be pinned, toggled, and unpinned. Reopen the notebook and verify the setup and guide changes. Check that adding via the toolbar or thumbnail rail goes through the same page action.
@@ -162,6 +166,8 @@ The current source adds Pin Guides and Writing Zoom to the page menu. Pinning is
 As a writer, I can find a sheet or linked topic and return to my previous place.
 
 The current source adds numbered, bookmark-aware outline rows, rail controls in the page menu, and direct outline routes to links, backlinks, and the graph. Object backlinks in the graph open the page that refers to the object. Back to previous passage is available from both the page menu and outline after successful navigation. Device acceptance remains open.
+
+**Source audit, 14 December 2026.** Beta 39.30 had bookmark icons in the outline, Page thumbnails in the page menu, and Back to previous passage only in More. Outline rows are now numbered in notebook order with a 44-point row and a "Page N, name" VoiceOver label. The outline toolbar has Back to previous passage after a followed link and a Connections menu that opens Links and backlinks or Graph. The page menu also offers Back to previous passage. Object backlinks opening the referring page are unchanged and not yet re-verified. Covered by `test302_OutlineIsNumberedAndReachesConnections` and `test302_FollowLinkThenReturn`.
 
 - Highlight the current thumbnail, show page numbers and bookmarks, and keep the rail optional. Keep the current page in view when the rail opens.
 - Connect the outline to the existing links, backlinks, and graph. Preserve the existing return-to-passage path and make it discoverable after following a link.

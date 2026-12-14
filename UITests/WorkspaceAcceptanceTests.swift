@@ -200,6 +200,30 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         resetInk()
     }
 
+    // MARK: GRI-203 · Tool controls
+
+    func test203_ToolControlsOfferRailSide() throws {
+        launch()
+        more.tap()
+        app.buttons["Tool controls"].tap()
+        XCTAssertTrue(app.navigationBars["Tool controls"].waitForExistence(timeout: 5), "Tool controls did not open")
+        let rail = app.switches["Show painting controls on canvas"]
+        XCTAssertTrue(rail.exists, "No painting controls toggle")
+        let wasOn = (rail.value as? String) == "1"
+        if !wasOn { rail.switches.firstMatch.exists ? rail.switches.firstMatch.tap() : rail.tap(); settle() }
+        let right = app.segmentedControls.buttons["Right"]
+        XCTAssertTrue(right.waitForExistence(timeout: 3), "No Left/Right choice for the painting controls")
+        XCTAssertTrue(app.segmentedControls.buttons["Left"].exists)
+        right.tap()
+        settle()
+        XCTAssertTrue(right.isSelected, "Right was not selected")
+        capture("203-tool-controls", hierarchy: true)
+        app.segmentedControls.buttons["Left"].tap()
+        if !wasOn { rail.switches.firstMatch.exists ? rail.switches.firstMatch.tap() : rail.tap() }
+        app.navigationBars["Tool controls"].buttons["Done"].tap()
+        record("GRI-203 · Tool controls offer Left and Right placement for the painting controls.")
+    }
+
     // MARK: GRI-301 · Page actions
 
     func test301_AddPageIsOneTapAndPersists() throws {
@@ -222,10 +246,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         for item in expected { XCTAssertTrue(app.buttons[item].exists, "Page menu is missing \(item)") }
         XCTAssertTrue(app.buttons["Show guides"].exists || app.buttons["Hide guides"].exists, "Page menu has no guides toggle")
 
-        XCTExpectFailure("GRI-301: Pin Guides and Writing Zoom are not in the Beta 39.30 page menu") {
-            XCTAssertTrue(button(startingWith: "Pin").exists, "No Pin Guides item")
-            XCTAssertTrue(app.buttons["Writing zoom"].exists, "No Writing zoom item")
-        }
+        XCTAssertTrue(button(startingWith: "Pin guides").exists || app.buttons["Unpin guides"].exists, "No Pin Guides item")
+        XCTAssertTrue(app.buttons["Writing zoom"].exists, "No Writing zoom item")
         dismissTransientUI()
     }
 
@@ -244,6 +266,107 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-301 · Guides were \(showing ? "shown" : "hidden"); after toggling and relaunch the menu offers \(expected).")
         app.buttons[expected].tap()
         settle()
+    }
+
+    func test301_PinGuidesAddsToolbarShortcut() throws {
+        launch()
+        XCTAssertTrue(openPageMenu(), "Page menu did not open")
+        if app.buttons["Unpin guides"].exists {
+            app.buttons["Unpin guides"].tap(); settle()
+            XCTAssertTrue(openPageMenu())
+        }
+        let toolbarGuides = app.buttons["Guides"]
+        XCTAssertFalse(toolbarGuides.exists, "Guides shortcut shown before pinning")
+        button(startingWith: "Pin guides").tap()
+        settle()
+        XCTAssertTrue(toolbarGuides.waitForExistence(timeout: 5), "Pinning did not add Guides to the toolbar")
+        assertTouchTarget("Pinned Guides", toolbarGuides)
+        capture("301-guides-pinned", hierarchy: true)
+
+        let before = toolbarGuides.value as? String
+        toolbarGuides.tap()
+        settle()
+        let after = toolbarGuides.value as? String
+        XCTAssertNotEqual(before, after, "The Guides shortcut did not toggle guide visibility")
+        XCTAssertTrue(["On", "Off"].contains(after ?? ""), "Guides shortcut should report On or Off, got \(after ?? "nil")")
+        toolbarGuides.tap()
+        settle()
+
+        relaunch()
+        XCTAssertTrue(toolbarGuides.waitForExistence(timeout: 5), "Pinned Guides did not survive relaunch")
+        XCTAssertTrue(openPageMenu())
+        XCTAssertTrue(app.buttons["Unpin guides"].exists, "Page menu should offer Unpin guides while pinned")
+        app.buttons["Unpin guides"].tap()
+        settle()
+        XCTAssertFalse(toolbarGuides.exists, "Unpinning did not remove the Guides shortcut")
+        record("GRI-301 · Guides pinned, toggled \(before ?? "?") → \(after ?? "?"), kept after relaunch, and unpinned.")
+    }
+
+    func test301_PageMenuOpensWritingZoom() throws {
+        launch()
+        XCTAssertTrue(openPageMenu())
+        app.buttons["Writing zoom"].tap()
+        settle(1.5)
+        capture("301-writing-zoom")
+        XCTAssertTrue(openPageMenu(), "Page menu did not open in Writing Zoom")
+        XCTAssertTrue(app.buttons["Close writing zoom"].exists, "Page menu did not offer Close writing zoom")
+        app.buttons["Close writing zoom"].tap()
+        settle()
+    }
+
+    // MARK: GRI-302 · Outline and linked navigation
+
+    func test302_OutlineIsNumberedAndReachesConnections() throws {
+        launch()
+        XCTAssertTrue(openPageMenu())
+        app.buttons["Notebook outline"].tap()
+        XCTAssertTrue(app.navigationBars["Notebook outline"].waitForExistence(timeout: 5), "Outline did not open")
+        XCTAssertTrue(button(startingWith: "Page 1,").exists, "Outline rows are not numbered")
+        capture("302-outline", hierarchy: true)
+        XCTAssertFalse(app.buttons["Back to previous passage"].exists, "Back offered before any link was followed")
+
+        app.buttons["Connections"].tap()
+        XCTAssertTrue(app.buttons["Graph"].waitForExistence(timeout: 5), "Outline has no Connections menu")
+        app.buttons["Graph"].tap()
+        XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Graph did not open from the outline")
+        settle()
+        capture("302-graph-from-outline")
+        let graphTab = app.segmentedControls.buttons["Graph"]
+        XCTAssertTrue(graphTab.exists && graphTab.isSelected, "Connections did not open on the Graph tab")
+        app.navigationBars["Connections"].buttons["Done"].tap()
+    }
+
+    func test302_FollowLinkThenReturn() throws {
+        launch()
+        if pagePosition.total < 2 { addPage.tap(); settle() }
+        let start = pagePosition.current
+
+        more.tap()
+        app.buttons["Links and backlinks"].tap()
+        XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Connections did not open")
+        let candidate = button(startingWith: "Untitled notebook ·")
+        XCTAssertTrue(candidate.waitForExistence(timeout: 5), "No other page to link to")
+        let target = candidate.label
+        candidate.tap()
+        settle()
+        capture("302-link-added", hierarchy: true)
+        // The new outgoing link is listed before the remaining candidates.
+        app.buttons.matching(NSPredicate(format: "label == %@", target)).firstMatch.tap()
+        settle(1.5)
+        if app.navigationBars["Connections"].exists { app.navigationBars["Connections"].buttons["Done"].tap(); settle() }
+
+        let followed = pagePosition.current
+        XCTAssertNotEqual(followed, start, "Following \(target) did not change the page")
+        XCTAssertTrue(openPageMenu())
+        let back = app.buttons["Back to previous passage"]
+        XCTAssertTrue(back.exists, "Page menu does not offer Back to previous passage after following a link")
+        back.tap()
+        settle(1.5)
+        record("GRI-302 · Followed \(target) from page \(start) to page \(followed); Back returned to page \(pagePosition.current).")
+        XCTAssertEqual(pagePosition.current, start, "Back to previous passage did not return to the starting page")
+        XCTAssertTrue(openPageMenu())
+        XCTAssertFalse(app.buttons["Back to previous passage"].exists, "Back still offered after returning")
+        dismissTransientUI()
     }
 
     // MARK: GRI-303 · Fit and Page only
