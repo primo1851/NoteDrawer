@@ -1,0 +1,44 @@
+# XcodeGen definition for building Grimoire with Xcode on a Mac or in CI.
+#
+# Grimoire.swiftpm stays the source of truth and still opens in Swift
+# Playgrounds. This file only describes a native iPad app target over the same
+# Sources folder (GRI-502). Generate the project with `xcodegen generate`; the
+# generated Grimoire.xcodeproj is not committed.
+#
+# The bundle ID, version and build number below mirror Package.swift. CI reads
+# the version and build number from Package.swift and passes them to xcodebuild,
+# so a mismatch here only affects local builds.
+
+name: Grimoire
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+targets:
+  Grimoire:
+    type: application
+    platform: iOS
+    sources:
+      - path: Grimoire.swiftpm/Sources
+    settings:
+      base:
+        PRODUCT_NAME: Grimoire
+        PRODUCT_MODULE_NAME: AppModule
+        PRODUCT_BUNDLE_IDENTIFIER: com.grimoire.production
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "96"
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Grimoire
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: >-
+          UIInterfaceOrientationPortrait
+          UIInterfaceOrientationPortraitUpsideDown
+          UIInterfaceOrientationLandscapeLeft
+          UIInterfaceOrientationLandscapeRight
+        ENABLE_PREVIEWS: YES
+        CODE_SIGN_STYLE: Automatic
