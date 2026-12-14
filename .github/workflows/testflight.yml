@@ -21,7 +21,7 @@ on:
 jobs:
   upload:
     name: Upload to TestFlight
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 60
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -97,6 +97,16 @@ jobs:
           echo "UPLOAD_BUILD=$upload_build" >> "$GITHUB_ENV"
           echo "BUNDLE_ID=$bundle" >> "$GITHUB_ENV"
           echo "Grimoire $version ($upload_build), $bundle" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Select Xcode 26 or later
+        # App Store Connect accepts only builds made with the iOS 26 SDK or later (Xcode 26+).
+        if: steps.changes.outputs.upload == 'true'
+        run: |
+          xcode=$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode_[3-9][0-9]*.app 2>/dev/null | grep -viE "beta|_rc|release.candidate" | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode/Contents/Developer"; fi
+          major=$(xcodebuild -version | sed -nE '1s/Xcode ([0-9]+).*/\1/p')
+          [ "${major:-0}" -ge 26 ] || { echo "::error::Xcode 26 or later is required for App Store uploads; this runner has $(xcodebuild -version | head -1)"; exit 1; }
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
       - name: Install XcodeGen
         if: steps.changes.outputs.upload == 'true'
         run: brew install xcodegen

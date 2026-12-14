@@ -15,7 +15,7 @@ Offline-first iPad notebook for handwriting, calligraphy and drawing on the same
 
 **Swift Playgrounds (iPad or Mac).** Open `Grimoire.swiftpm` and run. App Settings holds the team, bundle ID, version and icon. With an Apple Developer Program membership, *Upload to App Store Connect* sends a build to TestFlight.
 
-**Xcode (Mac).** Requires Xcode 16 or later, which needs macOS 14.5 or later. The package targets iOS 17 with Swift 5 language mode.
+**Xcode (Mac).** Builds with Xcode 16 or later; App Store and TestFlight uploads require Xcode 26 or later (CI uses it). The package targets iOS 17 with Swift 5 language mode.
 
 ```sh
 brew install xcodegen
