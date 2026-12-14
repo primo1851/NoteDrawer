@@ -5,8 +5,9 @@ import SwiftUI
     let pageID: UUID
     let openPage: (PageAddress) -> Bool
     let onOpenObject: (NotebookObjectLink) -> Bool
-    /// Tab shown when the panel opens: Links, Objects, Tags or Graph.
-    var initialCategory = "Links"
+    /// Tab shown when the panel opens: Links, Objects, Tags or Graph. A binding, so the
+    /// sheet reads the caller's current choice rather than a value captured earlier.
+    var requestedCategory: Binding<String> = .constant("Links")
     @Environment(\.dismiss) private var dismiss
     @State private var otherPages:[KnowledgePage]=[]
     @State private var tagText=""
@@ -95,7 +96,7 @@ import SwiftUI
             if category=="Links" { Section("Link to another page") { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]}}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(.secondary)} }
             };if !message.isEmpty {Text(message).foregroundStyle(.orange)}
         }.scrollContentBackground(.hidden)
-        }.grimoireSheetSurface().navigationTitle("Connections").toolbar{Button("Done"){dismiss()}}.onAppear{category=initialCategory;tagText=(page?.tags ?? []).joined(separator:", ");otherPages=model.books.filter{$0 != model.document.id}.flatMap{id in (try? model.package(id).load()).map{KnowledgeGraph([$0]).pages} ?? []}} }
+        }.grimoireSheetSurface().navigationTitle("Connections").toolbar{Button("Done"){dismiss()}}.onAppear{category=requestedCategory.wrappedValue;tagText=(page?.tags ?? []).joined(separator:", ");otherPages=model.books.filter{$0 != model.document.id}.flatMap{id in (try? model.package(id).load()).map{KnowledgeGraph([$0]).pages} ?? []}} }
     }
 }
 

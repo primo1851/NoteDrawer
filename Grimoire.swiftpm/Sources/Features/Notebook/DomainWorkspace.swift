@@ -1797,7 +1797,7 @@ struct DomainWorkspace: View {
             }
             .sheet(isPresented: $connected, onDismiss: revealLinkedObject) {
                 ConnectionsPanel(model: model, pageID: page.id, openPage: followPage, onOpenObject: followObject,
-                                 initialCategory: connectionsCategory).grimoireHoverHost()
+                                 requestedCategory: $connectionsCategory).grimoireHoverHost()
             }
             .sheet(isPresented: $assetsOpen) {
                 ReusableAssetsPanel(model: model, pageID: page.id, selected: active, onInsert: { selected = $0 })
