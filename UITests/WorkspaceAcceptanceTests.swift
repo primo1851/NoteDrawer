@@ -305,6 +305,35 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-601 · Library: Rename and Duplicate from Notebook actions; both survive relaunch; the copy moves to Recently Deleted on its own.")
     }
 
+    // MARK: GRI-1104 · Accessibility
+
+    func test1104_ButtonsHaveReadableLabels() throws {
+        launch()
+        var findings = unlabeledButtons("Workspace")
+        if openPageMenu() { findings += unlabeledButtons("Page menu"); dismissTransientUI() }
+        for section in ["Notebook", "View", "Knowledge"] {
+            more.tap()
+            if app.buttons[section].firstMatch.waitForExistence(timeout: 5) {
+                app.buttons[section].firstMatch.tap()
+                settle()
+                findings += unlabeledButtons("More · \(section)")
+                if app.buttons["Close actions"].exists { app.buttons["Close actions"].tap() } else { dismissTransientUI() }
+                settle()
+            }
+        }
+        inkColor.tap()
+        settle()
+        findings += unlabeledButtons("Colors")
+        dismissTransientUI()
+        library.tap()
+        if app.buttons.matching(identifier: "Notebook actions").firstMatch.waitForExistence(timeout: 5) {
+            findings += unlabeledButtons("Library")
+        }
+        capture("1104-library", hierarchy: findings.isEmpty == false)
+        record("GRI-1104 · Unlabeled buttons: \(findings.isEmpty ? "none" : findings.joined(separator: "; "))")
+        XCTAssertTrue(findings.isEmpty, "Buttons without a readable VoiceOver label: \(findings.joined(separator: "; "))")
+    }
+
     // MARK: GRI-603 · Layout
 
     func test603_LayoutChoiceSurvivesRelaunch() throws {

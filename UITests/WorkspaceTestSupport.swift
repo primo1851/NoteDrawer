@@ -145,6 +145,27 @@ class WorkspaceTestCase: XCTestCase {
         return app.buttons["Page thumbnails"].waitForExistence(timeout: 5)
     }
 
+    /// Buttons VoiceOver would read as nothing or as a raw symbol name ("chevron.right").
+    func unlabeledButtons(_ screen: String) -> [String] {
+        guard let root = try? app.snapshot() else { return ["\(screen): no accessibility snapshot"] }
+        var found: [String] = []
+        func symbolLike(_ label: String) -> Bool {
+            label.range(of: "^[a-z][a-z0-9]*(\\.[a-z0-9]+)*$", options: .regularExpression) != nil
+        }
+        func visit(_ node: XCUIElementSnapshot) {
+            if node.elementType == .button, node.frame.width > 0, node.frame.height > 0 {
+                let label = node.label.trimmingCharacters(in: .whitespacesAndNewlines)
+                if label.isEmpty || symbolLike(label) {
+                    let id = node.identifier.isEmpty ? "" : " id=\(node.identifier)"
+                    found.append("\(screen): '\(label)'\(id) at \(Int(node.frame.midX)),\(Int(node.frame.midY))")
+                }
+            }
+            node.children.forEach(visit)
+        }
+        visit(root)
+        return found
+    }
+
     func assertTouchTarget(_ name: String, _ element: XCUIElement, requireHittable: Bool = true,
                            file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(element.exists, "\(name) is missing", file: file, line: line)
