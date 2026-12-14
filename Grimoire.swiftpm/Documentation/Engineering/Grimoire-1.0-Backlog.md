@@ -103,6 +103,8 @@ Audit QuickShape, ruler, compass, protractor, editable curves, grids, snapping, 
 
 **Accept when** the calibration fixture can be constructed, adjusted, undone, reopened, and exported. Measure a known reference dimension in the exported file using a specified unit and tolerance.
 
+**Source audit, 14 December 2026 (build 97).** Interactive precision mode offers QuickShape (line, rectangle and ellipse recognition), ruler, compass, protractor (5° steps from the guide angle), symmetry, two-point perspective and isometric guides, with a movable anchor and optional snapping to the paper spacing; each guided stroke is one undoable page edit and reports its length and angle in millimetres. Notebook tools insert a measured line or circle by length (mm) and angle as an editable geometry layer, exported at physical size by *Export geometry SVG*. Measured insertion moved into the domain (`DomainLayer.measured`, `setMeasured`, `PhysicalLength`), and the geometry inspector now shows millimetres beside points. `calibrationFixtureTest` builds a 100 mm line at 30° and a 40 mm circle, adjusts them to 50 mm and 25 mm, undoes and redoes, saves and reopens, then reads both dimensions back from the exported SVG in millimetres within 0.01 mm. Not present: editable Bézier curves (geometry is line, rectangle, triangle and ellipse) and grids as a precision tool (grid paper is a paper style). Guide feel under the Pencil needs iPad checks.
+
 ## GRI-800 · Brushes, painting, and layers
 
 ### GRI-801 · Finish brush imports and compatibility reporting

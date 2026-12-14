@@ -2551,7 +2551,7 @@ struct DomainWorkspace: View {
     func geometryControls(_ l:DomainLayer)->some View {
         let item=l.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem()
         func update(_ change:(inout GeometryItem)->Void){updateLayer(l.id){var value=$0.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem();change(&value);$0.payload=try? JSONEncoder().encode(value)}}
-        return VStack(alignment:.leading){Picker("Shape",selection:Binding(get:{item.shape},set:{v in update{$0.shape=v}})){ForEach(["Circle","Rectangle","Triangle","Line"],id:\.self){Text($0)}};Text("Width: \(Int(item.width)) pt");Slider(value:Binding(get:{item.width},set:{v in update{$0.width=v}}),in:10...max(10,page.width));Text("Height: \(Int(item.height)) pt");Slider(value:Binding(get:{item.height},set:{v in update{$0.height=v}}),in:0...max(10,page.height));Text("Horizontal position");Slider(value:Binding(get:{item.x},set:{v in update{$0.x=v}}),in:0...page.width);Text("Vertical position");Slider(value:Binding(get:{item.y},set:{v in update{$0.y=v}}),in:0...page.height)}
+        return VStack(alignment:.leading){Picker("Shape",selection:Binding(get:{item.shape},set:{v in update{$0.shape=v}})){ForEach(["Circle","Rectangle","Triangle","Line"],id:\.self){Text($0)}};Text("Width: \(Int(item.width)) pt (\(PhysicalLength.label(points:item.width)))");Slider(value:Binding(get:{item.width},set:{v in update{$0.width=v}}),in:10...max(10,page.width));Text("Height: \(Int(item.height)) pt (\(PhysicalLength.label(points:item.height)))");Slider(value:Binding(get:{item.height},set:{v in update{$0.height=v}}),in:0...max(10,page.height));Text("Horizontal position");Slider(value:Binding(get:{item.x},set:{v in update{$0.x=v}}),in:0...page.width);Text("Vertical position");Slider(value:Binding(get:{item.y},set:{v in update{$0.y=v}}),in:0...page.height)}
     }
     private func openFromLibrary(_ id: UUID) {
         guard model.open(id) else { statusAlert = true; return }
@@ -3801,12 +3801,7 @@ extension DomainWorkspace {
         }
     }
     private func insertPrecision(circle:Bool){
-        let length=precisionLength/25.4*72
-        var item=GeometryItem();item.shape=circle ? "Circle":"Line";item.x=page.width/2;item.y=page.height/2
-        if circle {item.width=length;item.height=length}
-        else {item.width=length;item.height=0}
-        var layer=DomainLayer(name:circle ? "Measured circle":"Measured line",kind:.geometry);layer.payload=try? JSONEncoder().encode(item)
-        if !circle {layer.transform=LayerTransform(rotation:precisionAngle)}
+        let layer=DomainLayer.measured(circle:circle,millimetres:precisionLength,angle:precisionAngle,on:page)
         model.execute([.addLayer(page.id,layer)]);selected=layer.id;notebookTools=false
     }
     private func loadNotebookImage(_ item:PhotosPickerItem?,reference:Bool){

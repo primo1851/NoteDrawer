@@ -2107,3 +2107,63 @@ func diagnosticSummaryTest() throws {
     print("PASS: diagnostic summary sizes, library measurement and no notebook titles")
 }
 try diagnosticSummaryTest()
+
+func calibrationFixtureTest() throws {
+    // GRI-704: a measured fixture is built, adjusted, undone, reopened and exported, and its
+    // dimensions are read back from the exported SVG in millimetres.
+    let tolerance = 0.01 // mm
+    var document = DomainDocument()
+    let pageID = document.pages[0].id
+    let line = DomainLayer.measured(circle: false, millimetres: 100, angle: 30, on: document.pages[0])
+    let circle = DomainLayer.measured(circle: true, millimetres: 40, angle: 30, on: document.pages[0])
+    precondition(abs(line.geometryItem!.measuredMillimetres - 100) < 1e-9)
+    precondition(abs(circle.geometryItem!.measuredMillimetres - 40) < 1e-9)
+    precondition(DomainLayer(name: "Ink", kind: .vectorInk).geometryItem == nil)
+    precondition(PhysicalLength.label(points: 72) == "25.4 mm")
+
+    var history = try DomainHistory(document: document)
+    try history.execute([.addLayer(pageID, line), .addLayer(pageID, circle)])
+    let built = history.document
+    // Adjust: lengthen the line to 50 mm and the circle to 25 mm, keeping centre and direction.
+    var page = built.pages[0]
+    for index in page.layers.indices where page.layers[index].id == line.id { page.layers[index].setMeasured(millimetres: 50) }
+    for index in page.layers.indices where page.layers[index].id == circle.id { page.layers[index].setMeasured(millimetres: 25) }
+    try history.execute([.replacePage(page)])
+    let adjusted = history.document
+    history.undo(); precondition(history.document == built)
+    history.redo(); precondition(history.document == adjusted)
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try DomainPackage(root: root).save(adjusted)
+    let reopened = try DomainPackage(root: root).load()
+    precondition(reopened == adjusted)
+
+    let svg = String(decoding: GeometrySVG.data(reopened.pages[0]), as: UTF8.self)
+    func number(after marker: String, in text: String) -> Double? {
+        guard let range = text.range(of: marker) else { return nil }
+        let digits = text[range.upperBound...].prefix { "-0123456789.".contains($0) }
+        return Double(digits)
+    }
+    guard let widthMM = number(after: "width=\"", in: svg), let viewWidth = number(after: "viewBox=\"0 0 ", in: svg)
+    else { fatalError("SVG has no physical size") }
+    let mmPerUnit = widthMM / viewWidth
+    precondition(abs(mmPerUnit - 25.4 / 72) < 1e-6)
+    let groups = svg.components(separatedBy: "<g ").dropFirst()
+    guard let lineGroup = groups.first(where: { $0.contains("<path") }),
+          let circleGroup = groups.first(where: { $0.contains("<ellipse") }) else { fatalError("fixture not exported") }
+    guard let pathStart = lineGroup.range(of: "d=\"M ") else { fatalError("line path missing") }
+    let coordinates = lineGroup[pathStart.upperBound...].prefix { $0 != "\"" }
+        .split(separator: " ").compactMap { Double($0) }
+    precondition(coordinates.count == 4)
+    let scale = number(after: "scale(", in: lineGroup) ?? 1
+    let rotation = number(after: "rotate(", in: lineGroup) ?? 0
+    let length = hypot(coordinates[2] - coordinates[0], coordinates[3] - coordinates[1]) * scale * mmPerUnit
+    precondition(abs(length - 50) < tolerance && abs(rotation - 30) < 1e-9)
+    guard let rx = number(after: "rx=\"", in: circleGroup), let ry = number(after: "ry=\"", in: circleGroup)
+    else { fatalError("circle radius missing") }
+    let circleScale = number(after: "scale(", in: circleGroup) ?? 1
+    precondition(abs(2 * rx * circleScale * mmPerUnit - 25) < tolerance && abs(2 * ry * circleScale * mmPerUnit - 25) < tolerance)
+    print("PASS: calibration fixture built, adjusted, undone, reopened and measured in exported SVG within 0.01 mm")
+}
+try calibrationFixtureTest()
