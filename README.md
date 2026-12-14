@@ -48,7 +48,7 @@ swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/main.swift -o /
 
 ## Continuous integration
 
-Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow**, or a commit message containing `[simulator]`.
+Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow** with *Also run the iPad simulator suite* ticked, or a commit message containing `[simulator]`. A manual run without it uploads to TestFlight after the quick checks.
 
 | Job | Runner | Checks |
 |---|---|---|

@@ -66,7 +66,7 @@ Secrets are encrypted by GitHub, are never printed in logs, and are not availabl
 
 ## 7. First upload
 
-Push any app change, or on GitHub open **Actions** → **Build** → **Run workflow**. The TestFlight job runs after the tests (about 30 minutes) and reports the build number, for example `0.2.0 (97.41.1)`: the package build number, the CI run and the attempt. Apple then processes the build, usually within 30 minutes, and TestFlight installs it.
+Push any app change, or on GitHub open **Actions** → **Build** → **Run workflow**. The TestFlight job runs after the tests (about 10 minutes; add about 25 if the simulator suite is ticked or the commit message contains `[simulator]`) and reports the build number, for example `0.2.0 (97.41.1)`: the package build number, the CI run and the attempt. Apple then processes the build, usually within 30 minutes, and TestFlight installs it.
 
 Until the four secrets exist, the TestFlight job only reports that it is not configured.
 

@@ -7,9 +7,14 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      simulator:
+        description: Also run the iPad simulator suite (about 25 minutes) before any TestFlight upload
+        type: boolean
+        default: false
 
 concurrency:
-  # A new push replaces an older push run; manual runs (with the simulator suite) are kept.
+  # A new push replaces an older push run; manual runs are kept.
   group: build-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
@@ -88,7 +93,7 @@ jobs:
     name: iPad simulator tests
     # About 25 minutes, so not on every push: run it from Actions → Build → Run workflow,
     # or put [simulator] in a commit message.
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[simulator]')
+    if: (github.event_name == 'workflow_dispatch' && inputs.simulator) || contains(github.event.head_commit.message, '[simulator]')
     runs-on: macos-15
     timeout-minutes: 80
     steps:
