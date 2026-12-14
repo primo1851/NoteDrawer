@@ -2019,11 +2019,10 @@ func searchCorpusTest() throws {
     herbal.pages[0].layers = [.vectorInk(), note]
     herbal.pages[0].tags = ["roots"]
     var ledger = DomainDocument(); ledger.title = "Ledger"
-    try package(herbal.id).save(herbal); try package(ledger.id).save(ledger)
     // Handwriting recorded against the current artwork is searchable from the saved record.
     var ink = VectorInkArtwork(); ink.strokes = [VectorInkStroke(samples: [VectorInkSample(x: 1, y: 2, radius: 1), VectorInkSample(x: 8, y: 3, radius: 1)], rgba: [0, 0, 0, 1])]
     ledger.pages[0].layers = [.vectorInk()]; ledger.pages[0].layers[0].payload = try JSONEncoder().encode(ink)
-    try package(ledger.id).save(ledger)
+    try package(herbal.id).save(herbal); try package(ledger.id).save(ledger)
     try package(ledger.id).recognitionStore.save(RecognitionRecord(fingerprint: fingerprint(ledger.pages[0])!, text: "Três moedas de prata", language: "Portuguese"), page: ledger.pages[0].id)
 
     // Page and layer entries carry their page name, so a page-name query finds that one page.
