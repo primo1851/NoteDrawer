@@ -53,6 +53,8 @@ Verify real page creation, sections, outline, thumbnails, reorder, duplicate, bo
 
 **Accept when** three pages with different paper and setup choices survive reorder, undo, section moves, save and reopen, and a backup round trip. Cover the inherited setup and an explicitly chosen template.
 
+**Source audit, 14 December 2026 (build 97).** Every Add page entry point (toolbar, page menu, thumbnail rail, Page only, empty-notebook prompt, paper templates) goes through one path. Its paper rules now live in the domain (`DomainDocument.newPage(following:layers:template:image:)`): the previous page's paper and section, then the notebook's default setup and its nib, then an explicit template. Section moves regroup pages without changing the notebook sequence, and removing a section unfiles its pages in place. Gap fixed: **Duplicate page** added the copy at the end of the notebook; it now lands right after the original (`DomainCommand.insertPage`), with new layer and stroke IDs and without a second bookmark. Covered by `pageOrganizationTest` in the domain harness (four pages with inherited, setup and template paper through reorder, undo, redo, section moves, duplicate, save, reopen and a backup round trip). Thumbnails, reorder by drag and texture controls still need iPad checks.
+
 ### GRI-603 · Complete layout, canvas, and viewport
 **Story · P0 · Depends on GRI-602 · Reuses GRI-303**
 

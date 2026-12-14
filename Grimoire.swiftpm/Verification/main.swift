@@ -1826,3 +1826,102 @@ func notebookCopyTest() throws {
     print("PASS: notebook copy names, rename rules, independent copies with remapped links, rename of saved notebooks")
 }
 try notebookCopyTest()
+
+func pageOrganizationTest() throws {
+    // GRI-602: pages with different paper and setup survive reorder, undo, section moves,
+    // duplication, save and reopen, and a backup round trip.
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let studies = NotebookSection(name: "Studies"), finals = NotebookSection(name: "Finals")
+    var doc = DomainDocument(); doc.title = "Uncial practice"
+    doc.sections = [studies, finals]
+    var ruling = CalligraphyRuling(); ruling.xHeight = 4; ruling.slant = 0
+    doc.pages[0].name = "Alphabet"; doc.pages[0].sectionID = studies.id
+    doc.pages[0].paperStyle = "Ruled"; doc.pages[0].paperSpacing = 28; doc.pages[0].ruling = ruling
+    doc.pages[0].layers = [.vectorInk()]
+    var history = try DomainHistory(document: doc)
+    let first = history.document.pages[0]
+
+    // 1. Inherited: Add page copies the previous page's paper and section, not its content.
+    let inherited = history.document.newPage(following: first, layers: [.vectorInk()])
+    precondition(inherited.setupNib == nil && inherited.page.paperStyle == "Ruled" && inherited.page.paperSpacing == 28)
+    precondition(inherited.page.ruling == ruling && inherited.page.sectionID == studies.id && inherited.page.links == nil)
+    var second = inherited.page; second.name = "Words"
+    try history.execute([.addPage(second), .selectPage(second.id)])
+
+    // 2. Named setup as the notebook default: its paper and nib win over the previous page.
+    var gridPage = DomainPage(); gridPage.paperStyle = "Grid"; gridPage.paperSpacing = 20
+    var setupRuling = CalligraphyRuling(); setupRuling.nibWidth = 5
+    gridPage.ruling = setupRuling
+    var nibLayer = DomainLayer.vectorInk(); nibLayer.brushSize = 7
+    let setup = ManuscriptSetup(name: "Broad nib on grid", page: gridPage, pen: nibLayer, color: [0.6, 0.1, 0.1, 1])
+    var withSetup = history.document; withSetup.setups = [setup]; withSetup.defaultSetupID = setup.id
+    try history.execute([.restoreDocument(withSetup)])
+    let fromSetup = history.document.newPage(following: second, layers: [.vectorInk()])
+    precondition(fromSetup.page.paperStyle == "Grid" && fromSetup.page.paperSpacing == 20 && fromSetup.page.ruling == setupRuling)
+    precondition(fromSetup.page.layers.count == 1 && fromSetup.page.layers[0].id == fromSetup.setupNib)
+    precondition(fromSetup.page.layers[0].brushSize == 7 && fromSetup.page.layers[0].fromManuscriptSetup == true)
+    var third = fromSetup.page; third.name = "Heading"; third.bookmarked = true
+    try history.execute([.addPage(third)])
+
+    // 3. Explicit template: chosen paper and background replace the setup's paper; the nib stays.
+    let template = history.document.newPage(following: third, layers: [], template: PaperPreset(style: "Dotted", spacing: 18), image: Data([9, 9]))
+    precondition(template.page.paperStyle == "Dotted" && template.page.paperSpacing == 18 && template.page.paperBackground == Data([9, 9]))
+    precondition(template.setupNib != nil && template.page.sectionID == studies.id)
+    var fourth = template.page; fourth.name = "Border"
+    try history.execute([.addPage(fourth)])
+    let created = history.document.pages
+    precondition(created.map(\.name) == ["Alphabet", "Words", "Heading", "Border"])
+
+    // Reorder, then undo and redo: order changes only on request and comes back exactly.
+    try history.execute([.reorderPages(fourth.id, first.id)])
+    precondition(history.document.pages.map(\.name) == ["Border", "Alphabet", "Words", "Heading"])
+    history.undo(); precondition(history.document.pages == created)
+    history.redo(); precondition(history.document.pages.map(\.name) == ["Border", "Alphabet", "Words", "Heading"])
+
+    // Section moves change grouping, never the page sequence used for turns and export.
+    let sequence = history.document.pages.map(\.id)
+    var moved = history.document.pages.first { $0.id == third.id }!; moved.sectionID = finals.id
+    try history.execute([.replacePage(moved)])
+    precondition(history.document.pages.map(\.id) == sequence)
+    precondition(history.document.pages.filter { $0.sectionID == finals.id }.map(\.name) == ["Heading"])
+    history.undo(); precondition(history.document.pages.first { $0.id == third.id }?.sectionID == studies.id)
+    history.redo()
+
+    // Duplicate lands right after its original with new IDs, unbookmarked, same paper and section.
+    let original = history.document.pages.first { $0.id == third.id }!
+    let copy = original.duplicated()
+    try history.execute([.insertPage(copy, after: original.id)])
+    let names = history.document.pages.map(\.name)
+    precondition(names == ["Border", "Alphabet", "Words", "Heading", "Heading copy"])
+    precondition(copy.id != original.id && copy.layers.map(\.id) != original.layers.map(\.id) && copy.layers.count == original.layers.count)
+    precondition(copy.bookmarked == nil && original.hasBookmark && copy.paperStyle == "Grid" && copy.sectionID == finals.id)
+    var orphan = DomainPage(); orphan.name = "Orphan"
+    try history.execute([.insertPage(orphan, after: UUID())])
+    precondition(history.document.pages.last?.id == orphan.id)
+    try history.execute([.removePage(orphan.id)])
+
+    // Removing a section unfiles its pages and keeps them in place.
+    var unfiled = history.document; unfiled.removeSection(finals.id)
+    try history.execute([.restoreDocument(unfiled)])
+    precondition(history.document.pages.map(\.name) == names && history.document.pages.allSatisfy { $0.sectionID != finals.id })
+
+    // Save, reopen, then a backup round trip.
+    let finalDocument = history.document
+    let books = root.appendingPathComponent("Books")
+    let package = DomainPackage(root: books.appendingPathComponent(finalDocument.id.uuidString + ".grimoire"))
+    try package.save(finalDocument)
+    let reopened = try package.load()
+    precondition(reopened == finalDocument)
+    let backup = root.appendingPathComponent("Backup"), restored = root.appendingPathComponent("Restored")
+    try PortableBackup.make(at: backup, notebooks: books, archives: root.appendingPathComponent("A"), brushes: root.appendingPathComponent("B"))
+    let report = try PortableBackup.restore(from: backup, notebooks: restored, archives: root.appendingPathComponent("A2"), brushes: root.appendingPathComponent("B2"))
+    precondition(report.contains("0 failed"))
+    let roundTrip = try DomainPackage(root: restored.appendingPathComponent(finalDocument.id.uuidString + ".grimoire")).load()
+    precondition(roundTrip == finalDocument)
+    let papers = roundTrip.pages.map { "\($0.paperStyle ?? "-") \(Int($0.paperSpacing ?? 0))" }
+    precondition(papers == ["Dotted 18", "Ruled 28", "Ruled 28", "Grid 20", "Grid 20"])
+    precondition(roundTrip.defaultSetupID == setup.id && roundTrip.setups == [setup] && roundTrip.sections == [studies])
+    print("PASS: page organization: inherited paper, default setup, explicit template, reorder and undo, section moves keep sequence, duplicate after original, save, reopen and backup")
+}
+try pageOrganizationTest()

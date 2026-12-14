@@ -81,7 +81,7 @@ struct DomainLayer: Codable, Equatable, Identifiable {
     var assetObjectIDs: [UUID: UUID]? = nil
 }
 enum DomainCommand {
-    case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
+    case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
     case setCover(Data?)
     func apply(to document: inout DomainDocument) throws {
         switch self {
@@ -103,6 +103,10 @@ enum DomainCommand {
         case let .renamePage(id, name):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].name = name
         case let .addPage(page): document.pages.append(page)
+        case let .insertPage(page, after):
+            // Lands right after `after`; at the end when that page no longer exists.
+            let i = document.pages.firstIndex { $0.id == after }.map { $0 + 1 } ?? document.pages.endIndex
+            document.pages.insert(page, at: i)
         case let .addLayer(id, layer):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].layers.append(layer)
         case let .removeLayer(id, layer):

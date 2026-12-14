@@ -1001,8 +1001,8 @@ struct DomainWorkspace: View {
     func newPage() { appendPage() }
 
     private func appendPage(template: PaperPreset? = nil, image: Data? = nil) {
-        var next = DomainPage().inheritPaper(from: page)
-        next.sectionID = page.sectionID
+        // Layers for the active tool; paper, section and setup come from DomainDocument.newPage.
+        var next = DomainPage()
         if toolMode == .write {
             if let layer = currentLayer, activeWritingLayer != nil, layer.isWritingBrushLayer,
                let definition = layer.brushDefinition {
@@ -1026,13 +1026,9 @@ struct DomainWorkspace: View {
             next.layers[0].vectorBrushProfile = currentLayer?.vectorBrushProfile
             next.layers[0].brushSize = currentLayer?.kind == .vectorInk ? sizeDraft : 3
         }
-        if let setup = model.document.defaultSetup {
-            next.layers = []
-            let nib = setup.apply(to: &next)
-            writingLayers[next.id] = nib
-        }
-        template?.applying(image, to: &next)
-        model.execute([.addPage(next), .selectPage(next.id)])
+        let created = model.document.newPage(following: page, layers: next.layers, template: template, image: image)
+        if let nib = created.setupNib { writingLayers[created.page.id] = nib }
+        model.execute([.addPage(created.page), .selectPage(created.page.id)])
         closePanels()
     }
     private var notebookSwitcher: some View {
@@ -2976,11 +2972,8 @@ struct DomainWorkspace: View {
     }
 
     private func duplicateCurrentPage() {
-        var copy = page
-        copy.id = UUID()
-        copy.name += " copy"
-        copy.layers = copy.layers.map { cloneLayer($0) }
-        model.execute([.addPage(copy), .selectPage(copy.id)])
+        let copy = page.duplicated()
+        model.execute([.insertPage(copy, after: page.id), .selectPage(copy.id)])
         editingPageSettings = false
     }
 
@@ -2993,7 +2986,7 @@ struct DomainWorkspace: View {
     }
 
     func movePage(_ delta:Int){model.execute([.movePage(page.id,delta)])}
-    func cloneLayer(_ layer:DomainLayer)->DomainLayer{var copy=layer;copy.id=UUID();copy.detachAsset();copy.children=layer.children.map{cloneLayer($0)};copy.renewVectorIDs();return copy}
+    func cloneLayer(_ layer:DomainLayer)->DomainLayer{layer.cloned()}
     func layerIcon(_ kind:DomainLayerKind)->String {
         switch kind {case .vectorInk:return "pencil.line";case .raster:return "paintbrush.pointed";case .ink:return "pencil.line";case .image:return "photo";case .text:return "textformat";case .geometry:return "square.on.circle";case .vector:return "scribble";case .group:return "folder"}
     }
