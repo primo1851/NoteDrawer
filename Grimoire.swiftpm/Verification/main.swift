@@ -2130,14 +2130,16 @@ func calibrationFixtureTest() throws {
     for index in page.layers.indices where page.layers[index].id == circle.id { page.layers[index].setMeasured(millimetres: 25) }
     try history.execute([.replacePage(page)])
     let adjusted = history.document
-    history.undo(); precondition(history.document == built)
-    history.redo(); precondition(history.document == adjusted)
+    // Undo and redo restore content; each is a new revision so saves are never stale.
+    history.undo(); precondition(history.document.pages == built.pages && history.document.revision > adjusted.revision)
+    history.redo(); precondition(history.document.pages == adjusted.pages)
+    let finished = history.document
 
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
-    try DomainPackage(root: root).save(adjusted)
+    try DomainPackage(root: root).save(finished)
     let reopened = try DomainPackage(root: root).load()
-    precondition(reopened == adjusted)
+    precondition(reopened == finished)
 
     let svg = String(decoding: GeometrySVG.data(reopened.pages[0]), as: UTF8.self)
     func number(after marker: String, in text: String) -> Double? {
@@ -2206,8 +2208,8 @@ func layeredFixtureTest() throws {
     LayerTree.edit(&p.layers, groupID) { $0.opacity = 0.8 }
     try history.execute([.replacePage(p)])
     let grouped = history.document
-    history.undo(); precondition(history.document == beforeFailure)
-    history.redo(); precondition(history.document == grouped)
+    history.undo(); precondition(history.document.pages == beforeFailure.pages)
+    history.redo(); precondition(history.document.pages == grouped.pages)
     let exported = String(decoding: try VectorInkSVG.data(grouped.pages[0]), as: UTF8.self)
     precondition(exported.components(separatedBy: "<path id=\"stroke-").count - 1 == 4)
     precondition(exported.contains("clip-path=\"url(#mask-\(masked.id.uuidString))\"") && exported.contains("opacity=\"0.80000\""))
