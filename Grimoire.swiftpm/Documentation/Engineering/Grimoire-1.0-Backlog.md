@@ -46,6 +46,13 @@ Audit creation, import, duplicate, rename, move, favorites, recents, tabs, folde
 
 **Accept when** a user can leave a zoomed passage, work in another notebook, relaunch, and continue at that passage. Confirm the moved or deleted states, independent copies, and access in compact layout.
 
+**Source audit, 14 December 2026 (build 97).** Present in Beta 39.30: creation with paper and cover, PDF and backup import, folders, favorites, recents, open-notebook tabs (six maximum), covers, Recently Deleted with restore, recovery of a separate copy, and a compact filter menu below 680 points. Added:
+
+- **Last passage across relaunch.** Zoomed passages are stored per notebook by stable notebook and page IDs (`PassageMemory`, at most 200 notebooks) when the viewport settles, the app leaves the foreground, or another notebook opens; a fitted page clears the entry. At launch the passage is restored only if its page is still the notebook's current page, otherwise the page opens fitted. Ink color and the pen, eraser or smudge tool also resume.
+- **Duplicate** and **Rename** in each notebook's actions. A duplicate is an independent copy written to the Library without opening a tab: new identity, internal links remapped to its own pages, fresh revision history, the source's folder, and names that skip existing ones (`Botany copy`, `Botany copy 2`). Rename works for open, cached and closed notebooks and saves a new revision.
+
+Evidence: domain harness `passageMemoryTest`, `toolResumeTest`, `notebookCopyTest`; simulator `test601_PassageResumesAfterRelaunch` (a double-tap zoom changed 19.2% of the page and relaunch reproduced it with 0.0% difference; after returning to fit, relaunch opened fitted), `test601_EraserResumesAfterRelaunch`, `test105_PickSwatchUpdatesInk`, and `test601_LibraryRenamesAndDuplicates` (rename, duplicate, relaunch, then trash only the copy). CI run 49380189571, commit 16f4a5b. Leaving a passage for another notebook and resuming after relaunch on a device, and the compact layout, remain iPad checks.
+
 ### GRI-602 · Finish page organization, paper, and presets
 **Story · P0 · Depends on GRI-500 · Reuses GRI-301 and GRI-302**
 
