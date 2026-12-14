@@ -312,7 +312,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         var findings = unlabeledButtons("Workspace")
         if openPageMenu() { findings += unlabeledButtons("Page menu"); dismissTransientUI() }
         for section in ["Notebook", "View", "Knowledge"] {
-            more.tap()
+            // Like Pages, the More menu can refuse XCUITest's scroll-to-visible; tap its center.
+            tapCenter(more)
             if app.buttons[section].firstMatch.waitForExistence(timeout: 5) {
                 app.buttons[section].firstMatch.tap()
                 settle()
@@ -339,7 +340,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test603_LayoutChoiceSurvivesRelaunch() throws {
         launch()
         func openViewActions() {
-            more.tap()
+            tapCenter(more)
             app.buttons["View"].firstMatch.tap()
             XCTAssertTrue(app.buttons["Two-page spread"].waitForExistence(timeout: 5), "View actions did not open")
         }

@@ -1134,7 +1134,7 @@ struct DomainWorkspace: View {
     }
     private func actionsPanel(_ section:WorkspaceActionsSection)->some View {
         VStack(alignment:.leading,spacing:8){
-            HStack{Text(section.rawValue).font(.headline);Spacer();Button{closePanels()}label:{Image(systemName:"xmark").frame(width:44,height:44)}.buttonStyle(.plain).grimoireTip("Close actions")}
+            HStack{Text(section.rawValue).font(.headline);Spacer();Button{closePanels()}label:{Image(systemName:"xmark").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).grimoireTip("Close actions")}
             HStack(spacing:4){ForEach(WorkspaceActionsSection.allCases){tab in
                 Button{actionsSection=tab;backupActionsExpanded=false}label:{
                     VStack(spacing:4){Image(systemName:tab.symbol).font(.system(size:17));Text(tab.rawValue).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)}
