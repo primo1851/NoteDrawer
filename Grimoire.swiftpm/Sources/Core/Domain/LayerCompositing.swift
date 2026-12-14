@@ -8,6 +8,11 @@ enum LayerCompositing {
         return SIMD4<Float>(result.x,result.y,result.z,destination.w)
     }
     static func luminanceMask(red:UInt8,green:UInt8,blue:UInt8)->UInt8 {
-        UInt8(min(255,max(0,(0.2126*Double(red)+0.7152*Double(green)+0.0722*Double(blue)).rounded())))
+        // Split into typed steps: Xcode 26 times out type-checking the one-line form.
+        let r: Double = 0.2126 * Double(red)
+        let g: Double = 0.7152 * Double(green)
+        let b: Double = 0.0722 * Double(blue)
+        let luminance: Double = (r + g + b).rounded()
+        return UInt8(min(255.0, max(0.0, luminance)))
     }
 }
