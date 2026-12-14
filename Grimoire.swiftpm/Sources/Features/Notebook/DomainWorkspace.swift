@@ -383,9 +383,7 @@ struct DomainWorkspace: View {
     var toolBrush:NativeBrush? { eraseInk ? (activeEraserBrush ?? activeBrush) : (smudgeInk ? (smudgeBrush ?? activeBrush) : activeBrush) }
     func toggleEraser(){smudgeInk=false;eraseInk.toggle();studio=false}
     func rememberColor(){
-        var red:CGFloat=0,green:CGFloat=0,blue:CGFloat=0,alpha:CGFloat=1
-        guard UIColor(inkColor).getRed(&red,green:&green,blue:&blue,alpha:&alpha) else{return}
-        let hex=String(format:"%02X%02X%02X",Int(max(0,min(1,red))*255),Int(max(0,min(1,green))*255),Int(max(0,min(1,blue))*255))
+        guard let hex=currentHex() else{return}
         let next=ToolInteraction.recent(hex,in:colorHistory);if next != colorHistory {colorHistory=next}
     }
     func selectSmudge(_ brush:NativeBrush){smudgeBrush=brush;smudgeSize=brush.settings.size}
@@ -1953,8 +1951,11 @@ struct DomainWorkspace: View {
             HStack {
                 Text("Tap the page to sample a color")
                     .font(.subheadline)
-                Button("Cancel") { pickingColor = false }
-                    .frame(minHeight: ReleaseAppearance.touchTarget)
+                Button { pickingColor = false } label: {
+                    Text("Cancel")
+                        .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
+                        .contentShape(Rectangle())
+                }
             }
             .padding(.horizontal, 12)
             .background(.regularMaterial, in: Capsule())
@@ -2147,7 +2148,7 @@ struct DomainWorkspace: View {
     @State private var paletteName=""
     private var palettes:[NotebookPalette]{(try? JSONDecoder().decode([NotebookPalette].self,from:Data(paletteJSON.utf8))) ?? []}
     private func savePalettes(_ values:[NotebookPalette]){if let bytes=try? JSONEncoder().encode(values){paletteJSON=String(decoding:bytes,as:UTF8.self)}}
-    private func currentHex()->String?{var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0;guard UIColor(inkColor).getRed(&r,green:&g,blue:&b,alpha:&a) else{return nil};return String(format:"%02X%02X%02X",Int(max(0,min(1,r))*255),Int(max(0,min(1,g))*255),Int(max(0,min(1,b))*255))}
+    private func currentHex()->String?{var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0;guard UIColor(inkColor).getRed(&r,green:&g,blue:&b,alpha:&a) else{return nil};return ColorHex.string(red:Double(r),green:Double(g),blue:Double(b))}
     private enum ColorSection: String, CaseIterable, Identifiable {
         case wheel = "Wheel", values = "Values", palettes = "Palettes"
         var id: Self { self }
@@ -2246,7 +2247,7 @@ struct DomainWorkspace: View {
         }
             Text("Saved colors").font(.subheadline.weight(.semibold))
             colorSwatches(recentColors.split(separator: ",").map(String.init))
-        Button("Save current color"){var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;if UIColor(inkColor).getRed(&r,green:&g,blue:&b,alpha:&a){let hex=String(format:"%02X%02X%02X",Int(max(0,min(1,r))*255),Int(max(0,min(1,g))*255),Int(max(0,min(1,b))*255));var list=recentColors.split(separator:",").map(String.init);list.removeAll{$0==hex};list.insert(hex,at:0);recentColors=list.prefix(18).joined(separator:",")}}
+        Button("Save current color"){if let hex=currentHex(){var list=recentColors.split(separator:",").map(String.init);list.removeAll{$0==hex};list.insert(hex,at:0);recentColors=list.prefix(18).joined(separator:",")}}
         }
     }
     func swatch(_ hex:String)->some View {let n=UInt32(hex,radix:16) ?? 0;let c=Color(red:Double((n>>16)&255)/255,green:Double((n>>8)&255)/255,blue:Double(n&255)/255);return Button{inkColor=c}label:{Circle().fill(c).overlay(Circle().strokeBorder(.white.opacity(0.35),lineWidth:1)).frame(height:34)}.buttonStyle(.plain).grimoireTip("#"+hex, detail: "Select this color swatch.")}

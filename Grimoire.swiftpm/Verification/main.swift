@@ -1690,3 +1690,25 @@ func practiceHandTest() throws {
     print("PASS: Medieval practice proportions preserve page preferences and round trip as editable ruling")
 }
 try practiceHandTest()
+
+func colorHexTest() {
+    for value in 0...255 {
+        let double = Double(value) / 255
+        precondition(ColorHex.channel(double) == value)
+        // Float precision, as when a color passes through UIColor on 32-bit paths.
+        precondition(ColorHex.channel(Double(Float(double))) == value)
+        precondition(ColorHex.channel(double - 0.0001) == value && ColorHex.channel(double + 0.0001) == value)
+    }
+    precondition(ColorHex.string(red: Double(0xB9) / 255, green: Double(0x3D) / 255, blue: Double(0x42) / 255) == "B93D42")
+    precondition(ColorHex.string(red: -0.5, green: 1.5, blue: .nan) == "00FF00")
+    var hex = "B93D42"
+    for _ in 0..<20 {
+        let value = UInt32(hex, radix: 16)!
+        hex = ColorHex.string(red: Double(value >> 16 & 255) / 255 - 1e-7,
+                              green: Double(value >> 8 & 255) / 255 - 1e-7,
+                              blue: Double(value & 255) / 255 - 1e-7)
+    }
+    precondition(hex == "B93D42")
+    print("PASS: ink hex rounding, clamping and repeated save without drift")
+}
+colorHexTest()
