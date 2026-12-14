@@ -232,6 +232,8 @@ Prepare app identity and artwork, onboarding or first-run guidance, supported de
 
 **Accept when** the intended release channel has complete, accurate metadata and a tester can independently install, migrate, recover, and report a problem. Any public submission is an explicit release decision.
 
+**Progress, 14 December 2026 (build 97).** Drafted app icon; privacy manifest declaring no tracking and no collected data; no non-exempt encryption; TestFlight upload route and [owner setup](TestFlight-Setup.md). Settings gains **About**: version and build, iPadOS, library size measured off the main thread, a statement that nothing leaves the iPad, the TestFlight feedback route, and **Copy diagnostic summary** (version, iPadOS, iPad model, notebook and Recently Deleted counts, library size; never titles or content), covered by `diagnosticSummaryTest`. First-run guidance, release notes, license review and store metadata remain.
+
 ### GRI-1203 · Ship the approved 1.0 build and handle regressions
 **Task · P0 · Depends on GRI-1201 and GRI-1202**
 

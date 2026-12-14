@@ -2085,3 +2085,25 @@ func guideGeometryTest() {
     print("PASS: calligraphy guide geometry for Textura, Uncial and Carolingian, margins, slant, visibility-independent export")
 }
 guideGeometryTest()
+
+func diagnosticSummaryTest() throws {
+    // GRI-1202: the bug-report summary states facts only, never notebook titles or content.
+    precondition(DiagnosticSummary.size(0) == "0 bytes" && DiagnosticSummary.size(999) == "999 bytes")
+    precondition(DiagnosticSummary.size(1_500) == "1.5 KB" && DiagnosticSummary.size(2_345_678) == "2.3 MB")
+    precondition(DiagnosticSummary.size(7_100_000_000) == "7.1 GB" && DiagnosticSummary.size(-5) == "0 bytes")
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    precondition(DiagnosticSummary.bytes(under: root) == 0)
+    var secret = DomainDocument(); secret.title = "Private diary"
+    try DomainPackage(root: root.appendingPathComponent(secret.id.uuidString + ".grimoire")).save(secret)
+    try fm.createDirectory(at: root.appendingPathComponent("extra"), withIntermediateDirectories: true)
+    try Data(count: 1234).write(to: root.appendingPathComponent("extra/blob.bin"))
+    let measured = DiagnosticSummary.bytes(under: root)
+    precondition(measured > 1234)
+    let summary = DiagnosticSummary(version: "0.2.0", build: "97", system: "iPadOS 18.5", device: "iPad14,8",
+                                    notebooks: 1, recentlyDeleted: 0, libraryBytes: measured)
+    precondition(summary.text.contains("Grimoire 0.2.0 (97)") && summary.text.contains("iPad14,8") && summary.text.contains("Notebooks: 1"))
+    precondition(!summary.text.contains("Private diary"))
+    print("PASS: diagnostic summary sizes, library measurement and no notebook titles")
+}
+try diagnosticSummaryTest()

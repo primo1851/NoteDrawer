@@ -2565,7 +2565,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.hover.help") private var hoverHelpEnabled=true
     private enum SettingsCategory: String, CaseIterable, Identifiable {
         case appearance = "Appearance", drawing = "Drawing", pencil = "Pencil quick actions"
-        case notebook = "Notebook", storage = "Storage"
+        case notebook = "Notebook", storage = "Storage", about = "About"
         var id: Self { self }
         var symbol: String {
             switch self {
@@ -2574,6 +2574,7 @@ struct DomainWorkspace: View {
             case .pencil: "applepencil"
             case .notebook: "book.closed"
             case .storage: "internaldrive"
+            case .about: "info.circle"
             }
         }
     }
@@ -2635,6 +2636,7 @@ struct DomainWorkspace: View {
             case .pencil: pencilSettings
             case .notebook: notebookSettings
             case .storage: storageSettings
+            case .about: aboutSettings
             }
         }.scrollContentBackground(.hidden)
             .frame(maxWidth: 830)
@@ -2734,6 +2736,51 @@ struct DomainWorkspace: View {
         } footer: {
             Text("Portable backup and export are available in the Notebook menu.")
         }.listRowBackground(ReleaseAppearance.panel)
+    }
+
+    @State private var libraryBytes: Int64?
+    private var diagnosticSummary: DiagnosticSummary {
+        let info = Bundle.main.infoDictionary ?? [:]
+        var system = utsname()
+        uname(&system)
+        let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        let trash = (try? NotebookTrash(notebooks: model.root).titles().count) ?? 0
+        return DiagnosticSummary(
+            version: info["CFBundleShortVersionString"] as? String ?? "?",
+            build: info["CFBundleVersion"] as? String ?? "?",
+            system: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+            device: machine.isEmpty ? UIDevice.current.model : machine,
+            notebooks: model.books.count, recentlyDeleted: trash,
+            libraryBytes: libraryBytes ?? 0)
+    }
+
+    private var aboutSettings: some View {
+        let summary = diagnosticSummary
+        return Group {
+            Section {
+                LabeledContent("Version", value: "\(summary.version) (\(summary.build))")
+                LabeledContent("iPadOS", value: summary.system)
+                LabeledContent("Library on this iPad", value: libraryBytes.map(DiagnosticSummary.size) ?? "Measuring…")
+            } header: {
+                Text("Grimoire")
+            } footer: {
+                Text("Notebooks, brushes and settings stay on this iPad. Grimoire has no account and sends nothing over the network.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
+                Button("Copy diagnostic summary", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = summary.text
+                    model.status = "Diagnostic summary copied"
+                }
+            } header: {
+                Text("Report a problem")
+            } footer: {
+                Text("In a TestFlight build, take a screenshot and choose Share Beta Feedback, or open TestFlight and tap Send Beta Feedback. The summary lists the version, iPadOS, iPad model, notebook count and library size, never titles or content; paste it into your report. Back up before reinstalling: Notebook menu, Backup and restore.")
+            }.listRowBackground(ReleaseAppearance.panel)
+        }
+        .task {
+            let root = model.root
+            libraryBytes = await Task.detached(priority: .utility) { DiagnosticSummary.bytes(under: root) }.value
+        }
     }
 
     private var drawingSettings: some View {
