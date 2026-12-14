@@ -1813,6 +1813,8 @@ struct DomainWorkspace: View {
             workspacePageArea
         }
         .ignoresSafeArea(.container, edges: focus ? .all : [])
+        // Fill the home-indicator inset with the desk color; content stays in the safe area.
+        .background(Color(uiColor: ReleaseAppearance.desk).ignoresSafeArea())
         .onChange(of: focus) { _, active in
             if active && !focusHintSeen { showFocusHint = true; focusHintSeen = true }
         }
