@@ -1,5 +1,5 @@
 import os
 
 enum RenderingDiagnostics {
-    static let signposter = OSSignposter(subsystem: "com.grimoire.production", category: "Canvas")
+    static let signposter = OSSignposter(subsystem: "com.primo.grimoire", category: "Canvas")
 }

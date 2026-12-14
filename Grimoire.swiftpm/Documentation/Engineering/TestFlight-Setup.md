@@ -1,21 +1,19 @@
 # TestFlight setup (GRI-501)
 
-Once this is set up, every push to the development branch that changes the app, and passes the domain harness, the device build and the iPad simulator tests, is signed and uploaded to TestFlight. With Automatic Updates on, the iPad installs each new build by itself. Pushes that only change documentation do not upload a build.
+Once this is set up, every push to the development branch that changes the app and passes the domain harness and the device build (and the iPad simulator tests, when they run) is signed and uploaded to TestFlight. With Automatic Updates on, the iPad installs each new build by itself. Pushes that only change documentation do not upload a build.
 
 Everything below works in Safari on the iPad; no Mac is needed. It takes about 20 minutes, once.
 
-## 1. Choose the bundle ID
+## 1. The bundle ID
 
-The bundle ID is the app's permanent identity. Notebooks stay with it across updates, so choose it before the first install. It must be unique across the App Store, so use a reverse domain you control or your own name, for example `com.yourname.grimoire`. The provisional `com.grimoire.production` may already belong to someone else.
-
-The bundle ID is set in two files, `project.yml` (used for TestFlight) and `Grimoire.swiftpm/Package.swift` (used by Swift Playgrounds); keep them the same.
+The bundle ID is the app's permanent identity: notebooks stay with it across updates. Grimoire uses **`com.primo.grimoire`** (chosen 14 December 2026). It is set in two files, `project.yml` (used for TestFlight) and `Grimoire.swiftpm/Package.swift` (used by Swift Playgrounds); keep them the same. Do not change it after the first TestFlight install, or the iPad treats the result as a different app with an empty library.
 
 ## 2. Register the bundle ID
 
 [developer.apple.com/account](https://developer.apple.com/account) → **Certificates, IDs & Profiles** → **Identifiers** → **+** → **App IDs** → **App** → Continue.
 
 - Description: `Grimoire`
-- Bundle ID: **Explicit**, the ID from step 1
+- Bundle ID: **Explicit**, `com.primo.grimoire`
 - Capabilities: leave the defaults
 
 Continue → Register. While you are on this site, open **Membership details** and copy your **Team ID** (10 characters) for step 5.

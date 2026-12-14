@@ -32,7 +32,7 @@ targets:
       base:
         PRODUCT_NAME: Grimoire
         PRODUCT_MODULE_NAME: AppModule
-        PRODUCT_BUNDLE_IDENTIFIER: com.grimoire.production
+        PRODUCT_BUNDLE_IDENTIFIER: com.primo.grimoire
         MARKETING_VERSION: "0.2.0"
         CURRENT_PROJECT_VERSION: "97"
         TARGETED_DEVICE_FAMILY: "2"
@@ -61,7 +61,7 @@ targets:
       - target: Grimoire
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.grimoire.production.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.primo.grimoire.uitests
         TARGETED_DEVICE_FAMILY: "2"
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic

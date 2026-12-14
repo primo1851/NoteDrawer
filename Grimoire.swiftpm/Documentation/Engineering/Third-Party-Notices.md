@@ -11,7 +11,7 @@ Grimoire has **no third-party code dependencies**. `Package.swift` declares no p
 | Resource | Where | Status |
 | --- | --- | --- |
 | App icon | `Sources/Assets.xcassets/AppIcon.appiconset` | Drafted for this project in this repository. |
-| Illustrated covers (Botanical, Alpine, Woodland, Celestial) | `Sources/DesignSystem/IllustratedCover.swift`, embedded JPEG | **Owner to confirm** the covers are original or licensed for distribution, and record the source here. |
+| Illustrated covers (Botanical, Alpine, Woodland, Celestial) | `Sources/DesignSystem/IllustratedCover.swift` | Drawn in code for this project (14 December 2026). They replace embedded JPEG covers that were not the owner's and could not be distributed. |
 | Fonts | none bundled | System fonts only. |
 | Brushes | none bundled | Users import their own; imported files stay on the iPad and are never redistributed by the app. |
 | Test fixtures (`Verification/KritaFixtures`, `Verification/VectorFixtures`, `Verification/Evidence`) | repository only | Not part of the app bundle. |
@@ -22,4 +22,6 @@ Grimoire reads Procreate (`.brush`, `.brushset`) and Krita (`.kpp`, `.bundle`) b
 
 ## Result
 
-No license notices are required in the app for build 97. The one open item is the provenance of the illustrated covers, which only the owner can confirm before a public release.
+No license notices are required in the app for build 97. All bundled artwork is original to the project.
+
+Earlier commits of this public repository still contain the replaced cover JPEGs in their history. Removing them from history means rewriting the branch, which only the owner can decide.
