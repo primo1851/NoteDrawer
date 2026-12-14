@@ -68,9 +68,22 @@ jobs:
         if: steps.changes.outputs.upload == 'true'
         run: |
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
-          printf '%s\n' "$ASC_KEY_P8" > "$key"
-          chmod 600 "$key"
-          grep -q "BEGIN PRIVATE KEY" "$key" || { echo "::error::ASC_KEY_P8 must be the full contents of the .p8 file, including the BEGIN and END lines"; exit 1; }
+          umask 077
+          # Accept the whole .p8 file, or only the key text between its BEGIN and END lines
+          # (an easy mistake when copying on an iPad). The value itself is never printed.
+          if printf '%s' "$ASC_KEY_P8" | grep -q "BEGIN PRIVATE KEY"; then
+            printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$key"
+          else
+            body=$(printf '%s' "$ASC_KEY_P8" | tr -d ' \r\n\t')
+            { echo "-----BEGIN PRIVATE KEY-----"; printf '%s\n' "$body" | fold -w 64; echo "-----END PRIVATE KEY-----"; } > "$key"
+          fi
+          if ! openssl pkey -in "$key" -noout 2>/dev/null; then
+            length=$(printf '%s' "$ASC_KEY_P8" | tr -d ' \r\n\t' | wc -c | tr -d ' ')
+            hint="Paste the whole text of the AuthKey_<Key ID>.p8 file downloaded from App Store Connect."
+            [ "$length" -le 12 ] && hint="It is only $length characters, like a Key ID or Team ID. $hint"
+            echo "::error title=ASC_KEY_P8 is not a private key::The secret has $length characters and is not a readable .p8 key. $hint"
+            exit 1
+          fi
           echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
 
           manifest=Grimoire.swiftpm/Package.swift
