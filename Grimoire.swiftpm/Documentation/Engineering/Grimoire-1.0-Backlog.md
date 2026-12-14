@@ -87,6 +87,8 @@ Audit manual and automatic recognition, language settings, search indexing, corr
 
 **Accept when** handwriting from the test languages can be recognized, corrected, searched, and inserted offline, and rapid page edits cannot publish stale results into a different page.
 
+**Source audit, 14 December 2026 (build 97).** On-device Vision recognition in English, Portuguese or both, per page or for the whole notebook, with cancel; automatic indexing waits until the Pencil is idle and only for the open page. Every result is saved against a fingerprint of the page's handwriting artwork (names, paper, tags and links excluded) and re-checked after recognition, so an edit or page change discards it instead of publishing stale text; search uses a record only while the fingerprint still matches (`searchCorpusTest`). Corrections save to the index; *Add as editable text layer* keeps the original ink. Empty pages, unsupported languages and render failures have their own messages. Gap fixed: opening another notebook during *Index all pages* counted every remaining page as failed; the batch now stops and says why, and a removed page counts as skipped. Recognition quality per language needs device samples.
+
 ### GRI-703 · Validate Apple Pencil and touch controls
 **Story · P0 · Depends on GRI-603 and GRI-701**
 

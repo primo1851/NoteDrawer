@@ -164,7 +164,9 @@ private enum HandwritingVision {
             var indexed = 0, skipped = 0, failed = 0
             for (i,id) in ids.enumerated() {
                 if Task.isCancelled { message = "Cancelled after \(indexed) indexed pages."; return }
-                guard model.document.id == notebookID, let source = model.document.pages.first(where:{$0.id == id}), let hash = source.handwritingFingerprint else { failed += 1; continue }
+                // Another notebook opened: stop rather than count every remaining page as failed.
+                guard model.document.id == notebookID else { message = "Stopped after \(indexed) indexed pages: another notebook was opened."; return }
+                guard let source = model.document.pages.first(where:{$0.id == id}), let hash = source.handwritingFingerprint else { skipped += 1; continue }
                 message = "Recognizing page \(i+1) of \(ids.count)…"
                 if all, store.load(id,fingerprint:hash)?.language == chosenLanguage { skipped += 1; continue }
                 do {
