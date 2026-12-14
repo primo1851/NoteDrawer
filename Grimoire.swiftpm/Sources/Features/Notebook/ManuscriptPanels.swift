@@ -91,6 +91,10 @@ import PhotosUI
     @ObservedObject var model: WorkspaceModel
     let current: UUID
     let open: (UUID) -> Void
+    /// Opens Connections on the named tab ("Links" or "Graph") after the outline closes.
+    var openConnections: ((String) -> Void)? = nil
+    /// Returns to the passage before the last followed link; nil when there is none.
+    var backToPassage: (() -> Void)? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var collapsed = Set<UUID>()
     @State private var name = ""
@@ -103,11 +107,22 @@ import PhotosUI
     }
     private func rows(in section: UUID?) -> some View {
         ForEach(model.document.pages.filter { $0.sectionID == section }) { page in
+            let number = (model.document.pages.firstIndex { $0.id == page.id } ?? 0) + 1
             HStack {
                 Button { open(page.id); dismiss() } label: {
-                    Label(page.name, systemImage: page.hasBookmark ? "bookmark.fill" : "doc")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }.buttonStyle(.plain)
+                    HStack(spacing: 10) {
+                        Text("\(number)")
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .frame(minWidth: 28, alignment: .trailing)
+                        Label(page.name, systemImage: page.hasBookmark ? "bookmark.fill" : "doc")
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Page \(number), \(page.name)")
+                .accessibilityValue(page.hasBookmark ? "Bookmarked" : "")
                 if page.id == current { Image(systemName: "checkmark").accessibilityLabel("Current page") }
                 Menu("Move") {
                     Button("Unfiled") { move(page, to: nil) }
@@ -163,7 +178,20 @@ import PhotosUI
                         }
                     }
                 }.onAppear { proxy.scrollTo(current, anchor: .center) }
-            }.navigationTitle("Notebook outline").toolbar { Button("Done") { dismiss() } }
+            }.navigationTitle("Notebook outline").toolbar {
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    if let backToPassage {
+                        Button("Back to previous passage", systemImage: "arrow.uturn.left") { dismiss(); backToPassage() }
+                    }
+                    if let openConnections {
+                        Menu("Connections", systemImage: "link") {
+                            Button("Links and backlinks", systemImage: "link") { dismiss(); openConnections("Links") }
+                            Button("Graph", systemImage: "point.3.connected.trianglepath.dotted") { dismiss(); openConnections("Graph") }
+                        }
+                    }
+                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
                 .alert("Rename section", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                     TextField("Name", text: $newName)
                     Button("Save") {

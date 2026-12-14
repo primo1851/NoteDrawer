@@ -686,6 +686,8 @@ struct DomainWorkspace: View {
     private var menuOpacityBinding:Binding<Double> {Binding(get:{ToolInteraction.menuOpacity(menuOpacity,reduceTransparency:false)},set:{menuOpacity=ToolInteraction.menuOpacity($0,reduceTransparency:false)})}
     @State private var settingsOpen=false
     @AppStorage("grimoire.page.rail") private var showPageRail=false
+    /// Interface preference only: shows a Guides shortcut in the toolbar. Guide visibility stays a page edit.
+    @AppStorage("grimoire.guides.pinned") private var guidesPinned=false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var maskPhoto:PhotosPickerItem?
     @State private var layerDetails=false
@@ -712,6 +714,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.layers.dock") private var dockLayersInLandscape = true
     @State private var showingSetups = false
     @State private var showingOutline = false
+    @State private var connectionsCategory = "Links"
     @State private var pageOnlyMenu = false
     @State private var showFocusHint = false
     @AppStorage("grimoire.pageOnlyHintSeen") private var focusHintSeen = false
@@ -1031,7 +1034,7 @@ struct DomainWorkspace: View {
                         actionHeading("Find and connect")
                         actionRow("Search all notebooks","magnifyingglass"){searching=true}
                         actionRow("Recognize handwriting","text.viewfinder"){recognizing=true}
-                        actionRow("Connections and tags","point.3.connected.trianglepath.dotted"){connected=true}
+                        actionRow("Connections and tags","point.3.connected.trianglepath.dotted"){connectionsCategory="Links";connected=true}
                         actionRow("Reusable assets","square.stack"){assetsOpen=true}
                 }
                 }.padding(.horizontal,2)
@@ -1108,10 +1111,12 @@ struct DomainWorkspace: View {
         }
     }
 
-    private var guidesTool: some View {
+    private var guidesTool: some View { guidesButton(labeled: true) }
+
+    private func guidesButton(labeled: Bool) -> some View {
         let visible = page.ruling?.visible == true
         return Button(action: toggleGuides) {
-            ReleaseToolLabel(symbol: "ruler", title: "Guides", selected: visible)
+            ReleaseToolLabel(symbol: "ruler", title: labeled ? "Guides" : nil, selected: visible)
         }
         .buttonStyle(.plain)
         .grimoireTip("Guides", detail: "Show or hide calligraphy guides.")
@@ -1302,7 +1307,7 @@ struct DomainWorkspace: View {
             Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
             Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
             Button("Edit calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
-            Button("Links and backlinks", systemImage: "link") { closePanels(); connected = true }
+            Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
             if !returnTrail.isEmpty {
                 Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
             }
@@ -1418,6 +1423,7 @@ struct DomainWorkspace: View {
                 eraserTool
                 workspaceUndoTool
                 colorsTool
+                if guidesPinned { guidesButton(labeled: false) }
                 workspacePagesMenu
                 addPageTool(labeled: false)
                 moreTools
@@ -1441,6 +1447,7 @@ struct DomainWorkspace: View {
                 eraserTool
                 workspaceUndoTool
                 colorsTool
+                if guidesPinned { guidesButton(labeled: false) }
             }.fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: 0) {
@@ -1471,7 +1478,15 @@ struct DomainWorkspace: View {
             Button("Notebook outline") { closePanels(); showingOutline = true }
             Button("Page setup") { closePanels(); showingSetups = true }
             Button(page.ruling?.visible == true ? "Hide guides" : "Show guides", action: toggleGuides)
+            Button(guidesPinned ? "Unpin guides" : "Pin guides to toolbar",
+                   systemImage: guidesPinned ? "pin.slash" : "pin") { guidesPinned.toggle() }
             Button("Edit guides") { closePanels(); editingRuling = true }
+            Button(writingMode ? "Close writing zoom" : "Writing zoom", systemImage: "magnifyingglass",
+                   action: toggleWritingZoom)
+            if !returnTrail.isEmpty {
+                Divider()
+                Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
+            }
         } label: {
             Text("\(pageIndex + 1)/\(model.document.pages.count)")
                 .font(.caption.monospacedDigit())
@@ -1703,7 +1718,19 @@ struct DomainWorkspace: View {
                 })
             }
             .sheet(isPresented: $showingOutline) {
-                NotebookOutlinePanel(model: model, current: page.id, open: selectPage)
+                NotebookOutlinePanel(
+                    model: model, current: page.id, open: selectPage,
+                    openConnections: { category in
+                        // Present Connections after the outline sheet has finished closing.
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+                            connectionsCategory = category
+                            connected = true
+                        }
+                    },
+                    backToPassage: returnTrail.isEmpty ? nil : {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { returnToPassage() }
+                    }
+                )
             }
             .sheet(isPresented: $editingRuling) {
                 CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling()) { ruling in
@@ -1724,7 +1751,8 @@ struct DomainWorkspace: View {
                 }
             }
             .sheet(isPresented: $connected, onDismiss: revealLinkedObject) {
-                ConnectionsPanel(model: model, pageID: page.id, openPage: followPage, onOpenObject: followObject).grimoireHoverHost()
+                ConnectionsPanel(model: model, pageID: page.id, openPage: followPage, onOpenObject: followObject,
+                                 initialCategory: connectionsCategory).grimoireHoverHost()
             }
             .sheet(isPresented: $assetsOpen) {
                 ReusableAssetsPanel(model: model, pageID: page.id, selected: active, onInsert: { selected = $0 })
@@ -1901,6 +1929,31 @@ struct DomainWorkspace: View {
                     Text(smudgeInk ? "Strength" : "Opacity")
                 }
                 Toggle("Show painting controls on canvas", isOn: $showSidebar)
+                if showSidebar {
+                    Picker("Painting controls side", selection: $rightControls) {
+                        Text("Left").tag(false)
+                        Text("Right").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityHint("Choose the side that suits your drawing hand.")
+                }
+                if let brush = toolBrush {
+                    Section("Brush") {
+                        HStack(spacing: 12) {
+                            BrushSwatch(source: .native(brush), width: min(toolSize, 18), opacity: toolOpacity,
+                                        placeholder: Image(systemName: "paintbrush.pointed"))
+                                .frame(width: 96, height: 40)
+                                .accessibilityHidden(true)
+                            Text(brush.name).font(.subheadline)
+                        }
+                        .accessibilityElement(children: .combine)
+                        Button("Brush Library and Studio", systemImage: "paintbrush.pointed") {
+                            showingToolControls = false
+                            // Open the panel once the sheet has closed.
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { openBrushLibrary(for: toolMode) }
+                        }
+                    }
+                }
             }
             .navigationTitle("Tool controls")
             .navigationBarTitleDisplayMode(.inline)
