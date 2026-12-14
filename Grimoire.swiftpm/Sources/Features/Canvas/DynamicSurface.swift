@@ -46,6 +46,16 @@ struct ReadingPosition {
 @MainActor final class ReadingPositionBridge {
     weak var surface: DynamicSurface?
     var pending: ReadingPosition?
+    /// Called shortly after the viewport stops changing, so the passage can be saved (GRI-601).
+    var settled: (() -> Void)?
+}
+
+/// A page viewport worth remembering across launches. Whole-page fit is not stored, so a
+/// fitted page keeps its own resize behavior when it reopens.
+enum ViewportMemory {
+    case unavailable
+    case fitted
+    case custom(ReadingPosition)
 }
 
 final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
@@ -56,6 +66,19 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         let center = paper.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self)
         return ReadingPosition(pageID: id, center: center, scale: scale, angle: angle)
     }
+    func persistentViewport(for id: UUID) -> ViewportMemory {
+        guard let position = captureReadingPosition(for: id) else { return .unavailable }
+        return !hasCustomViewport && fittedLine == nil ? .fitted : .custom(position)
+    }
+
+    private var settleWork: DispatchWorkItem?
+    private func viewportDidSettle() {
+        settleWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.readingPosition?.settled?() }
+        settleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6, execute: work)
+    }
+
     func restoreReadingPosition() {
         guard let position = readingPosition?.pending, pageID == position.pageID, bounds.width > 0,
               bounds.height > 0, lastBounds == bounds else { return }
@@ -304,6 +327,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         return InteractivePreview.pixels(full:full,logicalWidth:Double(paper.bounds.width),logicalHeight:Double(paper.bounds.height),zoom:Double(scale),displayScale:Double(window?.screen.scale ?? traitCollection.displayScale))
     }
     private func refreshPreviewResolution(){
+        viewportDidSettle()
         if effectsPage != nil{refreshEffectsPreview()}
         guard let full=previewBudget else{return}
         let px=interactiveTarget(full)
@@ -420,7 +444,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         revealObject(pendingObjectFocus)
         restoreReadingPosition()
     }
-    private func reset(){fittedLine=nil;hasCustomViewport=false;guard paper.bounds.width>0,paper.bounds.height>0,bounds.width>0,bounds.height>0 else{return};scale=min(bounds.width/paper.bounds.width,bounds.height/paper.bounds.height)*(embedded ? 1 : 0.96);angle=0;paper.center=CGPoint(x:bounds.midX,y:bounds.midY);apply();applyWritingWindow();previous=nil;refreshPreviewResolution()}
+    private func reset(){fittedLine=nil;hasCustomViewport=false;viewportDidSettle();guard paper.bounds.width>0,paper.bounds.height>0,bounds.width>0,bounds.height>0 else{return};scale=min(bounds.width/paper.bounds.width,bounds.height/paper.bounds.height)*(embedded ? 1 : 0.96);angle=0;paper.center=CGPoint(x:bounds.midX,y:bounds.midY);apply();applyWritingWindow();previous=nil;refreshPreviewResolution()}
     private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
     func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
         showsNibDirection = !eraseInk && !smudgeInk

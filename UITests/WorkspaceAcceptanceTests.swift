@@ -219,6 +219,35 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-601 · Eraser and pen each survive relaunch.")
     }
 
+    func test601_PassageResumesAfterRelaunch() throws {
+        launch()
+        let fitted = pageSnapshot()
+        pageCoordinate(0.5, 0.3).doubleTap()
+        settle(2)
+        let zoomed = pageSnapshot()
+        let zoomChange = zoomed.changedFraction(from: fitted)
+        XCTAssertGreaterThan(zoomChange, 0.02, "Double-tap did not zoom, so resume could not be tested")
+        capture("601-before-relaunch")
+
+        relaunch()
+        settle(1.5)
+        let resumed = pageSnapshot()
+        let drift = resumed.changedFraction(from: zoomed)
+        capture("601-after-relaunch")
+        XCTAssertLessThan(drift, 0.02, "The zoomed passage was not restored after relaunch")
+
+        // Back to whole-page fit; the next launch should open fitted.
+        pageCoordinate(0.5, 0.5).doubleTap()
+        settle(1)
+        if pageSnapshot().changedFraction(from: fitted) > 0.02 { pageCoordinate(0.5, 0.5).doubleTap() }
+        settle(2)
+        relaunch()
+        settle(1.5)
+        let reopened = pageSnapshot().changedFraction(from: fitted)
+        record("GRI-601 · Passage: zoom changed \(String(format: "%.1f", zoomChange * 100))% of the page; after relaunch it differed by \(String(format: "%.1f", drift * 100))%; after returning to fit and relaunching, \(String(format: "%.1f", reopened * 100))% from fitted.")
+        XCTAssertLessThan(reopened, 0.02, "Returning to fit was not remembered")
+    }
+
     // MARK: GRI-203 · Tool controls
 
     func test203_ToolControlsOfferRailSide() throws {

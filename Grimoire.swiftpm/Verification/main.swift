@@ -1729,3 +1729,47 @@ func toolResumeTest() {
     print("PASS: ink and tool resume encoding, extended-range colors, malformed values and default tool")
 }
 toolResumeTest()
+
+func passageMemoryTest() {
+    let book = UUID(), other = UUID(), page = UUID(), removed = UUID()
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let passage = StoredPassage(pageID: page, x: 210.5, y: 388, scale: 2.4, angle: 0.3, updated: now)
+    var store = PassageMemory.remember(passage, for: book, in: [:])
+    let decoded = PassageMemory.decode(PassageMemory.encode(store))
+    precondition(decoded == store)
+    precondition(PassageMemory.passage(for: book, currentPage: page, pages: [page], in: decoded) == passage)
+    // Fallbacks: another page is current, or the page was removed, or the notebook is unknown.
+    precondition(PassageMemory.passage(for: book, currentPage: UUID(), pages: [page], in: decoded) == nil)
+    precondition(PassageMemory.passage(for: book, currentPage: page, pages: [removed], in: decoded) == nil)
+    precondition(PassageMemory.passage(for: other, currentPage: page, pages: [page], in: decoded) == nil)
+    // Independent notebooks.
+    let second = StoredPassage(pageID: page, x: 1, y: 2, scale: 1, angle: 0, updated: now.addingTimeInterval(5))
+    store = PassageMemory.remember(second, for: other, in: store)
+    precondition(store[book] == passage && store[other] == second)
+    // Clearing a fitted notebook, and rejecting invalid values.
+    precondition(PassageMemory.remember(nil, for: book, in: store)[book] == nil)
+    for bad in [StoredPassage(pageID: page, x: .nan, y: 0, scale: 1, angle: 0, updated: now),
+                StoredPassage(pageID: page, x: 0, y: 0, scale: 0, angle: 0, updated: now),
+                StoredPassage(pageID: page, x: 0, y: 0, scale: 1, angle: .infinity, updated: now)] {
+        precondition(!bad.isValid && PassageMemory.remember(bad, for: book, in: [:]).isEmpty)
+    }
+    // Damaged stores degrade to empty or drop only bad entries.
+    precondition(PassageMemory.decode(Data("not json".utf8)).isEmpty && PassageMemory.decode(Data()).isEmpty)
+    let mixed = Data("""
+    {"\(book)":{"pageID":"\(page)","x":1,"y":2,"scale":1.5,"angle":0,"updated":0},
+     "not-a-uuid":{"pageID":"\(page)","x":1,"y":2,"scale":1.5,"angle":0,"updated":0},
+     "\(other)":{"pageID":"\(page)","x":1,"y":2,"scale":-3,"angle":0,"updated":0}}
+    """.utf8)
+    precondition(Array(PassageMemory.decode(mixed).keys) == [book])
+    // Pruning keeps the most recent notebooks.
+    var many: [UUID: StoredPassage] = [:]
+    var newest = UUID()
+    for index in 0...(PassageMemory.limit + 5) {
+        newest = UUID()
+        many = PassageMemory.remember(StoredPassage(pageID: page, x: 0, y: 0, scale: 1, angle: 0,
+                                                    updated: now.addingTimeInterval(Double(index))), for: newest, in: many)
+    }
+    precondition(many.count == PassageMemory.limit && many[newest] != nil)
+    print("PASS: passage memory round trip, independent notebooks, removed-page fallback, invalid values and pruning")
+}
+passageMemoryTest()

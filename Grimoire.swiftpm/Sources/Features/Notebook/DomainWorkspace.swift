@@ -79,8 +79,11 @@ import UniformTypeIdentifiers
         savedRevision=document.revision;tabTitles[document.id]=document.title;storeTabs();status="Opened"
         synchronizeAssets()
     }
+    /// Runs before the open notebook changes, so the view can save where the writer left it.
+    var willSwitchNotebook: (() -> Void)?
     @discardableResult func open(_ id:UUID)->Bool {
         guard id != document.id else{return true}
+        willSwitchNotebook?()
         guard save() else{return false}
         var next=tabs;guard next.open(id) else{status="Close a notebook tab before opening another (six open tabs maximum).";return false}
         do{let h:DomainHistory;if let cached=sessions[id]{h=cached}else{h=try DomainHistory(document:package(id).resumeAfterInterruption().document)};tabs=next;activate(h);return true}catch{status="Open failed; original preserved";return false}
@@ -101,6 +104,7 @@ import UniformTypeIdentifiers
     }
 
     @discardableResult func newBook(title: String = "", paper: String? = nil, cover: Data? = nil) -> Bool {
+        willSwitchNotebook?()
         var doc = DomainDocument()
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { doc.title = name }
@@ -691,6 +695,8 @@ struct DomainWorkspace: View {
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") private var resumeInk = ""
     @AppStorage("grimoire.resume.tool") private var resumeTool = ToolResume.Tool.pen.rawValue
+    @AppStorage("grimoire.resume.passages") private var storedPassages = Data()
+    @State private var passageRestored = false
     @State private var toolStateRestored = false
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var maskPhoto:PhotosPickerItem?
@@ -804,6 +810,47 @@ struct DomainWorkspace: View {
                 smudgeInk = true
             }
         }
+    }
+
+    /// Loads saved passages and queues the current notebook's position for the canvas.
+    /// Falls back to the fitted page when the saved page is no longer current or was removed.
+    private func restorePassageAtLaunch() {
+        guard !passageRestored else { return }
+        passageRestored = true
+        let passages = PassageMemory.decode(storedPassages)
+        libraryPositions = passages.mapValues {
+            ReadingPosition(pageID: $0.pageID, center: CGPoint(x: $0.x, y: $0.y),
+                            scale: CGFloat($0.scale), angle: CGFloat($0.angle))
+        }
+        if PassageMemory.passage(for: model.document.id, currentPage: page.id,
+                                 pages: model.document.pages.map(\.id), in: passages) != nil {
+            readingPosition.pending = libraryPositions[model.document.id]
+            readingPosition.surface?.restoreReadingPosition()
+        }
+        readingPosition.settled = { rememberPassagePosition() }
+        model.willSwitchNotebook = { rememberPassagePosition() }
+    }
+
+    /// Saves the current notebook's passage. Whole-page fit clears it; an unavailable or
+    /// not-yet-restored viewport leaves the saved passage alone.
+    private func rememberPassagePosition() {
+        guard toolStateRestored, readingPosition.pending == nil, let surface = readingPosition.surface else { return }
+        let notebook = model.document.id
+        let stored: StoredPassage?
+        switch surface.persistentViewport(for: page.id) {
+        case .unavailable:
+            return
+        case .fitted:
+            stored = nil
+            libraryPositions[notebook] = nil
+        case .custom(let position):
+            stored = StoredPassage(pageID: position.pageID, x: Double(position.center.x), y: Double(position.center.y),
+                                   scale: Double(position.scale), angle: Double(position.angle), updated: Date())
+            libraryPositions[notebook] = position
+        }
+        let next = PassageMemory.remember(stored, for: notebook, in: PassageMemory.decode(storedPassages))
+        let data = PassageMemory.encode(next)
+        if data != storedPassages { storedPassages = data }
     }
 
     private func storeInk() {
@@ -1658,6 +1705,7 @@ struct DomainWorkspace: View {
             .onAppear {
                 restoreNotebookLayout()
                 restoreInkAndTool()
+                restorePassageAtLaunch()
             }
             .onChange(of: inkColor) { _, _ in storeInk() }
             .onChange(of: eraseInk) { _, _ in storeTool() }
@@ -1874,6 +1922,7 @@ struct DomainWorkspace: View {
             .onChange(of: scenePhase) { _, phase in
                 guard phase != .active else { return }
                 if panelPlacement.isContextual { closePanels() }
+                rememberPassagePosition()
                 model.save()
             }
     }
