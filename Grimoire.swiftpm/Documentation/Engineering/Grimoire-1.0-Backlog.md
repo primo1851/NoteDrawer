@@ -160,6 +160,8 @@ Verify multipage PDF import in order, rotation and crop handling, markup, reopen
 
 **Accept when** a rotated multipage fixture imports in order, can be annotated with Pencil, and exports to a PDF that opens in another viewer with the expected orientation and marks.
 
+**Source audit, 14 December 2026 (build 97).** Import keeps each source page as its own single-page PDF beneath an Annotations layer, in document order, using the crop box and swapping width and height for 90° and 270° rotations; drawing applies the page's own rotation. Limits and messages: 100 pages and 100 MB, unreadable, locked, and a page that cannot be copied. Gap fixed: a PDF whose owner forbids copying passed the lock check and then failed on its first page with a generic message; it is now refused up front with how to save an unrestricted copy. PDFKit is unavailable on Linux, so the rotated multipage fixture, Pencil annotation and viewer check stay on the device or simulator.
+
 ### GRI-1002 · Verify PDF, PNG, SVG, stencil, and guide output
 **Story · P0 · Depends on GRI-704, GRI-803, and GRI-1001**
 

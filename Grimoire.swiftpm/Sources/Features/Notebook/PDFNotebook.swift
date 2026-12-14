@@ -5,12 +5,13 @@ import PDFKit
 // Keep the source page as PDF data, not a flattened image layer. Annotations remain editable.
 @MainActor enum PDFNotebook {
     enum ImportError: LocalizedError {
-        case invalid, limit, locked, page(Int)
+        case invalid, limit, locked, restricted, page(Int)
         var errorDescription: String? {
             switch self {
             case .invalid: return "The file is not a readable PDF."
             case .limit: return "Import supports up to 100 pages and 100 MB of source data."
             case .locked: return "Unlock the PDF before importing it."
+            case .restricted: return "This PDF's security settings do not allow copying its pages. Save an unrestricted copy, for example with Print > Save to Files, and import that."
             case .page(let n): return "Page \(n) could not be imported safely."
             }
         }
@@ -19,6 +20,8 @@ import PDFKit
         guard data.count <= 100_000_000 else {throw ImportError.limit}
         guard let pdf = PDFDocument(data:data) else {throw ImportError.invalid}
         guard !pdf.isLocked else {throw ImportError.locked}
+        // Grimoire keeps each source page as its own PDF; an owner restriction on copying blocks that.
+        guard pdf.allowsCopying else {throw ImportError.restricted}
         guard pdf.pageCount > 0 else {throw ImportError.invalid}
         guard pdf.pageCount <= 100 else {throw ImportError.limit}
         var pages:[DomainPage]=[]
