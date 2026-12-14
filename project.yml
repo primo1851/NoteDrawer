@@ -42,3 +42,29 @@ targets:
           UIInterfaceOrientationLandscapeRight
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+  # Simulator smoke test; not part of the Playgrounds package.
+  GrimoireUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: Grimoire
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.grimoire.production.uitests
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+schemes:
+  Grimoire:
+    build:
+      targets:
+        Grimoire: all
+        GrimoireUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - GrimoireUITests

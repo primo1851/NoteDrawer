@@ -68,10 +68,112 @@ jobs:
             | tee "$RUNNER_TEMP/xcodebuild.log" \
             | grep -E 'error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)|\*\* ' || true
           grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/xcodebuild.log"
+      - name: Summarize compiler warnings
+        if: always()
+        run: |
+          log="$RUNNER_TEMP/xcodebuild.log"
+          test -f "$log" || exit 0
+          grep -E '(^|/)[^ ]+\.swift:[0-9]+:[0-9]+: warning:' "$log" \
+            | sed -E 's#^.*/(Grimoire\.swiftpm/Sources|UITests)/#\1/#' \
+            | sed -E 's#^Grimoire\.swiftpm/##' | sort -u > "$RUNNER_TEMP/warnings.txt" || true
+          count=$(wc -l < "$RUNNER_TEMP/warnings.txt" | tr -d ' ')
+          echo "== WARNINGS ($count) =="
+          cat "$RUNNER_TEMP/warnings.txt"
+          echo "== END WARNINGS =="
+          {
+            echo "### Swift compiler warnings: $count"
+            echo '```'
+            head -200 "$RUNNER_TEMP/warnings.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: xcodebuild-log
           path: ${{ runner.temp }}/xcodebuild.log
+          if-no-files-found: ignore
+
+  ios-simulator:
+    name: iPad simulator launch test
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Choose an iPad simulator
+        run: |
+          xcrun simctl list devices available
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          ipads = [(runtime, d) for runtime, items in devices.items() if "iOS" in runtime
+                   for d in items if d["name"].startswith("iPad")]
+          preferred = [x for x in ipads if "Air" in x[1]["name"]] or ipads
+          runtime, device = sorted(preferred, key=lambda x: x[0])[-1]
+          print(device["udid"])
+          print(device["name"], runtime, file=sys.stderr)
+          ')
+          test -n "$udid"
+          echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
+          xcrun simctl boot "$udid" || true
+          xcrun simctl bootstatus "$udid" -b
+      - name: Run launch test
+        run: |
+          set -o pipefail
+          rm -rf /tmp/grimoire-ui
+          xcodebuild test \
+            -project Grimoire.xcodeproj \
+            -scheme Grimoire \
+            -destination "id=$SIMULATOR_UDID" \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            -resultBundlePath "$RUNNER_TEMP/LaunchTests.xcresult" \
+            | tee "$RUNNER_TEMP/xcodebuild-test.log" \
+            | grep -E 'error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|\*\* |XCTAssert' || true
+          grep -q 'TEST SUCCEEDED' "$RUNNER_TEMP/xcodebuild-test.log"
+      - name: Collect screenshots and crash reports
+        if: always()
+        run: |
+          out="$RUNNER_TEMP/evidence"
+          mkdir -p "$out"
+          cp /tmp/grimoire-ui/* "$out/" 2>/dev/null || true
+          if [ -d "$RUNNER_TEMP/LaunchTests.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/LaunchTests.xcresult" --output-path "$out/xcresult" || true
+          fi
+          find ~/Library/Logs/DiagnosticReports -name 'Grimoire*' -newer "$RUNNER_TEMP/DerivedData" -exec cp {} "$out/" \; 2>/dev/null || true
+          ls -la "$out" "$out/xcresult" 2>/dev/null || true
+          echo "### Simulator evidence" >> "$GITHUB_STEP_SUMMARY"
+          ls "$out" >> "$GITHUB_STEP_SUMMARY"
+          # Small JPEG copies printed to the log, readable without artifact downloads.
+          for png in "$out"/*.png; do
+            [ -f "$png" ] || continue
+            name=$(basename "$png" .png)
+            sips -s format jpeg -s formatOptions 60 -Z 1100 "$png" --out "$RUNNER_TEMP/$name.jpg" >/dev/null
+            echo "== IMAGE $name =="
+            base64 -i "$RUNNER_TEMP/$name.jpg" | tr -d '\n'; echo
+            echo "== END IMAGE =="
+          done
+          for txt in "$out"/*-hierarchy.txt; do
+            [ -f "$txt" ] || continue
+            echo "== HIERARCHY $(basename "$txt") =="
+            head -400 "$txt"
+            echo "== END HIERARCHY =="
+          done
+          for crash in "$out"/*.ips; do
+            [ -f "$crash" ] || continue
+            echo "== CRASH $(basename "$crash") =="
+            head -150 "$crash"
+            echo "== END CRASH =="
+          done
+      - name: Upload simulator evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-evidence
+          path: |
+            ${{ runner.temp }}/evidence
+            ${{ runner.temp }}/xcodebuild-test.log
           if-no-files-found: ignore
