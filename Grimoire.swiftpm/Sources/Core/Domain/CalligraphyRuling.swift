@@ -41,3 +41,36 @@ enum PracticeHand: String, CaseIterable {
         return result
     }
 }
+
+/// One guide line in page points. The canvas and every export draw the same segments.
+struct GuideSegment: Equatable {
+    enum Kind: Equatable { case baseline, light }
+    var kind: Kind
+    var x0: Double, y0: Double, x1: Double, y1: Double
+}
+
+extension CalligraphyRuling {
+    /// Guide lines for a page: per writing line a baseline, the x-height line, ascender and
+    /// descender lines where those exist, and slant lines. Geometry ignores `visible`, so
+    /// hiding guides on screen never changes what "Include calligraphy guides" exports.
+    func segments(width: Double, height: Double) -> [GuideSegment] {
+        let right = width - margin, bottom = height - margin
+        guard valid, right > margin, bottom > margin else { return [] }
+        var result: [GuideSegment] = []
+        let lineHeight = (ascender + xHeight + descender) * nibWidth
+        guard bottom - lineHeight >= margin else { return [] }
+        let offset = lineHeight * tan(slant * .pi / 180)
+        for top in stride(from: margin, through: bottom - lineHeight, by: linePitch) {
+            let base = top + (ascender + xHeight) * nibWidth
+            let waist = top + ascender * nibWidth
+            result.append(GuideSegment(kind: .baseline, x0: margin, y0: base, x1: right, y1: base))
+            result.append(GuideSegment(kind: .light, x0: margin, y0: waist, x1: right, y1: waist))
+            if ascender > 0 { result.append(GuideSegment(kind: .light, x0: margin, y0: top, x1: right, y1: top)) }
+            if descender > 0 { result.append(GuideSegment(kind: .light, x0: margin, y0: top + lineHeight, x1: right, y1: top + lineHeight)) }
+            for x in stride(from: margin + max(0, -offset), through: right - max(0, offset), by: max(24, 8 * nibWidth)) {
+                result.append(GuideSegment(kind: .light, x0: x, y0: top + lineHeight, x1: x + offset, y1: top))
+            }
+        }
+        return result
+    }
+}

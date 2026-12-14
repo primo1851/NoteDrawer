@@ -4,23 +4,10 @@ import UIKit
 extension CalligraphyRuling {
     func paths(in size: CGSize) -> (baseline: CGPath, light: CGPath) {
         let baseline = CGMutablePath(), light = CGMutablePath()
-        let right = Double(size.width) - margin, bottom = Double(size.height) - margin
-        guard valid, right > margin, bottom > margin else { return (baseline, light) }
-        func line(_ path: CGMutablePath, _ x: Double, _ y: Double, _ endX: Double, _ endY: Double) {
-            path.move(to: CGPoint(x: x, y: y))
-            path.addLine(to: CGPoint(x: endX, y: endY))
-        }
-        let height = (ascender + xHeight + descender) * nibWidth
-        let offset = height * tan(slant * .pi / 180)
-        for top in stride(from: margin, through: bottom - height, by: linePitch) {
-            let base = top + (ascender + xHeight) * nibWidth
-            line(baseline, margin, base, right, base)
-            line(light, margin, top + ascender * nibWidth, right, top + ascender * nibWidth)
-            if ascender > 0 { line(light, margin, top, right, top) }
-            if descender > 0 { line(light, margin, top + height, right, top + height) }
-            for x in stride(from: margin + max(0, -offset), through: right - max(0, offset), by: max(24, 8 * nibWidth)) {
-                line(light, x, top + height, x + offset, top)
-            }
+        for segment in segments(width: Double(size.width), height: Double(size.height)) {
+            let path = segment.kind == .baseline ? baseline : light
+            path.move(to: CGPoint(x: segment.x0, y: segment.y0))
+            path.addLine(to: CGPoint(x: segment.x1, y: segment.y1))
         }
         return (baseline, light)
     }

@@ -78,6 +78,8 @@ Audit Textura, Uncial, and Carolingian guide proportions and their editable dime
 
 **Accept when** a writer completes two pages with an imported nib and a custom guide, then reopens and exports with guides on and off. Inspect marks and guide alignment at normal and zoomed scales.
 
+**Source audit, 14 December 2026 (build 97).** Textura (5/2/2), Uncial (4/1/1) and Carolingian (4/3/3) start from x-height, ascender and descender in nib widths, with every dimension editable and validated. Guides travel with the page and its saved setups, Pin guides is an interface preference (GRI-301), and Writing Zoom auto-advance and next-line are covered by the harness. Export draws guides from the page geometry whether or not they are shown on screen, only when *Include calligraphy guides* is on. Guide geometry moved from the canvas into the domain (`CalligraphyRuling.segments`) so the canvas and PDF and PNG export share one tested definition; `guideGeometryTest` checks each hand's line count, first baseline, pitch, margins, slant direction, visibility independence and that invalid or too-small pages draw nothing. Imported and rotating nibs, two written pages, and visual guide alignment at zoom need iPad checks.
+
 ### GRI-702 · Complete offline handwriting recognition and conversion
 **Story · P1 · Depends on GRI-601**
 

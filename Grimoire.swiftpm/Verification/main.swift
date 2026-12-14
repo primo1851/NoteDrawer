@@ -2051,3 +2051,38 @@ func searchCorpusTest() throws {
     print("PASS: search corpus follows edits, rename, stale handwriting, trash and restore, and reports unreadable notebooks")
 }
 try searchCorpusTest()
+
+func guideGeometryTest() {
+    // GRI-701: hand proportions in nib widths; guides stay inside the margins; visibility does not
+    // change export geometry.
+    var base = CalligraphyRuling(); base.nibWidth = 3; base.gap = 3; base.margin = 24
+    let width = 600.0, height = 400.0
+    for hand in PracticeHand.allCases {
+        let ruling = hand.applying(to: base)
+        precondition(ruling.valid && ruling.slant == 0)
+        let segments = ruling.segments(width: width, height: height)
+        let baselines = segments.filter { $0.kind == .baseline }
+        let lineHeight = (ruling.ascender + ruling.xHeight + ruling.descender) * ruling.nibWidth
+        let expected = Int(((height - 24 - lineHeight) - 24) / ruling.linePitch) + 1
+        precondition(baselines.count == expected, "\(hand): \(baselines.count) lines, expected \(expected)")
+        // First baseline sits ascender + x-height nib widths below the top margin; lines repeat at the pitch.
+        precondition(abs(baselines[0].y0 - (24 + (ruling.ascender + ruling.xHeight) * 3)) < 1e-9)
+        precondition(zip(baselines, baselines.dropFirst()).allSatisfy { abs(($1.y0 - $0.y0) - ruling.linePitch) < 1e-9 })
+        precondition(segments.allSatisfy { min($0.x0, $0.x1) >= 24 - 1e-9 && max($0.x0, $0.x1) <= width - 24 + 1e-9 &&
+                                           min($0.y0, $0.y1) >= 24 - 1e-9 && max($0.y0, $0.y1) <= height - 24 + 1e-9 })
+        var hidden = ruling; hidden.visible = false
+        precondition(hidden.segments(width: width, height: height) == segments)
+    }
+    // Pitch in nib widths: Textura 5+2+2 plus gap 3 = 12 nib widths.
+    precondition(PracticeHand.textura.applying(to: base).linePitch == 36 && PracticeHand.uncial.applying(to: base).linePitch == 27)
+    // Slanted guides lean right and stay inside the margins.
+    var slanted = PracticeHand.carolingian.applying(to: base); slanted.slant = 12
+    let lean = slanted.segments(width: width, height: height).filter { $0.y0 != $0.y1 }
+    precondition(!lean.isEmpty && lean.allSatisfy { $0.x1 > $0.x0 && $0.y1 < $0.y0 && $0.x1 <= width - 24 + 1e-9 })
+    // Invalid rulings and pages too small for one line draw nothing rather than stray lines.
+    var invalid = base; invalid.nibWidth = 40
+    precondition(invalid.segments(width: width, height: height).isEmpty)
+    precondition(base.segments(width: 60, height: 60).isEmpty && base.segments(width: width, height: 50).isEmpty)
+    print("PASS: calligraphy guide geometry for Textura, Uncial and Carolingian, margins, slant, visibility-independent export")
+}
+guideGeometryTest()
