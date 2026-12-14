@@ -2,7 +2,7 @@
 
 **Goal.** Ship an offline-first iPad notebook that can replace a daily writing notebook, accommodate serious drawing on the same page, organize linked knowledge, and preserve work through crashes, backups, and updates.
 
-**Baseline.** Beta 39.28, build 93, is the latest packaged baseline recorded here. Its 124 automated regression groups, source parsing, and archive integrity passed. Integrated Apple SDK compilation, behavior on the supported iPads, and performance measurements still require evidence. Earlier prototype results establish feasibility for their own builds. [Product requirements](PRODUCT.md) · [Notebook Kanban](Manuscript-Kanban.md) · [Existing verification targets](VERIFICATION.md)
+**Baseline.** Beta 39.28, build 93, is the latest packaged baseline recorded here. Its 124 automated regression groups, source parsing, and archive integrity passed. Beta 39.30, build 96, compiles with the Apple SDK in CI and passes an iPad simulator launch test; see the [native build record](../../Verification/Beta39.30-NativeBuild.md). Signed builds, behavior on the supported iPads, and performance measurements still require evidence. Earlier prototype results establish feasibility for their own builds. [Product requirements](PRODUCT.md) · [Notebook Kanban](Manuscript-Kanban.md) · [Existing verification targets](VERIFICATION.md)
 
 **Scope.** Cover the approved Grimoire features and the agreed notebook-first interface. Goodnotes informs page navigation and writing flow, Procreate informs immediate tool access and Pencil feedback, Krita informs brush controls and interoperability, and Obsidian informs links and return navigation. Animation, 3D, time-lapse, cloud sync, handwriting reflow, and AI assistance remain deferred. Audio and flashcards remain outside the agreed product scope. Independent brush implementations need format- and feature-level compatibility evidence.
 
@@ -191,7 +191,9 @@ Audit VoiceOver focus and selected state, large text, contrast, reduced motion, 
 **Accept when** the primary writing, color, page, search, export, and recovery flows can be completed with VoiceOver and large text. Split View and both orientations keep the page usable. Visual and interaction evidence is attached for each supported configuration tested.
 
 ### GRI-1105 · Make regression and release builds repeatable
-**Task · P0 · Depends on GRI-502 and GRI-1101**
+**Task · P0 · Depends on GRI-502 and GRI-1101 · In progress**
+
+**Progress.** `.github/workflows/build.yml` runs on every push: the domain harness on Linux, an unsigned Release build for iOS devices with a compiler warning summary, and an iPad simulator launch test that keeps screenshots and the accessibility hierarchy. Archive, signing, package and export fixtures, and performance sampling remain.
 
 Document or automate deterministic domain tests, Apple SDK build and archive, UI smoke tests, representative package and export fixtures, and native performance sampling. Record toolchains, archive hash, source revision, and failure artifacts. Keep test notebooks synthetic or explicitly approved for testing.
 

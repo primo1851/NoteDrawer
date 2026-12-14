@@ -39,7 +39,7 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 **Build cadence.** Complete the standalone beta first and verify an update in place. Then use the same TestFlight app record for interface epic checkpoints and for the E4 candidate. Keep work-in-progress changes in source control and deliver user-facing packages at the epic boundary. Use a replacement build when a fix needs device retesting. Freeze the exact build that passes E4.
 
-P0 issues gate the release. P1 issues cover the remaining interface scope. Any proposal to defer a P1 issue goes in the release record. GRI-502 is in progress with a local Xcode project. GRI-501 still needs Apple build and signing access. GRI-103 through GRI-105 are implemented locally in build 95 and await native verification. GRI-101 has the reported portrait baseline, the code-based tap comparison, and a device fixture. GRI-102 has the updated clickable Figma variants. GRI-201 has a source implementation for shared brush recents awaiting iPad acceptance.
+P0 issues gate the release. P1 issues cover the remaining interface scope. Any proposal to defer a P1 issue goes in the release record. GRI-502 is in review: CI compiles the shared sources natively with the Apple SDK and passes an iPad simulator launch test ([native build record](../../Verification/Beta39.30-NativeBuild.md)). GRI-501 is in progress: Apple Developer Program enrollment started; the bundle ID and upload route remain to be recorded. GRI-103 through GRI-105 are implemented locally in build 95 and await native verification. GRI-101 has the reported portrait baseline, the code-based tap comparison, and a device fixture. GRI-102 has the updated clickable Figma variants. GRI-201 has a source implementation for shared brush recents awaiting iPad acceptance.
 
 ## GRI-100 · Unified toolbar and visible color
 
@@ -96,6 +96,8 @@ In Beta 39.29, build 95, the portrait toolbar centers a dense row of controls wi
 - **Reproduce** by opening a notebook in the unified workspace on an iPad in portrait at standard text size. Compare the toolbar to the available safe-area width and repeat with a long notebook title.
 - **Design and implementation** should distribute notebook navigation, ink tools, and page actions across the usable width with intentional outer insets and space between groups. Give the title room to grow. When space is tight, shorten labels or move secondary page arrows into the page menu before tightening hit targets. Reuse the same toolbar actions and viewport.
 - **Accept when** full-width portrait uses one balanced row at standard text size, with no premature title truncation when space is available. Pen or brush, picker, Eraser, Undo, ink color, page counter, Add page, and More retain at least 44-point hit targets. Verify landscape, narrow Split View, and large text reflow, and confirm that resizing preserves the current page, zoom, and active tool. Attach matched portrait screenshots from the reported and corrected builds.
+
+**Simulator evidence.** The CI launch test on an iPad Air 13-inch (M2) simulator shows one toolbar row in portrait and landscape at standard text size, with the full notebook title. Library, Pen, picker, Eraser, Undo, Ink color, page arrows, page counter and More report 44-point frames, and Add page is 109 by 44 points. This supplements and does not replace the iPad check. [Native build record](../../Verification/Beta39.30-NativeBuild.md)
 
 **Implementation.** Build 96 groups navigation, inking, and page controls. The notebook title can grow, and the intermediate width keeps the title while moving the page arrows into the page menu. The canvas retains a manually adjusted center, scale, and rotation across bounds changes. Whole-page fit, width fit, and Writing Zoom retain their own resize behavior.
 
@@ -221,7 +223,9 @@ Close E4 Q4 once candidate evidence is complete. Record remaining defects, their
 E1 is the first delivery milestone. Start from the archived build 93 source. GRI-403 closes the later interface candidate and does not gate this beta. The deliverable is an independently installed iPad app that can receive updates through TestFlight and open a notebook transferred from Playgrounds. Public App Store submission is a separate release decision.
 
 ### GRI-501 · Establish the Apple build and distribution prerequisites
-**Task · P0 · Release · No issue dependencies**
+**Task · P0 · Release · No issue dependencies · In progress**
+
+**Status, 14 December 2026.** Apple Developer Program enrollment submitted; approval pending. The available Mac runs macOS 11 Big Sur, which cannot run Xcode 15 or later, so it cannot build this package. Proposed upload route for the first TestFlight builds: Swift Playgrounds on the iPad (*Upload to App Store Connect*). Native compile checks run on GitHub-hosted macOS runners. Still to record: registered bundle ID (`com.grimoire.production` is provisional), team ID, a real app icon to replace the Playgrounds placeholder, and the tester route.
 
 Identify the Mac or macOS runner and compatible Xcode version, supported iPadOS target, physical test devices, Apple Developer team, App Store Connect role, and initial TestFlight testers.
 
@@ -230,9 +234,18 @@ Identify the Mac or macOS runner and compatible Xcode version, supported iPadOS 
 - **Accept when** the team, application identity, build environment, test devices, tester route, and signing responsibilities are recorded and the release owner can access the required Apple tooling.
 
 ### GRI-502 · Create a reproducible Xcode iPad app target
-**Task · P0 · Engineering · Local work in progress**
+**Task · P0 · Engineering · Review · Device archive depends on GRI-501**
 
 Build and signing verification depend on GRI-501. The project skeleton uses the existing bundle ID provisionally and shares the Playgrounds sources.
+
+**Implementation.** `project.yml` at the repository root generates `Grimoire.xcodeproj` with XcodeGen over `Grimoire.swiftpm/Sources`, so Playgrounds and Xcode build the same files. The target mirrors `Package.swift`: iPad only, iOS 17, all four orientations, generated Info.plist, Swift 5 language mode. CI reads the version and build number from `Package.swift`. A `GrimoireUITests` target outside the Playgrounds package holds the simulator launch test. Build and test commands are in the repository README. [Native build record](../../Verification/Beta39.30-NativeBuild.md)
+
+| Acceptance check | Result |
+|---|---|
+| Clean checkout builds the native app with the Apple SDK | Pass in CI: Release, `generic/platform=iOS`, unsigned |
+| Launches in an iPad simulator | Pass in CI: launch, landscape rotation and relaunch, with screenshots |
+| Produces a device archive | Pending GRI-501 signing |
+| Playgrounds package still builds from the shared source | Pending a Playgrounds run; the package layout is unchanged |
 
 Create a shared Xcode scheme targeting the Grimoire SwiftUI app entry point. Point the Xcode target and the Playgrounds package at the same app and domain source where practical.
 
