@@ -1,0 +1,2 @@
+# Daily Beta 9
+Completed stroke cache in private Metal texture; active stroke rendered separately so end taper can change. Cache invalidates on restore, clear, extent or drawable size changes. Advanced raster export reuses stamp and erase pipelines with transparent offscreen readback. Export remains limited to 4096 points per dimension, other layer types retain proof behavior. Native iPadOS/Metal compilation and performance not tested; brush fidelity, lasso and incremental persistence remain open. Linux Swift parse and domain regression suite passed.

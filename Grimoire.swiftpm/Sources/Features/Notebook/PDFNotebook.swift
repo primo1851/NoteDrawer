@@ -1,0 +1,80 @@
+import SwiftUI
+import UIKit
+import PDFKit
+
+// Keep the source page as PDF data, not a flattened image layer. Annotations remain editable.
+@MainActor enum PDFNotebook {
+    enum ImportError: LocalizedError {
+        case invalid, limit, locked, page(Int)
+        var errorDescription: String? {
+            switch self {
+            case .invalid: return "The file is not a readable PDF."
+            case .limit: return "Import supports up to 100 pages and 100 MB of source data."
+            case .locked: return "Unlock the PDF before importing it."
+            case .page(let n): return "Page \(n) could not be imported safely."
+            }
+        }
+    }
+    static func make(data: Data, title: String) throws -> DomainDocument {
+        guard data.count <= 100_000_000 else {throw ImportError.limit}
+        guard let pdf = PDFDocument(data:data) else {throw ImportError.invalid}
+        guard !pdf.isLocked else {throw ImportError.locked}
+        guard pdf.pageCount > 0 else {throw ImportError.invalid}
+        guard pdf.pageCount <= 100 else {throw ImportError.limit}
+        var pages:[DomainPage]=[]
+        var total=0
+        for i in 0..<pdf.pageCount {
+            guard let source=pdf.page(at:i), let ref=source.pageRef, let bytes=source.dataRepresentation else {throw ImportError.page(i+1)}
+            let box=ref.getBoxRect(.cropBox)
+            let rotation=((ref.rotationAngle % 360)+360)%360
+            let sideways=rotation==90 || rotation==270
+            var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
+            p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
+            guard p.printDPI != nil else {throw ImportError.page(i+1)}
+            total += bytes.count; guard total <= 100_000_000 else {throw ImportError.limit}
+            p.pdfBackground=bytes; p.layers[0].name="Annotations";pages.append(p)
+        }
+        var doc=DomainDocument();doc.title=title;doc.pages=pages;doc.selectedPageID=pages.first?.id;try doc.validate();return doc
+    }
+    @discardableResult static func draw(_ data:Data, in rect:CGRect, context:CGContext) -> Bool {
+        guard let provider=CGDataProvider(data:data as CFData), let pdf=CGPDFDocument(provider), let p=pdf.page(at:1) else{return false}
+        context.saveGState();context.clip(to:rect);context.setFillColor(UIColor.white.cgColor);context.fill(rect)
+        context.translateBy(x:rect.minX,y:rect.maxY);context.scaleBy(x:1,y:-1)
+        context.concatenate(p.getDrawingTransform(.cropBox,rect:CGRect(origin:.zero,size:rect.size),rotate:0,preserveAspectRatio:true));context.drawPDFPage(p);context.restoreGState();return true
+    }
+    static func preview(_ page:DomainPage)->UIImage? {
+        guard let data=page.pdfBackground else{return nil}
+        let scale=min(page.rasterScale,2048/max(page.width,page.height));let size=CGSize(width:page.width*scale,height:page.height*scale)
+        let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=true
+        return UIGraphicsImageRenderer(size:size,format:format).image{ _ = draw(data,in:CGRect(origin:.zero,size:size),context:$0.cgContext) }
+    }
+}
+
+// Thumbnail rendering constructs an offscreen Metal view and waits for GPU
+// completion. Keep it away from rapid Pencil input rather than re-rendering
+// after every completed stroke. All UI work stays on the main actor.
+@MainActor enum PencilPreviewActivity {
+    private static var lastContact = -Double.infinity
+    private static var touching=false
+    static func contact(_ active:Bool){touching=active;lastContact=ProcessInfo.processInfo.systemUptime}
+    static var isIdle:Bool { !touching && ProcessInfo.processInfo.systemUptime-lastContact >= 0.9 }
+}
+struct PagePreview23: View {
+    let page:DomainPage
+    var maxWidth:CGFloat=220
+    var maxDimension:Int=480
+    @State private var thumbnail:UIImage?
+    var body:some View {
+        Group {if let thumbnail {Image(uiImage:thumbnail).resizable().aspectRatio(contentMode:.fit)}else{Rectangle().fill(Color(white:0.93))}}
+            .aspectRatio(CGFloat(page.width/page.height),contentMode:.fit).frame(maxWidth:maxWidth)
+            .task(id:page) { await refresh() }.onDisappear{thumbnail=nil}
+    }
+    @MainActor private func refresh() async {
+        do {
+            if thumbnail != nil {try await Task.sleep(nanoseconds:900_000_000)}
+            while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:250_000_000)}
+            try Task.checkCancellation()
+            thumbnail=ProofExport.thumbnail(page,maxDimension:maxDimension)
+        } catch { return }
+    }
+}

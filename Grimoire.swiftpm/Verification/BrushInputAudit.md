@@ -1,0 +1,8 @@
+# Daily Beta 18 — compatibility work
+
+This build targets input consistency, not certified Procreate compatibility. The prior implementation applied a fixed smoothing coefficient per event and measured velocity against a filtered position. It also assigned the latest Pencil tilt and rotation to all stamps interpolated between samples. The new implementation scales the smoothing coefficient by elapsed time, measures velocity from consecutive raw points, and interpolates tilt, azimuth, roll, velocity and pressure along each segment. The calibration canvas uses black ink for reference comparisons. Existing artwork dabs remain unchanged. No archive mapping is changed.
+
+Reference rate of 120 Hz is a Grimoire engineering choice, not a known Procreate algorithm. Exact size-slider mapping, proprietary compositing, shape filter behavior and grain parameters remain unresolved. A successful Linux syntax parse and pure Swift numerical tests do not establish native Metal execution or Apple Pencil response.
+
+## On-device comparison protocol
+Use the same brush name in both apps, A4 300 DPI, black ink on white, same zoom and recorded size/opacity. Compare single taps, slow/fast horizontal strokes, light-to-heavy pressure ramps, a tilted stroke and intersecting strokes. Save unscaled PNGs, note settings and compare physical width, coverage, grain spatial scale and stroke endpoints. Record subjective feedback on lag and stabilization separately. Do not treat archive thumbnails as a measured rendering reference. Repeat with representative smooth ink, textured ink, graphite and wet brushes before expanding to the rest of the set.

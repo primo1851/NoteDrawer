@@ -1,0 +1,2 @@
+# Beta 33.1 — StrokeStyle collision hotfix
+Based on the delivered Beta 33 ZIP. Renamed the internal Codable StrokeStyle to GrimoireStrokeStyle and qualified the SwiftUI mask-editor stroke initializer. The Codable property names and encoded representation are unchanged. Incremented bundle build to 44; retained application identifier, storage format and features. Swift source syntax and platform-independent regression tests pass. Native SwiftUI type checking and Metal execution require iPadOS; these checks are not a substitute for an on-device build.

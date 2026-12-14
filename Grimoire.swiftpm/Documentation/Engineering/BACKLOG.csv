@@ -1,0 +1,21 @@
+id,release,workstream,dependencies,acceptance,status
+A01,A,Document domain,,"Stable IDs, dynamic layers, valid references",Pending
+A02,A,Commands and undo,A01,Reversible transactions and independent histories,Pending
+A03,A,Packages and migration,A01 A02,"Atomic commits, recovery, legacy round-trip",Pending
+A04,A,Composition,A01 A02,Editable independent layers and transforms,Pending
+A05,A,Viewport,A01 A04,Fixed/infinite/spread navigation and fit,Pending
+A06,A,Design system,,Adaptive semantic tokens and themes,Pending
+A07,A,Library,A03 A06,Folders covers templates tabs pages,Pending
+A08,A,Workspace,A04 A05 A06,Context tools floating/docked panels focus,Pending
+A09,A,Drawing and ink,A02 A04 A08,Metal and PencilKit editing and persistence,Pending
+A10,A,Integration,A01 A02 A03 A04 A05 A06 A07 A08 A09,Seven workflows pass,Pending
+B01,B,Advanced brush engine,A10,"P05.6 integration, Studio, curves, smudge, wet mixing",Pending
+B02,B,Layer and selection tools,A10,Masks groups blends alpha lock erasers transforms,Pending
+B03,B,Pencil and creative UI,A10 B01,Hover squeeze roll gestures haptics where supported page turn,Pending
+C01,C,Writing,B03,Zoom window auto advance recognition conversion,Pending
+C02,C,Geometry,A10,QuickShape ruler compass protractor symmetry perspective isometric curves snapping scale,Pending
+C03,C,Knowledge,A03,Notebook page object links tags backlinks search graph,Pending
+C04,C,Assets and references,A03 A08,Symbols palettes copy/link tracing floating references,Pending
+D01,D,Interoperability,C01 C02 C04,PDF annotation and export SVG stencil image backup,Pending
+D02,D,Performance,B01 C03,Tiles caching memory background indexing,Pending
+E01,E,Release quality,D01 D02 B02 B03 C03,Accessibility regression recovery performance installation,Pending

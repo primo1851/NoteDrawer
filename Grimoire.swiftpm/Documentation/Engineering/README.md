@@ -1,0 +1,2 @@
+# Grimoire engineering baseline 2.0
+Product decisions approved; engineering contracts below are proposed implementation defaults. M0 core device tests passed; M1.1 device regression pending. Read PRODUCT, ARCHITECTURE, DOCUMENT_FORMAT, DESIGN_SYSTEM, GESTURES, ROADMAP, TEST_PLAN, RELEASE_A, and AGENTS. BACKLOG.csv is the implementation tracker. Original milestone backlog is retained as historical traceability. No production code changed. No calendar estimates approved.

@@ -1,0 +1,1684 @@
+import Foundation
+func run() throws {
+    let original = DomainDocument(); let page = original.pages[0].id
+    var history = try DomainHistory(document: original)
+    let layer = DomainLayer(name: "Ink", kind: .ink)
+    try history.execute([.addLayer(page, layer), .renamePage(page, "Study")])
+    precondition(history.document.pages[0].layers.count == 2)
+    precondition(history.document.pages[0].name == "Study")
+    let saved = history.document
+    let decoded = try JSONDecoder().decode(DomainDocument.self, from: JSONEncoder().encode(saved))
+    precondition(decoded == saved)
+    do { try history.execute([.renamePage(page,"Bad"), .addLayer(page,layer)]); fatalError("duplicate accepted") } catch { precondition(history.document == saved) }
+    history.undo(); precondition(history.document.pages == original.pages && history.document.revision == 2)
+    history.redo(); precondition(history.document.pages == saved.pages && history.document.revision == 3)
+    history.undo(); try history.execute([.renamePage(page,"New branch")]); let branch = history.document; history.redo(); precondition(history.document == branch)
+    var invalid = original; invalid.pages[0].layers[0].opacity = .infinity
+    do { try invalid.validate(); fatalError("invalid opacity accepted") } catch {}
+    print("PASS: transaction, round trip, rollback, undo, redo, branch invalidation, invalid opacity")
+}
+try run()
+func storageTests() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    let original = DomainDocument(); try package.save(original)
+    let loaded = try package.load(); precondition(loaded == original)
+    var next = original; next.revision = 1; next.title = "Second"; try package.save(next)
+    let latest = try package.load(); precondition(latest == next)
+    let old = try package.readRevision(0); precondition(old == original)
+    do { try package.save(original); fatalError("stale accepted") } catch DomainError.stale {}
+    var conflict = next; conflict.title = "Conflict"
+    do { try package.save(conflict); fatalError("conflict accepted") } catch DomainError.stale {}
+    try Data("bad".utf8).write(to: root.appendingPathComponent("revisions/1.json"))
+    let recovered = try package.recover(id: original.id); precondition(recovered == original)
+    let id = UUID(), page = UUID()
+    let fixture = """
+    {"version":1,"id":"\(id)","name":"Legacy","selected":0,"revision":4,"pages":[{"id":"\(page)","name":"Study","dabs":[],"ink":"AQI=","image":"AwQ=","vector":[384,480],"visible":[true,false,true,true],"opacity":[1,0.5,0.8,1],"order":[3,1,0,2],"multiply":true,"size":24}]}
+    """
+    let migrated = try JSONDecoder().decode(LegacyNotebookPayload.self, from: Data(fixture.utf8)).migrate()
+    precondition(migrated.id == id && migrated.selectedPageID == page && migrated.revision == 4)
+    let layers = migrated.pages[0].layers
+    precondition(layers.map(\.kind) == [.image,.vector,.raster,.ink] && layers[1].blendMode == "multiply" && !layers[1].visible && layers[1].opacity == 0.5 && layers[2].brushSize == 24 && layers[3].payload == Data([1,2]) && layers[0].payload == Data([3,4]))
+    print("PASS: snapshot round trip, latest pointer, history, stale rejection, conflict rejection, corruption recovery, migration identity, migration layer mapping")
+}
+try storageTests()
+var integration = try DomainHistory(document: DomainDocument())
+let pid = integration.document.pages[0].id
+var updated = integration.document.pages[0]
+updated.layers.append(DomainLayer(name:"Ink",kind:.ink,payload:Data([1,2,3])))
+try integration.execute([.replacePage(updated),.renameDocument("Integrated"),.selectPage(pid)])
+precondition(integration.document.pages[0].layers.count == 2 && integration.document.title == "Integrated" && integration.canUndo)
+integration.undo(); precondition(integration.document.pages[0].layers.count == 1 && integration.canRedo)
+integration.redo(); precondition(integration.document.pages[0].layers.last?.payload == Data([1,2,3]))
+print("PASS: integrated page replacement, rename, selection, undo and redo")
+
+var brushDoc = DomainDocument()
+brushDoc.pages[0].layers[0].brushDefinition = Data([1,2,3])
+brushDoc.pages[0].layers[0].inkRGBA = [0.1,0.2,0.3,1]
+let brushRoundTrip = try JSONDecoder().decode(DomainDocument.self, from: JSONEncoder().encode(brushDoc))
+precondition(brushRoundTrip == brushDoc)
+print("PASS: embedded brush and color round trip")
+
+var paperDoc = DomainDocument()
+let oldPaper = try JSONEncoder().encode(paperDoc)
+precondition(try! JSONDecoder().decode(DomainDocument.self,from:oldPaper).pages[0].paperStyle == nil)
+paperDoc.pages[0].paperStyle = "Grid"
+let paperRoundTrip = try JSONDecoder().decode(DomainDocument.self,from:JSONEncoder().encode(paperDoc))
+precondition(paperRoundTrip == paperDoc)
+print("PASS: optional paper style round trip and absent field compatibility")
+var knowledgeDoc=DomainDocument()
+knowledgeDoc.pages[0].layers.append(DomainLayer(name:"Notes",kind:.text,payload:Data("Celestial archive".utf8)))
+let geometry=GeometryItem(shape:"Triangle",x:100,y:200,width:50,height:80)
+knowledgeDoc.pages[0].layers.append(DomainLayer(name:"Diagram",kind:.geometry,payload:try JSONEncoder().encode(geometry)))
+try knowledgeDoc.validate()
+let restored=try JSONDecoder().decode(DomainDocument.self,from:JSONEncoder().encode(knowledgeDoc))
+precondition(restored == knowledgeDoc)
+precondition(restored.search("CELESTIAL").count == 1 && restored.search("diagram").count == 1 && restored.search("missing").isEmpty)
+let restoredGeometry=try JSONDecoder().decode(GeometryItem.self,from:restored.pages[0].layers.last!.payload!)
+precondition(restoredGeometry == geometry)
+print("PASS: geometry and text round trip, case insensitive search, empty results")
+
+var transformed = DomainLayer(name:"Transform",kind:.image)
+transformed.transform = LayerTransform(x:12,y:-8,scale:1.5,rotation:45)
+let transformedData = try JSONEncoder().encode(transformed)
+let transformedCopy = try JSONDecoder().decode(DomainLayer.self,from:transformedData)
+precondition(transformedCopy == transformed)
+print("PASS: layer transform round trip")
+
+// Imported pressure point ordering and interpolation.
+let pressureCurve11 = BrushPressure.parse("0,0;1,1;0.385711,0.167924")!
+precondition(abs(BrushPressure.evaluate(0.385711,pressureCurve11)-0.167924) < 0.0001)
+precondition(abs(BrushPressure.evaluate(0.1928555,pressureCurve11)-0.083962) < 0.0001)
+precondition(BrushPressure.parse("0,0;0,1") == nil)
+precondition(BrushPressure.evaluate(0.5,nil) == 0.5)
+print("PASS imported pressure curves")
+
+var sampler = BrushSampling()
+precondition(sampler.offsets(distance: 3, interval: 5).isEmpty)
+precondition(sampler.offsets(distance: 2, interval: 5) == [2])
+precondition(sampler.offsets(distance: 11, interval: 5) == [5,10])
+sampler.reset()
+precondition(sampler.offsets(distance: 12, interval: 5) == [5,10])
+var split = BrushSampling()
+let a = split.offsets(distance: 4, interval: 5)
+let b = split.offsets(distance: 8, interval: 5).map { $0 + 4 }
+precondition(a.isEmpty && zip(b,[Float(5),10]).allSatisfy { abs($0-$1) < 0.0001 } && b.count == 2)
+var r1 = BrushCalibrationRandom(), r2 = BrushCalibrationRandom()
+for _ in 0..<100 { let n = r1.next(); precondition(n == r2.next() && n >= 0 && n < 1) }
+print("PASS: initial dab spacing, segment invariance, deterministic calibration randomness")
+
+// Print resolution is independent of logical page geometry.
+let a4 = DomainPage()
+precondition(a4.effectiveDPI == 300 && a4.rasterPixels == PagePixels(width:2480,height:3508))
+precondition(a4.previewPixels(rasterLayers:1) == a4.rasterPixels)
+let preview = a4.previewPixels(rasterLayers:4)!
+precondition(preview.count * 4 <= 12_000_000 && preview.width < 2480)
+var legacyPage = DomainPage(width:768,height:1024,printDPI:nil)
+let legacyEncoded = try JSONEncoder().encode(legacyPage)
+let legacyDecoded = try JSONDecoder().decode(DomainPage.self,from:legacyEncoded)
+precondition(legacyDecoded.effectiveDPI == 72 && legacyDecoded.rasterPixels == PagePixels(width:768,height:1024))
+legacyPage.printDPI = 300
+precondition(legacyPage.width == 768 && legacyPage.height == 1024 && legacyPage.rasterPixels == PagePixels(width:3200,height:4267))
+var smaller = a4; smaller.printDPI = 150
+precondition(smaller.rasterPixels == PagePixels(width:1240,height:1754))
+var oversized = a4; oversized.width=100000; precondition(oversized.rasterPixels == nil)
+let a4Restored = try JSONDecoder().decode(DomainPage.self,from:JSONEncoder().encode(a4))
+precondition(a4Restored == a4)
+print("PASS: A4 300 DPI, legacy coordinates, preview budget, lower DPI, size limits and round trip")
+
+let alpha14: Float = 0.4
+let reference14 = BrushQuality.deposit(alpha:alpha14,interval:12,diameter:100,mode:.spacingCompensated)
+let half14 = BrushQuality.deposit(alpha:alpha14,interval:6,diameter:100,mode:.spacingCompensated)
+precondition(abs(reference14 - (1 - pow(1-half14,2))) < 0.00001)
+let quarter14 = BrushQuality.deposit(alpha:alpha14,interval:3,diameter:100,mode:.spacingCompensated)
+precondition(abs(reference14 - (1 - pow(1-quarter14,4))) < 0.00001)
+precondition(BrushQuality.deposit(alpha:alpha14,interval:1,diameter:100,mode:.legacy) == alpha14)
+precondition(BrushQuality.deposit(alpha:0,interval:1,diameter:100,mode:.spacingCompensated) == 0)
+precondition(BrushQuality.deposit(alpha:1,interval:1,diameter:100,mode:.spacingCompensated) == 1)
+precondition(BrushQuality.speedScale(1200,response:-0.5) == 1.5)
+precondition(BrushQuality.speedScale(1200,response:0.5) == 0.5)
+precondition(abs(BrushQuality.opacity(0.8,tilt:1,tiltResponse:0.5,speed:1200,speedResponse:0.5)-0.2) < 0.00001)
+let mode14 = try JSONDecoder().decode(BrushAccumulation.self,from:JSONEncoder().encode(BrushAccumulation.spacingCompensated))
+precondition(mode14 == .spacingCompensated)
+print("PASS: spacing-compensated coverage, legacy accumulation, endpoints, signed speed size and tilt/speed opacity")
+
+// Whole-stroke opacity models, independent of stamp overlap count.
+var uniform15: Float = 0, glaze15: Float = 0
+for _ in 0..<100 {
+    uniform15 = BrushQuality.strokeCoverage(uniform15,0.2,mode:.uniformStroke)
+    glaze15 = BrushQuality.strokeCoverage(glaze15,0.2,mode:.glazeStroke)
+}
+precondition(abs(uniform15-0.2) < 0.00001)
+precondition(glaze15 > 0.999)
+precondition(abs(BrushQuality.strokeOpacity(glaze15,limit:0.35)-0.35) < 0.00001)
+precondition(abs(BrushQuality.strokeOpacity(uniform15,limit:0.35)-0.07) < 0.00001)
+precondition(BrushQuality.strokeCoverage(0.2,0.6,mode:.uniformStroke) == 0.6)
+precondition(BrushQuality.strokeOpacity(1,limit:0) == 0)
+precondition(!BrushAccumulation.legacy.usesStrokeMask && !BrushAccumulation.spacingCompensated.usesStrokeMask)
+for mode in BrushAccumulation.allCases {
+    let decoded = try JSONDecoder().decode(BrushAccumulation.self,from:JSONEncoder().encode(mode))
+    precondition(decoded == mode)
+}
+print("PASS: uniform and glaze coverage, stroke opacity cap, mode compatibility")
+
+// Wet pigment transport: no pigment injection during smudging, premultiplied
+// transparent edges, and bounded displacement, independent of Apple frameworks.
+let red16=SIMD4<Float>(1,0,0,1), blue16=SIMD4<Float>(0,0,1,1), clear16=SIMD4<Float>.zero
+precondition(WetPaint.smudge(red16,blue16,coverage:1,strength:0)==red16)
+precondition(WetPaint.smudge(red16,blue16,coverage:1,strength:1)==blue16)
+precondition(WetPaint.smudge(clear16,red16,coverage:0.5,strength:1)==SIMD4<Float>(0.5,0,0,0.5))
+precondition(WetPaint.smudge(clear16,clear16,coverage:1,strength:1)==clear16)
+precondition(WetPaint.wet(clear16,clear16,color:SIMD3<Float>(0,0,1),coverage:1,strength:1,deposit:0.5)==SIMD4<Float>(0,0,0.5,0.5))
+precondition(WetPaint.wet(red16,red16,color:SIMD3<Float>(0,0,1),coverage:1,strength:1,deposit:1)==red16)
+precondition(WetPaint.wet(red16,blue16,color:SIMD3<Float>(1,0,0),coverage:0.5,strength:0.5,deposit:0)==WetPaint.smudge(red16,blue16,coverage:0.5,strength:0.5))
+precondition(WetPaint.transport(SIMD2<Float>(6,8),radius:5)==SIMD2<Float>(3,4))
+precondition(WetPaint.transport(.zero,radius:5) == .zero)
+for n in 1...20 {let a=Float(n)/20;let q=WetPaint.wet(clear16,red16*a,color:SIMD3<Float>(0.3,0.6,0.9),coverage:0.31,strength:0.62,deposit:0.14);precondition(q.x>=0 && q.x<=q.w && q.y>=0 && q.y<=q.w && q.z>=0 && q.z<=q.w && q.w<=1)}
+let wetPreview16=a4.previewPixels(rasterLayers:1,workingSurfaces:2)!
+precondition(wetPreview16.count*28 <= 192*1024*1024 && wetPreview16.count < a4.rasterPixels!.count)
+for layers in 1...12 {let px=a4.previewPixels(rasterLayers:layers,workingSurfaces:2)!;precondition(px.count*(12*layers+16)<=192*1024*1024)}
+precondition(a4.rasterPixels == PagePixels(width:2480,height:3508))
+print("PASS: wet pigment transport, premultiplied transparency, deposit-free smudging and half-float preview budget")
+
+// Handbook-defined grain endpoints and direction response.
+precondition(BrushCompatibility.grainPeriodScale(radius:24,zoom:0)==2)
+precondition(BrushCompatibility.grainPeriodScale(radius:24,zoom:1)==1)
+precondition(BrushCompatibility.grainPeriodScale(radius:24,zoom:0.5)==1.5)
+let drag17=SIMD2<Float>(1,2), roll17=SIMD2<Float>(3,4)
+precondition(BrushCompatibility.grainCoordinate(dragged:drag17,stationary:roll17,movement:0)==drag17)
+precondition(BrushCompatibility.grainCoordinate(dragged:drag17,stationary:roll17,movement:1)==roll17)
+precondition(BrushCompatibility.directionalRotation(direction:1.5,response:-1) == -1.5)
+precondition(BrushCompatibility.directionalRotation(direction:1.5,response:0)==0)
+print("PASS: documented grain endpoints and directional rotation reference equations")
+precondition(BrushCompatibility.importedGrainDepth(nil, hasGrain: true) == 1)
+precondition(BrushCompatibility.importedGrainDepth("nan", hasGrain: true) == 1)
+precondition(BrushCompatibility.importedGrainDepth("0.2", hasGrain: true) == 0.2)
+precondition(BrushCompatibility.importedGrainDepth("0", hasGrain: true) == 0)
+precondition(BrushCompatibility.importedGrainDepth("1.5", hasGrain: true) == 1)
+precondition(BrushCompatibility.importedGrainDepth("1", hasGrain: false) == 0)
+print("PASS: imported grain depth preserves missing-depth textures and honors explicit values")
+
+// Reference-rate smoothing and raw sample velocity.
+let retention18 = BrushInput.retention(0.6,elapsed:1.0/120)
+let halfRetention18 = BrushInput.retention(0.6,elapsed:1.0/240)
+precondition(abs(retention18-halfRetention18*halfRetention18)<0.00001)
+precondition(abs(BrushInput.retention(0.6,elapsed:1.0/60)-retention18*retention18)<0.00001)
+precondition(BrushInput.retention(0,elapsed:0.01)==0)
+precondition(BrushInput.retention(0.6,elapsed:0)==1)
+precondition(BrushInput.speed(from:.zero,to:SIMD2<Float>(3,4),elapsed:0.01)==500)
+precondition(BrushInput.speed(from:.zero,to:SIMD2<Float>(3,4),elapsed:0)==0)
+precondition(abs(BrushInput.angle(3,-3,0.5)-Float.pi)<0.00001)
+precondition(abs(BrushInput.mix(0.25,0.75,0.5)-0.5)<0.00001)
+print("PASS: elapsed-time smoothing, raw velocity, shortest-angle interpolation")
+
+let range19 = BrushControlRange(minimum:0.01, maximum:0.5)
+precondition(abs(range19.value(0.25)-15.9)<0.00001)
+precondition(abs(range19.fraction(range19.value(0.72))-0.72)<0.00001)
+precondition(BrushControlRange(minimum:0,maximum:6.57665).upper>789)
+precondition(range19.fraction(10000)==1 && range19.fraction(-10)==0)
+print("PASS: brush-specific size slider range and inverse mapping")
+
+// Archive storage: reopening, duplicate detection, same-name preservation, failed import.
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let fm = FileManager.default
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    let src = root.appendingPathComponent("Test.brushset")
+    let store = BrushArchiveStore(folder: root.appendingPathComponent("ImportedBrushsets"))
+    try Data("one".utf8).write(to: src)
+    let a = try store.install(src) { _ in }
+    let b = try store.install(src) { _ in }
+    precondition(a == b && store.archives().count == 1)
+    try Data("two".utf8).write(to: src)
+    let c = try store.install(src) { _ in }
+    precondition(a != c && store.archives().count == 2)
+    try fm.removeItem(at: src)
+    let reopened = BrushArchiveStore(folder: store.folder)
+    let firstBytes = try Data(contentsOf: a)
+    let secondBytes = try Data(contentsOf: c)
+    precondition(reopened.archives().count == 2 && firstBytes == Data("one".utf8) && secondBytes == Data("two".utf8))
+    try Data("invalid".utf8).write(to: src)
+    do { _ = try store.install(src) { _ in throw CocoaError(.fileReadCorruptFile) }; fatalError("Invalid archive accepted") } catch { }
+    precondition(store.archives().count == 2)
+    print("PASS: brush archive persistence, duplicate detection, collision and failed import")
+} catch { fatalError("Brush archive store: \(error)") }
+
+var notebook21=DomainPage()
+let blank21=notebook21.layers[0].id
+precondition(notebook21.brushTarget(preferred:blank21)==blank21)
+notebook21.layers[0].payload=Data("[]".utf8)
+precondition(notebook21.brushTarget(preferred:blank21)==blank21)
+notebook21.layers[0].payload=Data("[1]".utf8)
+precondition(notebook21.brushTarget(preferred:blank21)==nil)
+notebook21.layers[0].payload=nil;notebook21.layers[0].brushDefinition=Data([1])
+precondition(notebook21.brushTarget(preferred:blank21)==nil)
+precondition(notebook21.brushTarget(preferred:nil)==nil)
+print("PASS: blank drawing layer upgrade does not replace existing artwork")
+
+// Adaptive spacing is invariant when an identical linear interval ramp is split.
+var continuous22 = BrushSampling(), split22 = BrushSampling()
+let full22 = continuous22.adaptiveOffsets(distance:120,startInterval:2,endInterval:8)
+let first22 = split22.adaptiveOffsets(distance:60,startInterval:2,endInterval:5)
+let second22 = split22.adaptiveOffsets(distance:60,startInterval:5,endInterval:8).map{$0+60}
+precondition(full22.count == first22.count+second22.count)
+precondition(zip(full22,first22+second22).allSatisfy{abs($0-$1)<0.0001})
+precondition(abs(continuous22.phase-split22.phase)<0.00001)
+var adaptive22=BrushSampling(), constant22=BrushSampling()
+precondition(adaptive22.adaptiveOffsets(distance:32,startInterval:4,endInterval:4)==constant22.offsets(distance:32,interval:4))
+var shrinking22=BrushSampling()
+let shrink22=shrinking22.adaptiveOffsets(distance:100,startInterval:8,endInterval:2)
+precondition(shrink22.count>20 && zip(shrink22,shrink22.dropFirst()).allSatisfy{$0<$1})
+let once22=BrushSensors.filtered(previous:0.2,sample:0.8,elapsed:0.016,milliseconds:6)
+let half22=BrushSensors.filtered(previous:0.2,sample:0.8,elapsed:0.008,milliseconds:6)
+precondition(abs(once22-BrushSensors.filtered(previous:half22,sample:0.8,elapsed:0.008,milliseconds:6))<0.00001)
+precondition(BrushSensors.filtered(previous:0.2,sample:0.8,elapsed:0.001,milliseconds:0)==0.8)
+precondition(BrushSensors.terminalPressure(reported:0,previous:0.7)==0.7)
+precondition(BrushSensors.pressure(0.5,gamma:1,curve:nil,response:1,enabled:true)==0.5)
+precondition(BrushSensors.pressure(0.5,gamma:1,curve:nil,response:1,enabled:false)==1)
+print("PASS: adaptive distance integration, sensor filtering and terminal pressure")
+
+// Page navigation preserves drawing undo/redo, and deleting a page is reversible.
+var navigation23=try DomainHistory(document:DomainDocument())
+let first23=navigation23.document.pages[0].id
+let second23=DomainPage()
+try navigation23.execute([.addPage(second23),.selectPage(second23.id)])
+try navigation23.execute([.renamePage(second23.id,"Annotated")])
+try navigation23.execute([.selectPage(first23)])
+navigation23.undo()
+precondition(navigation23.document.pages[1].name=="Page" && navigation23.document.selectedPageID==first23 && navigation23.canRedo)
+try navigation23.execute([.selectPage(second23.id)])
+precondition(navigation23.canRedo)
+navigation23.redo();precondition(navigation23.document.pages[1].name=="Annotated")
+try navigation23.execute([.removePage(second23.id)])
+precondition(navigation23.document.pages.count==1 && navigation23.document.selectedPageID==first23)
+let remaining23=navigation23.document
+ do {try navigation23.execute([.removePage(first23)]);fatalError("last page deleted")}catch{precondition(navigation23.document==remaining23)}
+navigation23.undo();precondition(navigation23.document.pages.count==2)
+print("PASS: navigation preserves undo/redo, reversible page deletion and last-page protection")
+
+// PDF assets remain separate from snapshots; editable portable JSON still embeds the source.
+do {
+    let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {try? FileManager.default.removeItem(at:root)}
+    let package=DomainPackage(root:root)
+    var doc=DomainDocument();doc.pages[0].pdfBackground=Data(repeating:42,count:10000)
+    let original=doc;try package.save(doc)
+    doc.revision=1;doc.pages[0].name="Updated";try package.save(doc)
+    let assets=try FileManager.default.contentsOfDirectory(atPath:root.appendingPathComponent("pdf-assets").path)
+    precondition(assets.count==1)
+    let raw=try Data(contentsOf:root.appendingPathComponent("revisions/1.json"))
+    precondition(raw.count<3000)
+    let loaded=try package.load();precondition(loaded==doc)
+    let prior=try package.readRevision(0);precondition(prior==original)
+    let backup=try JSONEncoder().encode(loaded)
+    let decoded=try JSONDecoder().decode(DomainDocument.self,from:backup);precondition(decoded==doc)
+    print("PASS: PDF asset reuse, snapshot hydration, revision compatibility and portable backup")
+}
+
+// Notebook tab ordering, deduplication, persistence and closing behavior.
+var tabs24=NotebookTabs()
+let books24=(0..<7).map{_ in UUID()}
+for id in books24.prefix(6){precondition(tabs24.open(id))}
+precondition(tabs24.open(books24[1]) && tabs24.ids.count==6)
+precondition(!tabs24.open(books24[6]))
+let tabsBytes24=try JSONEncoder().encode(tabs24)
+let restoredTabs24=try JSONDecoder().decode(NotebookTabs.self,from:tabsBytes24)
+precondition(restoredTabs24==tabs24)
+precondition(tabs24.close(books24[1],active:books24[1])==books24[2])
+precondition(tabs24.close(books24[5],active:books24[2])==books24[2])
+precondition(tabs24.open(books24[6]))
+tabs24.reconcile(available:Set([books24[0],books24[6]]))
+precondition(tabs24.ids == [books24[0],books24[6]])
+precondition(tabs24.close(books24[6],active:books24[6])==books24[0])
+precondition(tabs24.close(books24[0],active:books24[0])==nil && tabs24.ids.count==1)
+print("PASS: notebook tab persistence, ordering, capacity, reconciliation and closing")
+
+// An edit targeting a page that is no longer selected must not affect the visible page.
+var history24=try DomainHistory(document:DomainDocument())
+let pageA24=history24.document.pages[0]
+let pageB24=DomainPage()
+try history24.execute([.addPage(pageB24),.selectPage(pageB24.id)])
+var late24=pageA24;late24.layers[0].payload=Data([3,1,4])
+try history24.execute([.replacePage(late24)])
+precondition(history24.document.pages[0].layers[0].payload==Data([3,1,4]))
+precondition(history24.document.pages[1]==pageB24 && history24.document.selectedPageID==pageB24.id)
+var other24=try DomainHistory(document:DomainDocument())
+try other24.execute([.renameDocument("Second notebook")])
+history24.undo()
+precondition(history24.document.pages[0]==pageA24 && other24.document.title=="Second notebook" && other24.canUndo)
+other24.undo();precondition(other24.document.title=="Untitled notebook" && history24.canRedo)
+print("PASS: independent notebook histories and page-targeted editing")
+
+// Freehand polygon selection, concave regions, grouping and transform math.
+let loop25=LassoRegion([LassoPoint(x:0,y:0),LassoPoint(x:40,y:0),LassoPoint(x:40,y:40),LassoPoint(x:20,y:20),LassoPoint(x:0,y:40)])!
+precondition(loop25.contains(LassoPoint(x:10,y:10)))
+precondition(!loop25.contains(LassoPoint(x:20,y:35)))
+precondition(loop25.contains(LassoPoint(x:0,y:15)))
+precondition(!loop25.contains(LassoPoint(x:100,y:100)))
+precondition(LassoRegion([LassoPoint(x:0,y:0),LassoPoint(x:0,y:10),LassoPoint(x:0,y:20)]) == nil)
+precondition(LassoRegion([LassoPoint(x:0,y:0),LassoPoint(x:10,y:0),LassoPoint(x:.nan,y:10)]) == nil)
+let group25=UUID(), otherGroup25=UUID()
+let hits25=loop25.indices(centers:[LassoPoint(x:5,y:5),LassoPoint(x:100,y:100),LassoPoint(x:15,y:5),LassoPoint(x:100,y:5),LassoPoint(x:80,y:80)],strokeIDs:[group25,group25,nil,nil,otherGroup25])
+precondition(hits25 == [0,1,2])
+precondition(loop25.indices(centers:[LassoPoint(x:1,y:1)],strokeIDs:[]) == [])
+let tx25=LassoTransform(x:10,y:-5,scale:2,rotation:90)
+let pos25=tx25.point(LassoPoint(x:25,y:20),around:loop25.center)
+precondition(abs(pos25.x-30)<0.00001 && abs(pos25.y-25)<0.00001)
+precondition(tx25.valid && !LassoTransform(scale:0).valid && !LassoTransform(x:.infinity).valid)
+print("PASS: lasso concavity, boundary, invalid region, complete stroke grouping and transform math")
+
+var lassoHistory25=try DomainHistory(document:DomainDocument())
+var lassoPage25=lassoHistory25.document.pages[0]
+let originalPage25=lassoPage25
+lassoPage25.layers[0].payload=Data([1,2,3])
+try lassoHistory25.execute([.replacePage(lassoPage25)])
+let originalPayload25=lassoHistory25.document.pages[0].layers[0].payload
+lassoPage25.layers[0].payload=Data([4,5,6])
+try lassoHistory25.execute([.replacePage(lassoPage25)])
+lassoHistory25.undo();precondition(lassoHistory25.document.pages[0].layers[0].payload==originalPayload25)
+lassoHistory25.redo();precondition(lassoHistory25.document.pages[0].layers[0].payload==Data([4,5,6]))
+lassoHistory25.undo();lassoHistory25.undo();precondition(lassoHistory25.document.pages[0]==originalPage25)
+print("PASS: localized payload edit as one reversible document transaction")
+
+// Beta 26: use an independently generated PNG preset with the same XML layout
+// as documented Krita presets; exercise both plain and compressed metadata paths.
+let fixture26=URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent("Verification/KritaFixtures")
+let xml26=try String(contentsOf:fixture26.appendingPathComponent("Sample Ink.xml"),encoding:.utf8)
+let sample26=try KritaPreset.parse(xml26)
+precondition(sample26.name=="Sample Ink" && sample26.isAuto && sample26.wash)
+precondition(sample26.diameter==80 && sample26.spacing==0.12 && sample26.flow==0.4 && sample26.opacity==0.7)
+precondition(sample26.pressureCurve("Size")?.count==3 && sample26.pressureCurve("Opacity")==nil)
+precondition(abs(BrushFlow.value(0.4,pressure:0.5,curve:sample26.pressureCurve("Flow"))-0.2)<0.00001)
+precondition(BrushFlow.value(0.4,pressure:0.2,curve:nil)==0.4)
+precondition(sample26.maskValue(x:0,y:0,edge:0.01)==1 && sample26.maskValue(x:0,y:0.7,edge:0.01)==0)
+precondition(sample26.maskValue(x:0.8,y:0,edge:0.01)>0.9)
+let plain26=try Data(contentsOf:fixture26.appendingPathComponent("Sample Texture.kpp"))
+let decoded26=try KritaPNGText.preset(plain26) { _ in fatalError("plain PNG invoked inflation") }
+let ext26=try KritaPreset.parse(decoded26)
+precondition(!ext26.isAuto && !ext26.wash && ext26.filename=="Sample Tip.png")
+let packed26=try Data(contentsOf:fixture26.appendingPathComponent("Sample Ink.kpp"))
+// Verify that the exact zlib stream reaches the platform decompressor. Linux
+// reference uses Python zlib; Apple's Compression integration needs iPad testing.
+let inflated26=try KritaPNGText.preset(packed26) { data in
+    let proc=Process(), input=Pipe(), output=Pipe();proc.executableURL=URL(fileURLWithPath:"/usr/bin/python3");proc.arguments=["-c","import sys,zlib;sys.stdout.buffer.write(zlib.decompress(sys.stdin.buffer.read()))"];proc.standardInput=input;proc.standardOutput=output
+    try proc.run();input.fileHandleForWriting.write(data);try input.fileHandleForWriting.close();let result=output.fileHandleForReading.readDataToEndOfFile();proc.waitUntilExit();precondition(proc.terminationStatus==0);return result
+}
+precondition(inflated26==xml26)
+print("PASS: Krita PNG metadata, XML, independent pressure flow, wash/build-up and elliptical mask")
+do { _ = try KritaPreset.parse(xml26.replacingOccurrences(of:"paintbrush",with:"mypaintbrush")); fatalError("unsupported engine accepted") } catch {}
+do { _ = try KritaPNGText.preset(Data([0,1,2])) { $0 }; fatalError("invalid PNG accepted") } catch {}
+do { _ = try KritaPreset.parse(xml26.replacingOccurrences(of:"spikes=\"2\"",with:"spikes=\"5\"")); fatalError("unsupported mask accepted") } catch {}
+precondition(BrushArchiveStore.supported(fixture26.appendingPathComponent("Sample Ink.kpp")))
+precondition(BrushArchiveStore.supported(fixture26.appendingPathComponent("Grimoire-Krita-Sample.bundle")))
+print("PASS: unsupported Krita engines, malformed input and persistent archive extension support")
+
+// Beta 27 fine-line sampling: taper and speed alter nominal diameter, while
+// the old sampler remains unchanged. Verify split-segment invariance at subpoint spacing.
+let fullDiameter27 = FineStroke.diameter(size: 10, calibration: 1, pressure: 0.5, travel: 20, startTaper: 10, tilt: 0, tiltResponse: 0, speedScale: 1)
+let tipDiameter27 = FineStroke.diameter(size: 10, calibration: 1, pressure: 0.5, travel: 1, startTaper: 10, tilt: 0, tiltResponse: 0, speedScale: 0.5)
+precondition(fullDiameter27 == 5 && tipDiameter27 == 0.25)
+precondition(FineStroke.interval(diameter:tipDiameter27,spacing:0.12) == 0.125)
+precondition(FineStroke.interval(diameter:fullDiameter27,spacing:0.12) > 0.59)
+var fine27=BrushSampling(), legacy27=BrushSampling(), split27=BrushSampling()
+let finePoints27=fine27.adaptiveOffsets(distance:4,startInterval:0.125,endInterval:0.125,minimum:0.125)
+precondition(finePoints27.count==32 && legacy27.adaptiveOffsets(distance:4,startInterval:0.125,endInterval:0.125).count==16)
+let first27=split27.adaptiveOffsets(distance:1.5,startInterval:0.125,endInterval:0.125,minimum:0.125)
+let second27=split27.adaptiveOffsets(distance:2.5,startInterval:0.125,endInterval:0.125,minimum:0.125).map{$0+1.5}
+precondition(first27+second27==finePoints27)
+print("PASS: fine-line diameter, taper/speed spacing, subpoint placement, split invariance and legacy fallback")
+
+// Beta 28: separate recognition cache and search metadata; no Apple Vision dependency.
+var doc28=DomainDocument(); doc28.title="Technical studies"
+var page28=doc28.pages[0]; page28.name="Circuitos"
+var ink28=DomainLayer(name:"Handwriting",kind:.ink);ink28.payload=Data([1,2,3]);page28.layers.append(ink28)
+var typed28=DomainLayer(name:"Notes",kind:.text);typed28.payload=Data("Capacitor and tensão".utf8);page28.layers.append(typed28)
+doc28.pages[0]=page28
+let entries28=doc28.indexEntries(recognized:[page28.id:"Medição de resistência"])
+precondition(entries28.filter{$0.matches("medicao resistencia")}.count==1)
+precondition(entries28.filter{$0.matches("CAPACITOR tensao")}.count==1)
+precondition(entries28.allSatisfy{!$0.matches("   ")})
+precondition(Set(entries28.map(\.id)).count==entries28.count)
+let other28=DomainDocument();precondition(Set(entries28.map(\.id)).isDisjoint(with:Set(other28.indexEntries().map(\.id))))
+print("PASS: cross-notebook unique results, accent-insensitive search, multi-term matching and handwritten/typed indexing")
+let bytes28=try page28.recognitionBytes();var modified28=page28;modified28.name="Renamed";modified28.paperStyle="Grid";modified28.layers[1].brushSize=99;modified28.layers[2].payload=Data("Changed typed note".utf8)
+let unchangedBytes28=try modified28.recognitionBytes();precondition(unchangedBytes28==bytes28)
+modified28.layers[1].payload=Data([4,5,6]);precondition((try! modified28.recognitionBytes()) != bytes28)
+modified28=page28;modified28.layers[1].visible=false;precondition((try! modified28.recognitionBytes()) != bytes28)
+modified28=page28;modified28.layers[1].transform=LayerTransform(x:1);precondition((try! modified28.recognitionBytes()) != bytes28)
+let root28=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+let store28=RecognitionStore(root:root28)
+let record28=RecognitionRecord(fingerprint:"source-a",text:"corrected text",language:"English")
+try store28.save(record28,page:page28.id)
+precondition(RecognitionStore(root:root28).load(page28.id,fingerprint:"source-a")==record28)
+precondition(store28.load(page28.id,fingerprint:"source-b")==nil)
+precondition(store28.load(UUID(),fingerprint:"source-a")==nil)
+try Data([0]).write(to:root28.appendingPathComponent(page28.id.uuidString+".json"));precondition(store28.load(page28.id,fingerprint:"source-a")==nil)
+try FileManager.default.removeItem(at:root28)
+print("PASS: recognition cache persistence, stale-source invalidation, malformed cache handling and irrelevant-edit immunity")
+var history28=try DomainHistory(document:doc28);var converted28=DomainLayer(name:"Recognized text",kind:.text);converted28.payload=Data("Converted note".utf8)
+try history28.execute([.addLayer(page28.id,converted28)])
+precondition(history28.document.pages[0].layers.contains(ink28) && history28.document.pages[0].layers.contains(converted28))
+history28.undo();precondition(history28.document.pages[0]==page28)
+history28.redo();precondition(history28.document.pages[0].layers.contains(converted28))
+print("PASS: non-destructive handwriting-to-text insertion and undo/redo")
+
+// Beta 29: portable connections, tags and independent reusable layer copies.
+var note29=DomainDocument(), other29=DomainDocument();note29.title="Symbols";other29.title="Studies"
+note29.pages[0].tags=KnowledgeGraph.tags("Art, Arte, art, tensão, tensao, ,")
+precondition(note29.pages[0].tags == ["Art","Arte","tensão"])
+let address29=PageAddress(notebookID:note29.id,pageID:note29.pages[0].id)
+let target29=PageAddress(notebookID:other29.id,pageID:other29.pages[0].id)
+note29.pages[0].links=[target29];other29.pages[0].links=[address29]
+let graph29=KnowledgeGraph([note29,other29]);precondition(graph29.backlinks(address29).count==1 && graph29.neighbors(address29).count==1)
+precondition(graph29.resolve(target29)?.notebook=="Studies")
+precondition(note29.indexEntries().contains{$0.matches("tensao")})
+var history29=try DomainHistory(document:note29);var newPage29=note29.pages[0];newPage29.links=[];try history29.execute([.replacePage(newPage29)]);history29.undo();precondition(history29.document.pages[0].links==[target29])
+var copied29=note29;copied29.pages[0].links=[address29,target29];let newID29=UUID();copied29.assignImportedIdentity(newID29)
+precondition(copied29.pages[0].links==[PageAddress(notebookID:newID29,pageID:address29.pageID),target29])
+let round29=try JSONDecoder().decode(DomainDocument.self,from:JSONEncoder().encode(note29));precondition(round29==note29)
+print("PASS: tags, cross-notebook links, backlinks, graph, search, undo and portable identity remapping")
+let assetRoot29=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+let assetStore29=AssetLibrary(file:assetRoot29.appendingPathComponent("library.json"))
+var layer29=DomainLayer(name:"Symbol",kind:.geometry);layer29.payload=Data([1,2,3]);let asset29=ReusableAsset(name:"Symbol",layer:layer29)
+try assetStore29.save([asset29]);let assets29=try assetStore29.load();precondition(assets29==[asset29]);let instance29=asset29.instance();precondition(instance29.id != layer29.id && instance29.payload==layer29.payload)
+try FileManager.default.removeItem(at:assetRoot29)
+print("PASS: persistent reusable assets and independent layer identities")
+
+// Beta 30: source-atop RGB deposition preserves destination alpha.
+let src30=SIMD4<Float>(0.5,0,0,0.5), dst30=SIMD4<Float>(0,0.25,0,0.25)
+precondition(LayerCompositing.sourceAtop(src30,.zero) == .zero)
+let mixed30=LayerCompositing.sourceAtop(src30,dst30)
+precondition(mixed30==SIMD4<Float>(0.125,0.125,0,0.25))
+precondition(LayerCompositing.sourceAtop(.zero,dst30)==dst30)
+precondition(LayerCompositing.luminanceMask(red:255,green:255,blue:255)==255)
+precondition(LayerCompositing.luminanceMask(red:0,green:0,blue:0)==0)
+precondition(LayerCompositing.luminanceMask(red:128,green:128,blue:128)==128)
+print("PASS: alpha-preserving source-atop equations and luminance mask reference")
+var page30=note29.pages[0];page30.layers[0].alphaLocked=true;page30.layers[0].maskPNG=Data([1,2,3])
+var doc30=note29;doc30.pages[0]=page30
+let round30=try JSONDecoder().decode(DomainDocument.self,from:JSONEncoder().encode(doc30));precondition(round30==doc30)
+var history30=try DomainHistory(document:doc30);var unlocked30=page30;unlocked30.layers[0].alphaLocked=false;unlocked30.layers[0].maskPNG=nil
+try history30.execute([.replacePage(unlocked30)]);history30.undo();precondition(history30.document.pages[0]==page30)
+precondition((try! page30.recognitionBytes()) == (try! unlocked30.recognitionBytes())) // no painted content
+print("PASS: mask and alpha-lock metadata serialization, undo and backward-compatible optional fields")
+
+// Beta 30 completion: explicit raster copy preserves brush data, ordering and undo.
+var doc301=DomainDocument();var p301=doc301.pages[0];p301.layers[0].payload=Data([1,2,3]);p301.layers[0].brushDefinition=Data([4]);p301.layers[0].maskPNG=Data([5]);p301.layers[0].opacity=0.5
+let original301=p301.layers[0];p301.layers.append(DomainLayer(name:"Above",kind:.text));doc301.pages[0]=p301
+let pixel301=try p301.applyPixelSelection(layerID:original301.id,png:Data([6,7]));precondition(p301.layers.count==3 && p301.layers[0].visible==false && p301.layers[0].payload==original301.payload)
+precondition(p301.layers[1].id==pixel301 && p301.layers[1].kind == .image && p301.layers[1].brushDefinition==nil && p301.layers[1].maskPNG==original301.maskPNG && p301.layers[1].opacity==0.5)
+let repeated301=try p301.applyPixelSelection(layerID:pixel301,png:Data([8]));precondition(repeated301==pixel301 && p301.layers.count==3 && p301.layers[1].payload==Data([8]))
+var history301=try DomainHistory(document:doc301);try history301.execute([.replacePage(p301)]);history301.undo();precondition(history301.document.pages[0]==doc301.pages[0]);history301.redo();precondition(history301.document.pages[0]==p301)
+print("PASS: pixel conversion preserves source, stacking, mask, opacity, repeated image edits and undo")
+p301.exportProfile = .displayP3;doc301.pages[0]=p301;let decoded301=try JSONDecoder().decode(DomainDocument.self,from:JSONEncoder().encode(doc301));precondition(decoded301==doc301)
+let legacy301=try JSONDecoder().decode(DomainPage.self,from:Data("{\"id\":\"\(UUID())\",\"name\":\"Legacy\",\"kind\":\"fixed\",\"width\":100,\"height\":100,\"layers\":[]}".utf8));precondition(legacy301.exportProfile==nil)
+print("PASS: output profile persistence and legacy sRGB default")
+for value301 in stride(from:Float(0),through:1,by:0.125){precondition(BrushSensors.globalPressure(value301,gamma:1)==value301)}
+precondition(BrushSensors.globalPressure(0.25,gamma:0.65)>0.25 && BrushSensors.globalPressure(0.25,gamma:1.6)<0.25)
+precondition(BrushSensors.globalPressure(0,gamma:0.65)==0 && BrushSensors.globalPressure(1,gamma:1.6)==1)
+print("PASS: neutral pressure identity, light/firm curves and endpoints")
+
+// Combined Beta 31/32: notebook tools, old-format migration, immutable page reuse and portable backups.
+do {
+    var page=DomainPage();page.paperStyle="Dotted";page.paperSpacing=24;page.bookmarked=true;page.paperBackground=Data([1]);page.referenceImage=Data([2]);page.referenceOpacity=0.25
+    let inherited=DomainPage().inheritPaper(from:page);precondition(inherited.paperStyle=="Dotted" && inherited.guideSpacing==24 && inherited.paperBackground==Data([1]) && inherited.referenceImage==nil && !inherited.hasBookmark)
+    let copy=try JSONDecoder().decode(DomainPage.self,from:JSONEncoder().encode(page));precondition(copy==page && copy.hasBookmark && copy.tracingOpacity==0.25)
+    let next=WritingViewport(x:0.8,y:0.1,zoom:3).nextLine(pageHeight:800,spacing:24);precondition(next.x==0.25 && abs(next.y-0.13)<0.0001 && next.zoom==3)
+    print("PASS: custom paper inheritance, bookmark and reference persistence, writing viewport advancement")
+}
+do {
+    let fm=FileManager.default,root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? fm.removeItem(at:root)}
+    var doc=DomainDocument();doc.pages.append(DomainPage());doc.pages[0].layers[0].payload=Data(repeating:9,count:100000)
+    let original=doc
+    try fm.createDirectory(at:root.appendingPathComponent("revisions"),withIntermediateDirectories:true)
+    try JSONEncoder().encode(doc).write(to:root.appendingPathComponent("revisions/0.json"))
+    try JSONEncoder().encode(DomainPackage.Pointer(id:doc.id,revision:0)).write(to:root.appendingPathComponent("manifest.json"))
+    let package=DomainPackage(root:root);let loaded=try package.load();precondition(loaded==original)
+    doc.revision=1;doc.title="Migrated";try package.save(doc)
+    let pageDir=root.appendingPathComponent("page-files");let files1=try fm.contentsOfDirectory(atPath:pageDir.path);precondition(files1.count==2)
+    doc.revision=2;doc.pages[1].name="Edited";try package.save(doc);let files2=try fm.contentsOfDirectory(atPath:pageDir.path);precondition(files2.count==3)
+    doc.revision=3;doc.selectedPageID=doc.pages[1].id;try package.save(doc);let files3=try fm.contentsOfDirectory(atPath:pageDir.path);precondition(files3.count==3)
+    let loaded3=try package.load();precondition(loaded3==doc);let old=try package.readRevision(0);precondition(old==original)
+    var history=try DomainHistory(document:doc);try history.execute([.restoreDocument(old)]);precondition(history.document.pages==original.pages && history.document.revision==4);history.undo();precondition(history.document.pages==doc.pages)
+    print("PASS: legacy full-snapshot migration, changed-page-only writes, metadata-only reuse, old revision and undoable restore")
+}
+do {
+    let fm=FileManager.default,root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? fm.removeItem(at:root)}
+    let books=root.appendingPathComponent("Books"),brushes=root.appendingPathComponent("Brushes"),archives=root.appendingPathComponent("Archives"),destination=root.appendingPathComponent("Backup")
+    var a=DomainDocument();let b=DomainDocument();a.pages[0].links=[PageAddress(notebookID:b.id,pageID:b.pages[0].id)]
+    for d in [a,b]{try DomainPackage(root:books.appendingPathComponent(d.id.uuidString+".grimoire")).save(d)}
+    try fm.createDirectory(at:archives,withIntermediateDirectories:true);try Data([1,2,3]).write(to:archives.appendingPathComponent("Original.brushset"))
+    try fm.createDirectory(at:brushes,withIntermediateDirectories:true);try Data([4,5]).write(to:brushes.appendingPathComponent("custom.grimoirebrush"))
+    let asset=ReusableAsset(name:"Symbol",layer:DomainLayer(name:"Symbol",kind:.geometry));try AssetLibrary(file:books.appendingPathComponent("assets/library.json")).save([asset])
+    try PortableBackup.make(at:destination,notebooks:books,archives:archives,brushes:brushes)
+    let restoredBooks=root.appendingPathComponent("RestoredBooks"),restoredArchives=root.appendingPathComponent("RestoredArchives"),restoredBrushes=root.appendingPathComponent("RestoredBrushes")
+    let report=try PortableBackup.restore(from:destination,notebooks:restoredBooks,archives:restoredArchives,brushes:restoredBrushes);precondition(report.contains("0 failed"))
+    let loaded=try DomainPackage(root:restoredBooks.appendingPathComponent(a.id.uuidString+".grimoire")).load();precondition(loaded==a)
+    let archive=try Data(contentsOf:restoredArchives.appendingPathComponent("Original.brushset"));precondition(archive==Data([1,2,3]))
+    let custom=try Data(contentsOf:restoredBrushes.appendingPathComponent("custom.grimoirebrush"));precondition(custom==Data([4,5]))
+    let assets=try AssetLibrary(file:restoredBooks.appendingPathComponent("assets/library.json")).load();precondition(assets==[asset])
+    let again=try PortableBackup.restore(from:destination,notebooks:restoredBooks,archives:restoredArchives,brushes:restoredBrushes);precondition(again.contains("0 failed") && again.contains("4 existing items skipped"))
+    print("PASS: portable backup, notebook/link identity preservation, original brush bytes, reusable assets and non-overwriting restore")
+}
+do {
+    var p=DomainPage();var layer=DomainLayer(name:"Circle",kind:.geometry);layer.payload=try JSONEncoder().encode(GeometryItem(shape:"Circle",x:50,y:50,width:30,height:30));p.layers=[layer];let svg=String(decoding:GeometrySVG.data(p),as:UTF8.self)
+    precondition(svg.contains("210.0000mm") && svg.contains("297.0000mm") && svg.contains("<ellipse") && svg.contains("rx=\"15.0000\""))
+    precondition(StencilThreshold.pixel(red:0,green:0,blue:0,threshold:150)==0 && StencilThreshold.pixel(red:255,green:255,blue:255,threshold:150)==255)
+    precondition(StencilThreshold.pixel(red:0,green:0,blue:0,threshold:150,invert:true)==255)
+    print("PASS: physical SVG dimensions, editable geometry projection and stencil luminance threshold")
+}
+
+// Professional drawing completion pass: output encoding and sampling.
+do {
+    precondition(ProfessionalColor.output16(0)==0 && ProfessionalColor.output16(1)==65535)
+    precondition(abs(ProfessionalColor.encode(0.18)-0.461356)<0.0001)
+    for i in 0...1000 {let x=Float(i)/1000;precondition(abs(ProfessionalColor.decode(ProfessionalColor.encode(x))-x)<0.00001)}
+    precondition(ProfessionalColor.output16(0.2) != ProfessionalColor.output16(0.2001))
+    var header=Data([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,16,6,0,0,0]);precondition(ProfessionalColor.is16BitPNG(header));header[24]=8;precondition(!ProfessionalColor.is16BitPNG(header));precondition(!ProfessionalColor.is16BitPNG(Data()))
+    print("PASS: color transfer endpoints, round trip, 16-bit quantization and PNG header validation")
+}
+do {
+    let transparent=SIMD4<Float>.zero,red=SIMD4<Float>(1,0,0,1),blue=SIMD4<Float>(0,0,1,1)
+    let middle=WetPaint.bilinear(red,transparent,blue,transparent,x:0.5,y:0.5)
+    precondition(middle==SIMD4<Float>(0.25,0,0.25,0.5));precondition(WetPaint.bilinear(red,transparent,blue,transparent,x:0,y:1)==blue)
+    let mix=WetPaint.smudge(transparent,middle,coverage:1,strength:1);precondition(mix==middle && mix.x<=mix.w && mix.z<=mix.w)
+    print("PASS: premultiplied wet sampling interpolation and transparent edge preservation")
+}
+do {
+    let original=SIMD4<Float>(0.4,0,0,0.4),sample=SIMD4<Float>(0,0,0.8,0.8)
+    let mix=WetPaint.smudge(original,sample,coverage:0.5,strength:1)
+    let locked=WetPaint.preserveAlpha(mix,destination:original)
+    precondition(locked.w==original.w && locked.x<original.x && locked.z>0 && locked.z<=locked.w)
+    precondition(WetPaint.preserveAlpha(mix,destination:.zero) == .zero)
+    precondition(WetPaint.preserveAlpha(.zero,destination:original)==original)
+    print("PASS: wet smudge alpha lock, transparent destinations and blank pickup")
+}
+
+// Beta 32.2: reference math for extended-gamut conversion, live linear compositing,
+// wet sampling and opt-in Pencil taper. No Apple SDK or GPU is used here.
+do {
+    for i in -200...200 {let x=Float(i)/100;precondition(abs(BrushFinishing.signedDecode(BrushFinishing.signedEncode(x))-x)<0.00002)}
+    // Linear extended sRGB coordinates of Display P3 red, from inverse matrix.
+    let red=BrushFinishing.linearP3(SIMD3<Float>(1.224745,-0.042058,-0.019642))
+    precondition(abs(red.x-1)<0.0005 && abs(red.y)<0.0005 && abs(red.z)<0.0005)
+    let white=BrushFinishing.linearP3(SIMD3<Float>(1,1,1));precondition(abs(white.x-1)<0.0002 && abs(white.y-1)<0.0002 && abs(white.z-1)<0.0003)
+    let mixed=BrushFinishing.sourceOver(SIMD4<Float>(0.5,0,0,0.5),SIMD4<Float>(0,0,1,1));precondition(mixed==SIMD4<Float>(0.5,0,0.5,1))
+    print("PASS: signed extended sRGB transfer, P3 primary conversion and linear premultiplied compositing")
+}
+do {
+    let red=SIMD4<Float>(1,0,0,1),empty=SIMD4<Float>.zero
+    precondition(BrushFinishing.pickup(red,[red,red,red,red])==red)
+    precondition(BrushFinishing.pickup(red,[empty,empty,empty,empty])==SIMD4<Float>(0.5,0,0,0.5))
+    precondition(BrushFinishing.wetPressure(0.8,pressure:0,response:1)==0 && BrushFinishing.wetPressure(0.8,pressure:0,response:0)==0.8)
+    precondition(BrushFinishing.taper(0)==0.05 && BrushFinishing.taper(1)==1)
+    precondition(BrushFinishing.strength(0,0)==1 && BrushFinishing.strength(0,1)==0)
+    precondition(BrushFinishing.archiveTaperLength(0.5,diameter:24)==24)
+    precondition(FineStroke.diameter(size:24,calibration:1,pressure:1,travel:0,startTaper:20,tilt:0,tiltResponse:0,speedScale:1,taperStrength:0)==24)
+    print("PASS: wet footprint normalization, pressure response, taper mapping and fine spacing consistency")
+}
+do {
+    let p=DomainPage();let legacy=p.previewPixels(rasterLayers:3,workingSurfaces:2)!,wide=p.previewPixels(rasterLayers:3,workingSurfaces:2,widePreview:true,composite:true)!
+    precondition(wide.count<legacy.count && wide.count*80 <= 192*1024*1024)
+    print("PASS: bounded high precision preview budget")
+}
+do {
+    let a=DomainLayer(name:"A",kind:.raster),b=DomainLayer(name:"B",kind:.ink),c=DomainLayer(name:"C",kind:.image)
+    precondition(LayerStackOrder.moved([a,b,c],from:a.id,to:c.id)==[b,c,a])
+    precondition(LayerStackOrder.moved([a,b,c],from:c.id,to:a.id)==[c,a,b])
+    precondition(LayerStackOrder.moved([a,b,c],from:UUID(),to:a.id)==[a,b,c])
+    precondition(LayerStackOrder.moved([a,b,c],from:b.id,to:b.id)==[a,b,c])
+    print("PASS: stable layer drag ordering, missing and identical targets")
+}
+
+// Beta 34: tool-control helpers and random prediction rollback.
+do {
+    precondition(ToolInteraction.recent("FF0000",in:"000000,FF0000,FFFFFF",limit:2)=="FF0000,000000")
+    precondition(ToolInteraction.recent("bad",in:"FFFFFF")=="FFFFFF")
+    precondition(ToolInteraction.sidebarCenter(height:800,panelHeight:450,fraction:0)==225)
+    precondition(ToolInteraction.sidebarCenter(height:800,panelHeight:450,fraction:1)==575)
+    precondition(ToolInteraction.sidebarCenter(height:300,panelHeight:450,fraction:1)==150)
+    precondition(ToolInteraction.movedSidebar(0.5,delta:1000)==1)
+    print("PASS: bounded movable controls and deduplicated recent colors")
+}
+do {
+    var live=BrushCalibrationRandom(seed:42)
+    _=live.next();var predicted=live
+    let preview=(0..<8).map{_ in predicted.next()}
+    let actual=(0..<8).map{_ in live.next()}
+    precondition(preview==actual)
+    var other=BrushCalibrationRandom(seed:43)
+    precondition(other.next() != preview[0])
+    print("PASS: stroke random stream can be copied for prediction without consuming confirmed samples")
+}
+do {
+    let raw=SIMD2<Float>(30,0)
+    precondition(BrushInput.limitLag(.zero,raw:raw,diameter:8)==SIMD2<Float>(26,0))
+    precondition(BrushInput.limitLag(SIMD2<Float>(29,0),raw:raw,diameter:8)==SIMD2<Float>(29,0))
+    precondition(BrushInput.limitLag(.zero,raw:raw,diameter:100)==SIMD2<Float>(18,0))
+    print("PASS: bounded stabilization lag preserves nearby filtered samples")
+}
+// Beta 34.1: screen-space lag is bounded even at high zoom.
+do {
+    let raw=SIMD2<Float>(30,0)
+    for zoom:Float in [0.25,1,2,8] {
+        let result=BrushInput.limitScreenLag(.zero,raw:raw,diameter:24,screenScale:zoom)
+        precondition((raw.x-result.x)*zoom <= 4.001)
+        precondition(result.x >= 0 && result.x <= raw.x)
+    }
+    precondition(BrushInput.limitScreenLag(SIMD2<Float>(29.9,0),raw:raw,diameter:2,screenScale:1)==SIMD2<Float>(29.9,0))
+    print("PASS: responsive stroke tracking bounds visible lag at every canvas zoom")
+}
+
+// Beta 35: real filesystem tests of queue ordering and recovery.
+do {
+    let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer{try? FileManager.default.removeItem(at:root)}
+    let writer=BackgroundSave(),package=DomainPackage(root:root.appendingPathComponent("Book"))
+    var doc=DomainDocument();try package.save(doc)
+    for revision in 1...80 {
+        doc.revision=revision;doc.pages[0].name="Edit \(revision)"
+        writer.submit(doc,to:package){_,_,_ in}
+    }
+    try writer.flush(doc,to:package)
+    let loaded=try package.load();precondition(loaded==doc)
+    var other=DomainDocument();let second=DomainPackage(root:root.appendingPathComponent("Other"));other.title="Second book"
+    writer.submit(other,to:second){_,_,_ in};writer.waitUntilIdle()
+    let loadedOther=try second.load();precondition(loadedOther==other)
+    print("PASS: serial background writer, rapid edit coalescing, flush barrier and notebook isolation")
+}
+do {
+    let fm=FileManager.default,root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer{try? fm.removeItem(at:root)}
+    try fm.createDirectory(at:root,withIntermediateDirectories:true)
+    let target=root.appendingPathComponent("Blocked");try Data([0]).write(to:target)
+    let writer=BackgroundSave(),package=DomainPackage(root:target),doc=DomainDocument()
+    var failed=false
+    writer.submit(doc,to:package){_,_,result in if case .failure=result{failed=true}}
+    writer.waitUntilIdle();precondition(failed)
+    try fm.removeItem(at:target);try writer.flush(doc,to:package)
+    let restored=try package.load();precondition(restored==doc)
+    print("PASS: failed background write reported and explicit retry preserves latest snapshot")
+}
+do {
+    let fm=FileManager.default,root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer{try? fm.removeItem(at:root)}
+    let package=DomainPackage(root:root);var doc=DomainDocument();try package.save(doc)
+    let old=try Data(contentsOf:root.appendingPathComponent("manifest.json"))
+    doc.revision=1;doc.title="Completed edit";doc.pages[0].name="Changed";try package.save(doc)
+    try old.write(to:root.appendingPathComponent("manifest.json"),options:.atomic)
+    try Data("invalid".utf8).write(to:root.appendingPathComponent("revisions/2.json"))
+    let resumed=try package.resumeAfterInterruption();precondition(resumed.recovered && resumed.document==doc)
+    let orphan=root.appendingPathComponent("page-files/\(UUID().uuidString).json");try Data([0]).write(to:orphan)
+    do{_ = try package.removeOrphanPageFiles();preconditionFailure("corruption must prevent cleanup")}catch{}
+    precondition(fm.fileExists(atPath:orphan.path));try fm.removeItem(at:root.appendingPathComponent("revisions/2.json"))
+    let count=try package.removeOrphanPageFiles();precondition(count==1 && !fm.fileExists(atPath:orphan.path))
+    let previous=try package.readRevision(0);precondition(previous.title != doc.title)
+    let current=try package.load();precondition(current==doc)
+    print("PASS: interrupted manifest recovery, invalid revision rejection and history-preserving orphan cleanup")
+}
+do {
+    let fm=FileManager.default,root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer{try? fm.removeItem(at:root)}
+    let source=UserDefaults(suiteName:"grimoire-test-\(UUID())")!,target=UserDefaults(suiteName:"grimoire-test-\(UUID())")!
+    source.set("Dark",forKey:"grimoire.appearance");source.set("private",forKey:"not.grimoire");source.set("Folders",forKey:"grimoire.book.folders")
+    target.set("Light",forKey:"grimoire.appearance")
+    defer{for k in ["grimoire.appearance","grimoire.book.folders","not.grimoire"]{source.removeObject(forKey:k);target.removeObject(forKey:k)}}
+    let books=root.appendingPathComponent("books"),doc=DomainDocument(),archive=root.appendingPathComponent("archive"),brush=root.appendingPathComponent("brush"),backup=root.appendingPathComponent("backup")
+    let package=DomainPackage(root:books.appendingPathComponent(doc.id.uuidString+".grimoire"));try package.save(doc)
+    let record=RecognitionRecord(fingerprint:"known",text:"test recognition",language:"English")
+    try RecognitionStore(root:package.root.appendingPathComponent("recognition-v1")).save(record,page:doc.pages[0].id)
+    try PortableBackup.make(at:backup,notebooks:books,archives:archive,brushes:brush,preferences:source)
+    let restored=root.appendingPathComponent("restored")
+    let result=try PortableBackup.restore(from:backup,notebooks:restored,archives:archive,brushes:brush,preferences:target)
+    precondition(result.contains("0 failed"));precondition(target.string(forKey:"grimoire.appearance")=="Light" && target.string(forKey:"grimoire.book.folders")=="Folders" && target.object(forKey:"not.grimoire")==nil)
+    let store=RecognitionStore(root:restored.appendingPathComponent(doc.id.uuidString+".grimoire/recognition-v1"));precondition(store.load(doc.pages[0].id,fingerprint:"known")==record)
+    // Version 1 backups remain readable.
+    try Data("GrimoireBackup1\n".utf8).write(to:backup.appendingPathComponent("format.txt"),options:.atomic)
+    let legacy=try PortableBackup.restore(from:backup,notebooks:restored,archives:archive,brushes:brush);precondition(legacy.contains("0 failed"))
+    print("PASS: portable recognition records, additive preferences, excluded unrelated settings and legacy backup compatibility")
+}
+do {
+    let page=DomainPage();let full=page.rasterPixels!
+    let fit=InteractivePreview.pixels(full:full,logicalWidth:page.width,logicalHeight:page.height,zoom:0.8,displayScale:2)
+    let zoom=InteractivePreview.pixels(full:full,logicalWidth:page.width,logicalHeight:page.height,zoom:3,displayScale:2)
+    precondition(fit.count<full.count && fit.width<=full.width && fit.height<=full.height)
+    precondition(zoom==full && page.rasterPixels==full)
+    precondition(InteractivePreview.pixels(full:full,logicalWidth:page.width,logicalHeight:page.height,zoom:0,displayScale:2)==full)
+    print("PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom")
+}
+
+do {
+    precondition(ToolInteraction.menuOpacity(0.72,reduceTransparency:false)==0.72)
+    precondition(ToolInteraction.menuOpacity(0.1,reduceTransparency:false)==0.55)
+    precondition(ToolInteraction.menuOpacity(2,reduceTransparency:false)==1)
+    precondition(ToolInteraction.menuOpacity(.nan,reduceTransparency:false)==ToolInteraction.defaultMenuOpacity)
+    precondition(ToolInteraction.menuOpacity(0.55,reduceTransparency:true)==1)
+    print("PASS: menu opacity defaults, clamping, invalid values and accessibility override")
+}
+
+do {
+    let defaults=PencilQuickMenu.defaults
+    let raw=PencilQuickMenu.encode(defaults)
+    precondition(PencilQuickMenu.decode(raw)==defaults)
+    precondition(PencilQuickMenu.decode("")==defaults)
+    precondition(PencilQuickMenu.decode("unknown|Eraser|Empty")[2] == .none)
+    let custom=PencilQuickMenu.replacing(raw,slot:1,with:.eyedropper)
+    precondition(PencilQuickMenu.decode(custom)[1] == .eyedropper)
+    precondition(PencilQuickMenu.decode(custom)[0] == defaults[0])
+    precondition(PencilQuickMenu.replacing(raw,slot:6,with:.fit)==raw)
+    let prefs=UserDefaults(suiteName:"grimoire-quickmenu-test-\(UUID())")!
+    prefs.set(custom,forKey:"grimoire.squeeze.slots")
+    precondition(PencilQuickMenu.decode(prefs.string(forKey:"grimoire.squeeze.slots")!)==PencilQuickMenu.decode(custom))
+    prefs.removeObject(forKey:"grimoire.squeeze.slots")
+    print("PASS: six customizable squeeze shortcuts, persisted slot ordering, invalid values and empty slots")
+}
+do {
+    let area=CGSize(width:1000,height:600),panel=CGSize(width:276,height:184)
+    let interior=CGPoint(x:370,y:220)
+    precondition(PencilQuickMenu.center(anchor:interior,available:area,panel:panel)==interior)
+    precondition(PencilQuickMenu.center(anchor:CGPoint(x:0,y:0),available:area,panel:panel)==CGPoint(x:146,y:100))
+    precondition(PencilQuickMenu.center(anchor:CGPoint(x:1000,y:600),available:area,panel:panel)==CGPoint(x:854,y:500))
+    precondition(PencilQuickMenu.center(anchor:nil,available:area,panel:panel)==CGPoint(x:500,y:300))
+    precondition(PencilQuickMenu.center(anchor:CGPoint(x:CGFloat.nan,y:CGFloat.infinity),available:area,panel:panel)==CGPoint(x:500,y:300))
+    precondition(PencilQuickMenu.center(anchor:interior,available:CGSize(width:90,height:60),panel:panel)==CGPoint(x:45,y:30))
+    print("PASS: pencil-relative menu anchoring, edge clamping, compact windows and no-hover fallback")
+}
+
+do {
+    let available=CGSize(width:1000,height:800)
+    let origin=CGPoint(x:420,y:380)
+    let placement=PencilPanelPlacement.hover(origin)
+    let quick=CGSize(width:276,height:184)
+    let brush=CGSize(width:490,height:620)
+    let other=CGSize(width:320,height:510)
+    precondition(placement.isContextual && !PencilPanelPlacement.toolbar.isContextual)
+    precondition(placement.center(available:available,panel:quick)==origin)
+    for shortcut in PencilShortcut.allCases {
+        let next=placement.afterSelecting(shortcut)
+        switch shortcut {
+        case .brushes,.colors,.layers,.pages:
+            precondition(next==placement)
+            precondition(next.center(available:available,panel:shortcut == .brushes ? brush : other)==origin)
+        default: precondition(next == .toolbar)
+        }
+    }
+    let edge=PencilPanelPlacement.hover(CGPoint(x:995,y:5))
+    precondition(edge.afterSelecting(.brushes).center(available:available,panel:brush)==CGPoint(x:747,y:318))
+    let fallback=PencilPanelPlacement.hover(nil)
+    precondition(fallback.afterSelecting(.colors).isContextual)
+    precondition(fallback.afterSelecting(.colors).center(available:available,panel:other)==CGPoint(x:500,y:400))
+    precondition(PencilPanelPlacement.toolbar.center(available:available,panel:other)==CGPoint(x:832,y:263))
+    precondition(PencilPanelPlacement.toolbar.afterSelecting(.layers) == .toolbar)
+    print("PASS: contextual shortcut panel handoff, common hover center, larger-panel edge clamping, fallback and toolbar placement")
+}
+
+do {
+    let portrait=CGSize(width:768,height:900),landscape=CGSize(width:1100,height:650),compact=CGSize(width:300,height:240)
+    for area in [portrait,landscape,compact] {
+        let panel=CGSize(width:min(344,area.width-16),height:min(510,area.height-16))
+        let left=PencilPanelPlacement.toolbarLeft.center(available:area,panel:panel)
+        let right=PencilPanelPlacement.toolbar.center(available:area,panel:panel)
+        precondition(left.x-panel.width/2 == 8 && left.y-panel.height/2 == 8)
+        precondition(right.x+panel.width/2 == area.width-8 && right.y == left.y)
+        precondition(!PencilPanelPlacement.toolbarLeft.isContextual)
+        let hover=PencilPanelPlacement.hover(CGPoint(x:area.width/2,y:area.height/2))
+        precondition(hover.afterSelecting(.pages).center(available:area,panel:panel)==CGPoint(x:area.width/2,y:area.height/2))
+    }
+    precondition(WorkspaceActionsSection.allCases.map(\.rawValue)==["Notebook","View","Knowledge"])
+    precondition(Set(WorkspaceActionsSection.allCases.map(\.symbol)).count==3)
+    print("PASS: distinct left and right toolbar anchors in portrait, landscape and compact windows; contextual Pencil placement unchanged; three distinct actions categories")
+}
+
+do {
+    precondition(InterfaceLibrary.folderPath(" / Studies / Botany // ")=="Studies/Botany")
+    precondition(Set(InterfaceLibrary.folderTree(["Studies/Botany","Studies/Astronomy","Projects"]))==Set(["Studies","Studies/Botany","Studies/Astronomy","Projects"]))
+    precondition(InterfaceLibrary.contains(folder:"Studies",path:"Studies/Botany"))
+    precondition(!InterfaceLibrary.contains(folder:"Studies",path:"Studies2"))
+    precondition(InterfaceLibrary.recent(["a","b","c"],opened:"b")==["b","a","c"])
+    print("PASS: nested folder normalization, ancestor filtering and recency ordering")
+    var document=DomainDocument();document.pages=[DomainPage(),DomainPage(),DomainPage()];document.selectedPageID=document.pages[1].id
+    let original=document;var history=try DomainHistory(document:document)
+    try history.execute([.reorderPages(document.pages[0].id,document.pages[2].id)])
+    precondition(history.document.pages.map(\.id)==[document.pages[1].id,document.pages[2].id,document.pages[0].id]);precondition(history.document.selectedPageID==original.selectedPageID)
+    history.undo();precondition(history.document.pages==original.pages)
+    print("PASS: drag page reorder preserves active page and undo restores order")
+    var palette=NotebookPalette(name:"Ink");palette.add("ab00ff");palette.add("AB00FF");palette.add("invalid");palette.add("000000")
+    precondition(palette.colors==["AB00FF","000000"]);let restored=try JSONDecoder().decode(NotebookPalette.self,from:JSONEncoder().encode(palette));precondition(restored==palette)
+    print("PASS: palette validation, deduplication and persistence roundtrip")
+}
+
+do {
+    let stroke=VectorInkStroke(samples:[VectorInkSample(x:10,y:20,radius:1,pressure:0.2),VectorInkSample(x:100,y:20,radius:3,pressure:0.9)],rgba:[0.1,0.2,0.3,0.7])
+    var a=VectorInkArtwork(strokes:[stroke]);let data=try JSONEncoder().encode(a);let decoded=try VectorInkArtwork.decode(data);precondition(decoded==a)
+    var quads=0;stroke.quads{p in quads+=1;precondition(p.count==4 && p.allSatisfy(\.finite))};precondition(quads==1)
+    precondition(a.duplicated().strokes[0].id != stroke.id)
+    var t=LassoTransform();t.scale=2;t.x=5;let s=stroke.transformed(t,around:LassoPoint(x:0,y:0));precondition(s.id==stroke.id && s.samples[0].x==25 && s.samples[1].radius==6)
+    print("PASS: vector ink roundtrip, stable IDs, swept geometry, duplicate identities and scale-preserving transforms")
+    a.erase(path:[LassoPoint(x:55,y:0),LassoPoint(x:55,y:40)],radius:4);precondition(a.strokes.count==2 && a.strokes[0].id==stroke.id && a.strokes[1].id != stroke.id);precondition(a.strokes[0].samples.last!.x<55 && a.strokes[1].samples[0].x>55)
+    let erased=a;a.erase(path:[LassoPoint(x:500,y:500)],radius:5);precondition(a==erased)
+    print("PASS: partial vector erasure splits stroke without changing unaffected strokes")
+    var doc=DomainDocument();let original=doc.pages[0].layers[0];var l=DomainLayer.vectorInk();l.payload=data;doc.pages[0].layers.append(l);var h=try DomainHistory(document:doc);var page=doc.pages[0];page.layers[1].payload=try JSONEncoder().encode(a);try h.execute([.replacePage(page)]);h.undo();precondition(h.document.pages[0].layers[1].payload==data && h.document.pages[0].layers[0]==original);h.redo();precondition(h.document.pages[0].layers[1].payload==page.layers[1].payload)
+    let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? FileManager.default.removeItem(at:root)};let package=DomainPackage(root:root);try package.save(doc);let loaded=try package.load();precondition(loaded==doc && loaded.pages[0].recognitionArtwork.layers.map(\.id)==[l.id])
+    print("PASS: hybrid document package roundtrip, legacy raster unchanged, vector undo/redo and recognition filtering")
+    let svg=String(decoding:try VectorInkSVG.data(doc.pages[0]),as:UTF8.self);precondition(svg.contains("210.00000mm") && svg.contains("stroke-\(stroke.id.uuidString)") && svg.contains(" A ") && !svg.contains("<image"))
+    var masked=doc.pages[0];masked.layers[1].maskPNG=Data([1]);do{_ = try VectorInkSVG.data(masked);preconditionFailure("mask must not be ignored")}catch{}
+    print("PASS: physical-size vector-only SVG output and rejection of unsupported masks")
+}
+
+do {
+    for size in [CGSize(width:1194,height:834), CGSize(width:834,height:1194), CGSize(width:320,height:460), CGSize(width:12,height:15)] {
+        for x in [CGFloat(0),size.width/2,size.width-1] {
+            for y in [CGFloat(0),size.height/2,size.height-1] {
+                let rect=HoverHelp.frame(target:CGRect(x:x,y:y,width:40,height:44),available:size)
+                precondition(rect.minX >= 0 && rect.minY >= 0 && rect.maxX <= size.width && rect.maxY <= size.height)
+            }
+        }
+    }
+    let size=CGSize(width:834,height:1194)
+    let upper=CGRect(x:20,y:10,width:40,height:44), lower=CGRect(x:790,y:1130,width:40,height:44)
+    precondition(HoverHelp.frame(target:upper,available:size).minY > upper.maxY)
+    precondition(HoverHelp.frame(target:lower,available:size).maxY < lower.minY)
+    precondition(HoverHelp.frame(target:.zero,available:.zero) == .zero)
+    print("PASS: hover description placement stays in bounds across display sizes and flips above bottom-edge controls")
+    precondition(PencilShortcut.allCases.allSatisfy{!HoverHelp.detail($0.rawValue).isEmpty})
+    precondition(WorkspaceActionsSection.allCases.allSatisfy{!HoverHelp.detail($0.rawValue).isEmpty})
+    precondition(!HoverHelp.detail("Page PNG (300 DPI)").isEmpty && !HoverHelp.detail("Vector pen").isEmpty)
+    print("PASS: all squeeze shortcuts and action categories have help text; dynamic export label is supported")
+}
+
+do {
+    var stroke=VectorInkStroke(samples:[VectorInkSample(x:0,y:0,radius:1),VectorInkSample(x:8,y:10,radius:2),VectorInkSample(x:16,y:0,radius:3)],rgba:[0,0,0,1]);let old=stroke
+    precondition(stroke.renderedSamples==stroke.samples);stroke.curveFit=true
+    let curves=stroke.fittedCubics,rendered=stroke.renderedSamples
+    precondition(curves.count==2 && curves[0].sample(0)==stroke.samples[0] && curves[0].sample(1)==stroke.samples[1] && rendered.count>3 && rendered.last==stroke.samples.last)
+    var legacy=old;legacy.id=UUID();let roundtrip=try VectorInkArtwork.decode(JSONEncoder().encode(VectorInkArtwork(strokes:[stroke,legacy])))
+    precondition(roundtrip.strokes[0]==stroke && roundtrip.strokes[1].curveFit==nil)
+    print("PASS: bounded cubic interpolation, original pressure samples and legacy sweep preserved")
+    var a=VectorInkArtwork(strokes:[stroke]);try a.restyle(indices:[0],widthScale:2,rgba:[0.2,0.3,0.4,0.5]);precondition(a.strokes[0].id==stroke.id && a.strokes[0].samples[1].radius==4 && a.strokes[0].rgba[3]==0.5)
+    let before=a;do{try a.restyle(indices:[1],widthScale:2,rgba:nil);preconditionFailure()}catch{};precondition(a==before)
+    print("PASS: nondestructive width and recolor edits with stable ID and atomic validation")
+    let svg="<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 100\"><path d=\"M 10 10 l20 0 h10 v10 C 45 30 50 40 60 40 q10 5 15 0 z\" fill=\"#abc\" stroke=\"#123456\" stroke-width=\"2\"/></svg>"
+    let imported=try NativeSVGArtwork.parse(Data(svg.utf8),pageWidth:100,pageHeight:100)
+    let shape=imported.shapes[0];precondition(shape.commands.map(\.op)==["M","L","L","L","C","Q","Z"] && abs(shape.commands[0].values[0]-14)<0.0001 && abs(shape.strokeWidth-1.8)<0.0001)
+    let decoded=try NativeSVGArtwork.decode(JSONEncoder().encode(imported));precondition(decoded==imported && imported.duplicated().shapes[0].id != shape.id)
+    var t=LassoTransform();t.scale=2;t.x=3;let moved=try imported.transformed([0],t,around:LassoPoint(x:0,y:0));precondition(moved.shapes[0].id==shape.id && abs(moved.shapes[0].commands[0].values[0]-31)<0.0001)
+    print("PASS: native SVG command parsing, relative coordinates, page fit, path identity, persistence and transforms")
+    for invalid in ["<svg viewBox=\"0 0 1 1\"><image href=\"test\"/></svg>","<svg viewBox=\"0 0 1 1\"><path d=\"M0 0 A1 1 0 2 0 1 1\"/></svg>","<!DOCTYPE svg><svg viewBox=\"0 0 1 1\"><path d=\"M0 0 L1 1\"/></svg>","<svg viewBox=\"0 0 1 1\"><path d=\"M0 0 Z 3\"/></svg>","<svg viewBox=\"0 0 1 1\"><path d=\"M0 0 L1 1\" transform=\"scale(2 3)\"/></svg>"] {do{_ = try NativeSVGArtwork.parse(Data(invalid.utf8),pageWidth:100,pageHeight:100);preconditionFailure("Unsupported SVG accepted")}catch{}}
+    print("PASS: unsupported SVG elements, invalid arc flags, entities, malformed commands and nonuniform transforms rejected")
+    var doc=DomainDocument();var l=DomainLayer(name:"SVG",kind:.vector);l.payload=try JSONEncoder().encode(imported);doc.pages[0].layers.append(l);let output=String(decoding:try NativeSVGArtwork.pageSVG(doc.pages[0]),as:UTF8.self);precondition(output.contains(" C ") && output.contains(" Q ") && !output.contains("<image") && output.contains("210.00000mm"));var copy=l;copy.renewVectorIDs();let copied=try NativeSVGArtwork.decode(copy.payload!);precondition(copied.shapes[0].id != shape.id)
+    let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? FileManager.default.removeItem(at:root)};let package=DomainPackage(root:root);try package.save(doc);let loaded=try package.load();precondition(loaded==doc)
+    print("PASS: imported paths SVG output, duplicate IDs and notebook package roundtrip")
+}
+
+do {
+    var s=VectorInkStroke(samples:[VectorInkSample(x:0,y:0,radius:2),VectorInkSample(x:20,y:0,radius:2)],rgba:[0,0,0,1]);let raw=s.samples
+    try s.editHandle(segment:0,second:false,point:LassoPoint(x:4,y:12));try s.editHandle(segment:0,second:true,point:LassoPoint(x:16,y:12))
+    precondition(s.samples==raw && s.fittedCubics[0].sample(0.5).y==9 && s.renderedSamples.contains{$0.y>8})
+    let a=VectorInkArtwork(strokes:[s]);let roundtrip=try VectorInkArtwork.decode(JSONEncoder().encode(a));precondition(roundtrip==a)
+    var t=LassoTransform();t.scale=2;t.x=5;let moved=s.transformed(t,around:LassoPoint(x:0,y:0));precondition(moved.handles?[0]?.x1==13 && moved.handles?[0]?.y1==24)
+    var erased=a;erased.erase(path:[LassoPoint(x:10,y:9)],radius:2);precondition(erased.strokes.allSatisfy{$0.handles==nil && $0.valid})
+    print("PASS: editable cubic handles preserve original samples, survive persistence and transform, and reset on partial erasure")
+    let far=VectorBounds([LassoPoint(x:500,y:500)]),near=VectorBounds([LassoPoint(x:4,y:8),LassoPoint(x:16,y:13)])!,index=VectorBoundsIndex([far,s.spatialBounds,nil]);precondition(index.candidates(near)==[1])
+    print("PASS: conservative spatial bounds include edited curves and reject distant objects")
+    let svg="<svg viewBox=\"0 0 100 100\"><g transform=\"translate(10 20) scale(2)\" fill=\"#abc\"><rect x=\"0\" y=\"0\" width=\"5\" height=\"6\"/><circle cx=\"8\" cy=\"8\" r=\"3\"/><path d=\"M0 0 C1 0 2 1 3 1 S5 2 6 1 Q7 2 8 1 T10 1 A3 3 0 0 1 13 4\"/></g></svg>"
+    let a2=try NativeSVGArtwork.parse(Data(svg.utf8),pageWidth:100,pageHeight:100);precondition(a2.shapes.count==3 && a2.shapes[0].commands[0].values==[14,23] && a2.shapes[1].commands.count==6 && a2.shapes[2].commands.last?.op=="C")
+    var shape=a2.shapes[2];let id=shape.id;try shape.editPoint(command:1,pair:0,point:LassoPoint(x:11,y:12));precondition(shape.id==id && shape.commands[1].values[0]==11)
+    print("PASS: nested SVG groups, inherited fill, similarity transforms, basic geometry, smooth curves, arc conversion and path editing")
+    let arcs=try SVGArc.cubics(from:LassoPoint(x:1,y:0),values:[1,1,0,0,1,0,1]);precondition(arcs.count==1 && abs(arcs[0].values[0]-1)<1e-8 && abs(arcs[0].values[1]-0.5522847498307936)<1e-8 && arcs[0].values.suffix(2)==[0,1])
+    print("PASS: elliptical arc cubic approximation preserves endpoint and expected quarter-circle controls")
+    var r=RecordedBrushStroke(id:UUID(),styleID:UUID(),seed:123,size:4,opacity:0.7,pressureGamma:1,inputScale:2,responsive:true,erasing:false,smudging:false,alphaLocked:false)
+    let sample=RecordedBrushSample(x:1,y:2,pressure:0.5,altitude:1,azimuth:0,roll:0.2,time:10);r.append(sample);r.append(sample);precondition(r.samples.count==1)
+    let round=try JSONDecoder().decode(RecordedBrushStroke.self,from:JSONEncoder().encode(r));precondition(round==r);r.transform(t,around:LassoPoint(x:0,y:0));precondition(r.id==round.id && r.samples[0].x==7 && r.size==8)
+    print("PASS: confirmed textured sample recording, seed persistence, deduplication and transform")
+}
+
+do {
+    let profile=VectorBrushProfile(name:"Solid vector",size:10,opacity:0.7,pressureGamma:1,response:1,pressureEnabled:true,curve:nil)
+    precondition(abs(profile.radius(diameter:10,pressure:0.5,globalGamma:1)-2.5)<1e-6)
+    var layer=DomainLayer.vectorInk();layer.vectorBrushProfile=profile
+    let stroke=VectorInkStroke(samples:[VectorInkSample(x:10,y:10,radius:2,roll:0.5)],rgba:[0.2,0.4,0.6,1],brushProfile:profile)
+    layer.payload=try JSONEncoder().encode(VectorInkArtwork(strokes:[stroke]));var page=DomainPage();page.layers=[layer]
+    let encoded=try JSONEncoder().encode(page),decoded=try JSONDecoder().decode(DomainPage.self,from:encoded);precondition(decoded==page)
+    let a=try VectorInkArtwork.decode(decoded.layers[0].payload);precondition(a.strokes[0].brushProfile==profile && a.strokes[0].samples[0].roll==0.5)
+    print("PASS: vector brush profile pressure mapping, layer persistence and per-stroke profile and roll")
+    let svg=try VectorInkSVG.data(page),imported=try NativeSVGArtwork.parse(svg,pageWidth:page.width,pageHeight:page.height);precondition(imported.shapes.count==1 && imported.shapes[0].commands.contains{$0.op=="C"} && imported.shapes[0].fill==[0.2,0.4,0.6,1])
+    print("PASS: vector ink SVG outline can be reimported as editable vector paths at physical scale")
+    var raster=DomainLayer(name:"Texture",kind:.raster);raster.brushDefinition=Data([1]);page.layers.append(raster)
+    precondition(HybridCompositionPlan.eligible(page:page,selected:raster.id,enabled:true,transforming:false))
+    precondition(!HybridCompositionPlan.eligible(page:page,selected:layer.id,enabled:true,transforming:false))
+    precondition(!HybridCompositionPlan.eligible(page:page,selected:raster.id,enabled:false,transforming:false))
+    precondition(!HybridCompositionPlan.eligible(page:page,selected:raster.id,enabled:true,transforming:true))
+    page.layers[0].maskPNG=Data([2]);precondition(!HybridCompositionPlan.eligible(page:page,selected:raster.id,enabled:true,transforming:false))
+    page.layers[0].maskPNG=nil;page.layers[0].blendMode="multiply";precondition(!HybridCompositionPlan.eligible(page:page,selected:raster.id,enabled:true,transforming:false))
+    print("PASS: mixed Metal eligibility and fallback for active vectors, masks, blend modes and transformations")
+}
+
+do {
+    let stroke=VectorInkStroke(samples:[VectorInkSample(x:10,y:10,radius:2)],rgba:[0,0,0,1]);var a=DomainLayer.vectorInk();a.payload=try JSONEncoder().encode(VectorInkArtwork(strokes:[stroke]));var b=DomainLayer.vectorInk();let stroke2=VectorInkStroke(samples:[VectorInkSample(x:20,y:20,radius:3)],rgba:[1,0,0,1]);b.payload=try JSONEncoder().encode(VectorInkArtwork(strokes:[stroke2]));let c=DomainLayer(name:"Image",kind:.image)
+    let inner=UUID(),outer=UUID();var layers=[a,b,c];precondition(!LayerTree.group(&layers,ids:[a.id,c.id],id:UUID()));precondition(layers==[a,b,c]);precondition(LayerTree.group(&layers,ids:[a.id,b.id],id:inner));precondition(LayerTree.group(&layers,ids:[inner,c.id],id:outer));precondition(LayerTree.rows(layers).map(\.id)==[outer,c.id,inner,b.id,a.id]);precondition(LayerTree.rows(layers,collapsed:[inner]).map(\.id)==[outer,c.id,inner]);precondition(!LayerTree.move(&layers,from:a.id,to:c.id));print("PASS: nested groups preserve stacking, collapse rows and reject cross-parent moves and nonadjacent grouping")
+    let original=layers;let solo=LayerTree.solo(layers,id:a.id);precondition(layers==original && LayerTree.isVisible(solo,a.id) && !LayerTree.isVisible(solo,b.id) && !LayerTree.isVisible(solo,c.id));LayerTree.edit(&layers,inner){$0.opacity=0.5;$0.transform=LayerTransform(x:4,y:8,scale:2,rotation:20)};precondition(!LayerTree.ungroup(&layers,id:inner));precondition(LayerTree.find(layers,a.id)==a);print("PASS: isolation is nondestructive, recursive edit and unsafe ungroup rejection")
+    var d=DomainDocument();d.pages[0].layers=layers;try d.validate();var h=try DomainHistory(document:d);try h.execute([.removeLayer(d.pages[0].id,b.id)]);precondition(!LayerTree.contains(h.document.pages[0].layers,b.id));h.undo();precondition(h.document.pages[0].layers==layers);let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? FileManager.default.removeItem(at:root)};let package=DomainPackage(root:root);try package.save(d);let loaded=try package.load();precondition(loaded==d);print("PASS: nested child deletion, undo and notebook package roundtrip")
+    let xml=String(decoding:try VectorInkSVG.data(d.pages[0]),as:UTF8.self);precondition(xml.contains(stroke.id.uuidString) && xml.contains(stroke2.id.uuidString) && xml.contains("opacity=\"0.50000\"") && xml.contains("rotate(20.00000)"));precondition(d.pages[0].recognitionArtwork.layers.first?.children.first?.children.count==2);print("PASS: nested vector SVG preserves group opacity and transform; recognition retains grouped handwriting")
+    let result=try LayerTree.mergeDown(&layers,id:b.id);precondition(result==a.id);let ink=try VectorInkArtwork.decode(LayerTree.find(layers,a.id)?.payload);precondition(ink.strokes==[stroke,stroke2]);precondition(!LayerTree.contains(layers,b.id));print("PASS: vector merge retains original stroke IDs and order without rasterization")
+    var invalidStack=[a,b];invalidStack[1].opacity=0.5;let before=invalidStack;do{_ = try LayerTree.mergeDown(&invalidStack,id:b.id);preconditionFailure("invalidStack merge accepted")}catch{};precondition(invalidStack==before);print("PASS: unsupported merge rejects without modifying artwork")
+}
+
+do {
+    precondition(LayerBlend.allCases.count==17 && LayerBlend.resolve("Color Dodge")==LayerBlend.colorDodge && LayerBlend.resolve("soft_light")==LayerBlend.softLight && LayerBlend.resolve("invalid")==nil)
+    precondition(LayerBlend.allCases.map(\.gpuIndex)==Array(0..<17).map{UInt32($0)})
+    print("PASS: 17 named blend modes resolve legacy spelling and stable GPU mode indices")
+    var base=DomainLayer.vectorInk();let stroke=VectorInkStroke(samples:[VectorInkSample(x:20,y:20,radius:4)],rgba:[0,0,0,1]);base.payload=try JSONEncoder().encode(VectorInkArtwork(strokes:[stroke]));var top=DomainLayer(name:"Paint",kind:.raster);top.brushDefinition=Data([1]);top.clippedToBelow=true;top.blendMode="multiply";var second=DomainLayer(name:"Second",kind:.image);second.clippedToBelow=true
+    let stack=[base,top,second];precondition(LayerEffects.baseIndex(stack,at:1)==0 && LayerEffects.baseIndex(stack,at:2)==0 && LayerEffects.canClip(stack,id:top.id) && !LayerEffects.canClip(stack,id:base.id));precondition(LayerEffects.baseIndex([top],at:0)==nil)
+    var group=DomainLayer(name:"Group",kind:.group);group.children=stack;precondition(LayerEffects.needsComposite([group]) && LayerEffects.canClip([group],id:second.id));group.visible=false;precondition(!LayerEffects.needsComposite([group]));var moved=stack;precondition(!LayerTree.group(&moved,ids:[top.id,second.id],id:UUID()) && moved==stack);precondition(LayerTree.group(&moved,ids:Set(stack.map(\.id)),id:UUID()))
+    print("PASS: clipping chains resolve locally, missing bases remain empty, grouping preserves complete clipping chains")
+    var p=DomainPage();p.layers=[base,top];precondition(HybridCompositionPlan.eligible(page:p,selected:top.id,enabled:true,transforming:false,allowEffects:true));precondition(!HybridCompositionPlan.eligible(page:p,selected:top.id,enabled:true,transforming:false));p.layers[0].visible=false;precondition(!HybridCompositionPlan.eligible(page:p,selected:top.id,enabled:true,transforming:false,allowEffects:true));p.layers[0].visible=true
+    p.layers[0].vectorMask=VectorLayerMask();precondition(!HybridCompositionPlan.eligible(page:p,selected:top.id,enabled:true,transforming:false,allowEffects:true))
+    print("PASS: opt-in GPU effects eligibility and fallback for masks, hidden clipping base, disabled effects")
+    var mask=VectorLayerMask(shape:.ellipse,x:0.2,y:0.3,width:0.4,height:0.5);precondition(mask.valid);base.vectorMask=mask;p.layers=[base];let svg=String(decoding:try VectorInkSVG.data(p),as:UTF8.self);precondition(svg.contains("<clipPath") && svg.contains("<ellipse") && svg.contains("clip-path=\"url(#mask-\(base.id.uuidString))\"") && svg.contains(stroke.id.uuidString) && !svg.contains("<image"))
+    var d=DomainDocument();d.pages=[p];try d.validate();let restored=try JSONDecoder().decode(DomainDocument.self,from:JSONEncoder().encode(d));precondition(restored==d);mask.width=0.9;d.pages[0].layers[0].vectorMask=mask;do{try d.validate();preconditionFailure("invalid vector mask accepted")}catch{}
+    print("PASS: vector mask validation, persistence and native SVG clip-path export retain editable ink")
+    p.layers=[base,top];d.pages=[p];let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString);defer{try? FileManager.default.removeItem(at:root)};let package=DomainPackage(root:root);try package.save(d);let loaded=try package.load();precondition(loaded==d)
+    var h=try DomainHistory(document:d);let flat=LayerEffects.flattened(base,png:Data([4,5]));precondition(flat.id==base.id && flat.kind == .image && flat.vectorMask==nil && flat.payload==Data([4,5]) && base.kind == .vectorInk);p.layers[0]=flat;try h.execute([.replacePage(p)]);h.undo();precondition(h.document.pages[0].layers[0]==base);h.redo();precondition(h.document.pages[0].layers[0]==flat)
+    print("PASS: effect package roundtrip and explicit flatten metadata preserve original through undo and redo")
+    do{var q=p;q.layers=[base];q.layers[0].clippedToBelow=true;_ = try VectorInkSVG.data(q);preconditionFailure("unsupported alpha clipping silently exported")}catch{}
+    print("PASS: unsupported SVG alpha clipping is rejected rather than silently omitting its appearance")
+}
+
+do {
+    let ink = DomainLayer.vectorInk()
+    var source = DomainLayer(name: "Source", kind: .group)
+    source.children = [ink]
+    let destination = DomainLayer(name: "Destination", kind: .group)
+    let original = [source, destination]
+    var layers = original
+    precondition(LayerTree.moveBetweenGroups(&layers, id: ink.id, destination: .into(destination.id)))
+    precondition(layers[0].children.isEmpty && layers[1].children == [ink])
+    precondition(!LayerTree.moveBetweenGroups(&layers, id: ink.id, destination: .into(destination.id)))
+    precondition(LayerTree.moveBetweenGroups(&layers, id: ink.id, destination: .outOf(destination.id)))
+    precondition(layers.map(\.id) == [source.id, destination.id, ink.id])
+
+    var document = DomainDocument()
+    document.pages[0].layers = original
+    var history = try DomainHistory(document: document)
+    var updated = document.pages[0]
+    updated.layers = layers
+    try history.execute([.replacePage(updated)])
+    history.undo()
+    precondition(history.document.pages[0].layers == original)
+    history.redo()
+    precondition(history.document.pages[0].layers == layers)
+
+    source.children = [destination]
+    layers = [source, ink]
+    let nested = layers
+    precondition(!LayerTree.moveBetweenGroups(&layers, id: source.id, destination: .into(destination.id)))
+    precondition(!LayerTree.moveBetweenGroups(&layers, id: destination.id, destination: .into(ink.id)))
+    precondition(layers == nested)
+
+    var clipped = DomainLayer.vectorInk()
+    clipped.clippedToBelow = true
+    source.children = [ink, clipped]
+    layers = [source, destination]
+    let clippingStack = layers
+    precondition(LayerTree.moveBetweenGroups(&layers, id: clipped.id, destination: .into(destination.id)))
+    precondition(layers[0].children.isEmpty && layers[1].children == [ink, clipped])
+    precondition(LayerTree.moveBetweenGroups(&layers, id: ink.id, destination: .outOf(destination.id)))
+    precondition(Array(layers.suffix(2)) == [ink, clipped])
+
+    var dependentGroup = destination
+    dependentGroup.clippedToBelow = true
+    layers = [ink, dependentGroup]
+    let before = layers
+    precondition(!LayerTree.moveBetweenGroups(&layers, id: ink.id, destination: .into(dependentGroup.id)))
+    precondition(layers == before)
+
+    layers = clippingStack
+    precondition(LayerTree.moveBetweenGroups(&layers, id: source.id, destination: .into(destination.id)))
+    precondition(layers[0].children == [source])
+    print("PASS: layer reparenting preserves IDs, rejects cycles and clipping changes, and supports undo and redo")
+}
+
+do {
+    let points = [
+        LassoPoint(x: 8, y: -2), LassoPoint(x: 12, y: -2),
+        LassoPoint(x: 12, y: 2), LassoPoint(x: 8, y: 2)
+    ]
+    let lasso = LassoRegion(points)!
+    let ink = VectorInkStroke(samples: [
+        VectorInkSample(x: 0, y: 0, radius: 1),
+        VectorInkSample(x: 20, y: 0, radius: 1)
+    ], rgba: [0, 0, 0, 1])
+    precondition(VectorInkArtwork(strokes: [ink]).selected(in: lasso) == [0])
+
+    let curve = SVGShape(commands: [
+        SVGCommand(op: "M", values: [0, 0]),
+        SVGCommand(op: "C", values: [0, 20, 20, 20, 20, 0])
+    ], fill: nil, stroke: [0, 0, 0, 1])
+    let curveLasso = LassoRegion(points.map { LassoPoint(x: $0.x, y: $0.y + 15) })!
+    precondition(NativeSVGArtwork(shapes: [curve]).selected(in: curveLasso) == [0])
+    precondition(NativeSVGArtwork(shapes: [curve]).selected(in: lasso).isEmpty)
+
+    let svg = ##"<svg width="25.4mm" height="1in" viewBox="0 0 10 10"><path d="M0 0 L10 0" stroke="#000"/></svg>"##
+    let imported = try NativeSVGArtwork.parse(Data(svg.utf8), pageWidth: 144, pageHeight: 144)
+    let shape = imported.shapes[0]
+    precondition(abs(shape.commands[0].values[0] - 36) < 0.0001)
+    precondition(abs(shape.commands[1].values[0] - 108) < 0.0001)
+    print("PASS: crossing vector stroke, curved SVG selection and physical SVG scale")
+}
+
+do {
+    var drawing = DomainLayer(name: "Drawing", kind: .raster)
+    drawing.payload = Data([1])
+    var group = DomainLayer(name: "Group", kind: .group)
+    group.children = [drawing]
+    var page = DomainPage()
+    page.layers = [group]
+    let pixelID = try page.applyPixelSelection(layerID: drawing.id, png: Data([2]))
+    precondition(page.layers.map(\.id) == [group.id])
+    precondition(page.layers[0].children.map(\.id) == [drawing.id, pixelID])
+    precondition(page.layers[0].children[0].payload == drawing.payload && !page.layers[0].children[0].visible)
+    precondition(page.layers[0].children[1].payload == Data([2]))
+    print("PASS: grouped pixel selection keeps the drawing payload and local sibling order")
+
+    let initial = WritingViewport(x: 0.25, y: 0.1)
+    precondition(initial.advancing(at: 0.27, visibleWidth: 0.2, pageHeight: 100, spacing: 10) == initial)
+    let advanced = initial.advancing(at: 0.34, visibleWidth: 0.2, pageHeight: 100, spacing: 10)
+    precondition(advanced.x > initial.x && advanced.y == initial.y)
+    let right = WritingViewport(x: 0.85, y: 0.1)
+    let next = right.advancing(at: 0.94, visibleWidth: 0.2, pageHeight: 100, spacing: 10)
+    precondition(next.x < right.x && abs(next.y - 0.2) < 0.0001)
+    print("PASS: writing advance moves the window and wraps at the right margin")
+}
+
+do {
+    var document = DomainDocument()
+    var target = DomainPage()
+    var layer = DomainLayer.vectorInk()
+    let stroke = VectorInkStroke(samples: [VectorInkSample(x: 12, y: 18, radius: 1)], rgba: [0, 0, 0, 1])
+    layer.payload = try JSONEncoder().encode(VectorInkArtwork(strokes: [stroke]))
+    target.layers = [layer]
+    document.pages.append(target)
+    let address = PageAddress(notebookID: document.id, pageID: target.id)
+    let link = NotebookObjectLink(page: address, objectID: stroke.id, title: "Original ink")
+    document.pages[0].objectLinks = [link]
+    precondition(KnowledgeGraph([document]).backlinks(address).count == 1)
+    precondition(document.indexEntries().contains { $0.matches("original ink") })
+    let object = target.objects().first(where: { $0.id == stroke.id })
+    precondition(object?.layerID == layer.id && object?.bounds?.maxX == 13)
+
+    var history = try DomainHistory(document: document)
+    try history.execute([.removeLayer(target.id, layer.id)])
+    precondition(history.document.pages[1].objects().isEmpty)
+    precondition(history.document.pages[0].objectLinks == [link])
+    history.undo()
+    precondition(history.document.pages[1].objects().contains { $0.id == stroke.id })
+    var copy = history.document
+    copy.assignImportedIdentity(UUID())
+    precondition(copy.pages[0].objectLinks?.first?.page.notebookID == copy.id)
+    precondition(copy.pages[0].objectLinks?.first?.objectID == stroke.id)
+    print("PASS: object link identity, missing targets, undo, backlinks, search and imported notebook remapping")
+
+    var master = ReusableAsset(name: "Master", layer: layer)
+    var instance = try master.linkedInstance()
+    instance.transform = LayerTransform(x: 36)
+    let originalInstance = try VectorInkArtwork.decode(instance.payload)
+    var masterInk = try VectorInkArtwork.decode(master.layer.payload)
+    masterInk.strokes[0].samples[0].x = 42
+    master.layer.payload = try JSONEncoder().encode(masterInk)
+    try master.updateInstance(&instance)
+    let updated = try VectorInkArtwork.decode(instance.payload)
+    precondition(updated.strokes[0].id == originalInstance.strokes[0].id)
+    precondition(updated.strokes[0].id != stroke.id && updated.strokes[0].samples[0].x == 42)
+    precondition(instance.transform?.x == 36)
+    target.layers = [instance]
+    document.pages[1] = target
+    let noChanges = try document.updatesForLinkedAssets([master])
+    precondition(noChanges.isEmpty)
+    instance.detachAsset()
+    precondition(instance.assetID == nil && instance.assetObjectIDs == nil)
+    precondition(instance.payload == target.layers[0].payload)
+    print("PASS: linked assets retain local transforms, instance IDs, snapshots and independent copies")
+}
+
+do {
+    let origin = LassoPoint(x: 10, y: 10)
+    let input = [LassoPoint(x: 13, y: 16), LassoPoint(x: 23, y: 17)]
+    let ruler = PrecisionTool.ruler.paths(for: input, origin: origin, angle: 0, spacing: 5, vanishingPoints: [])
+    precondition(ruler == [[LassoPoint(x: 15, y: 10), LassoPoint(x: 25, y: 10)]])
+    let symmetry = PrecisionTool.symmetry.paths(for: input, origin: origin, angle: 0, spacing: nil, vanishingPoints: [])
+    precondition(symmetry[1] == [LassoPoint(x: 13, y: 4), LassoPoint(x: 23, y: 3)])
+    let circle = PrecisionTool.compass.paths(for: [LassoPoint(x: 25, y: 10)], origin: origin, angle: 0,
+                                             spacing: 5, vanishingPoints: [])
+    precondition(circle[0].first == LassoPoint(x: 25, y: 10))
+    let box = [LassoPoint(x: 0, y: 0), LassoPoint(x: 40, y: 0), LassoPoint(x: 40, y: 40),
+               LassoPoint(x: 0, y: 40), LassoPoint(x: 0, y: 1)]
+    precondition(PrecisionTool.quickShape.paths(for: box, origin: origin, angle: 0,
+                                                 spacing: nil, vanishingPoints: [])[0].last == box[0])
+
+    let stroke = VectorInkStroke(samples: [
+        VectorInkSample(x: 20, y: 10, radius: 2, pressure: 0.4),
+        VectorInkSample(x: 180, y: 30, radius: 4, pressure: 0.8)
+    ], rgba: [0, 0, 0, 1])
+    let left = SpreadPageFrame(x: 0, width: 100, height: 60).fragments(of: stroke)
+    let right = SpreadPageFrame(x: 100, width: 100, height: 60).fragments(of: stroke)
+    precondition(left.count == 1 && right.count == 1 && left[0].id != right[0].id)
+    precondition(left[0].samples.last?.point == LassoPoint(x: 100, y: 20))
+    precondition(right[0].samples.first?.point == LassoPoint(x: 0, y: 20))
+    precondition(right[0].samples.first?.radius == 3 && left[0].samples.last?.pressure == right[0].samples.first?.pressure)
+    var document = DomainDocument()
+    document.pages.append(DomainPage())
+    var pages = document.pages
+    _ = try pages[0].appendGuidedInk(left, layerName: "Spread ink")
+    _ = try pages[1].appendGuidedInk(right, layerName: "Spread ink")
+    var history = try DomainHistory(document: document)
+    try history.execute(pages.map { .replacePage($0) })
+    precondition(history.document.pages == pages)
+    history.undo()
+    precondition(history.document.pages == document.pages)
+    history.redo()
+    precondition(history.document.pages == pages)
+    print("PASS: physical precision tools, cross-gutter clipping, interpolated pressure and atomic two-page undo")
+}
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    var doc = DomainDocument()
+    doc.coverImage = Data([1, 2, 3])
+    try package.save(doc)
+    doc.revision += 1
+    doc.title = "Renamed"
+    try package.save(doc)
+    let covers = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("cover-assets").path)
+    precondition(covers.count == 1)
+    let restored = try package.load()
+    precondition(restored == doc)
+    doc.revision += 1
+    doc.coverImage = Data([4, 5, 6])
+    try package.save(doc)
+    let previous = try package.readRevision(1)
+    precondition(previous.coverImage == Data([1, 2, 3]))
+    let preset = PaperPreset(style: "Grid", spacing: 24)
+    preset.applying(Data([7]), to: &doc.pages[0])
+    precondition(doc.pages[0].paperStyle == "Grid" && doc.pages[0].guideSpacing == 24)
+    precondition(doc.pages[0].paperBackground == Data([7]))
+    print("PASS: versioned cover reuse, historical cover bytes and reusable paper")
+
+    let header = Data([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+                       0, 0, 0, 40, 0, 0, 0, 30, 8, 6, 0, 0, 0, 0, 0, 0, 0])
+    let expected = PagePixels(width: 40, height: 30)
+    precondition(ProfessionalColor.matchesPNG(header, pixels: expected, depth: 8))
+    precondition(!ProfessionalColor.matchesPNG(header, pixels: expected, depth: 16))
+    precondition(!ProfessionalColor.matchesPNG(header, pixels: PagePixels(width: 30, height: 40), depth: 8))
+    print("PASS: exported PNG dimensions and bit depth checked")
+}
+
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let source = root.appendingPathComponent("source")
+    let target = root.appendingPathComponent("target")
+    let backup = root.appendingPathComponent("backup")
+    let archives = root.appendingPathComponent("archives")
+    let brushes = root.appendingPathComponent("brushes")
+    var document = DomainDocument()
+    document.coverImage = Data([0, 1, 2])
+    let layer = DomainLayer(name: "Template text", kind: .text)
+    let asset = ReusableAsset(name: "Shared note", layer: layer)
+    let linked = try asset.linkedInstance()
+    document.pages[0].layers = [linked]
+    let page = PageAddress(notebookID: document.id, pageID: document.pages[0].id)
+    document.pages[0].objectLinks = [NotebookObjectLink(page: page, objectID: linked.id, title: linked.name)]
+    let packageName = document.id.uuidString + ".grimoire"
+    let original = DomainPackage(root: source.appendingPathComponent(packageName))
+    try original.save(document)
+    let paper = ReusableAsset(name: "Ruling", layer: layer, paperPreset: PaperPreset(style: "Ruled", spacing: 24))
+    try AssetLibrary(notebooks: source).save([asset, paper])
+    try PortableBackup.make(at: backup, notebooks: source, archives: archives, brushes: brushes)
+    _ = try PortableBackup.restore(from: backup, notebooks: target, archives: archives, brushes: brushes)
+    let restored = try DomainPackage(root: target.appendingPathComponent(packageName)).load()
+    let restoredAssets = try AssetLibrary(notebooks: target).load()
+    precondition(restored == document && restoredAssets == [asset, paper])
+
+    let pointer = original.root.appendingPathComponent("manifest.json")
+    let committed = try Data(contentsOf: pointer)
+    document.revision = 1
+    document.title = "Recoverable"
+    try original.save(document)
+    let expected = document
+    document.revision = 2
+    document.title = "Unrelated"
+    try original.save(document)
+    let revision = original.root.appendingPathComponent("revisions/2.json")
+    let originalBytes = try Data(contentsOf: revision)
+    var serialized = try JSONDecoder().decode(DomainPackage.IncrementalRevision.self, from: originalBytes)
+    serialized.parentRevision = 25
+    try JSONEncoder().encode(serialized).write(to: revision, options: .atomic)
+    try committed.write(to: pointer, options: .atomic)
+    let recovered = try original.resumeAfterInterruption()
+    precondition(recovered.recovered && recovered.document == expected)
+    print("PASS: portable cover, linked asset and object links round-trip, and recovery rejects an unrelated parent")
+}
+
+do {
+    var document = DomainDocument()
+    document.pages.append(DomainPage())
+    let shared = VectorInkStroke(samples: [
+        VectorInkSample(x: 10, y: 10, radius: 2),
+        VectorInkSample(x: 190, y: 20, radius: 2)
+    ], rgba: [0, 0, 0, 1])
+    let left = SpreadPageFrame(x: 0, width: 100, height: 100).fragments(of: shared)
+    let right = SpreadPageFrame(x: 100, width: 100, height: 100).fragments(of: shared)
+    precondition(left.first?.spreadStrokeID == shared.id && right.first?.spreadStrokeID == shared.id)
+    let unrelated = VectorInkStroke(samples: [VectorInkSample(x: 30, y: 40, radius: 1)], rgba: [0, 0, 0, 1])
+    _ = try document.pages[0].appendGuidedInk(left + [unrelated], layerName: "Spread ink")
+    _ = try document.pages[1].appendGuidedInk(right, layerName: "Spread ink")
+    document.pages[1].layers[1].transform = LayerTransform(x: 10)
+    precondition(document.pages[1].spreadStroke(at: LassoPoint(x: 45, y: 17.5), tolerance: 0.5) == shared.id)
+    precondition(document.pages[0].spreadStroke(at: unrelated.samples[0].point, tolerance: 0) == nil)
+    let independent = try VectorInkArtwork.decode(document.pages[0].layers[1].payload).duplicated()
+    precondition(independent.strokes.allSatisfy { $0.spreadStrokeID == nil })
+    var pages = document.pages
+    try pages[0].removeSpreadStroke(shared.id)
+    try pages[1].removeSpreadStroke(shared.id)
+    let survivingLeft = try VectorInkArtwork.decode(pages[0].layers[1].payload)
+    let survivingRight = try VectorInkArtwork.decode(pages[1].layers[1].payload)
+    precondition(survivingLeft.strokes == [unrelated] && survivingRight.strokes.isEmpty)
+    var history = try DomainHistory(document: document)
+    try history.execute(pages.map { .replacePage($0) })
+    history.undo()
+    precondition(history.document.pages == document.pages)
+    print("PASS: shared spread stroke hit testing, atomic erase, undo and identity isolation on copies")
+}
+
+do {
+    let lower = DomainLayer.vectorInk()
+    let upper = DomainLayer.vectorInk()
+    var overlay = DomainLayer(name: "Clipped", kind: .image)
+    overlay.clippedToBelow = true
+    let original = [lower, upper, overlay]
+    var layers = original
+    do {
+        _ = try LayerTree.mergeDown(&layers, id: upper.id)
+        preconditionFailure("Merged a clipping base")
+    } catch DomainError.invalid {}
+    precondition(layers == original)
+    print("PASS: vector merge preserves the alpha of existing clipping bases")
+}
+
+do {
+    func gbr(width: Int, height: Int, coverage: [UInt8], channels: Int = 1) -> Data {
+        var bytes = Data()
+        func add(_ value: Int) { bytes += (0..<4).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) } }
+        add(29)
+        add(2)
+        add(width)
+        add(height)
+        add(channels)
+        bytes += [71, 73, 77, 80]
+        add(10)
+        bytes.append(0)
+        bytes += coverage
+        return bytes
+    }
+
+    let first = gbr(width: 2, height: 3, coverage: [8, 16, 32, 64, 128, 255])
+    let second = gbr(width: 2, height: 2, coverage: [255, 128, 64, 32])
+    let standalone = try KritaImageTip.decode(first, filename: "test.GBR")
+    precondition(standalone.selection == .single && standalone.frames.count == 1)
+    precondition(standalone.frames[0].width == 2 && standalone.frames[0].height == 3)
+    precondition(standalone.frames[0].side == 3)
+    precondition(standalone.frames[0].squareCoverage == [8, 16, 0, 32, 64, 0, 128, 255, 0])
+
+    let header = Data("test pipe\r\n2 ncells:2 dim:1 rank0:2 sel0:random\r\n".utf8)
+    let pipe = try KritaImageTip.decode(header + first + second, filename: "test.gih")
+    precondition(pipe.selection == .random && pipe.frames.count == 2)
+    precondition(pipe.frames[0] == standalone.frames[0] && pipe.frames[1].coverage == [255, 128, 64, 32])
+
+    let olderHeader = Data("test pipe\n2 ncells:2 dim:1 rank0:2 selection:incremental\n".utf8)
+    let incremental = try KritaImageTip.decode(olderHeader + first + second, filename: "test.gih")
+    precondition(incremental.selection == .incremental)
+
+    let complexHeader = Data("test pipe\n2 ncells:2 dim:2 rank0:2 sel0:random\n".utf8)
+    let complex = try KritaImageTip.decode(complexHeader + first + second, filename: "test.gih")
+    precondition(complex.selection == .unsupported && complex.frames.count == 2)
+
+    for invalid in [Data("test pipe\n65 sel0:random\n".utf8), header + first, header + first + second.dropLast(),
+                    header + first + second + Data([0]), header + gbr(width: 4096, height: 1, coverage: [255]) + second] {
+        do {
+            _ = try KritaImageTip.decode(invalid, filename: "test.gih")
+            preconditionFailure("Malformed brush pipe was accepted")
+        } catch is KritaImportError {}
+    }
+    do {
+        _ = try KritaImageTip.decode(gbr(width: 1, height: 1, coverage: [0, 0, 0, 255], channels: 4), filename: "test.gbr")
+        preconditionFailure("Color brush should report unsupported")
+    } catch KritaImportError.unsupported(_) {}
+    print("PASS Krita grayscale GBR and multi-frame GIH masks, square padding, selection metadata and validation")
+}
+
+do {
+    let preset = try KritaPreset.parse("""
+    <Preset name="Tilt eraser" paintopid="colorsmudge">
+        <param name="brush_definition"><![CDATA[<Brush type="auto_brush"><MaskGenerator type="rect" id="soft" diameter="20" softness_curve="0,1;0.5,0.25;1,0;"/></Brush>]]></param>
+        <param name="SizeUseCurve">true</param>
+        <param name="SizeSensor"><![CDATA[<params id="sensorslist"><ChildSensor id="pressure"><curve>0,0.2;1,1;</curve></ChildSensor><ChildSensor id="declination"><curve>0,1;1,0.1;</curve></ChildSensor></params>]]></param>
+        <param name="RotationUseCurve">true</param>
+        <param name="RotationSensor"><![CDATA[<params id="drawingangle" angleOffset="90"/>]]></param>
+        <param name="Texture/Pattern/Enabled">true</param>
+        <param name="Texture/Pattern/PatternFileName">Example Grain.png</param>
+        <param name="CompositeOp">erase</param>
+    </Preset>
+    """)
+    precondition(preset.isColorSmudge && preset.isEraser && preset.isAuto)
+    precondition(preset.patternFilename == "Example Grain.png")
+    precondition(preset.pressureCurve("Size")?.first?.y == 0.2)
+    precondition(preset.declinationCurve("Size")?.first?.y == 1)
+    precondition(preset.rotationSensors == ["drawingangle"] && abs(preset.rotationDrawingAngleOffset - .pi / 2) < 0.0001)
+    precondition(abs(preset.maskValue(x: 0.5, y: 0.5, edge: 0.01) - 0.25) < 0.0001)
+    print("PASS: Krita uppercase presets, rectangular soft tips, pressure and tilt curves, grain, and tool metadata")
+}
+
+do {
+    precondition(WorkspaceToolMode.restored(nil, writingZoom: false) == .draw)
+    precondition(WorkspaceToolMode.restored("unrecognized", writingZoom: false) == .draw)
+    precondition(WorkspaceToolMode.restored("Write", writingZoom: false) == .write)
+    precondition(WorkspaceToolMode.restored("Draw", writingZoom: true) == .write)
+    let vector = DomainLayer.vectorInk()
+    let handwriting = DomainLayer(name: "Handwriting", kind: .ink)
+    let paint = DomainLayer(name: "Painting", kind: .raster)
+    var linked = DomainLayer.vectorInk()
+    linked.assetID = UUID()
+    var group = DomainLayer(name: "Hidden group", kind: .group)
+    group.visible = false
+    let hidden = DomainLayer.vectorInk()
+    group.children = [hidden]
+    let layers = [vector, handwriting, linked, group, paint]
+    precondition(WorkspaceToolMode.writingLayer(in: layers, preferred: vector.id) == vector.id)
+    precondition(WorkspaceToolMode.writingLayer(in: layers, preferred: paint.id) == handwriting.id)
+    precondition(WorkspaceToolMode.writingLayer(in: layers, preferred: hidden.id) == handwriting.id)
+    precondition(WorkspaceToolMode.writingLayer(in: layers, preferred: linked.id) == handwriting.id)
+    precondition(WorkspaceToolMode.writingLayer(in: [paint, linked, group], preferred: nil) == nil)
+    print("PASS: Workspace tool mode restores legacy writing zoom and resolves visible, editable writing layers")
+}
+
+do {
+    let vector = DomainLayer.vectorInk()
+    var drawing = DomainLayer(name: "Drawing", kind: .raster)
+    drawing.brushDefinition = Data("draw brush".utf8)
+    drawing.payload = Data("draw artwork".utf8)
+    var document = DomainDocument()
+    document.pages[0].layers = [vector, drawing]
+    var page = document.pages[0]
+    let brush = Data("writing brush".utf8)
+    let id = page.applyWritingBrush(brush, size: 3, color: nil, preferred: drawing.id)
+    precondition(page.layers.dropLast().elementsEqual([vector, drawing]))
+    precondition(WorkspaceToolMode.writingLayer(in: page.layers, preferred: nil) == id)
+    precondition(WorkspaceToolMode.writingLayer(in: page.layers, preferred: id, tool: .pen) == vector.id)
+    precondition(LayerTree.find(page.layers, id)?.brushDefinition == brush)
+
+    let artwork = Data("recorded strokes".utf8)
+    LayerTree.edit(&page.layers, id) { $0.payload = artwork }
+    let secondBrush = Data("new writing brush".utf8)
+    let reused = page.applyWritingBrush(secondBrush, size: 4, color: nil, preferred: vector.id)
+    precondition(reused == id && page.layers.count == 3)
+    precondition(LayerTree.find(page.layers, id)?.payload == artwork)
+    precondition(LayerTree.find(page.layers, id)?.brushSize == 4)
+    var linked = page.layers.last!
+    linked.assetID = UUID()
+    precondition(WorkspaceToolMode.writingLayer(in: [drawing, linked], preferred: nil, tool: .brush) == nil)
+
+    var history = try DomainHistory(document: document)
+    try history.execute([.replacePage(page)])
+    history.undo()
+    precondition(history.document.pages[0].layers == [vector, drawing])
+    history.redo()
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    try package.save(history.document)
+    let loaded = try package.load()
+    precondition(loaded.pages[0] == page)
+    precondition(loaded.pages[0].recognitionArtwork.layers.contains(where: { $0.id == id }))
+    var pixels = page
+    let copy = try pixels.applyPixelSelection(layerID: id, png: Data([1]))
+    precondition(LayerTree.find(pixels.layers, copy)?.writingBrushLayer == nil)
+    precondition(LayerTree.find(pixels.layers, id)?.isWritingBrushLayer == true)
+    print("PASS: Textured handwriting layer targeting, brush changes, undo, package reopen and recognition")
+}
+
+do {
+    let brushID = UUID()
+    let notes = WritingPreset(name: "Fine notes", width: 1.5, opacity: 0.9, color: [0, 0, 0])
+    let graphite = WritingPreset(name: "Graphite", brushID: brushID, width: 4, opacity: 0.6, color: [0.2, 0.2, 0.2])
+    let bad = WritingPreset(name: "Invalid", width: 3, opacity: 1, color: [0])
+    let raw = try JSONEncoder().encode(WritingPresetCollection(presets: [graphite, bad, notes]))
+    precondition(WritingPresetCollection.read(raw).presets == [graphite, notes])
+    precondition(WritingPresetCollection.read(Data()).presets.isEmpty)
+
+    let suite = "grimoire.preset-test." + UUID().uuidString
+    let prefs = UserDefaults(suiteName: suite)!
+    prefs.set(raw, forKey: "grimoire.writing.presets")
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer {
+        prefs.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: root)
+    }
+    let brushes = root.appendingPathComponent("Brushes")
+    let brushName = brushID.uuidString + ".grimoirebrush"
+    try FileManager.default.createDirectory(at: brushes, withIntermediateDirectories: true)
+    try Data([1, 2]).write(to: brushes.appendingPathComponent(brushName))
+    let backup = root.appendingPathComponent("Backup")
+    try PortableBackup.make(at: backup, notebooks: root.appendingPathComponent("Notebooks"),
+                            archives: root.appendingPathComponent("Archives"), brushes: brushes,
+                            preferences: prefs)
+    prefs.removeObject(forKey: "grimoire.writing.presets")
+    let restored = root.appendingPathComponent("RestoredBrushes")
+    let report = try PortableBackup.restore(from: backup, notebooks: root.appendingPathComponent("RestoredNotebooks"),
+                                             archives: root.appendingPathComponent("RestoredArchives"),
+                                             brushes: restored, preferences: prefs)
+    precondition(report.contains("0 failed"))
+    precondition(prefs.data(forKey: "grimoire.writing.presets") == raw)
+    let restoredBrush = try Data(contentsOf: restored.appendingPathComponent(brushName))
+    precondition(restoredBrush == Data([1, 2]))
+
+    var source = DomainPage()
+    source.paperBackground = Data([3, 4])
+    source.paperStyle = "Grid"
+    var fresh = DomainPage().inheritPaper(from: source)
+    PaperPreset(style: "Ruled", spacing: 22).applying(nil, to: &fresh)
+    precondition(fresh.id != source.id && fresh.paperBackground == nil && fresh.paperStyle == "Ruled")
+    precondition(fresh.paperSpacing == 22 && source.paperBackground != nil && !fresh.hasBookmark)
+    print("PASS: Writing preset storage, portable brush references and independent template paper")
+}
+
+do {
+    var base = DomainLayer(name: "Base", kind: .group)
+    base.children = [.vectorInk()]
+    base.vectorMask = VectorLayerMask()
+    var active = DomainLayer(name: "Textured ink", kind: .raster)
+    active.brushDefinition = Data([1])
+    active.clippedToBelow = true
+    var page = DomainPage()
+    page.layers = [base, active]
+    func supports(_ page: DomainPage, enabled: Bool = true, transforming: Bool = false) -> Bool {
+        HybridCompositionPlan.supportsLiveMasks(page: page, selected: active.id, enabled: enabled,
+                                                transforming: transforming)
+    }
+    precondition(supports(page))
+    precondition(!supports(page, enabled: false) && !supports(page, transforming: true))
+    page.layers[0].opacity = 0
+    precondition(!supports(page))
+    page.layers[0].opacity = 1
+    page.layers[1].vectorMask = VectorLayerMask()
+    precondition(supports(page))
+    page.layers[1].transform = LayerTransform(x: 12)
+    precondition(!supports(page))
+    page.layers[1].transform = nil
+    page.layers[1].blendMode = "multiply"
+    precondition(!supports(page))
+    page.layers[1].blendMode = nil
+    page.paperStyle = "Ruled"
+    precondition(!supports(page))
+    page.paperStyle = "Blank"
+    page.layers = [base]
+    page.layers[0].children.append(active)
+    precondition(!supports(page))
+    print("PASS: Opt-in live masks support static masked groups, and fall back for unsupported stacks")
+}
+
+func notebookRecoveryTests() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let notebooks = root.appendingPathComponent("notebooks")
+    let backup = root.appendingPathComponent("backup")
+    let brushes = root.appendingPathComponent("brushes")
+    var doc = DomainDocument()
+    doc.title = "Recovery study"
+    doc.pages[0].layers[0].payload = Data([12, 34, 56])
+    doc.pages[0].links = [PageAddress(notebookID: doc.id, pageID: doc.pages[0].id)]
+    let live = DomainPackage(root: notebooks.appendingPathComponent(doc.id.uuidString + ".grimoire"))
+    try live.save(doc)
+    try PortableBackup.make(at: backup, notebooks: notebooks, archives: brushes, brushes: brushes)
+    let trash = NotebookTrash(notebooks: notebooks)
+    try trash.moveToTrash(doc.id)
+    let titles = try trash.titles()
+    precondition(titles[doc.id] == doc.title && !fm.fileExists(atPath: live.root.path))
+    let skipped = try PortableBackup.restore(from: backup, notebooks: notebooks, archives: brushes, brushes: brushes)
+    precondition(skipped.contains("1 existing items skipped"))
+    try trash.restore(doc.id)
+    let original = try live.load()
+    precondition(original == doc)
+    let copied = try PortableBackup.restore(from: backup, notebooks: notebooks, archives: brushes, brushes: brushes, conflict: .copy)
+    precondition(copied.contains("0 failed"))
+    let files = try fm.contentsOfDirectory(at: notebooks, includingPropertiesForKeys: nil)
+    let copies = files.filter { $0.pathExtension == "grimoire" && $0.lastPathComponent != live.root.lastPathComponent }
+    precondition(copies.count == 1)
+    let copy = try DomainPackage(root: copies[0]).load()
+    precondition(copy.id != doc.id && copy.pages[0].layers == doc.pages[0].layers)
+    precondition(copy.pages[0].links?.first?.notebookID == copy.id)
+    let afterRestore = try live.load()
+    precondition(afterRestore == doc)
+    print("PASS: Recently Deleted round trip and non-destructive notebook backup conflicts")
+}
+try notebookRecoveryTests()
+
+do {
+    let alpha: [UInt8] = [0, 18, 255, 0, 0, 255, 255, 0, 255, 0, 0, 0]
+    let rgba = alpha.flatMap { value -> [UInt8] in [0, 0, 0, value] }
+    let exact = ReferenceFill.mask(rgba: rgba, width: 4, height: 3, x: 0, y: 0, tolerance: 0)
+    precondition(exact == [255,0,0,0,255,0,0,0,0,0,0,0])
+    let tolerant = ReferenceFill.mask(rgba: rgba, width: 4, height: 3, x: 0, y: 0, tolerance: 18)
+    precondition(tolerant == [255,255,0,0,255,0,0,0,0,0,0,0])
+    precondition(ReferenceFill.mask(rgba: rgba, width: 4, height: 3, x: 2, y: 1, tolerance: 255) == Array(repeating: 255, count: 12))
+    precondition(ReferenceFill.mask(rgba: rgba, width: 4, height: 3, x: 4, y: 0, tolerance: 0) == nil)
+    print("PASS: Reference fill respects threshold, alpha boundaries, connectivity and seed bounds")
+    precondition(BrushCompatibility.grainContrast(base: 1, pressure: 0.2, lightTouch: 0) == 1)
+    precondition(BrushCompatibility.grainContrast(base: 1, pressure: 1, lightTouch: 1) == 1)
+    precondition(BrushCompatibility.grainContrast(base: 1, pressure: 0, lightTouch: 1) == 4)
+    print("PASS: Light-touch grain contrast preserves default and full-pressure response")
+}
+
+do {
+    var page = DomainPage()
+    var ruling = CalligraphyRuling()
+    ruling.nibWidth = 4
+    ruling.visible = false
+    page.ruling = ruling
+    precondition(ruling.valid && ruling.linePitch == 48)
+    let next = DomainPage().inheritPaper(from: page)
+    let reopened = try JSONDecoder().decode(DomainPage.self, from: JSONEncoder().encode(next))
+    precondition(reopened.ruling == ruling)
+    precondition(DomainPage().inheritPaper(from: DomainPage()).ruling == nil)
+    ruling.slant = 75
+    precondition(!ruling.valid)
+    print("PASS: Calligraphy ruling preserves nib proportions, visibility and page inheritance")
+}
+
+do {
+    func fit(_ y: Double, _ tap: Double) -> Double? {
+        PageWidthFit.placement(pageWidth: 600, pageHeight: 900, width: 1200, height: 800, pageY: y, screenY: tap)?.centerY
+    }
+    precondition(fit(450, 500) == 500)
+    precondition(fit(0, 200) == 900)
+    precondition(fit(900, 100) == -100)
+    let landscape = PageWidthFit.placement(pageWidth: 1200, pageHeight: 600, width: 600, height: 800, pageY: 50, screenY: 20)
+    precondition(landscape?.scale == 0.5 && landscape?.centerY == 400)
+    precondition(PageWidthFit.placement(pageWidth: 0, pageHeight: 1, width: 1, height: 1, pageY: 0, screenY: 0) == nil)
+    print("PASS: Double-tap page width fits and anchors without overscrolling")
+}
+
+func manuscriptWorkflowTest() throws {
+    let legacy = try JSONDecoder().decode(DomainDocument.self, from: JSONEncoder().encode(DomainDocument()))
+    precondition(legacy.sections == nil && legacy.defaultSetup == nil)
+    var doc = legacy
+    let original = doc.pages[0].id
+    let practice = NotebookSection(name: "Practice"), finished = NotebookSection(name: "Finished pieces")
+    doc.sections = [practice, finished]
+    var first = doc.pages[0]
+    first.sectionID = practice.id
+    first.paperStyle = "Ruled"
+    first.paperBackground = Data([12, 34])
+    first.ruling = CalligraphyRuling()
+    first.bookmarked = true
+    first.layers = [.vectorInk()]
+    let setup = ManuscriptSetup(name: "Body hand", page: first, pen: first.layers[0], color: [0,0,0,1])
+    doc.setups = [setup]
+    doc.defaultSetupID = setup.id
+    first.paperStyle = "Decorative"
+    var second = DomainPage()
+    second.layers = []
+    second.sectionID = practice.id
+    second.links = [PageAddress(notebookID: doc.id, pageID: original)]
+    let nibID = doc.defaultSetup!.apply(to: &second)
+    precondition(nibID != first.layers[0].id && second.paperStyle == "Ruled" && second.ruling == first.ruling)
+    precondition(second.paperBackground == first.paperBackground && second.layers.count == 1)
+    doc.pages = [first, second]
+    var history = try DomainHistory(document: doc)
+    first.sectionID = finished.id
+    try history.execute([.replacePage(first)])
+    history.undo()
+    precondition(history.document.pages[0].sectionID == practice.id)
+    history.redo()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let notebooks = folder.appendingPathComponent("notebooks")
+    let package = DomainPackage(root: notebooks.appendingPathComponent(doc.id.uuidString + ".grimoire"))
+    try package.save(history.document)
+    var reopened = try package.load()
+    precondition(reopened == history.document && reopened.pages[0].hasBookmark)
+    let backup = folder.appendingPathComponent("portable")
+    let resources = folder.appendingPathComponent("resources")
+    let destination = folder.appendingPathComponent("restored")
+    try PortableBackup.make(at: backup, notebooks: notebooks, archives: resources, brushes: resources)
+    _ = try PortableBackup.restore(from: backup, notebooks: destination, archives: resources, brushes: resources)
+    let restored = try DomainPackage(root: destination.appendingPathComponent(package.root.lastPathComponent)).load()
+    precondition(restored == reopened)
+    print("PASS: Portable backup restores manuscript setup, default, section membership and page links")
+    reopened.removeSection(finished.id)
+    precondition(reopened.pages[0].sectionID == nil && reopened.pages[0].id == original)
+    precondition(reopened.pages[1].links?.first?.pageID == original)
+    try reopened.validate()
+    print("PASS: Manuscript setups, legacy defaults, section moves, undo, archive reopen and stable links")
+}
+try manuscriptWorkflowTest()
+
+func practiceHandTest() throws {
+    let original = CalligraphyRuling(visible: false, nibWidth: 7, xHeight: 8, gap: 5,
+                                     slant: 17, margin: 40, opacity: 0.65)
+    for hand in PracticeHand.allCases {
+        let ruling = hand.applying(to: original)
+        precondition(ruling.valid && ruling.xHeight != original.xHeight && ruling.slant == 0)
+        precondition(ruling.visible == original.visible && ruling.nibWidth == original.nibWidth)
+        precondition(ruling.gap == original.gap && ruling.margin == original.margin && ruling.opacity == original.opacity)
+        precondition(PracticeHand.allCases.filter { $0.applying(to: ruling) == ruling } == [hand])
+        let persisted = try JSONDecoder().decode(CalligraphyRuling.self, from: JSONEncoder().encode(ruling))
+        precondition(persisted == ruling)
+    }
+    print("PASS: Medieval practice proportions preserve page preferences and round trip as editable ruling")
+}
+try practiceHandTest()

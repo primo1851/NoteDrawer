@@ -1,0 +1,68 @@
+import SwiftUI
+import UIKit
+
+struct NotebookCanvas: UIViewRepresentable {
+    let page: DomainPage
+    let selected: UUID?
+    let fit: Int
+    let eraseInk: Bool
+    let smudgeInk: Bool
+    let liveSize: Double
+    let liveOpacity: Double
+    let liveColor: UIColor
+    let liveBrush: NativeBrush?
+    let shapedEraser: Bool
+    let hoverEnabled: Bool
+    let tapShortcuts: Bool
+    let pickingColor: Bool
+    let onUndo: () -> Void
+    let onRedo: () -> Void
+    let onPickColor: (CGPoint) -> Void
+    let transforming: Bool
+    let wideGamut: Bool
+    let liveMasks: Bool
+    let embedded: Bool
+    let writingWindow: WritingViewport?
+    let onWritingAdvance: ((WritingViewport) -> Void)?
+    let lassoEnabled: Bool
+    let lassoRegion: LassoRegion?
+    let lassoTransform: LassoTransform
+    let onLasso: (LassoRegion?) -> Void
+    let onLassoMove: (LassoTransform) -> Void
+    let onTap: () -> Void
+    let onSqueeze: (CGPoint?) -> Void
+    let onTransform: (UUID, LayerTransform) -> Void
+    let objectFocus: CanvasObjectFocus?
+    var exitPageOnly: (() -> Void)? = nil
+    var pageMenu: (() -> Void)? = nil
+    var readingPosition: ReadingPositionBridge? = nil
+    let changed: (UUID, UUID, Data) -> Void
+
+    func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
+    func updateUIView(_ view: DynamicSurface, context: Context) {
+        view.pageMenu = pageMenu
+        view.readingPosition = readingPosition
+        readingPosition?.surface = view
+        view.exitPageOnly = exitPageOnly
+        view.setEmbedded(embedded)
+        view.wideGamut = wideGamut
+        view.liveMasks = liveMasks
+        view.shapedEraser = shapedEraser
+        view.update(
+            page, selected, fit, eraseInk, smudgeInk, liveSize, liveOpacity,
+            liveColor, liveBrush, transforming, onTap, onSqueeze, onTransform, changed
+        )
+        view.configureInteractions(
+            hover: hoverEnabled, shortcuts: tapShortcuts, picking: pickingColor,
+            size: liveSize, transforming: transforming, undo: onUndo, redo: onRedo, pick: onPickColor
+        )
+        view.setWritingWindow(writingWindow)
+        view.configureWritingAdvance(onWritingAdvance, page: page, selected: selected)
+        view.configureLasso(
+            enabled: lassoEnabled, layer: selected, region: lassoRegion,
+            transform: lassoTransform, onSelect: onLasso, onMove: onLassoMove
+        )
+        view.revealObject(objectFocus)
+        view.restoreReadingPosition()
+    }
+}

@@ -1,0 +1,225 @@
+# Grimoire 1.0 · Feature completion and release backlog
+
+**Goal.** Ship an offline-first iPad notebook that can replace a daily writing notebook, accommodate serious drawing on the same page, organize linked knowledge, and preserve work through crashes, backups, and updates.
+
+**Baseline.** Beta 39.28, build 93, is the latest packaged baseline recorded here. Its 124 automated regression groups, source parsing, and archive integrity passed. Integrated Apple SDK compilation, behavior on the supported iPads, and performance measurements still require evidence. Earlier prototype results establish feasibility for their own builds. [Product requirements](PRODUCT.md) · [Notebook Kanban](Manuscript-Kanban.md) · [Existing verification targets](VERIFICATION.md)
+
+**Scope.** Cover the approved Grimoire features and the agreed notebook-first interface. Goodnotes informs page navigation and writing flow, Procreate informs immediate tool access and Pencil feedback, Krita informs brush controls and interoperability, and Obsidian informs links and return navigation. Animation, 3D, time-lapse, cloud sync, handwriting reflow, and AI assistance remain deferred. Audio and flashcards remain outside the agreed product scope. Independent brush implementations need format- and feature-level compatibility evidence.
+
+## Delivery and issue workflow
+
+Launch the initial standalone beta through GRI-500 using the packaged build 93 app sources. Then use TestFlight to deliver the interface epics and run E4, keeping all existing ticket IDs. Use later TestFlight builds to finish and verify the approved 1.0 features. EPIC numbers identify work areas. The milestone table determines order. Apply the [technical acceptance criteria and reference workflows](Technical-Acceptance.md) when refining each issue.
+
+| Milestone | Work | Exit evidence |
+|---|---|---|
+| Standalone beta | GRI-500 and GRI-404 | Xcode build, notebook transfer, first TestFlight install, second build updates in place. |
+| Interface checkpoints | GRI-100 to GRI-300 | One workspace, visible color, unified tools, predictable pages. Deliver accepted checkpoints through TestFlight. |
+| Interface freeze | GRI-400 | E4 passes on the exact native build and the source revision is recorded. |
+| Product completion | GRI-600 to GRI-1000 | Approved capabilities have a proven entry point, saved state where applicable, and iPad workflow evidence. Group fixes into TestFlight checkpoints by milestone. |
+| 1.0 hardening and release | GRI-1100 and GRI-1200 | Measured budgets, recovery and upgrade evidence, repeatable release build, and release sign-off. Establish the benchmark baseline as soon as a native build is available. |
+
+Use the same **Backlog → Ready → In progress → Review → Verify on iPad → Done** workflow and limit of two active stories from the interface backlog. Pick by dependency and user impact. Before implementation, the issue records the exact gap, named owner, fixture, acceptance evidence, and target milestone. Reuse existing code and verify it first where the baseline already has an entry point. A defect found during a check gets its own linked issue with build, severity, and reproduction. P0 gates release. P1 is in scope until the product owner explicitly changes the scope. Record candidate IDs, test results, device evidence, and deferred defects with each build. [Unified workspace backlog](Unified-Workspace-Backlog.md)
+
+## Baseline coverage
+
+These are source and release-note observations. Each linked epic owns the functional audit and remaining work.
+
+| Capability | Baseline coverage | Remaining proof or gap | Epic |
+|---|---|---|---|
+| Library, folders, covers, tabs, sections, and templates | Existing library and page setup UI | Resume the last passage across launch, verify notebook operations and long-library behavior | GRI-600 |
+| Single, continuous, spread, and infinite canvas | Existing layout and canvas paths | Audit sparse pages, cross-gutter editing, hit testing, and layout restoration | GRI-600 |
+| Guides, nib presets, Writing Zoom, and handwriting recognition | Existing editors and indexing paths | Verify end-to-end correction, search, layout behavior, and saved setup inheritance | GRI-700 |
+| Pencil and geometric tools | Gesture, hover, and precision source exists | Validate hardware-specific controls and complete any missing geometry paths | GRI-700 |
+| Brush formats and stroke rendering | Procreate and Krita importer paths, native brush definitions, vector and textured rendering | Measure the user’s brushes and surface unsupported properties | GRI-800 |
+| Layers, masks, adjustments, and selection | Existing domain and editor paths | Verify edge cases in editable content, grouped rendering, and export | GRI-800 |
+| Search, links, graph, palettes, and reusable assets | Index, connections, and asset paths exist | Verify large-library performance, stable references, and copy versus linked instances | GRI-900 |
+| References, PDF, SVG, PNG, and stencil | Reference and export paths exist | Verify physical scale, vector/raster boundaries, and viewer interoperability | GRI-1000 |
+| Storage, migration, and recovery | Package, backup, history, and automated recovery coverage | Verify interruption and low-storage behavior, Playgrounds transfer, and native upgrades | GRI-1100 |
+| Performance, accessibility, and shipping | Existing guidance and diagnostics | Profile the native build, set budgets, prove accessibility, and prepare release operations | GRI-1100 and GRI-1200 |
+
+## GRI-600 · Notebook, library, and canvas
+
+### GRI-601 · Complete Library and resume workflow
+**Story · P0 · Depends on GRI-500**
+
+Audit creation, import, duplicate, rename, move, favorites, recents, tabs, folders, covers, trash and recovery. Finish last-passage restoration across app relaunch where the current beta only preserves position in-session. Use stable notebook and page IDs and a safe fallback if a page was removed.
+
+**Accept when** a user can leave a zoomed passage, work in another notebook, relaunch, and continue at that passage. Confirm the moved or deleted states, independent copies, and access in compact layout.
+
+### GRI-602 · Finish page organization, paper, and presets
+**Story · P0 · Depends on GRI-500 · Reuses GRI-301 and GRI-302**
+
+Verify real page creation, sections, outline, thumbnails, reorder, duplicate, bookmarks, paper templates, background textures, and named setups. Preserve notebook page sequence for page turns and export unless the user deliberately reorders it. Keep texture and background controls easy to find.
+
+**Accept when** three pages with different paper and setup choices survive reorder, undo, section moves, save and reopen, and a backup round trip. Cover the inherited setup and an explicitly chosen template.
+
+### GRI-603 · Complete layout, canvas, and viewport
+**Story · P0 · Depends on GRI-602 · Reuses GRI-303**
+
+Audit fixed and infinite pages, single page, continuous scrolling, spread, pinch and double-tap fit, free pan/zoom/rotation, and Page only. Verify swipe turns, per-page resume, and editable cross-gutter marks. Match hit testing across viewport and page transforms.
+
+**Accept when** a mixed notebook reopens in the chosen layout, a gesture targets the correct page, a cross-gutter mark can be edited and undone, and a large sparse page remains usable within the measured memory budget. Page-only escape works with touch and VoiceOver.
+
+## GRI-700 · Writing, Pencil, and precision
+
+### GRI-701 · Finish medieval calligraphy and Writing Zoom
+**Story · P0 · Depends on GRI-602 · Reuses GRI-201 through GRI-204**
+
+Audit Textura, Uncial, and Carolingian guide proportions and their editable dimensions, guide pinning, saved nib and paper setups, and tilted or rotating imported nibs. Verify Writing Zoom, auto-advance, undo, and transitions to regular page view. Keep visibility preferences distinct from guide geometry used in export.
+
+**Accept when** a writer completes two pages with an imported nib and a custom guide, then reopens and exports with guides on and off. Inspect marks and guide alignment at normal and zoomed scales.
+
+### GRI-702 · Complete offline handwriting recognition and conversion
+**Story · P1 · Depends on GRI-601**
+
+Audit manual and automatic recognition, language settings, search indexing, correction, and editable text insertion. Complete missing actions through the existing recognition and text paths. Preserve the original ink when inserting recognized text. Schedule indexing around writing and provide a useful unsupported-language or no-result state.
+
+**Accept when** handwriting from the test languages can be recognized, corrected, searched, and inserted offline, and rapid page edits cannot publish stale results into a different page.
+
+### GRI-703 · Validate Apple Pencil and touch controls
+**Story · P0 · Depends on GRI-603 and GRI-701**
+
+Verify pressure, tilt, stabilization, predictive preview, touch arbitration, palm rejection, double-tap, squeeze, hover footprint, barrel roll, supported haptics, and gesture preferences. Document behavior on hardware without each sensor.
+
+**Accept when** Pencil Pro, an older supported Pencil, and finger navigation each behave as their capability allows. On a supported Pencil, the preview follows the tip and aligns with the first mark against light and dark paper while zoomed and rotated. Gesture actions produce no stray ink.
+
+### GRI-704 · Complete precision and measured drawing
+**Story · P1 · Depends on GRI-603**
+
+Audit QuickShape, ruler, compass, protractor, editable curves, grids, snapping, perspective, symmetry, isometric guides, and physical units against the approved precision workflows. Implement missing entry points or operations through existing geometry and command paths.
+
+**Accept when** the calibration fixture can be constructed, adjusted, undone, reopened, and exported. Measure a known reference dimension in the exported file using a specified unit and tolerance.
+
+## GRI-800 · Brushes, painting, and layers
+
+### GRI-801 · Finish brush imports and compatibility reporting
+**Story · P0 · Depends on GRI-500**
+
+Cover Grimoire-native, Procreate brush and brush-set imports, and supported Krita preset and bundle inputs. Verify collection naming, shape and grain assets, pressure/tilt/roll mappings, favorites, recents, and serialized brush definitions. Show an import result for skipped or partially mapped settings and handle malformed, duplicate, incomplete, or large imports.
+
+**Accept when** the supported Rusty Nib and Sketch V2 samples can be imported and used in the same workspace. The app reports unsupported properties, retains available assets after reopen, and keeps working after a failed import.
+
+### GRI-802 · Finish stroke fidelity and Brush Studio
+**Story · P0 · Depends on GRI-801 and GRI-703**
+
+Compare live, replayed, reopened, and exported strokes. Audit nib shape, grain attachment, pressure curves, speed and tilt response, taper, spacing, opacity accumulation, wet mixing, smudge, and shaped erasers. Use repeatable input fixtures and device comparisons to prioritize fixes. Verify the inspector preview and persistence of edited or duplicated brushes.
+
+**Accept when** supported brushes behave consistently across writing and drawing and the reference sample differences are recorded. A saved edit to one brush leaves unrelated presets and prior strokes intact.
+
+### GRI-803 · Complete layer and selection editing
+**Story · P1 · Depends on GRI-603 and GRI-802**
+
+Verify hybrid raster, vector, ink, image, and text layers. Cover groups, masks, clipping, alpha lock, visibility, opacity, blend modes, layer transforms, lasso, reference fill, adjustment previews, duplication, merge, and explicit flattening. Audit undo and redo around grouped or destructive actions.
+
+**Accept when** a layered fixture can be edited, merged where supported, saved, restored, and exported. Preview and export agree within the fixture tolerance. Failed operations leave the prior revision usable.
+
+## GRI-900 · Connected knowledge and reuse
+
+### GRI-901 · Complete offline search and indexing
+**Story · P0 · Depends on GRI-601 and GRI-702**
+
+Cover notebook titles, handwriting text, typed content, tags, and relevant metadata across notebooks. Verify index rebuild after restore, revision changes, or corrupted index state. Bound background work and cancel stale queries.
+
+**Accept when** known results appear after edit, rename, delete, and restore. The corpus can rebuild offline and handwriting stays responsive during index work. Opening a result navigates to the correct page.
+
+### GRI-902 · Finish links, backlinks, and graph
+**Story · P1 · Depends on GRI-601 and GRI-603 · Reuses GRI-302**
+
+Verify notebook, page, and object links, backlinks, graph navigation, and return to a passage. Define behavior for deleted targets, restored revisions, duplicated notebooks, and missing linked assets. Preserve stable IDs and expose actionable missing-target state.
+
+**Accept when** a link survives rename and reordering, backlinks resolve, graph navigation opens its target, and return restores the correct passage. Test removal and restore of a target and copying notebooks with shared links.
+
+### GRI-903 · Complete reusable assets, references, and palettes
+**Story · P1 · Depends on GRI-803 and GRI-902**
+
+Audit floating references, tracing overlays, image layers, symbol or asset insertion, independent copies, linked instances, and notebook palettes. Make the copy and linked-instance actions and their update behavior clear. Verify asset identity through package export and restore.
+
+**Accept when** a source asset, editable copy, and linked instance display the intended update behavior. Import or restore them on a separate install and confirm missing assets are recoverable or accurately reported.
+
+## GRI-1000 · Files, annotations, and output
+
+### GRI-1001 · Complete PDF import and annotation
+**Story · P0 · Depends on GRI-602 and GRI-803**
+
+Verify multipage PDF import in order, rotation and crop handling, markup, reopening, and export. Define actionable results for encrypted, damaged, or oversized files. Keep the source document available and preserve editable Grimoire annotations.
+
+**Accept when** a rotated multipage fixture imports in order, can be annotated with Pencil, and exports to a PDF that opens in another viewer with the expected orientation and marks.
+
+### GRI-1002 · Verify PDF, PNG, SVG, stencil, and guide output
+**Story · P0 · Depends on GRI-704, GRI-803, and GRI-1001**
+
+Audit page and notebook scope, transparency, resolution, P3 or sRGB handling where supported, physical dimensions, and calligraphy guides. Make raster fallback visible for SVG features that cannot be represented as vectors. Verify file naming and cancellation in the Files and Share flows.
+
+**Accept when** reference files open in independent viewers, measured dimensions and page order match, and the output records expected raster or vector behavior. A canceled export leaves the notebook editable and cleans up temporary output.
+
+## GRI-1100 · Performance, storage, and reliability
+
+### GRI-1101 · Set the physical-device benchmark baseline
+**Task · P0 · Depends on GRI-503**
+
+Use Instruments or equivalent native measurements on the oldest supported test iPad and a representative recent model. Record hardware, OS, build, settings, renderer, thermal condition, and fixture sizes. Use consistent fixtures for 10 pages, 50 pages, and a 200-page stress notebook with sparse infinite tiles. Add a dense textured stroke and mixed PDF/brush/asset workload. Measure before fixing.
+
+| Workload | Measure | Initial target or decision |
+|---|---|---|
+| Typical notebook cold open | Wall time over ten runs | Median under 2 seconds. Record range and worst. |
+| Typical cached page turn | Wall time over ten runs | Median under 200 ms. Record worst and visible stalls. |
+| Writing and pan/zoom | 30-second frame trace, dropped frames, input-to-visible-ink timing | Target a 60 Hz frame budget of 16.7 ms for typical workloads. Record p95 frames and separately agree on an input latency threshold once measured. |
+| Long notebook, dense brush, import/export | Peak and sustained memory, time and cancellation | Set device-tier limits from measured baselines and headroom. No jetsam termination or recoverable-task failure that loses committed work on the release fixtures. |
+| Long writing, indexing and save | Duration, repeated stalls, thermal state, battery trend | Agree on budgets after the first controlled run. Record sustained behavior before and after fixes. |
+
+**Accept when** a benchmark report links repeatable fixtures, runs, raw measures, worst cases, and agreed budgets. These values are targets until a release build demonstrates them. [Existing verification benchmarks](VERIFICATION.md)
+
+### GRI-1102 · Tune renderer, thumbnails, and long-document workloads
+**Task · P0 · Depends on GRI-1101**
+
+Profile the top measured costs in stroke sampling, Metal composition, UIKit/SwiftUI invalidation, image decode, thumbnail generation, and vector or infinite-page rendering. Bound caches and prioritize visible pages. Move or defer work only where measurements show a benefit. Add cancellation or backpressure to expensive indexing, import, and export tasks as needed.
+
+**Accept when** before-and-after traces for each targeted bottleneck show the improvement or justify keeping the prior implementation. The heavy fixture runs without unbounded resource growth. Re-run the same ink and export fidelity fixtures after tuning.
+
+### GRI-1103 · Harden save, recovery, backup, and migration
+**Story · P0 · Depends on GRI-504**
+
+Audit the acknowledged save boundary, interruption while staging/replacing data, low free space, missing or damaged assets, overlapping saves, and restore into a library with existing notebooks. Verify migration from supported Playgrounds and previous standalone snapshots using copies. Use the current transaction and revision model.
+
+**Accept when** tested interruptions recover the last valid committed revision, repeated restore attempts do not duplicate transactions or overwrite an unrelated notebook, and older or invalid packages yield a usable recovery result or actionable error. Verify storage growth and cleanup against retained revisions and assets.
+
+### GRI-1104 · Complete accessibility and appearance coverage
+**Task · P0 · Depends on GRI-600, GRI-700, and GRI-900**
+
+Audit VoiceOver focus and selected state, large text, contrast, reduced motion, compact windows, handedness, external keyboard shortcuts where exposed, and alternatives for essential gesture actions. Cover the warm-paper visual system, independent light and dark appearance, and the repositionable or optional controls approved in scope.
+
+**Accept when** the primary writing, color, page, search, export, and recovery flows can be completed with VoiceOver and large text. Split View and both orientations keep the page usable. Visual and interaction evidence is attached for each supported configuration tested.
+
+### GRI-1105 · Make regression and release builds repeatable
+**Task · P0 · Depends on GRI-502 and GRI-1101**
+
+Document or automate deterministic domain tests, Apple SDK build and archive, UI smoke tests, representative package and export fixtures, and native performance sampling. Record toolchains, archive hash, source revision, and failure artifacts. Keep test notebooks synthetic or explicitly approved for testing.
+
+**Accept when** a clean checkout reproduces the checks on the intended runners. Test reports distinguish automated evidence, simulator coverage, and physical device results. A failed required check can be traced to the affected issue and build.
+
+## GRI-1200 · 1.0 acceptance and release operations
+
+### GRI-1201 · Close feature coverage and candidate verification
+**Task · P0 · Depends on GRI-603, GRI-701 through GRI-704, GRI-801 through GRI-803, GRI-901 through GRI-903, GRI-1001 and GRI-1002, and GRI-1101 through GRI-1105**
+
+Run the coverage matrix and original notebook acceptance flows on one exact TestFlight candidate. Exercise offline launch and writing, unfamiliar user setup, Pencil hardware differences, sustained use, critical accessibility routes, and upgrade from the prior distributed build.
+
+**Accept when** required issues have linked evidence, benchmark budgets pass for the agreed device tiers, and no open P0 release blocker remains. Record any scope change and approved lesser defect with its impact and follow-up.
+
+### GRI-1202 · Prepare the app for distribution and support
+**Task · P0 · Depends on GRI-505**
+
+Prepare app identity and artwork, onboarding or first-run guidance, supported devices, import compatibility notes, backup and restore help, feedback route, and release notes. Review permissions, data handling, third-party licenses, Apple-required privacy information, and disclosures based on actual behavior. Prepare store screenshots, listing, accessibility information, and review notes if public App Store distribution is chosen.
+
+**Accept when** the intended release channel has complete, accurate metadata and a tester can independently install, migrate, recover, and report a problem. Any public submission is an explicit release decision.
+
+### GRI-1203 · Ship the approved 1.0 build and handle regressions
+**Task · P0 · Depends on GRI-1201 and GRI-1202**
+
+Pin the validated source, signed archive, build number, release notes, and test evidence. Release through the agreed channel. Document monitoring, defect intake, and how to halt distribution or issue a fix with a higher build number. Maintain a safe, compatible backup and recovery path for data affected by regressions.
+
+**Accept when** the intended users can install or update to the approved build and complete the notebook flow. The release record identifies who handles a regression, what warrants a hotfix, and how to recover user data safely.
+
+## Definition of complete
+
+A shipped capability has a discoverable entry point, correct edit and undo behavior where applicable, compatibility with existing documents, and recorded iPad acceptance. Technical goals have measured evidence including adverse conditions. The candidate can be reproduced, installed, and updated with user data intact. Record the final distribution decision and any accepted scope changes alongside the exact build.

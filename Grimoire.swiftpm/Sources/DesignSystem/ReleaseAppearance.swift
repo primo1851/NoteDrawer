@@ -1,0 +1,185 @@
+import SwiftUI
+import UIKit
+
+enum ReleaseAppearance {
+    static let accent = color(light: 0x6F478E, dark: 0xDCC0F1)
+    static let chrome = color(light: 0xFBF6F2, dark: 0x2B2734)
+    static let panel = color(light: 0xFFFAF7, dark: 0x302B38)
+    static let shelf = color(light: 0xF3EAE4, dark: 0x26232E)
+    static let tile = color(light: 0xF1E8E5, dark: 0x3A3243)
+    static let border = color(light: 0xE3D5DA, dark: 0x574A60)
+    static let selection = color(light: 0xE9DCF0, dark: 0x594566)
+    static let tabStrip = color(light: 0x52414D, dark: 0x211E2A)
+    static let inactiveTab = color(light: 0x695662, dark: 0x393242)
+    static let tabInk = Color(red: 0.98, green: 0.94, blue: 0.97)
+    static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
+    static let desk = UIColor { traits in
+        rgb(traits.userInterfaceStyle == .dark ? 0x201D26 : 0xEDE4DE)
+    }
+
+    static func scheme(_ preference: String) -> ColorScheme? {
+        switch preference {
+        case "Light": return .light
+        case "Dark": return .dark
+        default: return nil
+        }
+    }
+
+    private static func color(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in rgb(traits.userInterfaceStyle == .dark ? dark : light) })
+    }
+
+    private static func rgb(_ hex: UInt32) -> UIColor {
+        UIColor(red: CGFloat((hex >> 16) & 255) / 255,
+                green: CGFloat((hex >> 8) & 255) / 255,
+                blue: CGFloat(hex & 255) / 255, alpha: 1)
+    }
+}
+
+extension View {
+    func grimoireSheetSurface() -> some View {
+        background(ReleaseAppearance.shelf)
+            .toolbarBackground(ReleaseAppearance.chrome, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
+    }
+}
+
+struct ReleasePanelTitle: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            .font(.system(.title3, design: .serif, weight: .semibold))
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct IllustratedCoverPreview: View {
+    let cover: IllustratedCover
+    @State private var image: UIImage?
+
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                ReleaseAppearance.paper
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }
+            }.clipped()
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .task(id: cover) { image = cover.data().flatMap { UIImage(data: $0) } }
+        .accessibilityHidden(true)
+    }
+}
+
+struct ReleaseLayerThumbnail: View {
+    let page:DomainPage
+    let layer:DomainLayer
+    @State private var image:UIImage?
+    var body:some View {
+        Group {
+            if let image {Image(uiImage:image).resizable().scaledToFit()}
+            else {Image(systemName:layer.kind == .group ? "folder" : "square.dashed").foregroundStyle(.secondary)}
+        }.frame(width:48,height:48).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:6))
+            .clipShape(RoundedRectangle(cornerRadius:6)).accessibilityHidden(true)
+            .task(id:layer) { await refresh() }
+    }
+    @MainActor private func refresh() async {
+        do {if image != nil {try await Task.sleep(nanoseconds:900_000_000)};while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:250_000_000)};try Task.checkCancellation()} catch {return}
+        guard layer.payload != nil || layer.kind == .geometry || layer.kind == .group else{image=nil;return}
+        var copy=page;var item=layer;item.visible=true;item.opacity=1;item.clippedToBelow=nil;item.blendMode=nil
+        copy.layers=[item];copy.paperStyle="Blank";copy.paperBackground=nil;copy.pdfBackground=nil;copy.referenceImage=nil
+        image=ProofExport.thumbnail(copy,maxDimension:112)
+    }
+}
+
+extension ReleaseAppearance {
+    enum Spacing {
+        static let small: CGFloat = 4
+        static let control: CGFloat = 8
+        static let panel: CGFloat = 12
+        static let inset: CGFloat = 16
+    }
+
+    static let touchTarget: CGFloat = 44
+    static let iconSize: CGFloat = 19
+    static let controlRadius: CGFloat = 8
+    static let panelRadius: CGFloat = 12
+}
+
+/// Shared by toolbar buttons and menu labels. The outline also distinguishes selection by shape.
+struct ReleaseToolLabel: View {
+    let symbol: String
+    var title: String? = nil
+    var selected = false
+    var emphasized = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
+            Image(systemName: symbol)
+                .font(.system(size: ReleaseAppearance.iconSize, weight: .medium))
+            if let title, !textSize.isAccessibilitySize {
+                Text(title).font(.subheadline.weight(.semibold)).fixedSize()
+            }
+        }
+        .padding(.horizontal, title != nil && !textSize.isAccessibilitySize ? ReleaseAppearance.Spacing.control : 0)
+        .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
+        .foregroundStyle(selected || emphasized ? ReleaseAppearance.accent : Color.primary)
+        .background {
+            if selected || emphasized {
+                RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+                    .fill(ReleaseAppearance.selection)
+            }
+        }
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+                    .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// Reflows groups without swapping out the controls or their presentation anchors.
+struct ReleaseToolbarLayout: Layout {
+    private let spacing = ReleaseAppearance.Spacing.small
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(width: proposal.width ?? .infinity, subviews: subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let arrangement = arrange(width: bounds.width, subviews: subviews)
+        for (view, frame) in zip(subviews, arrangement.frames) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(width: frame.width, height: frame.height))
+        }
+    }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> (size: CGSize, frames: [CGRect]) {
+        var frames: [CGRect] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var widestRow: CGFloat = 0
+        for view in subviews {
+            let size = view.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            frames.append(CGRect(origin: CGPoint(x: x, y: y), size: size))
+            widestRow = max(widestRow, x + size.width)
+            rowHeight = max(rowHeight, size.height)
+            x += size.width + spacing
+        }
+        return (CGSize(width: widestRow, height: y + rowHeight), frames)
+    }
+}

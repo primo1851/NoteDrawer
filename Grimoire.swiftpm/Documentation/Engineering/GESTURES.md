@@ -1,0 +1,6 @@
+# Interaction contract
+Pencil draws; finger input navigates by default. Writing: one-finger scroll; drawing: two-finger simultaneous pan/zoom/rotate anchored at touch centroid. Quick pinch fits page; thresholds to be tuned. Book: swipe or optional page turn. Two-finger tap undo; three-finger tap redo; three-finger swipe down clipboard; four-finger tap focus (proposed defaults, configurable). Hold stroke for QuickShape. Double-tap Pencil toggles eraser and previous tool; squeeze opens configurable radial or linear palette; hover shows brush footprint; barrel roll controls compatible tip orientation. Respect system preferences and supported haptics.
+
+Gesture arbitration: no ink from navigation touches; no camera jumps when finger count changes; preserve point beneath centroid; cancel safely on interruption; avoid accidental undo during pinch. Inverse viewport transform maps input to document coordinates. Reset camera does not change artwork. Provide accessible alternatives to gestures. Validate actual Pencil Pro and Playgrounds API behavior.
+
+In single-page view and Page only, double-tap the paper with one finger to fit its width. Double-tap again to see the whole page. The tap location anchors the reading line within the page edges. Writing Zoom has its own magnification controls.

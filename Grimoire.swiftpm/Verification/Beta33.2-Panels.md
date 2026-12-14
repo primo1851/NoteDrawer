@@ -1,0 +1,5 @@
+# Beta 33.2 — Tap outside to dismiss
+
+Based on Beta 33.1. Brushes, colors, layers and pages now use a transparent hit-testing surface behind the floating panel. The outside tap dismisses the panel rather than drawing. Toolbars remain interactive. Brush selection applies immediately, returns from the imported brush quick-selection route to the library, and highlights the selected brush. The library remains open until dismissed. Accessible close icons remain available. Transform is intentionally exempt, since its gestures must reach the canvas; lasso Apply and destructive confirmations are unchanged. Brush Studio's explicit Use brush remains for edits. No changes to persistence or renderer.
+
+Device checks: select an imported brush, verify the library remains visible and the chosen brush is marked; tap canvas outside panel with finger or Pencil, verify panel closes without making a mark; make a stroke; repeat with native brushes, color, layers and pages; check taps inside panels do not close them; verify toolbar toggles, lasso and mask Apply and destructive confirmation. Native UI hit testing cannot be validated on Linux.

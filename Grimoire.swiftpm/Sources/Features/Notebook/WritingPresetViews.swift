@@ -1,0 +1,303 @@
+import SwiftUI
+import UIKit
+import PencilKit
+
+struct WritingPresetRow: View {
+    let preset: WritingPreset
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: ReleaseAppearance.Spacing.control) {
+            swatch.frame(width: 68, height: 40).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                Text(preset.name).font(.subheadline.weight(selected ? .semibold : .regular))
+                Text("\(preset.width.formatted(.number.precision(.fractionLength(0...1)))) pt")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: ReleaseAppearance.Spacing.small)
+            if selected {
+                Image(systemName: "checkmark").foregroundStyle(ReleaseAppearance.accent).accessibilityHidden(true)
+            }
+        }
+        .padding(ReleaseAppearance.Spacing.control)
+        .frame(minHeight: ReleaseAppearance.touchTarget)
+        .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.panel,
+                    in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius))
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    @ViewBuilder private var swatch: some View {
+        if let id = preset.brushID {
+            BrushSwatch(source: .saved(id), width: preset.width, opacity: preset.opacity,
+                        color: SIMD4(Float(preset.color[0]), Float(preset.color[1]), Float(preset.color[2]), 1),
+                        placeholder: Image(systemName: "paintbrush.pointed").foregroundStyle(.secondary))
+        } else {
+            WritingPenSwatch(preset: preset)
+                .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius))
+                .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius))
+        }
+    }
+}
+
+private struct WritingPenSwatch: View {
+    let preset: WritingPreset
+    @Environment(\.displayScale) private var displayScale
+
+    private let bounds = CGRect(x: 0, y: 0, width: 68, height: 40)
+
+    private var samples: [VectorInkSample] {
+        let profile = preset.penProfile ?? VectorBrushProfile(
+            name: preset.name, size: preset.width, opacity: preset.opacity, pressureGamma: 1,
+            response: 1, pressureEnabled: true, curve: nil
+        )
+        return (0...20).map { index in
+            let progress = Double(index) / 20
+            let wave = sin(progress * .pi)
+            let pressure = 0.2 + 0.7 * wave
+            return VectorInkSample(x: 9 + 50 * progress, y: 23 - 7 * sin(progress * 2 * .pi),
+                                   radius: profile.radius(diameter: min(preset.width, 14), pressure: pressure, globalGamma: 1),
+                                   pressure: pressure, altitude: .pi / 2, azimuth: 0, time: progress)
+        }
+    }
+
+    var body: some View {
+        if preset.pencilKit == true {
+            Image(uiImage: pencilDrawing.image(from: bounds, scale: displayScale))
+                .resizable().scaledToFit()
+        } else {
+            let stroke = VectorInkStroke(samples: samples, rgba: preset.color + [preset.opacity], curveFit: true)
+            Canvas { context, _ in
+                context.fill(Path(stroke.outline), with: .color(Color(cgColor: stroke.ink)))
+            }
+        }
+    }
+
+    private var pencilDrawing: PKDrawing {
+        let points = samples.map { sample in
+            let size = min(preset.width, 14)
+            return PKStrokePoint(location: CGPoint(x: sample.x, y: sample.y), timeOffset: sample.time,
+                                 size: CGSize(width: size, height: size), opacity: 1,
+                                 force: sample.pressure, azimuth: 0, altitude: .pi / 2)
+        }
+        let color = UIColor(red: preset.color[0], green: preset.color[1], blue: preset.color[2], alpha: preset.opacity)
+        let path = PKStrokePath(controlPoints: points, creationDate: Date(timeIntervalSinceReferenceDate: 0))
+        return PKDrawing(strokes: [PKStroke(ink: PKInk(.pen, color: color), path: path)])
+    }
+}
+
+struct WritingNibPicker: View {
+    let presets: [WritingPreset]
+    let selectedID: UUID?
+    let select: (WritingPreset) -> Void
+    let usePen: (Double?) -> Void
+    let manage: () -> Void
+    let dismiss: () -> Void
+    var recent: [NativeBrush] = []
+    var selectRecent: (NativeBrush) -> Void = { _ in }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Pen and brushes").font(.headline).accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button(action: dismiss) { ReleaseToolLabel(symbol: "xmark") }
+                    .buttonStyle(.plain).accessibilityLabel("Close pen and brushes")
+            }
+            .padding(.leading, ReleaseAppearance.Spacing.panel)
+            .padding(.trailing, ReleaseAppearance.Spacing.small)
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                    if !presets.isEmpty {
+                        Text("Pinned presets").font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                        ForEach(presets) { preset in
+                            Button { select(preset) } label: {
+                                WritingPresetRow(preset: preset, selected: selectedID == preset.id)
+                            }.buttonStyle(.plain)
+                        }
+                        Divider()
+                    }
+                    if !recent.isEmpty {
+                        Text("Recent writing brushes").font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                        ForEach(recent) { brush in
+                            Button { selectRecent(brush) } label: {
+                                HStack(spacing: 12) {
+                                    BrushSwatch(source: .native(brush), width: min(brush.settings.size, 18),
+                                                opacity: brush.settings.opacity,
+                                                color: SIMD4<Float>(0.23, 0.14, 0.25, 1),
+                                                placeholder: Image(systemName: "paintbrush.pointed"))
+                                        .frame(width: 78, height: 34)
+                                        .accessibilityHidden(true)
+                                    Text(brush.name).font(.subheadline).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 0)
+                                }
+                                .frame(minHeight: ReleaseAppearance.touchTarget)
+                                .padding(.horizontal, 8)
+                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                                .contentShape(Rectangle())
+                            }.buttonStyle(.plain)
+                        }
+                        Divider()
+                    }
+                    pickerAction("Use pen", symbol: "pencil.line") { usePen(nil) }
+                    pickerAction("Fine · 1.5 pt") { usePen(1.5) }
+                    pickerAction("Medium · 3 pt") { usePen(3) }
+                    pickerAction("Broad · 6 pt") { usePen(6) }
+                    Divider()
+                    pickerAction("Manage writing presets", symbol: "pin", action: manage)
+                }
+                .padding(ReleaseAppearance.Spacing.panel)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(idealWidth: 300, maxWidth: 360, idealHeight: 390, maxHeight: 460)
+        .background(ReleaseAppearance.panel)
+        .presentationBackground(ReleaseAppearance.panel)
+    }
+
+    private func pickerAction(_ title: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                if let symbol { Image(systemName: symbol) }
+                Text(title)
+            }
+            .font(.subheadline)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+struct WritingPresetEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var editing: UUID?
+    @Binding var presets: [WritingPreset]
+    let saveCurrent: (String) -> Bool
+    let apply: (WritingPreset) -> Void
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section(editing == nil ? "Save current preset" : "Rename preset") {
+                    TextField("Preset name", text: $name)
+                    Button(editing == nil ? "Save current preset" : "Rename") { saveName() }
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if editing != nil { Button("Cancel rename") { editing = nil; name = "" } }
+                }
+                Section("Presets") {
+                    ForEach(presets) { preset in
+                        Toggle(isOn: pinBinding(preset.id)) {
+                            WritingPresetRow(preset: preset, selected: false)
+                        }
+                        .swipeActions(edge: .leading) {
+                            Button("Use preset", systemImage: "checkmark") {
+                                dismiss()
+                                apply(preset)
+                            }
+                            Button("Rename", systemImage: "pencil") {
+                                editing = preset.id
+                                name = preset.name
+                            }
+                        }
+                        .accessibilityAction(named: Text("Rename preset")) {
+                            editing = preset.id
+                            name = preset.name
+                        }
+                        .accessibilityAction(named: Text("Use preset")) {
+                            dismiss()
+                            apply(preset)
+                        }
+                    }
+                    .onDelete { presets.remove(atOffsets: $0) }
+                    .onMove { presets.move(fromOffsets: $0, toOffset: $1) }
+                }
+            }
+            .navigationTitle("Writing presets")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { EditButton() }
+                ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } }
+            }
+        }
+    }
+
+    private func pinBinding(_ id: UUID) -> Binding<Bool> {
+        Binding(get: { presets.first { $0.id == id }?.pinned ?? false }, set: { value in
+            if let index = presets.firstIndex(where: { $0.id == id }) { presets[index].pinned = value }
+        })
+    }
+
+    private func saveName() {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let editing, let index = presets.firstIndex(where: { $0.id == editing }) {
+            presets[index].name = trimmed
+        } else if !saveCurrent(trimmed) {
+            return
+        }
+        editing = nil
+        name = ""
+    }
+}
+
+#if DEBUG
+struct WritingNibPicker_Previews: PreviewProvider {
+    private static let bodyHand = WritingPreset(name: "Body hand", width: 2.5,
+                                                opacity: 0.9, color: [0.18, 0.12, 0.21])
+    private static let heading = WritingPreset(name: "Heading", pencilKit: true, width: 6,
+                                               opacity: 1, color: [0.32, 0.18, 0.29])
+
+    static var previews: some View {
+        Group {
+            fixture(width: 1180).previewDisplayName("1180 pt")
+            fixture(width: 820).previewDisplayName("820 pt")
+            fixture(width: 600).previewDisplayName("600 pt · Dark").preferredColorScheme(.dark)
+            fixture(width: 400).previewDisplayName("400 pt")
+            fixture(width: 400).previewDisplayName("400 pt · Accessibility")
+                .environment(\.dynamicTypeSize, .accessibility2)
+        }
+        .previewLayout(.sizeThatFits)
+    }
+
+    private static func fixture(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+            ReleaseToolbarLayout {
+                HStack(spacing: ReleaseAppearance.Spacing.small) {
+                    Text("Write").font(.subheadline.weight(.semibold)).padding(.horizontal, 6)
+                    Text("Draw").font(.subheadline).padding(.horizontal, 6)
+                }
+                .frame(minHeight: ReleaseAppearance.touchTarget)
+                HStack(spacing: ReleaseAppearance.Spacing.small) {
+                    ReleaseToolLabel(symbol: "pencil.line", title: "Pen", selected: true)
+                    ReleaseToolLabel(symbol: "pencil.tip", title: "Nib", selected: true)
+                    ReleaseToolLabel(symbol: "ruler", title: "Guides", selected: true)
+                }
+                HStack(spacing: ReleaseAppearance.Spacing.small) {
+                    ReleaseToolLabel(symbol: "eraser")
+                    ReleaseToolLabel(symbol: "arrow.uturn.backward")
+                    ReleaseToolLabel(symbol: "paintbrush.pointed")
+                    ReleaseToolLabel(symbol: "circle.fill")
+                }
+                HStack(spacing: ReleaseAppearance.Spacing.small) {
+                    ReleaseToolLabel(symbol: "plus", title: "Add page", emphasized: true)
+                    ReleaseToolLabel(symbol: "ellipsis.circle")
+                }
+            }
+            .padding(ReleaseAppearance.Spacing.control)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(ReleaseAppearance.chrome)
+            WritingNibPicker(presets: [bodyHand, heading], selectedID: bodyHand.id,
+                             select: { _ in }, usePen: { _ in }, manage: {}, dismiss: {})
+                .frame(height: 460)
+        }
+        .frame(width: width)
+        .background(ReleaseAppearance.shelf)
+    }
+}
+#endif

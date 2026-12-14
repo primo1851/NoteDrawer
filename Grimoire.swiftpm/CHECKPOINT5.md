@@ -1,0 +1,2 @@
+# Checkpoint 5
+Adds notebook library sheet, page duplication with fresh recursive layer IDs, optional blank/ruled/grid paper style, draggable toolbar with reset, and PencilKit vector eraser. Existing advanced renderer unchanged. Core verification and syntax parsing passed on Linux; iPadOS compilation and UI testing pending. Toolbar position is session-only and not clamped. Advanced raster eraser, multiple brushes per layer, selection, Pencil Pro squeeze and full library organization remain pending.

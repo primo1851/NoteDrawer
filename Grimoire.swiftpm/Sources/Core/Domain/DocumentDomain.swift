@@ -1,0 +1,138 @@
+import Foundation
+
+// Platform-independent contract for the next composition and persistence adapters.
+struct DomainDocument: Codable, Equatable {
+    var schemaVersion = 2
+    var id = UUID()
+    var title = "Untitled notebook"
+    var sections: [NotebookSection]?
+    var setups: [ManuscriptSetup]?
+    var defaultSetupID: UUID?
+    var coverImage: Data? = nil
+    var coverAssetID: UUID? = nil
+    var pages = [DomainPage()]
+    var revision = 0
+    var selectedPageID: UUID? = nil
+    func validate() throws {
+        guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
+              (coverImage?.count ?? 0) <= 2_000_000,
+              !pages.isEmpty, selectedPageID == nil || pages.contains(where: { $0.id == selectedPageID }) else { throw DomainError.invalid }
+        var ids: Set<UUID> = [id]
+        let sectionIDs = Set((sections ?? []).map(\.id))
+        let setupIDs = Set((setups ?? []).map(\.id))
+        guard sectionIDs.count == (sections?.count ?? 0), setupIDs.count == (setups?.count ?? 0),
+              defaultSetupID.map(setupIDs.contains) != false,
+              setups?.allSatisfy(\.valid) != false else { throw DomainError.invalid }
+        for page in pages {
+            guard page.sectionID.map(sectionIDs.contains) != false else { throw DomainError.invalid }
+            guard page.pdfAssetID == nil, ids.insert(page.id).inserted, page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0, page.printDPI == nil || page.rasterPixels != nil else { throw DomainError.invalid }
+            try Self.validateLayers(page.layers, ids: &ids)
+        }
+    }
+    private static func validateLayers(_ layers: [DomainLayer], ids: inout Set<UUID>) throws {
+        for layer in layers {
+            guard ids.insert(layer.id).inserted, layer.opacity.isFinite, (0...1).contains(layer.opacity), (layer.kind == .group || layer.children.isEmpty), layer.vectorMask?.valid != false else { throw DomainError.invalid }
+            try validateLayers(layer.children, ids: &ids)
+        }
+    }
+}
+enum DomainError: Error { case invalid, missing, stale }
+enum DomainPageKind: String, Codable { case fixed, infinite }
+enum DomainLayerKind: String, Codable { case raster, ink, vector, image, group, text, geometry, vectorInk }
+struct DomainPage: Codable, Equatable, Identifiable {
+    var id = UUID(); var name = "Page"; var kind = DomainPageKind.fixed
+    var sectionID: UUID?
+    var paperStyle: String? = nil
+    var ruling: CalligraphyRuling? = nil
+    var paperSpacing: Double? = nil
+    var paperBackground: Data? = nil
+    var bookmarked: Bool? = nil
+    var referenceImage: Data? = nil
+    var referenceOpacity: Double? = nil
+    var tags: [String]? = nil
+    var links: [PageAddress]? = nil
+    var objectLinks: [NotebookObjectLink]? = nil
+    var pdfBackground: Data? = nil
+    // Internal package reference, hydrated before exposing a document.
+    var pdfAssetID: UUID? = nil
+    var width = 210.0 / 25.4 * 72; var height = 297.0 / 25.4 * 72
+    var printDPI: Int? = 300
+    var exportProfile: PageExportProfile? = nil
+    var layers = [DomainLayer(name: "Paint", kind: .raster)]
+}
+struct LayerTransform: Codable, Equatable { var x = 0.0; var y = 0.0; var scale = 1.0; var rotation = 0.0 }
+struct DomainLayer: Codable, Equatable, Identifiable {
+    var id = UUID(); var name: String; var kind: DomainLayerKind
+    var visible = true; var opacity = 1.0; var children: [DomainLayer] = []
+    var payload: Data? = nil
+    var brushSize: Double? = nil
+    var blendMode: String? = nil
+    var brushDefinition: Data? = nil
+    var fromManuscriptSetup: Bool?
+    var writingBrushLayer: Bool? = nil
+    var vectorBrushProfile: VectorBrushProfile? = nil
+    var inkRGBA: [Float]? = nil
+    var transform: LayerTransform? = nil
+    var alphaLocked: Bool? = nil
+    var maskPNG: Data? = nil
+    var vectorMask: VectorLayerMask? = nil
+    var clippedToBelow: Bool? = nil
+    var assetID: UUID? = nil
+    var assetObjectIDs: [UUID: UUID]? = nil
+}
+enum DomainCommand {
+    case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
+    case setCover(Data?)
+    func apply(to document: inout DomainDocument) throws {
+        switch self {
+        case let .restoreDocument(snapshot):
+            guard snapshot.id==document.id else{throw DomainError.invalid};let revision=document.revision;document=snapshot;document.revision=revision
+        case let .removePage(id):
+            guard document.pages.count > 1, let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.invalid }
+            document.pages.remove(at:i)
+            if document.selectedPageID == id || document.selectedPageID == nil { document.selectedPageID = document.pages[min(i,document.pages.count-1)].id }
+        case let .movePage(id, delta):
+            guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; let j = i + delta; guard document.pages.indices.contains(j) else { return }; document.selectedPageID = id; document.pages.swapAt(i,j)
+        case let .reorderPages(from, to):
+            document.pages = InterfaceLibrary.move(document.pages,from:from,to:to)
+        case let .replacePage(page):
+            guard let i = document.pages.firstIndex(where: {$0.id == page.id}) else { throw DomainError.missing }; document.pages[i] = page
+        case let .renameDocument(name): document.title = name
+        case let .setCover(image): document.coverImage = image
+        case let .selectPage(id): document.selectedPageID = id
+        case let .renamePage(id, name):
+            guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].name = name
+        case let .addPage(page): document.pages.append(page)
+        case let .addLayer(id, layer):
+            guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].layers.append(layer)
+        case let .removeLayer(id, layer):
+            guard let i = document.pages.firstIndex(where: {$0.id == id}), LayerTree.siblings(&document.pages[i].layers,layer,{$0.remove(at:$1)}) else { throw DomainError.missing }
+        }
+    }
+}
+struct DomainHistory {
+    private(set) var document: DomainDocument
+    private var past: [DomainDocument] = []; private var future: [DomainDocument] = []
+    init(document: DomainDocument) throws { try document.validate(); self.document = document }
+    mutating func execute(_ commands: [DomainCommand]) throws {
+        guard !commands.isEmpty else { return }
+        var next = document
+        for command in commands { try command.apply(to: &next) }
+        guard next != document else { return }
+        next.revision += 1; try next.validate()
+        if commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) { document = next; return }
+        past.append(document); if past.count>60 {past.removeFirst(past.count-60)}; future.removeAll(); document = next
+    }
+    var canUndo: Bool { !past.isEmpty }
+    var canRedo: Bool { !future.isEmpty }
+    mutating func undo() { guard var previous = past.popLast() else { return }; future.append(document); if let id=document.selectedPageID, previous.pages.contains(where:{$0.id==id}) {previous.selectedPageID=id}; previous.revision = document.revision + 1; document = previous }
+    mutating func redo() { guard var next = future.popLast() else { return }; past.append(document); if let id=document.selectedPageID, next.pages.contains(where:{$0.id==id}) {next.selectedPageID=id}; next.revision = document.revision + 1; document = next }
+}
+
+// An empty basic drawing layer may be upgraded without changing its ID or artwork.
+extension DomainPage {
+    func brushTarget(preferred:UUID?) -> UUID? {
+        guard let layer=LayerTree.find(layers,preferred),layer.kind == .raster,layer.brushDefinition == nil,layer.payload == nil || layer.payload == Data() || layer.payload == Data("[]".utf8) else{return nil}
+        return layer.id
+    }
+}

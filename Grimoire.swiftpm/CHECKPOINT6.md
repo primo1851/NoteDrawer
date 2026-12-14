@@ -1,0 +1,1 @@
+Adds typed text layers, four editable geometry shapes and current-notebook search. Geometry uses document points and layer payloads; search scans titles and UTF-8 text, not handwriting. Older documents retain schema 2 compatibility in this build; older apps cannot decode new geometry layers. Native compilation pending. No advanced creative engine changes.

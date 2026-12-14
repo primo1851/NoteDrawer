@@ -1,0 +1,82 @@
+import UIKit
+
+extension VectorInkStroke {
+    var outline:CGPath {
+        let p=CGMutablePath()
+        quads { q in p.addLines(between:q.map(\.cg));p.closeSubpath() }
+        // Explicit clockwise circles, matching segment winding in page coordinates.
+        for s in renderedSamples {let center=CGPoint(x:s.x,y:s.y);p.move(to:CGPoint(x:s.x+s.radius,y:s.y));p.addArc(center:center,radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);p.closeSubpath()}
+        return p
+    }
+    var ink:CGColor {UIColor(red:CGFloat(rgba[0]),green:CGFloat(rgba[1]),blue:CGFloat(rgba[2]),alpha:CGFloat(rgba[3])).cgColor}
+}
+final class VectorInkView:UIView {
+    var artwork=VectorInkArtwork()
+    var changed:((Data)->Void)?
+    var diameter:Double=3, opacity:Double=1
+    var color=UIColor.black
+    var brushProfile:VectorBrushProfile?
+    var previewReset=0
+    var erasing=false
+    private var touch:UITouch?
+    private var active:VectorInkStroke?
+    private var activePath=CGMutablePath()
+    private var artworkValid=true
+    private var erasePath:[LassoPoint]=[]
+    private let committed=CALayer()
+    private let preview=CAShapeLayer()
+    override init(frame:CGRect){super.init(frame:frame);isOpaque=false;backgroundColor = .clear;isMultipleTouchEnabled=true;layer.addSublayer(committed);layer.addSublayer(preview);preview.fillRule = .nonZero}
+    required init?(coder:NSCoder){fatalError()}
+    override func layoutSubviews(){super.layoutSubviews();committed.frame=bounds;preview.frame=bounds}
+    func restore(_ data:Data?){guard let decoded=try? VectorInkArtwork.decode(data) else{artworkValid=false;artwork=VectorInkArtwork();rebuild();return};artworkValid=true;artwork=decoded;rebuild()}
+    private func shape(_ s:VectorInkStroke)->CAShapeLayer {let l=CAShapeLayer();l.frame=bounds;l.path=s.outline;l.fillColor=s.ink;l.fillRule = .nonZero;return l}
+    private func rebuild(){CATransaction.begin();CATransaction.setDisableActions(true);committed.sublayers=artwork.strokes.map(shape);CATransaction.commit()}
+    private func sample(_ t:UITouch)->VectorInkSample {
+        let p=t.preciseLocation(in:self),pressure=Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))
+        let gamma=UserDefaults.standard.object(forKey:"grimoire.pressureGamma") as? Double ?? 1
+        let radius=brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? max(0.05,diameter/2*(0.25+0.75*pow(pressure,max(0.25,min(4,gamma)))))
+        var roll:Double?=nil;if #available(iOS 17.5,*){roll=Double(t.rollAngle)}
+        return VectorInkSample(x:Double(p.x),y:Double(p.y),radius:radius,pressure:pressure,altitude:Double(t.altitudeAngle),azimuth:Double(t.azimuthAngle(in:self)),time:t.timestamp,roll:roll)
+    }
+    private func append(_ t:UITouch){let s=sample(t);guard s.valid else{return};if erasing {erasePath.append(s.point)} else if active != nil {if let last=active?.samples.last, hypot(s.x-last.x,s.y-last.y)<0.015 && abs(s.radius-last.radius)<0.01{return};guard (active?.samples.count ?? 0)<200000 else{return};let previous=active?.samples.last;active?.samples.append(s);let fragment=VectorInkStroke(samples:previous.map{[$0,s]} ?? [s],rgba:[0,0,0,1]);fragment.quads{q in activePath.addLines(between:q.map(\.cg));activePath.closeSubpath()};activePath.move(to:CGPoint(x:s.x+s.radius,y:s.y));activePath.addArc(center:CGPoint(x:s.x,y:s.y),radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);activePath.closeSubpath()}}
+    private func refreshPreview(){guard let a=active else{return};CATransaction.begin();CATransaction.setDisableActions(true);preview.path=activePath.copy();preview.fillColor=a.ink;CATransaction.commit()}
+    override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){guard artworkValid,touch==nil,let t=touches.first(where:{$0.type == .pencil}) else{return};touch=t;erasePath=[];activePath=CGMutablePath();if !erasing {var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a);active=VectorInkStroke(samples:[],rgba:[r,g,b,a*CGFloat(opacity)].map{max(0,min(1,Double($0)))},brushProfile:brushProfile)};append(t);refreshPreview()}
+    override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){guard let t=touch,touches.contains(t) else{return};for s in event?.coalescedTouches(for:t) ?? [t]{append(s)};refreshPreview()}
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch, touches.contains(touch) else { return }
+        for sample in event?.coalescedTouches(for: touch) ?? [touch] {
+            append(sample)
+        }
+
+        let before = artwork
+        // Replace the live path and insert the finished path in the same frame.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if erasing {
+            artwork.erase(path: erasePath, radius: max(0.1, diameter / 2))
+            if before != artwork { rebuild() }
+        } else if var stroke = active, stroke.valid {
+            stroke.curveFit = true
+            artwork.strokes.append(stroke)
+            committed.addSublayer(shape(stroke))
+        }
+        clear()
+        CATransaction.commit()
+
+        if before != artwork, let data = try? JSONEncoder().encode(artwork) {
+            changed?(data)
+        }
+    }
+    override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){clear()}}
+    private func clear(){touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;CATransaction.commit()}
+    static func draw(_ a:VectorInkArtwork,in c:CGContext){for s in a.strokes{c.setFillColor(s.ink);c.addPath(s.outline);c.fillPath()}}
+}
+
+// Studio's vector mode uses the same live vector renderer as the notebook.
+import SwiftUI
+struct VectorBrushTestSurface:UIViewRepresentable {
+    let profile:VectorBrushProfile
+    let reset:Int
+    func makeUIView(context:Context)->VectorInkView{let v=VectorInkView(frame:.zero);v.backgroundColor = .white;return v}
+    func updateUIView(_ v:VectorInkView,context:Context){v.brushProfile=profile;v.diameter=profile.size;v.opacity=profile.opacity;if v.previewReset != reset{v.previewReset=reset;v.restore(nil)}}
+}

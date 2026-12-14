@@ -1,0 +1,606 @@
+import UIKit
+import UIKit.UIGestureRecognizerSubclass
+import PencilKit
+import MetalKit
+
+struct CanvasObjectFocus: Equatable {
+    let request = UUID()
+    let pageID: UUID
+    let layerID: UUID
+    let bounds: VectorBounds?
+}
+
+// A passive Pencil observer: never claims or cancels the drawing touch.
+private final class PencilContactObserver: UIGestureRecognizer {
+    var contact: ((CGPoint?) -> Void)?
+    var ended: ((CGPoint) -> Void)?
+    private(set) var pencil: UITouch?
+    override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard pencil == nil, let t = touches.first(where: { $0.type == .pencil }), let view else { return }
+        pencil = t; contact?(t.preciseLocation(in: view))
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let t = pencil, touches.contains(t), let view else { return }
+        contact?(t.preciseLocation(in: view))
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        if let t = pencil, touches.contains(t), let view { ended?(t.preciseLocation(in: view)) }
+        finish(touches)
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches) }
+    private func finish(_ touches: Set<UITouch>) {
+        guard let t = pencil, touches.contains(t) else { return }
+        pencil = nil; contact?(nil); state = .failed
+    }
+    override func reset() { super.reset(); if pencil != nil { pencil = nil; contact?(nil) } }
+}
+struct ReadingPosition {
+    let pageID: UUID
+    let center: CGPoint
+    let scale: CGFloat
+    let angle: CGFloat
+}
+
+@MainActor final class ReadingPositionBridge {
+    weak var surface: DynamicSurface?
+    var pending: ReadingPosition?
+}
+
+final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
+    weak var readingPosition: ReadingPositionBridge?
+    var pageMenu: (() -> Void)?
+    func captureReadingPosition(for id: UUID) -> ReadingPosition? {
+        guard pageID == id, bounds.width > 0 else { return nil }
+        let center = paper.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self)
+        return ReadingPosition(pageID: id, center: center, scale: scale, angle: angle)
+    }
+    func restoreReadingPosition() {
+        guard let position = readingPosition?.pending, pageID == position.pageID, bounds.width > 0,
+              bounds.height > 0, lastBounds == bounds else { return }
+        readingPosition?.pending = nil
+        scale = position.scale
+        angle = position.angle
+        fittedLine = nil
+        hasCustomViewport = true
+        apply()
+        centerPagePoint(position.center)
+        refreshPreviewResolution()
+    }
+
+    private func centerPagePoint(_ point: CGPoint) {
+        let location = paper.convert(point, to: self)
+        paper.center.x += bounds.midX - location.x
+        paper.center.y += bounds.midY - location.y
+    }
+    private var revealedObject: UUID?
+    private var pendingObjectFocus: CanvasObjectFocus?
+    func revealObject(_ focus: CanvasObjectFocus?) {
+        pendingObjectFocus = focus
+        guard let focus, focus.request != revealedObject, focus.pageID == pageID, bounds.width > 0,
+              bounds.height > 0, let view = views[focus.layerID] else { return }
+        fittedLine = nil
+        hasCustomViewport = true
+        revealedObject = focus.request
+        let center: CGPoint
+        if let object = focus.bounds {
+            center = CGPoint(x: (object.minX + object.maxX) / 2, y: (object.minY + object.maxY) / 2)
+            let size = max(24, max(object.maxX - object.minX, object.maxY - object.minY))
+            let unit = view.convert(CGPoint(x: 1, y: 0), to: paper)
+            let origin = view.convert(CGPoint.zero, to: paper)
+            let extent = CGFloat(size) * max(0.01, hypot(unit.x - origin.x, unit.y - origin.y))
+            scale = min(8, max(0.08, 0.6 * min(bounds.width, bounds.height) / extent))
+            apply()
+        } else {
+            center = CGPoint(x: view.bounds.midX, y: view.bounds.midY)
+        }
+        centerPagePoint(view.convert(center, to: paper))
+        refreshPreviewResolution()
+    }
+    var exitPageOnly: (() -> Void)? {
+        didSet { pageOnlyHold.isEnabled = exitPageOnly != nil }
+    }
+    private lazy var pageOnlyHold = UILongPressGestureRecognizer(target: self, action: #selector(pageOnlyHeld(_:)))
+    @objc private func pageOnlyHeld(_ gesture: UILongPressGestureRecognizer) {
+        if gesture.state == .began { pageMenu?() }
+    }
+    override func accessibilityPerformEscape() -> Bool {
+        guard let exitPageOnly else { return super.accessibilityPerformEscape() }
+        exitPageOnly()
+        return true
+    }
+    private var tapAction:()->Void = {}
+    private var undoAction:()->Void = {}
+    private var redoAction:()->Void = {}
+    private var pickAction:(CGPoint)->Void = {_ in}
+    private var hoverSize:CGFloat=24
+    private let hoverRing=CAShapeLayer()
+    private var pencilContact=false
+    private var showContactCursor=true
+    private lazy var contactObserver=PencilContactObserver(target:nil,action:nil)
+    private lazy var hoverGesture=UIHoverGestureRecognizer(target:self,action:#selector(hovered(_:)))
+    private lazy var undoGesture=UITapGestureRecognizer(target:self,action:#selector(undoTapped))
+    private lazy var redoGesture=UITapGestureRecognizer(target:self,action:#selector(redoTapped))
+    private lazy var pickGesture=UITapGestureRecognizer(target:self,action:#selector(pickTapped(_:)))
+    func configureInteractions(hover:Bool,shortcuts:Bool,picking:Bool,size:Double,transforming:Bool,undo:@escaping()->Void,redo:@escaping()->Void,pick:@escaping(CGPoint)->Void){
+        hoverSize=CGFloat(size);undoAction=undo;redoAction=redo;pickAction=pick
+        let enabled=hover && !transforming && !picking
+        showContactCursor=enabled
+        if !hoverGesture.isEnabled {hoverGesture.isEnabled=true} // Keep hover location even when cursor outline is disabled.
+        if !contactObserver.isEnabled {contactObserver.isEnabled=true}
+        if !enabled {hideCursor()}
+        undoGesture.isEnabled=shortcuts && !transforming && !picking;redoGesture.isEnabled=undoGesture.isEnabled
+        pickGesture.isEnabled=picking
+        if picking {for v in views.values{v.isUserInteractionEnabled=false}}
+    }
+    @objc private func undoTapped(){undoAction()}
+    @objc private func redoTapped(){redoAction()}
+    @objc private func pickTapped(_ recognizer:UITapGestureRecognizer){let p=recognizer.location(in:paper);guard paper.bounds.contains(p),paper.bounds.width>0,paper.bounds.height>0 else{return};pickAction(CGPoint(x:p.x/paper.bounds.width,y:p.y/paper.bounds.height))}
+    private func hideCursor(){CATransaction.begin();CATransaction.setDisableActions(true);hoverRing.isHidden=true;CATransaction.commit()}
+    private var showsNibDirection = true
+    private var tipOffset: CGFloat = 0
+    private var tipUsesAzimuth = false
+
+    private func drawCursor(at p: CGPoint, roll: CGFloat?, azimuth: CGFloat) {
+        guard paper.bounds.contains(p) else {hideCursor();return}
+        let diameter=max(2/max(scale,0.08),hoverSize)
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        let outline = UIBezierPath(ovalIn: CGRect(x: p.x - diameter/2, y: p.y - diameter/2,
+                                                  width: diameter, height: diameter))
+        if showsNibDirection, let roll {
+            // An asymmetric pointer stays readable even for hairline pen sizes.
+            let length = max(diameter / 2, 6 / max(scale, 0.08))
+            let pointer = UIBezierPath()
+            pointer.move(to: .zero)
+            pointer.addLine(to: CGPoint(x: length, y: 0))
+            pointer.addLine(to: CGPoint(x: length * 0.68, y: -length * 0.25))
+            pointer.apply(CGAffineTransform(translationX: p.x, y: p.y)
+                .rotated(by: roll + tipOffset + (tipUsesAzimuth ? azimuth : 0)))
+            outline.append(pointer)
+        }
+        hoverRing.frame = paper.bounds
+        hoverRing.path = outline.cgPath
+        hoverRing.lineWidth = 1.2 / max(scale, 0.08)
+        hoverRing.isHidden = false
+        CATransaction.commit()
+    }
+    private func contactChanged(_ point:CGPoint?){
+        pencilContact=point != nil
+        if point != nil {latestHover=nil}
+        PencilPreviewActivity.contact(point != nil)
+        if effectsPage != nil {refreshEffectsPreview()}
+        guard showContactCursor,let point else{hideCursor();return}
+        let touch = contactObserver.pencil
+        var roll: CGFloat?
+        if #available(iOS 17.5, *) { roll = touch?.rollAngle }
+        drawCursor(at: paper.convert(point, from: self), roll: roll,
+                   azimuth: touch?.azimuthAngle(in: paper) ?? 0)
+    }
+    @objc private func hovered(_ recognizer:UIHoverGestureRecognizer){
+        // Hover termination can arrive just after contact starts. Never let
+        // that event hide or reposition the contact cursor.
+        guard !pencilContact else{return}
+        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();return}
+        latestHover=recognizer.location(in:self)
+        if showContactCursor {
+            var roll: CGFloat?
+            if #available(iOS 17.5, *) { roll = recognizer.rollAngle }
+            drawCursor(at: recognizer.location(in: paper), roll: roll,
+                       azimuth: recognizer.azimuthAngle(in: paper))
+        }
+    }
+    private var squeezeAction:(CGPoint?)->Void = {_ in}
+    private var latestHover:CGPoint?
+    private var squeezeHover:CGPoint?
+    private var transformAction:(UUID,LayerTransform)->Void = {_,_ in}
+    private var transformID:UUID?
+    private var transformValue=LayerTransform()
+    private let lassoOutline=CAShapeLayer()
+    private lazy var lassoGesture=UIPanGestureRecognizer(target:self,action:#selector(handleLasso(_:)))
+    private var lassoLayer:UUID?
+    private var lassoRegion:LassoRegion?
+    private var lassoTransform=LassoTransform()
+    private var lassoPoints:[LassoPoint]=[]
+    private var lassoStart=LassoTransform()
+    private var lassoMoving=false
+    private var lassoSelect:(LassoRegion?)->Void = {_ in}
+    private var lassoMove:(LassoTransform)->Void = {_ in}
+    private var movingLayer=false
+    private var dragStart=LayerTransform()
+    private lazy var moveGesture=UIPanGestureRecognizer(target:self,action:#selector(moveLayer(_:)))
+    private let paper = UIView()
+    private let rulingBaseline = CAShapeLayer()
+    private let rulingDetails = CAShapeLayer()
+    private var previousRuling: CalligraphyRuling?
+    private var rulingSize = CGSize.zero
+
+    private func updateRuling(_ ruling: CalligraphyRuling?) {
+        guard ruling != previousRuling || paper.bounds.size != rulingSize else { return }
+        previousRuling = ruling
+        rulingSize = paper.bounds.size
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let ruling, ruling.visible, ruling.valid else {
+            rulingBaseline.path = nil
+            rulingDetails.path = nil
+            return
+        }
+        let paths = ruling.paths(in: rulingSize)
+        rulingBaseline.path = paths.baseline
+        rulingDetails.path = paths.light
+        rulingBaseline.opacity = Float(ruling.opacity)
+        rulingDetails.opacity = Float(ruling.opacity * 0.55)
+    }
+
+    private let guides = CAShapeLayer()
+    private let pdfPaper = UIImageView()
+    private let customPaper=UIImageView()
+    private let tracing=UIImageView()
+    var wideGamut=false
+    var liveMasks = false
+    var shapedEraser=false
+    private var liveCompositor:LivePageCompositor?
+    private let effectsPreview=UIImageView()
+    private let effectsWarning=UILabel()
+    private var effectsPage:DomainPage?
+    private var effectsTask:Task<Void,Never>?
+    private var effectsRenderedPage:DomainPage?
+    private var effectsDimension=0
+    private var effectsSuspended=false
+    private var effectsWideGamut=false
+    private var effectsLiveMasks = false
+    private var effectsSelected:UUID?
+    private func refreshEffectsPreview(){
+        effectsTask?.cancel();effectsTask=nil
+        guard let p=effectsPage,!effectsSuspended,!pencilContact,!movingLayer else{effectsPreview.isHidden=true;effectsWarning.isHidden=true;return}
+        let dimension=max(1024,min(2048,Int((max(p.width,p.height)*Double(scale)*Double(window?.screen.scale ?? traitCollection.displayScale)).rounded(.up))))
+        if effectsRenderedPage==p,effectsDimension==dimension,effectsPreview.image != nil{effectsPreview.isHidden=false;effectsWarning.isHidden=true;return}
+        effectsPreview.isHidden=true;effectsWarning.isHidden=true
+        effectsTask=Task { @MainActor [weak self] in
+            do {try await Task.sleep(nanoseconds:250_000_000);while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:150_000_000)};try Task.checkCancellation()}catch{return}
+            guard let self,self.effectsPage==p,!self.pencilContact,!self.effectsSuspended,!self.movingLayer else{return}
+            if self.liveCompositor?.alpha == 1 {self.effectsPreview.isHidden=true;self.effectsWarning.isHidden=true;return}
+            let interval = RenderingDiagnostics.signposter.beginInterval("Settled composition")
+            let image=LayerEffectRendering.preview(p,maxDimension:dimension)
+            RenderingDiagnostics.signposter.endInterval("Settled composition", interval)
+            guard !Task.isCancelled else{return}
+            self.effectsRenderedPage=p;self.effectsDimension=dimension;self.effectsPreview.image=image;self.effectsPreview.isHidden=image==nil;self.effectsWarning.isHidden=image != nil
+        }
+    }
+    private var compositorPage:UUID?
+    private var paperData:Data?
+    private var referenceData:Data?
+    private var writingWindow:WritingViewport?
+    func setWritingWindow(_ next:WritingViewport?){guard next != writingWindow else{return};writingWindow=next;reset()}
+    func configureWritingAdvance(_ advance: ((WritingViewport) -> Void)?, page: DomainPage, selected: UUID?) {
+        guard let advance, let selected else {
+            contactObserver.ended = nil
+            return
+        }
+        let pageID = page.id, pageWidth = page.width, pageHeight = page.height, spacing = page.guideSpacing
+        contactObserver.ended = { [weak self] point in
+            guard let self, let current = self.writingWindow, self.bounds.contains(point),
+                  let layer = self.views[selected], layer.isUserInteractionEnabled else { return }
+            let location = self.paper.convert(point, from: self)
+            guard self.paper.bounds.contains(location) else { return }
+            let visibleWidth = Double(self.bounds.width / self.scale) / pageWidth
+            let next = current.advancing(at: Double(location.x) / pageWidth, visibleWidth: visibleWidth,
+                                         pageHeight: pageHeight, spacing: spacing)
+            guard next != current else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.pageID == pageID, self.writingWindow == current, !self.pencilContact else { return }
+                advance(next)
+            }
+        }
+    }
+    private func applyWritingWindow(){guard let w=writingWindow else{return};scale=min(8,max(scale,bounds.width/paper.bounds.width)*CGFloat(w.zoom));angle=0;apply();let point=paper.convert(CGPoint(x:paper.bounds.width*CGFloat(w.x),y:paper.bounds.height*CGFloat(w.y)),to:self);paper.center=CGPoint(x:paper.center.x+bounds.midX-point.x,y:paper.center.y+bounds.midY-point.y)}
+    private var backgroundData:Data?
+    private var previewBudget:PagePixels?
+    private var previewIsShared=false
+    private func interactiveTarget(_ full:PagePixels)->PagePixels {
+        if previewIsShared {return full}
+        return InteractivePreview.pixels(full:full,logicalWidth:Double(paper.bounds.width),logicalHeight:Double(paper.bounds.height),zoom:Double(scale),displayScale:Double(window?.screen.scale ?? traitCollection.displayScale))
+    }
+    private func refreshPreviewResolution(){
+        if effectsPage != nil{refreshEffectsPreview()}
+        guard let full=previewBudget else{return}
+        let px=interactiveTarget(full)
+        for v in views.values {guard let metal=v as? MTKView,!metal.isHidden else{continue};var ancestor=metal.superview;var hidden=false;while let a=ancestor,a !== paper{if a.isHidden || a.alpha==0{hidden=true;break};ancestor=a.superview};if hidden{continue};let target=CGSize(width:px.width,height:px.height);if metal.drawableSize != target {metal.drawableSize=target;metal.setNeedsDisplay()}}
+    }
+    private var views: [UUID:UIView] = [:]
+    private var payloads: [UUID:Data] = [:]
+    private var viewKinds: [UUID:DomainLayerKind] = [:]
+    private var maskPayloads: [UUID:Data] = [:]
+    private var vectorMasks:[UUID:VectorLayerMask]=[:]
+    private var pageID: UUID?
+    private var callback: ((UUID,UUID,Data)->Void)?
+    private var loading = false
+    private var fittedLine: CGFloat?
+    private lazy var pageDoubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTappedPage(_:)))
+
+    @objc private func doubleTappedPage(_ gesture: UITapGestureRecognizer) {
+        let location = gesture.location(in: paper)
+        guard !embedded, writingWindow == nil, !pencilContact, !moveGesture.isEnabled,
+              !pickGesture.isEnabled, paper.bounds.contains(location) else { return }
+        if fittedLine != nil {
+            reset()
+        } else {
+            fitPageWidth(line: location.y, screenY: gesture.location(in: self).y)
+        }
+    }
+
+    private func fitPageWidth(line: CGFloat, screenY: CGFloat) {
+        guard let fit = PageWidthFit.placement(pageWidth: Double(paper.bounds.width),
+            pageHeight: Double(paper.bounds.height), width: Double(bounds.width), height: Double(bounds.height),
+            pageY: Double(line), screenY: Double(screenY - bounds.minY)) else { return }
+        previous = nil
+        scale = CGFloat(fit.scale)
+        angle = 0
+        paper.center = CGPoint(x: bounds.midX, y: bounds.minY + CGFloat(fit.centerY))
+        apply()
+        fittedLine = paper.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self).y
+        refreshPreviewResolution()
+    }
+
+    private var lastFit = -1
+    private var lastBounds = CGRect.zero
+    private var hasCustomViewport = false
+    private var scale: CGFloat = 1, angle: CGFloat = 0
+    private var previous: (CGPoint,CGFloat,CGFloat)?
+    private var embedded=false
+    private lazy var viewportPan=UIPanGestureRecognizer(target:self,action:#selector(pan(_:)))
+    func setEmbedded(_ value:Bool){
+        if embedded != value {embedded=value;viewportPan.isEnabled = !value;reset()}
+        if value { configureParentScroll() }
+    }
+    override func didMoveToWindow(){super.didMoveToWindow();if window == nil {effectsTask?.cancel();latestHover=nil;squeezeHover=nil;if pencilContact {contactChanged(nil)}};if embedded {configureParentScroll()};if window != nil && effectsPage != nil {refreshEffectsPreview()}}
+    private func configureParentScroll(){
+        var ancestor=superview
+        while let view=ancestor {
+            if let scroll=view as? UIScrollView {
+                scroll.panGestureRecognizer.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)]
+                scroll.delaysContentTouches=false;return
+            }
+            ancestor=view.superview
+        }
+    }
+    override init(frame: CGRect) {
+        super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
+        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
+        for guide in [rulingBaseline, rulingDetails] {
+            guide.fillColor = nil
+            guide.strokeColor = UIColor(red: 0.36, green: 0.23, blue: 0.41, alpha: 1).cgColor
+            guide.lineWidth = guide === rulingBaseline ? 1 : 0.75
+            guide.zPosition = 9500
+            paper.layer.addSublayer(guide)
+        }
+        pageOnlyHold.numberOfTouchesRequired = 2
+        pageOnlyHold.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        pageOnlyHold.cancelsTouchesInView = false
+        pageOnlyHold.delegate = self
+        pageOnlyHold.isEnabled = false
+        addGestureRecognizer(pageOnlyHold)
+        pageDoubleTap.numberOfTapsRequired = 2
+        pageDoubleTap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        pageDoubleTap.cancelsTouchesInView = false
+        pageDoubleTap.delaysTouchesEnded = false
+        pageDoubleTap.delegate = self
+        addGestureRecognizer(pageDoubleTap)
+        let g=viewportPan; g.minimumNumberOfTouches=2; g.maximumNumberOfTouches=2; g.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)]; g.delegate=self; g.cancelsTouchesInView=false; addGestureRecognizer(g)
+        for (gesture,count) in [(undoGesture,2),(redoGesture,3)] {gesture.numberOfTouchesRequired=count;gesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)];gesture.cancelsTouchesInView=false;gesture.delegate=self;addGestureRecognizer(gesture)}
+        undoGesture.require(toFail:redoGesture);undoGesture.require(toFail:g)
+        pickGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue),NSNumber(value:UITouch.TouchType.pencil.rawValue)];pickGesture.isEnabled=false;addGestureRecognizer(pickGesture)
+        hoverGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];hoverGesture.cancelsTouchesInView=false;hoverGesture.delaysTouchesBegan=false;hoverGesture.delaysTouchesEnded=false;hoverGesture.delegate=self;addGestureRecognizer(hoverGesture)
+        contactObserver.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];contactObserver.cancelsTouchesInView=false;contactObserver.delaysTouchesBegan=false;contactObserver.delaysTouchesEnded=false;contactObserver.delegate=self;contactObserver.contact={[weak self] point in self?.contactChanged(point)};addGestureRecognizer(contactObserver)
+        hoverRing.strokeColor=UIColor.darkGray.cgColor;hoverRing.fillColor=nil;hoverRing.zPosition=11000;hoverRing.isHidden=true;paper.layer.addSublayer(hoverRing)
+        let pencil=UIPencilInteraction();pencil.delegate=self;addInteraction(pencil)
+        moveGesture.minimumNumberOfTouches=1;moveGesture.maximumNumberOfTouches=1;moveGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue),NSNumber(value:UITouch.TouchType.pencil.rawValue)];moveGesture.isEnabled=false;addGestureRecognizer(moveGesture)
+        lassoGesture.maximumNumberOfTouches=1;lassoGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];lassoGesture.isEnabled=false;addGestureRecognizer(lassoGesture)
+        lassoOutline.fillColor=UIColor.systemBlue.withAlphaComponent(0.08).cgColor;lassoOutline.strokeColor=UIColor.systemBlue.cgColor;lassoOutline.lineDashPattern=[6,4];lassoOutline.zPosition=10000;paper.layer.addSublayer(lassoOutline)
+    }
+    required init?(coder:NSCoder){fatalError()}
+    override func layoutSubviews(){
+        super.layoutSubviews()
+        guard lastBounds != bounds, bounds.width > 0, bounds.height > 0 else { return }
+        let oldCenter = CGPoint(x: lastBounds.midX, y: lastBounds.midY)
+        let oldPageCenter = hasCustomViewport && !lastBounds.isEmpty
+            ? paper.convert(oldCenter, from: self) : nil
+        lastBounds = bounds
+        if let line = fittedLine {
+            fitPageWidth(line: line, screenY: bounds.midY)
+        } else if let oldPageCenter, !embedded, writingWindow == nil {
+            previous = nil
+            centerPagePoint(oldPageCenter)
+            refreshPreviewResolution()
+        } else {
+            reset()
+        }
+        revealObject(pendingObjectFocus)
+        restoreReadingPosition()
+    }
+    private func reset(){fittedLine=nil;hasCustomViewport=false;guard paper.bounds.width>0,paper.bounds.height>0,bounds.width>0,bounds.height>0 else{return};scale=min(bounds.width/paper.bounds.width,bounds.height/paper.bounds.height)*(embedded ? 1 : 0.96);angle=0;paper.center=CGPoint(x:bounds.midX,y:bounds.midY);apply();applyWritingWindow();previous=nil;refreshPreviewResolution()}
+    private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
+    func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
+        showsNibDirection = !eraseInk && !smudgeInk
+        tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
+        tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
+        tapAction=onTap;squeezeAction=onSqueeze;transformAction=onTransform;moveGesture.isEnabled=transforming;transformID=selected; if !movingLayer {transformValue=LayerTree.find(p.layers,selected)?.transform ?? LayerTransform()};callback=changed; loading=true; defer { loading=false }
+        if pageID != p.id {latestHover=nil;squeezeHover=nil;previewBudget=nil;views.values.forEach{$0.removeFromSuperview()};views.removeAll();viewKinds.removeAll();payloads.removeAll();maskPayloads.removeAll();vectorMasks.removeAll();effectsRenderedPage=nil;effectsPreview.image=nil;pageID=p.id;paper.bounds=CGRect(x:0,y:0,width:CGFloat(p.width),height:CGFloat(p.height));reset()}
+        customPaper.frame=paper.bounds;tracing.frame=paper.bounds
+        if paperData != p.paperBackground {paperData=p.paperBackground;customPaper.image=paperData.flatMap{UIImage(data:$0)}}
+        if referenceData != p.referenceImage {referenceData=p.referenceImage;tracing.image=referenceData.flatMap{UIImage(data:$0)}}
+        customPaper.isHidden=p.paperBackground == nil;tracing.isHidden=p.referenceImage == nil;tracing.alpha=CGFloat(p.tracingOpacity)
+        pdfPaper.frame=paper.bounds
+        if backgroundData != p.pdfBackground {backgroundData=p.pdfBackground;pdfPaper.image=PDFNotebook.preview(p)}
+        pdfPaper.isHidden = p.pdfBackground == nil
+        let path = UIBezierPath()
+        if p.paperStyle == "Ruled" || p.paperStyle == "Grid" { for y in stride(from: CGFloat(p.guideSpacing), to: paper.bounds.height, by: CGFloat(p.guideSpacing)) { path.move(to: CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:paper.bounds.width,y:y)) } }
+        if p.paperStyle == "Grid" { for x in stride(from: CGFloat(p.guideSpacing), to: paper.bounds.width, by: CGFloat(p.guideSpacing)) { path.move(to:CGPoint(x:x,y:0)); path.addLine(to:CGPoint(x:x,y:paper.bounds.height)) } }
+        if p.paperStyle == "Dotted" {for y in stride(from:CGFloat(p.guideSpacing),to:paper.bounds.height,by:CGFloat(p.guideSpacing)){for x in stride(from:CGFloat(p.guideSpacing),to:paper.bounds.width,by:CGFloat(p.guideSpacing)){path.append(UIBezierPath(ovalIn:CGRect(x:x,y:y,width:1,height:1)))}}}
+        updateRuling(p.ruling)
+        guides.frame=paper.bounds; guides.path=path.cgPath
+        let effectSource=LayerEffects.needsComposite(p.layers) ? p:nil
+        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLiveMasks != liveMasks || effectsSelected != selected
+        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
+        if changedEffects{refreshEffectsPreview()}
+        let expanded = HybridCompositionPlan.supportsLiveMasks(page: p, selected: selected, enabled: liveMasks,
+                                                               transforming: transforming)
+        let visible = p.layers.filter { $0.visible && (!expanded || $0.opacity > 0) }
+        let eligible = expanded || HybridCompositionPlan.eligible(page: p, selected: selected, enabled: wideGamut,
+                                                                  transforming: transforming, allowEffects: true)
+        let usesEffectPipeline = expanded || effectSource != nil
+        let preview = p.previewPixels(rasterLayers:eligible ? visible.count:LayerTree.rows(p.layers).filter{$0.layer.kind == .raster && LayerTree.isVisible(p.layers,$0.id)}.count,workingSurfaces:2,widePreview:wideGamut || expanded,composite:eligible,extraCompositeSurface:eligible && usesEffectPipeline)
+        previewBudget = p.printDPI != nil ? preview : nil;previewIsShared=eligible
+        if !eligible || compositorPage != p.id {liveCompositor?.removeFromSuperview();liveCompositor=nil;compositorPage=nil}
+        if eligible,let preview {
+            if liveCompositor == nil {let c=LivePageCompositor();if c.available && (!usesEffectPipeline || c.supportsEffects) {c.alpha=0.01;c.layer.zPosition=8000;paper.addSubview(c);liveCompositor=c;compositorPage=p.id}}
+            if usesEffectPipeline,liveCompositor?.supportsEffects==false {liveCompositor?.removeFromSuperview();liveCompositor=nil;compositorPage=nil}
+            liveCompositor?.frame=paper.bounds
+            liveCompositor?.configure(visible.map{ l in
+                let base=LayerEffects.clippingBase(p.layers,id:l.id)
+                let livePaint = expanded ? l.id == selected : HybridCompositionPlan.liveRaster(l)
+                return LivePageCompositor.Entry(id: l.id, opacity: Float(l.opacity),
+                                                mode: LayerBlend.resolve(l.blendMode)?.gpuIndex ?? 0,
+                                                clip: base?.id, clipOpacity: Float(base?.opacity ?? 1),
+                                                hasLiveMask: expanded && livePaint && (l.maskPNG != nil || l.vectorMask != nil),
+                                                receivesLivePaint: livePaint)
+            },pixels:preview)
+        }
+        let tree=LayerTree.rows(p.layers);let ids=Set(tree.map(\.id));for id in Array(views.keys) where !ids.contains(id){views.removeValue(forKey:id)?.removeFromSuperview();payloads.removeValue(forKey:id);maskPayloads.removeValue(forKey:id);vectorMasks.removeValue(forKey:id);viewKinds.removeValue(forKey:id)}
+        // Traverse parents before children, and siblings back-to-front.
+        func ordered(_ layers:[DomainLayer],parent:UUID?=nil)->[(DomainLayer,UUID?)]{layers.flatMap{l in [(l,parent)] + ordered(l.children,parent:l.id)}}
+        for (l,parent) in ordered(p.layers) {
+            let container=parent.flatMap{views[$0]} ?? paper
+            let v:UIView
+            // Upgrading an empty basic layer to an advanced brush requires a new view.
+            if let existing=views[l.id], viewKinds[l.id] != l.kind || (l.kind == .raster && (existing is AdvancedPaintView) != (l.brushDefinition != nil)) {
+                views.removeValue(forKey:l.id)?.removeFromSuperview();payloads.removeValue(forKey:l.id);maskPayloads.removeValue(forKey:l.id);vectorMasks.removeValue(forKey:l.id)
+            }
+            if let existing=views[l.id]{v=existing}else{
+                switch l.kind {
+                case .raster: if let definition=l.brushDefinition, let brush=try? NativeBrush.decode(definition) { let paint=AdvancedPaintView(); paint.configure(brush); paint.legacyBrush=brush; paint.isOpaque=false; paint.backgroundColor = .clear; paint.clearColor = MTLClearColorMake(0,0,0,0); if let c=l.inkRGBA,c.count==4 { paint.inkColor=SIMD4<Float>(c[0],c[1],c[2],c[3]) }; paint.legacyColor=paint.inkColor; paint.changed={ [weak self,weak paint] in if let paint=paint,let data=try? JSONEncoder().encode(paint.artwork()){self?.emit(l.id,data)} }; v=paint } else { let paint=PaintView();paint.textured=true;paint.changed={ [weak self,weak paint] in if let paint=paint,let data=try? JSONEncoder().encode(paint.dabs){self?.emit(l.id,data)} };v=paint }
+                case .vectorInk: let vectorInk=VectorInkView(frame:paper.bounds);vectorInk.changed={[weak self] data in self?.emit(l.id,data)};v=vectorInk
+                case .ink: let ink=PKCanvasView();ink.backgroundColor = .clear;ink.isOpaque=false;ink.isScrollEnabled=false;ink.overrideUserInterfaceStyle = .light;ink.drawingPolicy = .pencilOnly;ink.tool=PKInkingTool(.pen,color:.black,width:5);ink.delegate=self;v=ink
+                case .vector: let vector=VectorView(frame:paper.bounds);vector.changed={ [weak self,weak vector] in if let vector=vector,let data=try? JSONEncoder().encode(vector.centerPoint){self?.emit(l.id,data)} };v=vector
+                case .text: let label=UILabel();label.numberOfLines=0;label.textColor = .black;label.font = .systemFont(ofSize:24);label.textAlignment = .center;v=label
+                case .geometry: v=GeometryDisplay(frame:.zero)
+                case .image: let image=UIImageView();image.contentMode = .scaleAspectFit;v=image
+                case .group: let group=UIView();group.isOpaque=false;group.backgroundColor = .clear;v=group
+                };views[l.id]=v;viewKinds[l.id]=l.kind;container.addSubview(v)
+            }
+            if v.superview !== container{container.addSubview(v)}
+            v.transform = .identity;v.frame=paper.bounds;
+            if maskPayloads[l.id] != l.maskPNG || vectorMasks[l.id] != l.vectorMask || ((l.maskPNG != nil || l.vectorMask != nil) && v.layer.mask == nil) {
+                maskPayloads[l.id]=l.maskPNG;vectorMasks[l.id]=l.vectorMask
+                var root:CALayer?
+                if let bytes=l.maskPNG,let cg=UIImage(data:bytes)?.cgImage {let mask=CALayer();mask.contents=cg;mask.contentsGravity = .resize;mask.frame=v.bounds;root=mask}
+                if let m=l.vectorMask {let shape=CAShapeLayer();shape.frame=v.bounds;shape.path=m.path(in:v.bounds);shape.fillColor=UIColor.white.cgColor;if let root{root.mask=shape}else{root=shape}}
+                v.layer.mask=root
+            }
+            v.layer.mask?.frame=v.bounds;applyLayer(v,l.transform ?? LayerTransform());container.bringSubviewToFront(v);v.alpha=CGFloat(l.opacity);v.layer.allowsGroupOpacity=true;v.isHidden = !l.visible;v.isUserInteractionEnabled = !transforming && LayerTree.isVisible(p.layers,l.id) && (l.kind == .group ? LayerTree.contains(l.children,selected) : l.id==selected && l.assetID == nil && l.kind != .image && (!smudgeInk || v is AdvancedPaintView))
+            if let metal=v as? MTKView {
+                if p.printDPI != nil, let preview {
+                    let px=interactiveTarget(preview)
+                    let target=LayerTree.isVisible(p.layers,l.id) ? CGSize(width:px.width,height:px.height) : CGSize(width:1,height:1)
+                    metal.autoResizeDrawable=false
+                    if metal.drawableSize != target { if !LayerTree.isVisible(p.layers,l.id), let paint=metal as? AdvancedPaintView {paint.discardPreview()};metal.drawableSize=target; metal.setNeedsDisplay() }
+                } else { metal.autoResizeDrawable=true }
+            }
+            if let ink=v as? VectorInkView {ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile}
+            if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }
+            if let paint=v as? PaintView{paint.brushSize=Float(l.id==selected ? liveSize : (l.brushSize ?? 24));paint.opacity=Float(liveOpacity)*0.8;paint.erasing=eraseInk}
+            if let paint=v as? AdvancedPaintView{paint.setWideDisplay(wideGamut)
+                if let compositor = liveCompositor, l.visible, !expanded || l.id == selected {
+                    paint.surfaceReady = { [weak compositor] texture in compositor?.submitLive(texture, for: l.id) }
+                    if !compositor.contains(l.id) { paint.setNeedsDisplay() }
+                } else {
+                    paint.surfaceReady = nil
+                }
+                let point=v.convert(CGPoint(x:1,y:0),to:self),origin=v.convert(CGPoint.zero,to:self);paint.inputScreenScale=Float(max(0.08,hypot(point.x-origin.x,point.y-origin.y)));paint.alphaLocked=l.alphaLocked == true;paint.predictedPreviewEnabled=UserDefaults.standard.object(forKey:"grimoire.predictivePreview") as? Bool ?? true;paint.erasing=eraseInk;paint.shapedEraser=shapedEraser;paint.smudging=smudgeInk && l.id==selected;if l.id==selected { if let brush=liveBrush,paint.currentBrush != brush {paint.configure(brush)};var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;if let space=CGColorSpace(name:wideGamut ? CGColorSpace.extendedSRGB : CGColorSpace.sRGB),let converted=liveColor.cgColor.converted(to:space,intent:.relativeColorimetric,options:nil),let values=converted.components,values.count==4 {r=values[0];g=values[1];b=values[2];a=values[3]} else {liveColor.getRed(&r,green:&g,blue:&b,alpha:&a)};paint.inkColor=SIMD4<Float>(Float(r),Float(g),Float(b),Float(a));paint.brushSize=Float(liveSize);paint.opacity=Float(liveOpacity) } else if let size=l.brushSize{paint.brushSize=Float(size)}}
+            let data=l.payload ?? Data()
+            if payloads[l.id] != data {payloads[l.id]=data
+                if let ink=v as? VectorInkView{ink.restore(data)}
+                if let paint=v as? AdvancedPaintView{paint.restoreArtwork(data)}
+                if let paint=v as? PaintView{paint.restore((try? JSONDecoder().decode([Dab].self,from:data)) ?? [])}
+                if let ink=v as? PKCanvasView{ink.drawing=(try? PKDrawing(data:data)) ?? PKDrawing();if !data.isEmpty {payloads[l.id]=data}}
+                if let vector=v as? VectorView{vector.restore(data)}
+                if let image=v as? UIImageView{image.image=UIImage(data:data)}
+                if let label=v as? UILabel{label.text=String(data:data,encoding:.utf8)}
+                if let shape=v as? GeometryDisplay{shape.item=(try? JSONDecoder().decode(GeometryItem.self,from:data)) ?? GeometryItem();shape.setNeedsDisplay()}
+            }
+            if let compositor = liveCompositor, let preview, l.visible, parent == nil {
+                if expanded && l.id == selected {
+                    compositor.submitLiveMask(l, bounds: paper.bounds)
+                } else if expanded || HybridCompositionPlan.staticLayer(l) {
+                    compositor.submitStatic(l, page: p, bounds: paper.bounds, pixels: preview, exportEffects: expanded)
+                }
+            }
+        };if let compositor=liveCompositor{paper.bringSubviewToFront(compositor)};if lastFit != fit {lastFit=fit;reset()}
+    }
+    func configureLasso(enabled:Bool,layer:UUID?,region:LassoRegion?,transform:LassoTransform,onSelect:@escaping(LassoRegion?)->Void,onMove:@escaping(LassoTransform)->Void){
+        lassoLayer=layer;lassoRegion=region;lassoTransform=transform;lassoSelect=onSelect;lassoMove=onMove
+        if lassoGesture.isEnabled != enabled {lassoGesture.isEnabled=enabled;lassoPoints=[];lassoMoving=false}
+        if enabled {moveGesture.isEnabled=false;drawLasso(region?.points ?? [],transform:transform,center:region?.center,closed:true)}else{lassoOutline.path=nil}
+    }
+    private func drawLasso(_ points:[LassoPoint],transform:LassoTransform,center:LassoPoint?,closed:Bool){
+        guard let id=lassoLayer,let v=views[id],!points.isEmpty else{lassoOutline.path=nil;return}
+        let path=UIBezierPath();for (i,p) in points.enumerated(){let q=center.map{transform.point(p,around:$0)} ?? p;let location=v.convert(q.cg,to:paper);if i==0{path.move(to:location)}else{path.addLine(to:location)}}
+        if closed{path.close()};CATransaction.begin();CATransaction.setDisableActions(true);lassoOutline.frame=paper.bounds;lassoOutline.lineWidth=2/max(0.08,scale);lassoOutline.path=path.cgPath;CATransaction.commit()
+    }
+    @objc private func handleLasso(_ g:UIPanGestureRecognizer){
+        guard let id=lassoLayer,let v=views[id],!v.isHidden else{return}
+        let point=LassoPoint(g.location(in:v))
+        switch g.state {
+        case .began:lassoMoving=lassoRegion != nil;lassoStart=lassoTransform;lassoPoints=[point]
+        case .changed:
+            if lassoMoving,let region=lassoRegion{let d=g.translation(in:v);var t=lassoStart;t.x += Double(d.x);t.y += Double(d.y);lassoTransform=t;drawLasso(region.points,transform:t,center:region.center,closed:true)}
+            else {if let last=lassoPoints.last,hypot(point.x-last.x,point.y-last.y)>2{lassoPoints.append(point)};if lassoPoints.count>512{lassoPoints=lassoPoints.enumerated().compactMap{$0.offset%2==0 ? $0.element:nil}};drawLasso(lassoPoints,transform:LassoTransform(),center:nil,closed:false)}
+        case .ended:
+            if lassoMoving{let d=g.translation(in:v);var t=lassoStart;t.x += Double(d.x);t.y += Double(d.y);lassoMove(t)}else{lassoPoints.append(point);lassoSelect(LassoRegion(lassoPoints))};lassoPoints=[];lassoMoving=false
+        case .cancelled,.failed:lassoPoints=[];lassoMoving=false;drawLasso(lassoRegion?.points ?? [],transform:lassoStart,center:lassoRegion?.center,closed:true)
+        default:break
+        }
+    }
+    private func applyLayer(_ view:UIView,_ t:LayerTransform){view.center=CGPoint(x:paper.bounds.midX+CGFloat(t.x),y:paper.bounds.midY+CGFloat(t.y));view.transform=CGAffineTransform(rotationAngle:CGFloat(t.rotation * .pi/180)).scaledBy(x:CGFloat(t.scale),y:CGFloat(t.scale))}
+    @objc private func moveLayer(_ g:UIPanGestureRecognizer){guard let id=transformID,let v=views[id] else{return};switch g.state{case .began:dragStart=transformValue;movingLayer=true;case .changed:let d=g.translation(in:v.superview ?? paper);transformValue.x=dragStart.x+Double(d.x);transformValue.y=dragStart.y+Double(d.y);applyLayer(v,transformValue);case .ended:movingLayer=false;transformAction(id,transformValue);case .cancelled,.failed:movingLayer=false;transformValue=dragStart;applyLayer(v,dragStart);default:break}}
+    func pencilInteractionDidTap(_ interaction:UIPencilInteraction){tapAction()}
+    @available(iOS 17.5, *) func pencilInteraction(_ interaction:UIPencilInteraction,didReceiveSqueeze squeeze:UIPencilInteraction.Squeeze){
+        // Apple supplies a position in the interaction view's own coordinates.
+        // Capture it during the squeeze as well, in case hover ends before release.
+        switch squeeze.phase {
+        case .began: squeezeHover=squeeze.hoverPose?.location ?? latestHover
+        case .changed: if let point=squeeze.hoverPose?.location ?? latestHover {squeezeHover=point}
+        case .ended:
+            let point=squeeze.hoverPose?.location ?? latestHover ?? squeezeHover
+            squeezeHover=nil
+            guard !pencilContact,let window else{return}
+            let anchor=point.flatMap{bounds.contains($0) ? convert($0,to:window) : nil}
+            squeezeAction(anchor)
+        case .cancelled: squeezeHover=nil
+        @unknown default: squeezeHover=nil
+        }
+    }
+    private func emit(_ id:UUID,_ data:Data){guard !loading, let p=pageID,payloads[id] != data else{return};payloads[id]=data;callback?(p,id,data)}
+    func canvasViewDrawingDidChange(_ canvasView:PKCanvasView){if let id=views.first(where:{$0.value === canvasView})?.key{emit(id,canvasView.drawing.dataRepresentation())}}
+    func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer,shouldRecognizeSimultaneouslyWith otherGestureRecognizer:UIGestureRecognizer)->Bool{true}
+    @objc private func pan(_ g:UIPanGestureRecognizer){guard g.state == .began || g.state == .changed,g.numberOfTouches==2 else{previous=nil;refreshPreviewResolution();return};let a=g.location(ofTouch:0,in:self),b=g.location(ofTouch:1,in:self);let m=CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2),d=hypot(b.x-a.x,b.y-a.y),r=atan2(b.y-a.y,b.x-a.x);guard d>8 else{return};if let old=previous{fittedLine=nil;hasCustomViewport=true;let anchor=paper.convert(old.0,from:self);scale=max(0.08,min(8,scale*d/old.1));angle += atan2(sin(r-old.2),cos(r-old.2));apply();let q=paper.convert(anchor,to:self);paper.center=CGPoint(x:paper.center.x+m.x-q.x,y:paper.center.y+m.y-q.y)};previous=(m,d,r)}
+}
+
+final class GeometryDisplay: UIView {
+    var item = GeometryItem()
+    override init(frame: CGRect) { super.init(frame:frame); backgroundColor = .clear; isOpaque=false }
+    required init?(coder:NSCoder){fatalError()}
+    override func draw(_ rect:CGRect){
+        let r=CGRect(x:CGFloat(item.x-item.width/2),y:CGFloat(item.y-item.height/2),width:CGFloat(item.width),height:CGFloat(item.height))
+        let p:UIBezierPath
+        switch item.shape {
+        case "Rectangle": p=UIBezierPath(rect:r)
+        case "Line": p=UIBezierPath();p.move(to:CGPoint(x:r.minX,y:r.minY));p.addLine(to:CGPoint(x:r.maxX,y:r.maxY))
+        case "Triangle": p=UIBezierPath();p.move(to:CGPoint(x:r.midX,y:r.minY));p.addLine(to:CGPoint(x:r.maxX,y:r.maxY));p.addLine(to:CGPoint(x:r.minX,y:r.maxY));p.close()
+        default: p=UIBezierPath(ovalIn:r)
+        }
+        UIColor.black.setStroke();p.lineWidth=3;p.stroke()
+    }
+}

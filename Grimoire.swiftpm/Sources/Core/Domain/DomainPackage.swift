@@ -1,0 +1,164 @@
+import Foundation
+
+// Versioned snapshot package. Manifest is published last; previous revisions remain readable.
+struct DomainPackage {
+    let root: URL
+    private var manifest: URL { root.appendingPathComponent("manifest.json") }
+    private var revisions: URL { root.appendingPathComponent("revisions", isDirectory: true) }
+    private var assets: URL { root.appendingPathComponent("pdf-assets", isDirectory: true) }
+    private func asset(_ id:UUID) -> URL { assets.appendingPathComponent(id.uuidString+".pdf") }
+    private var covers: URL { root.appendingPathComponent("cover-assets", isDirectory: true) }
+    private func cover(_ id: UUID) -> URL { covers.appendingPathComponent(id.uuidString + ".jpg") }
+    // PDF pages are immutable; use their page identity for reuse, and never overwrite a different asset.
+    private func externalize(_ document:DomainDocument) throws -> DomainDocument {
+        var stored=document
+        let fm=FileManager.default
+        for i in stored.pages.indices {
+            guard let data=stored.pages[i].pdfBackground else {continue}
+            try fm.createDirectory(at:assets,withIntermediateDirectories:true)
+            var id=stored.pages[i].id
+            if fm.fileExists(atPath:asset(id).path), try Data(contentsOf:asset(id),options:.mappedIfSafe) != data {id=UUID()}
+            if !fm.fileExists(atPath:asset(id).path) {try data.write(to:asset(id),options:.atomic)}
+            stored.pages[i].pdfAssetID=id;stored.pages[i].pdfBackground=nil
+        }
+        return stored
+    }
+    private func hydrate(_ stored:DomainDocument) throws -> DomainDocument {
+        var result=stored
+        if let id = result.coverAssetID {
+            guard result.coverImage == nil else { throw DomainError.invalid }
+            result.coverImage = try Data(contentsOf: cover(id), options: .mappedIfSafe)
+            result.coverAssetID = nil
+        }
+        for i in result.pages.indices {
+            guard let id=result.pages[i].pdfAssetID else {continue}
+            guard result.pages[i].pdfBackground == nil else {throw DomainError.invalid}
+            result.pages[i].pdfBackground=try Data(contentsOf:asset(id),options:.mappedIfSafe)
+            result.pages[i].pdfAssetID=nil
+        }
+        return result
+    }
+    // Immutable page files; a small revision index points to their exact versions.
+    struct PageReference: Codable { var id:UUID; var file:UUID }
+    struct IncrementalRevision: Codable {
+        var metadata: DomainDocument
+        var pageReferences: [PageReference]
+        var parentRevision: Int? = nil
+    }
+    private var pageFiles:URL {root.appendingPathComponent("page-files",isDirectory:true)}
+    private func pageURL(_ file:UUID)->URL {pageFiles.appendingPathComponent(file.uuidString+".json")}
+    private func index(_ revision:Int)->IncrementalRevision? {
+        try? JSONDecoder().decode(IncrementalRevision.self,from:Data(contentsOf:revisions.appendingPathComponent("\(revision).json")))
+    }
+    struct Pointer: Codable { var schemaVersion = 2; var id: UUID; var revision: Int }
+    func save(_ document: DomainDocument) throws {
+        try document.validate()
+        let fm = FileManager.default
+        try fm.createDirectory(at: revisions, withIntermediateDirectories: true)
+        var previous:DomainDocument?
+        if fm.fileExists(atPath: manifest.path) {
+            let old = try load(); previous=old
+            guard old.id == document.id, document.revision >= old.revision else { throw DomainError.stale }
+            if old.revision == document.revision { guard old == document else { throw DomainError.stale }; return }
+        }
+        var stored=try externalize(document)
+        try fm.createDirectory(at:pageFiles,withIntermediateDirectories:true)
+        let previousIndex=previous.flatMap{index($0.revision)}
+        if let image = document.coverImage {
+            if previous?.coverImage == image, let oldCover = previousIndex?.metadata.coverAssetID {
+                stored.coverAssetID = oldCover
+            } else {
+                let id = UUID()
+                try fm.createDirectory(at: covers, withIntermediateDirectories: true)
+                try image.write(to: cover(id), options: .atomic)
+                stored.coverAssetID = id
+            }
+            stored.coverImage = nil
+        }
+        let previousPages=Dictionary(uniqueKeysWithValues:(previous?.pages ?? []).map{($0.id,$0)})
+        let references=Dictionary(uniqueKeysWithValues:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
+        var refs:[PageReference]=[]
+        for (i,page) in stored.pages.enumerated() {
+            if previousPages[page.id] == document.pages[i],let ref=references[page.id] {refs.append(ref);continue}
+            let file=UUID();try JSONEncoder().encode(page).write(to:pageURL(file),options:.atomic);refs.append(PageReference(id:page.id,file:file))
+        }
+        var metadata=stored;metadata.pages=[]
+        let data = try JSONEncoder().encode(IncrementalRevision(metadata: metadata, pageReferences: refs,
+                                                               parentRevision: previous?.revision))
+        let destination = revisions.appendingPathComponent("\(document.revision).json")
+        try data.write(to: destination, options: .atomic)
+        guard try readRevision(document.revision) == document else { throw DomainError.invalid }
+        try JSONEncoder().encode(Pointer(id: document.id, revision: document.revision)).write(to: manifest, options: .atomic)
+    }
+    func readRevision(_ revision: Int) throws -> DomainDocument {
+        let bytes=try Data(contentsOf:revisions.appendingPathComponent("\(revision).json"))
+        var stored:DomainDocument
+        if let entry=try? JSONDecoder().decode(IncrementalRevision.self,from:bytes) {
+            guard entry.metadata.pages.isEmpty,Set(entry.pageReferences.map(\.id)).count==entry.pageReferences.count else{throw DomainError.invalid}
+            stored=entry.metadata
+            stored.pages=try entry.pageReferences.map {ref in
+                let p=try JSONDecoder().decode(DomainPage.self,from:Data(contentsOf:pageURL(ref.file)))
+                guard p.id==ref.id else{throw DomainError.invalid};return p
+            }
+        }else{stored=try JSONDecoder().decode(DomainDocument.self,from:bytes)}
+        let doc=try hydrate(stored)
+        try doc.validate(); guard doc.revision == revision else { throw DomainError.invalid }; return doc
+    }
+    func load() throws -> DomainDocument {
+        let pointer = try JSONDecoder().decode(Pointer.self, from: Data(contentsOf: manifest))
+        guard pointer.schemaVersion == 2 else { throw DomainError.invalid }
+        let doc = try readRevision(pointer.revision)
+        guard doc.id == pointer.id else { throw DomainError.invalid }; return doc
+    }
+    // Explicit recovery only: an unpublished snapshot must never silently become committed.
+    func recover(id: UUID) throws -> DomainDocument {
+        let files = try FileManager.default.contentsOfDirectory(at: revisions, includingPropertiesForKeys: nil)
+        for revision in files.compactMap({ Int($0.deletingPathExtension().lastPathComponent) }).sorted(by: >) {
+            if let doc = try? readRevision(revision), doc.id == id { return doc }
+        }
+        throw DomainError.missing
+    }
+}
+extension DomainPackage {
+    func availableRevisions()->[Int] {
+        ((try? FileManager.default.contentsOfDirectory(at:root.appendingPathComponent("revisions"),includingPropertiesForKeys:nil)) ?? []).compactMap{Int($0.deletingPathExtension().lastPathComponent)}.sorted(by:>)
+    }
+}
+
+extension DomainPackage {
+    // A crash between writing a complete revision and publishing its manifest
+    // can leave a newer valid snapshot. Only promote a validated matching ID.
+    // A damaged manifest still requires explicit recovery to a separate copy.
+    func resumeAfterInterruption() throws -> (document:DomainDocument, recovered:Bool) {
+        let committed=try load()
+        var recovered = committed
+        for revision in availableRevisions().reversed() where revision > committed.revision {
+            if let parent = index(revision)?.parentRevision,
+               parent != committed.revision && parent != recovered.revision { continue }
+            guard let candidate = try? readRevision(revision), candidate.id == committed.id else { continue }
+            recovered = candidate
+        }
+        guard recovered.revision != committed.revision else { return (committed, false) }
+        try JSONEncoder().encode(Pointer(id: recovered.id, revision: recovered.revision)).write(to: manifest, options: .atomic)
+        return (recovered, true)
+    }
+    // Explicit maintenance only. Never remove referenced page files or history.
+    // If any revision cannot be read, abort without deleting anything.
+    func removeOrphanPageFiles() throws -> Int {
+        _=try load()
+        let fm=FileManager.default
+        var referenced=Set<UUID>()
+        for revision in availableRevisions() {
+            _=try readRevision(revision)
+            if let entry=index(revision){referenced.formUnion(entry.pageReferences.map(\.file))}
+        }
+        guard fm.fileExists(atPath:pageFiles.path) else{return 0}
+        var removed=0
+        for url in try fm.contentsOfDirectory(at:pageFiles,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey]) {
+            let values=try url.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
+            guard url.pathExtension=="json",values.isRegularFile==true,values.isSymbolicLink != true,let id=UUID(uuidString:url.deletingPathExtension().lastPathComponent),!referenced.contains(id) else{continue}
+            try fm.removeItem(at:url);removed+=1
+        }
+        return removed
+    }
+}

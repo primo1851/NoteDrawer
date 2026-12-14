@@ -1,0 +1,7 @@
+# Presets, Pages and live effects
+
+- Build 77 includes pinned writing presets, bookmarks and template pages, a two-row workspace header, and dockable Layers. In Write, save a pen and imported brush with different widths, opacity and colors. Rename, reorder and apply them in Write and Writing Zoom. Restore a portable backup into a clean install. Bookmark and reorder pages, add a custom template page, and undo once. Test portrait, landscape, narrow Split View and VoiceOver.
+- Build 78 adds renderer-generated swatches with embedded thumbnail fallback. Compare a pressure ramp from Rusty Nib and Sketch V2 with light and firm Pencil marks at the same width. Scroll a large collection, close the library and draw. Swatches simulate upright pressure and do not measure tilt fidelity.
+- Build 79 adds **Settings → Drawing → Experimental live masks and clipping**. Start with blank paper, a stationary visible clipping base, and a top-level textured brush layer with normal blending. Test vector and painted mask edges, a masked static group beneath the brush layer, and a clipped companion above a masked brush layer. Compare Pencil-down placement, Pencil lift, PNG and PDF. Confirm fallback for hidden bases, active transforms, active layers inside groups and non-blank paper. Compare frame time and peak memory against 39.11 on the same iPad.
+
+Native SwiftUI, Pencil, Metal, and export acceptance require iPad or Xcode. Local verification covers the Swift source syntax, domain regressions and package integrity.

@@ -1,0 +1,59 @@
+PASS: transaction, round trip, rollback, undo, redo, branch invalidation, invalid opacity
+PASS: snapshot round trip, latest pointer, history, stale rejection, conflict rejection, corruption recovery, migration identity, migration layer mapping
+PASS: integrated page replacement, rename, selection, undo and redo
+PASS: embedded brush and color round trip
+PASS: optional paper style round trip and absent field compatibility
+PASS: geometry and text round trip, case insensitive search, empty results
+PASS: layer transform round trip
+PASS imported pressure curves
+PASS: initial dab spacing, segment invariance, deterministic calibration randomness
+PASS: A4 300 DPI, legacy coordinates, preview budget, lower DPI, size limits and round trip
+PASS: spacing-compensated coverage, legacy accumulation, endpoints, signed speed size and tilt/speed opacity
+PASS: uniform and glaze coverage, stroke opacity cap, mode compatibility
+PASS: wet pigment transport, premultiplied transparency, deposit-free smudging and half-float preview budget
+PASS: documented grain endpoints and directional rotation reference equations
+PASS: elapsed-time smoothing, raw velocity, shortest-angle interpolation
+PASS: brush-specific size slider range and inverse mapping
+PASS: brush archive persistence, duplicate detection, collision and failed import
+PASS: blank drawing layer upgrade does not replace existing artwork
+PASS: adaptive distance integration, sensor filtering and terminal pressure
+PASS: navigation preserves undo/redo, reversible page deletion and last-page protection
+PASS: PDF asset reuse, snapshot hydration, revision compatibility and portable backup
+PASS: notebook tab persistence, ordering, capacity, reconciliation and closing
+PASS: independent notebook histories and page-targeted editing
+PASS: lasso concavity, boundary, invalid region, complete stroke grouping and transform math
+PASS: localized payload edit as one reversible document transaction
+PASS: Krita PNG metadata, XML, independent pressure flow, wash/build-up and elliptical mask
+PASS: unsupported Krita engines, malformed input and persistent archive extension support
+PASS: fine-line diameter, taper/speed spacing, subpoint placement, split invariance and legacy fallback
+PASS: cross-notebook unique results, accent-insensitive search, multi-term matching and handwritten/typed indexing
+PASS: recognition cache persistence, stale-source invalidation, malformed cache handling and irrelevant-edit immunity
+PASS: non-destructive handwriting-to-text insertion and undo/redo
+PASS: tags, cross-notebook links, backlinks, graph, search, undo and portable identity remapping
+PASS: persistent reusable assets and independent layer identities
+PASS: alpha-preserving source-atop equations and luminance mask reference
+PASS: mask and alpha-lock metadata serialization, undo and backward-compatible optional fields
+PASS: pixel conversion preserves source, stacking, mask, opacity, repeated image edits and undo
+PASS: output profile persistence and legacy sRGB default
+PASS: neutral pressure identity, light/firm curves and endpoints
+PASS: custom paper inheritance, bookmark and reference persistence, writing viewport advancement
+PASS: legacy full-snapshot migration, changed-page-only writes, metadata-only reuse, old revision and undoable restore
+PASS: portable backup, notebook/link identity preservation, original brush bytes, reusable assets and non-overwriting restore
+PASS: physical SVG dimensions, editable geometry projection and stencil luminance threshold
+PASS: color transfer endpoints, round trip, 16-bit quantization and PNG header validation
+PASS: premultiplied wet sampling interpolation and transparent edge preservation
+PASS: wet smudge alpha lock, transparent destinations and blank pickup
+PASS: signed extended sRGB transfer, P3 primary conversion and linear premultiplied compositing
+PASS: wet footprint normalization, pressure response, taper mapping and fine spacing consistency
+PASS: bounded high precision preview budget
+PASS: stable layer drag ordering, missing and identical targets
+PASS: bounded movable controls and deduplicated recent colors
+PASS: stroke random stream can be copied for prediction without consuming confirmed samples
+PASS: bounded stabilization lag preserves nearby filtered samples
+PASS: responsive stroke tracking bounds visible lag at every canvas zoom
+PASS: serial background writer, rapid edit coalescing, flush barrier and notebook isolation
+PASS: failed background write reported and explicit retry preserves latest snapshot
+PASS: interrupted manifest recovery, invalid revision rejection and history-preserving orphan cleanup
+PASS: portable recognition records, additive preferences, excluded unrelated settings and legacy backup compatibility
+PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom
+PASS: menu opacity defaults, clamping, invalid values and accessibility override

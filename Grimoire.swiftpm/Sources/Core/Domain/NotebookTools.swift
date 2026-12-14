@@ -1,0 +1,148 @@
+import Foundation
+
+struct WritingViewport: Equatable {
+    var x:Double=0.25, y:Double=0.15, zoom:Double=2.5
+    func nextLine(pageHeight:Double, spacing:Double)->Self {
+        var next=self;next.x=0.25;next.y=min(1,y+max(1,spacing)/max(1,pageHeight));return next
+    }
+
+    func advancing(at writingX: Double, visibleWidth: Double, pageHeight: Double, spacing: Double) -> Self {
+        guard writingX.isFinite, visibleWidth.isFinite, visibleWidth > 0,
+              writingX >= x + 0.32 * visibleWidth else { return self }
+        let lastCenter = max(0.05, 0.95 - visibleWidth / 2)
+        if x >= lastCenter - 0.001 || writingX >= 0.95 {
+            var next = nextLine(pageHeight: pageHeight, spacing: spacing)
+            guard next.y > y else { return self }
+            next.x = min(0.25, max(0.05, visibleWidth / 2))
+            return next
+        }
+        var next = self
+        next.x = min(lastCenter, x + visibleWidth * 0.68)
+        return next
+    }
+}
+extension DomainPage {
+    var guideSpacing:Double {max(4,min(144,paperSpacing ?? 32))}
+    var tracingOpacity:Double {max(0,min(1,referenceOpacity ?? 0.35))}
+    var hasBookmark:Bool {bookmarked == true}
+    func inheritPaper(from source:DomainPage)->Self {var p=self;p.ruling=source.ruling;p.paperStyle=source.paperStyle;p.paperSpacing=source.paperSpacing;p.paperBackground=source.paperBackground;return p}
+}
+
+// Geometry-only vector export in physical page coordinates. Raster art is not vectorized.
+enum GeometrySVG {
+    static func data(_ page:DomainPage)->Data {
+        func n(_ x:Double)->String {x.isFinite ? String(format:"%.4f",locale:Locale(identifier:"en_US_POSIX"),x):"0"}
+        var out="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(n(page.width/72*25.4))mm\" height=\"\(n(page.height/72*25.4))mm\" viewBox=\"0 0 \(n(page.width)) \(n(page.height))\">\n"
+        for layer in page.layers where layer.visible && layer.kind == .geometry {
+            let g=layer.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem()
+            let t=layer.transform ?? LayerTransform();let cx=page.width/2,cy=page.height/2
+            out += "<g fill=\"none\" stroke=\"black\" stroke-width=\"3\" opacity=\"\(n(layer.opacity))\" transform=\"translate(\(n(cx+t.x)) \(n(cy+t.y))) rotate(\(n(t.rotation))) scale(\(n(t.scale))) translate(\(n(-cx)) \(n(-cy)))\">\n"
+            let x=g.x-g.width/2,y=g.y-g.height/2,w=g.width,h=g.height
+            switch g.shape {
+            case "Rectangle":out += "<rect x=\"\(n(x))\" y=\"\(n(y))\" width=\"\(n(w))\" height=\"\(n(h))\"/>"
+            case "Line":out += "<path d=\"M \(n(x)) \(n(y)) L \(n(x+w)) \(n(y+h))\"/>"
+            case "Triangle":out += "<path d=\"M \(n(g.x)) \(n(y)) L \(n(x+w)) \(n(y+h)) L \(n(x)) \(n(y+h)) Z\"/>"
+            default:out += "<ellipse cx=\"\(n(g.x))\" cy=\"\(n(g.y))\" rx=\"\(n(w/2))\" ry=\"\(n(h/2))\"/>"
+            }
+            out += "</g>\n"
+        }
+        return Data((out+"</svg>\n").utf8)
+    }
+}
+
+// Portable directory, one file per notebook or original brush archive. No base64 expansion
+// of multi-hundred-MB archives. Restore is additive, never replaces an existing notebook.
+enum PortableBackup {
+    private static let fm=FileManager.default
+    private static func files(_ dir:URL)->[URL] {((try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey],options:[.skipsHiddenFiles])) ?? []).filter{let v=try? $0.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]);return v?.isRegularFile==true && v?.isSymbolicLink != true}}
+    static func make(at destination:URL,notebooks:URL,archives:URL,brushes:URL,preferences:UserDefaults?=nil)throws {
+        guard !fm.fileExists(atPath:destination.path) else{throw DomainError.invalid}
+        try fm.createDirectory(at:destination,withIntermediateDirectories:true)
+        do {
+            for name in ["Notebooks","Brushsets","CustomBrushes"] {try fm.createDirectory(at:destination.appendingPathComponent(name),withIntermediateDirectories:true)}
+            let packages=(try? fm.contentsOfDirectory(at:notebooks,includingPropertiesForKeys:nil)) ?? []
+            for url in packages where url.pathExtension=="grimoire" {
+                guard UUID(uuidString:url.deletingPathExtension().lastPathComponent) != nil else{continue}
+                let doc=try DomainPackage(root:url).load();try JSONEncoder().encode(doc).write(to:destination.appendingPathComponent("Notebooks/\(doc.id.uuidString).json"),options:.atomic)
+                let recognition=url.appendingPathComponent("recognition-v1")
+                let target=destination.appendingPathComponent("Recognition/\(doc.id.uuidString)",isDirectory:true)
+                for item in files(recognition) where item.pathExtension=="json" && UUID(uuidString:item.deletingPathExtension().lastPathComponent) != nil {
+                    guard let record=try? JSONDecoder().decode(RecognitionRecord.self,from:Data(contentsOf:item)),doc.pages.contains(where:{$0.id.uuidString==item.deletingPathExtension().lastPathComponent}) else{continue}
+                    try fm.createDirectory(at:target,withIntermediateDirectories:true)
+                    try JSONEncoder().encode(record).write(to:target.appendingPathComponent(item.lastPathComponent),options:.atomic)
+                }
+            }
+            for (dir,name) in [(archives,"Brushsets"),(brushes,"CustomBrushes")] {
+                for url in files(dir) where (name=="Brushsets" ? BrushArchiveStore.supported(url) : url.pathExtension=="grimoirebrush") {try fm.copyItem(at:url,to:destination.appendingPathComponent(name).appendingPathComponent(url.lastPathComponent))}
+            }
+            let library=AssetLibrary(file:notebooks.appendingPathComponent("assets/library.json"));let assets=try library.load();try JSONEncoder().encode(assets).write(to:destination.appendingPathComponent("Assets.json"),options:.atomic)
+            if let preferences {
+                let values=preferences.dictionaryRepresentation().filter{preferenceKey($0.key)}
+                let data=try PropertyListSerialization.data(fromPropertyList:values,format:.binary,options:0)
+                try data.write(to:destination.appendingPathComponent("Preferences.plist"),options:.atomic)
+            }
+            try Data("GrimoireBackup2\n".utf8).write(to:destination.appendingPathComponent("format.txt"),options:.atomic)
+        }catch{try? fm.removeItem(at:destination);throw error}
+    }
+    private static func preferenceKey(_ key:String)->Bool {
+        // Never import arbitrary system preferences, or replace current tab identity.
+        (key.hasPrefix("grimoire.") && !key.hasPrefix("grimoire.v2.")) || key=="lastImportedBrushArchive"
+    }
+    static func restore(from source:URL,notebooks:URL,archives:URL,brushes:URL,preferences:UserDefaults?=nil, conflict: BackupNotebookConflict = .skip)throws->String {
+        let format=try String(contentsOf:source.appendingPathComponent("format.txt"),encoding:.utf8)
+        guard ["GrimoireBackup1\n","GrimoireBackup2\n"].contains(format) else{throw DomainError.invalid}
+        var imported=0,skipped=0,failed=0
+        for url in files(source.appendingPathComponent("Notebooks")) where url.pathExtension=="json" {
+            do {
+                var doc = try JSONDecoder().decode(DomainDocument.self, from: Data(contentsOf: url))
+                try doc.validate()
+                let sourceID = doc.id
+                func destination(_ id: UUID) -> URL { notebooks.appendingPathComponent(id.uuidString + ".grimoire") }
+                if fm.fileExists(atPath: destination(doc.id).path) ||
+                    fm.fileExists(atPath: NotebookTrash(notebooks: notebooks).storedURL(doc.id).path) {
+                    guard conflict == .copy else { skipped += 1; continue }
+                    doc.assignImportedIdentity(UUID())
+                    doc.title += " (restored copy)"
+                    doc.revision = 0
+                }
+                let root = destination(doc.id)
+                let stage = notebooks.appendingPathComponent(".restore-" + UUID().uuidString)
+                defer { try? fm.removeItem(at: stage) }
+                try DomainPackage(root: stage).save(doc)
+                let recognition=RecognitionStore(root:stage.appendingPathComponent("recognition-v1"))
+                let records=source.appendingPathComponent("Recognition/\(sourceID.uuidString)")
+                for page in doc.pages {
+                    let item=records.appendingPathComponent(page.id.uuidString+".json")
+                    if let data=try? Data(contentsOf:item),let record=try? JSONDecoder().decode(RecognitionRecord.self,from:data){try recognition.save(record,page:page.id)}
+                }
+                try fm.moveItem(at:stage,to:root);imported+=1}catch{failed+=1}
+        }
+        for url in files(source.appendingPathComponent("Brushsets")) where BrushArchiveStore.supported(url) {
+            do {_ = try BrushArchiveStore(folder:archives).install(url){candidate in guard ((try candidate.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)>0 else{throw DomainError.invalid}};imported+=1}catch{failed+=1}
+        }
+        try fm.createDirectory(at:brushes,withIntermediateDirectories:true)
+        for url in files(source.appendingPathComponent("CustomBrushes")) where url.pathExtension=="grimoirebrush" {
+            do {let target=brushes.appendingPathComponent(url.lastPathComponent);if fm.fileExists(atPath:target.path){skipped+=1;continue};try fm.copyItem(at:url,to:target);imported+=1}catch{failed+=1}
+        }
+        let assetFile=source.appendingPathComponent("Assets.json")
+        if fm.fileExists(atPath:assetFile.path){do{let library=AssetLibrary(file:notebooks.appendingPathComponent("assets/library.json"));var current=try library.load();let incoming=try JSONDecoder().decode([ReusableAsset].self,from:Data(contentsOf:assetFile));var ids=Set(current.map(\.id));let additions=incoming.filter{ids.insert($0.id).inserted};current+=additions;try library.save(current);imported+=additions.count;skipped+=incoming.count-additions.count}catch{failed+=1}}
+        if let preferences, fm.fileExists(atPath:source.appendingPathComponent("Preferences.plist").path) {
+            do {
+                let data=try Data(contentsOf:source.appendingPathComponent("Preferences.plist"))
+                guard let values=try PropertyListSerialization.propertyList(from:data,options:[],format:nil) as? [String:Any] else{throw DomainError.invalid}
+                // Add missing settings; do not overwrite settings on a working installation.
+                for (key,value) in values where preferenceKey(key) && preferences.object(forKey:key)==nil {preferences.set(value,forKey:key)}
+            }catch{failed+=1}
+        }
+        return "Backup restored: \(imported) imported or reused, \(skipped) existing items skipped, \(failed) failed."
+    }
+}
+
+// Integer luminance, independent of CoreGraphics, for reproducible stencil thresholding.
+enum StencilThreshold {
+    static func pixel(red:UInt8,green:UInt8,blue:UInt8,threshold:UInt8,invert:Bool=false)->UInt8 {
+        let value=(Int(red)*2126+Int(green)*7152+Int(blue)*722+5000)/10000
+        let black=value<Int(threshold)
+        return black != invert ? 0 : 255
+    }
+}

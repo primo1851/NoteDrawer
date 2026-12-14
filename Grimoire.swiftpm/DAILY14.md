@@ -1,0 +1,6 @@
+Daily Beta 14 — brush deposition and grain controls
+- 300 DPI defaults and existing layout retained.
+- New imports use a native spacing-compensated coverage model: coverage' = 1-(1-coverage)^exposure, with exposure proportional to stamp spacing / (0.12 * diameter). This approximates equal deposition across spacing; it does not cap opacity per stroke or reproduce proprietary rendering modes.
+- Optional per-dab grain zoom, rotation, contrast and exposure persist in artwork; old records default to identity parameters. Import textureZoom, textureRotation, tilt opacity, speed opacity and signed speed size. The mappings are experimental, not verified Procreate semantics.
+- Brush Studio includes per-stamp/spacing-compensated modes, size multiplier, grain zoom/rotation/contrast, tilt/speed opacity and signed speed size. Reimport to get new defaults. Grain depth remains manually adjustable; no exact archived depth mapping found.
+- Host regression tests and extracted Swift data model checks passed. Native iPadOS compilation, Metal shader compilation and visual comparisons remain unverified. Wet mixing, high-precision color and exact Procreate modes remain pending. Back up notebooks before upgrading.

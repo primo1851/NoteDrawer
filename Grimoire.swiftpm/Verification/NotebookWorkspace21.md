@@ -1,0 +1,1 @@
+Notebook-first redesign: compact page navigation, optional drawing sidebar, horizontal controls, dedicated layer stack with per-layer actions and collapsed properties, empty-layer upgrade. Existing brush renderer is intentionally unchanged pending reference measurements. Native SwiftUI and Metal compilation not verified.

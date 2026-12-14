@@ -1,0 +1,11 @@
+# Beta 17 — brush compatibility audit
+
+Sources: Procreate 5.4 Brush Studio Settings (https://help.procreate.com/procreate/handbook/5.4/brushes/brush-studio-settings), Beta 16 source, and the user-provided 2019 Rusty Nib brushset (128 archives).
+
+Archive distribution: dynamicsRenderType 0:68, 1:32, 2:7, 3:21. All archives contain textureMovement and textureZoom; 52 have movement=1, 56 have zoom=1, 27 have zoom=0. 49 have shapeRandomise=true. 9 have maxSize>4. No archive contains textureDepth. shapeInverted=true in 123, false in 5; all shape borders appear light in a downsampled border test. The relationship between stored mask polarity and archive inversion is not established; do not automatically apply a second inversion. Shape and texture orientation integer semantics are unverified.
+
+New imports opt into the compatibility grain branch: movement endpoints corrected, zoom endpoints corrected, grain rotation linked to stroke direction, randomized nib angle chosen once per stroke, barrel roll disabled by default for these legacy imports. Earlier dabs retain their old flags and shader branch. The new grain coordinate interpolation is an approximation, not Procreate's formula. Saved brushes retain archive preview and full resolved string properties. Existing saved brushes require reimporting to opt in. Neither the 300 DPI default nor UI layout was changed.
+
+Remaining: establish 2019 render type enum mapping with observed Procreate UI; calibrated slider-to-pixel mapping; resolve shape/texture orientation and filtering; quantify grain contrast and depth; reproduce path dynamics, taper and pressure; validate real render output. Archive thumbnails provide a qualitative reference, not a pixel-perfect target because their input path, scale and pressure are not known. Native iPadOS and Metal compilation unavailable in this environment. Reference equations and document regression tests run with Linux Swift; they do not execute the shaders.
+
+Suggested comparison: same A4 300 DPI canvas, black color, same named brush, opacity 100%, compare tap, straight lines with pressure and width variation, horizontal/vertical lines, curve, overlapping strokes, and grain texture at 100% zoom. Export PNG for measured comparison, if desired.

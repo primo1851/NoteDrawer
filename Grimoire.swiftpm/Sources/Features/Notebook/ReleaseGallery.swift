@@ -1,0 +1,390 @@
+import SwiftUI
+import UIKit
+
+@MainActor struct ReleaseGallery:View {
+    @ObservedObject var model:WorkspaceModel
+    let folders:[String:String]
+    let onFolder:(UUID,String)->Void
+    let onOpen:(UUID)->Void
+    let onNew: () -> Void
+    let onImport:()->Void
+    let onSettings:()->Void
+    let onRecover:(UUID)->Void
+    let onClose:()->Void
+    @AppStorage("grimoire.gallery.favorites") private var favoriteStorage=""
+    @AppStorage("grimoire.gallery.grid") private var grid=true
+    @State private var query=""
+    @State private var foldersVisible = true
+    @State private var filter="All notebooks"
+    @State private var sort="Recent"
+    @AppStorage("grimoire.gallery.covers") private var coverData="{}"
+    @State private var collapsedFolders:Set<String>=[]
+    private var covers:[String:String]{(try? JSONDecoder().decode([String:String].self,from:Data(coverData.utf8))) ?? [:]}
+    private var recentIDs:[String]{UserDefaults.standard.stringArray(forKey:"grimoire.gallery.recentIDs") ?? []}
+    private var tags:[String]{Array(Set(entries.flatMap(\.tags))).sorted()}
+    private func setCover(_ style:String,id:UUID){var next=covers;next[id.uuidString]=style;if let data=try? JSONEncoder().encode(next){coverData=String(decoding:data,as:UTF8.self)}}
+    @State private var entries:[GalleryEntry]=[]
+    @State private var deleting: GalleryEntry?
+    @State private var deletedTitles: [UUID: String] = [:]
+    @State private var assigning:UUID?
+    @State private var folderDraft=""
+    var favorites:Set<String>{Set(favoriteStorage.split(separator:",").map(String.init))}
+    var folderNames:[String]{InterfaceLibrary.folderTree(Array(folders.values))}
+    var filtered:[GalleryEntry]{
+        let matches=entries.filter{entry in
+            let folder=folders[entry.id.uuidString] ?? ""
+            let included=filter=="All notebooks" || (filter=="Favorites" && favorites.contains(entry.id.uuidString)) || (filter=="Open notebooks" && model.tabs.ids.contains(entry.id)) || (filter=="Unfiled" && folder.isEmpty) || (filter=="Recent" && recentIDs.contains(entry.id.uuidString)) || (filter.hasPrefix("Tag: ") && entry.tags.contains(String(filter.dropFirst(5)))) || (filter.hasPrefix("Folder: ") && InterfaceLibrary.contains(folder:String(filter.dropFirst(8)),path:folder))
+            return included && (query.isEmpty || entry.title.localizedCaseInsensitiveContains(query) || folder.localizedCaseInsensitiveContains(query) || entry.tags.contains(where:{$0.localizedCaseInsensitiveContains(query)}))
+        }
+        return matches.sorted{a,b in if sort=="Recent" {let x=recentIDs.firstIndex(of:a.id.uuidString) ?? Int.max;let y=recentIDs.firstIndex(of:b.id.uuidString) ?? Int.max;if x != y{return x<y}};if sort=="Pages" && a.count != b.count{return a.count>b.count};return a.title.localizedStandardCompare(b.title) == .orderedAscending}
+    }
+    var body:some View {
+        GeometryReader{proxy in
+            VStack(spacing:0){
+                documentTabs(wide: proxy.size.width >= 680)
+                Divider()
+                libraryToolbar
+                Divider()
+                HStack(spacing:0){
+                    if proxy.size.width >= 680 && foldersVisible { sidebar.frame(width: 208); Divider() }
+                    VStack(alignment:.leading,spacing:10){
+                        if proxy.size.width<680 {Picker("Library filter",selection:$filter){filterChoices}.pickerStyle(.menu)}
+                        HStack {
+                            if proxy.size.width >= 680 {
+                                Button { foldersVisible.toggle() } label: {
+                                    Image(systemName: "sidebar.left").frame(width: 44, height: 44)
+                                }.accessibilityLabel(foldersVisible ? "Hide folders" : "Show folders")
+                            }
+                            Text(filterTitle).font(.system(.largeTitle, design: .serif))
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer()
+                            Text("\(filter == "Recently Deleted" ? matchingDeleted.count : filtered.count) notebooks").font(.caption)
+                                .padding(.horizontal, 10).padding(.vertical, 5)
+                                .background(ReleaseAppearance.tile, in: Capsule())
+                        }
+                        if filter == "All notebooks", query.isEmpty,
+                           let recent = recentIDs.first,
+                           let entry = entries.first(where: { $0.id.uuidString == recent }) {
+                            Button { onOpen(entry.id) } label: {
+                                Label("Continue writing in \(entry.title)", systemImage: "pencil.line")
+                                    .frame(minHeight: 44)
+                            }.buttonStyle(.bordered)
+                        }
+                        if filter == "Recently Deleted" {
+                            deletedNotebooks.task(id: model.books) {
+                                do { deletedTitles = try NotebookTrash(notebooks: model.root).titles() }
+                                catch { model.status = error.localizedDescription }
+                            }
+                        } else { notebookResults }
+                    }.padding(18).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
+                }
+                Divider();HStack{Label(model.status,systemImage:"internaldrive").lineLimit(1);Spacer();Text("Local library · \(model.books.count) notebooks")}.font(.caption).foregroundStyle(.secondary).padding(10)
+            }.background(ReleaseAppearance.panel)
+        }
+        .confirmationDialog("Move notebook to Recently Deleted?", isPresented: Binding(
+            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
+        ), titleVisibility: .visible, presenting: deleting) { entry in
+            Button("Move to Recently Deleted", role: .destructive) { model.trashNotebook(entry.id) }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in Text(entry.title) }
+        .task(id:model.books){reload()}.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
+            TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
+            Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
+            Button("Cancel",role:.cancel){assigning=nil}
+        }
+    }
+    private var filterTitle: String {
+        filter.replacingOccurrences(of: "Folder: ", with: "").replacingOccurrences(of: "Tag: ", with: "")
+    }
+
+    private func documentTabs(wide: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "book").font(.title3).accessibilityHidden(true)
+            if wide { Text("Grimoire").font(.system(.title3, design: .serif).weight(.semibold)) }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    Text("Library").font(.subheadline.bold())
+                        .padding(.horizontal, 16).frame(minHeight: 42)
+                        .foregroundStyle(Color.primary)
+                        .background(ReleaseAppearance.chrome, in: RoundedRectangle(cornerRadius: 9))
+                        .accessibilityAddTraits(.isSelected)
+                    ForEach(model.tabs.ids, id: \.self) { id in
+                        Button { onOpen(id) } label: {
+                            Text(model.title(id)).lineLimit(1)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
+                                .background(ReleaseAppearance.inactiveTab, in: RoundedRectangle(cornerRadius: 9))
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
+            Button(action: onClose) {
+                Image(systemName: "xmark").frame(width: 44, height: 44)
+            }.buttonStyle(.plain).grimoireTip("Return to notebook")
+        }
+        .foregroundStyle(ReleaseAppearance.tabInk)
+        .padding(.horizontal, 14).padding(.vertical, 5)
+        .background(ReleaseAppearance.tabStrip)
+    }
+
+    private var queryField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+            TextField("Search notebooks", text: $query).textFieldStyle(.plain)
+            if !query.isEmpty {
+                Button { query = "" } label: {
+                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                }.grimoireTip("Clear search")
+            }
+        }
+        .frame(minHeight: 44).padding(.horizontal, 10)
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 9))
+    }
+
+    private func libraryActions(expanded: Bool) -> some View {
+        HStack(spacing: 2) {
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    Text("Recently opened").tag("Recent")
+                    Text("Name").tag("Name")
+                    Text("Page count").tag("Pages")
+                }
+            } label: { Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44) }
+                .grimoireTip("Sort notebooks")
+            Button { grid.toggle() } label: {
+                Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44, height: 44)
+            }.grimoireTip(grid ? "Show list" : "Show grid")
+            Button(action: onImport) {
+                HStack { Image(systemName: "square.and.arrow.down"); if expanded { Text("Import") } }.frame(minWidth: 44, minHeight: 44)
+            }.grimoireTip("Import notebook")
+            Button(action: onSettings) {
+                Image(systemName: "gearshape").frame(width: 44, height: 44)
+            }.grimoireTip("Settings")
+            Button { onNew() } label: {
+                HStack { Image(systemName: "plus"); if expanded { Text("New notebook").fontWeight(.semibold) } }
+                    .padding(.horizontal, expanded ? 12 : 0).frame(minWidth: 44, minHeight: 44)
+                    .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: 9))
+            }.grimoireTip("New notebook")
+        }.buttonStyle(.plain)
+    }
+
+    private var libraryToolbar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { queryField.frame(minWidth: 180); libraryActions(expanded: true).fixedSize() }
+            HStack { queryField.frame(minWidth: 150); libraryActions(expanded: false).fixedSize() }
+            VStack(alignment: .trailing, spacing: 5) { queryField; libraryActions(expanded: false) }
+        }.padding(.horizontal, 12).padding(.vertical, 7).background(ReleaseAppearance.chrome)
+    }
+
+    private var childFolders: [String] {
+        guard query.isEmpty else { return [] }
+        let parent: String
+        if filter == "All notebooks" { parent = "" }
+        else if filter.hasPrefix("Folder: ") { parent = String(filter.dropFirst(8)) }
+        else { return [] }
+        return folderNames.filter { path in
+            path.split(separator: "/").dropLast().joined(separator: "/") == parent
+        }
+    }
+
+    private var folderShelf: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 154), spacing: 12)], spacing: 10) {
+            ForEach(childFolders, id: \.self) { path in
+                Button { filter = "Folder: " + path } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "folder.fill").font(.title2)
+                            .foregroundStyle(ReleaseAppearance.accent)
+                        Text(path.split(separator: "/").last.map(String.init) ?? path)
+                            .font(.subheadline.weight(.medium)).lineLimit(2)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
+                    }.padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 50)
+                        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder private var notebookResults: some View {
+        let entries = filtered
+        if entries.isEmpty {
+            ContentUnavailableView {
+                Label(query.isEmpty ? "No notebooks" : "No matching notebooks", systemImage: "books.vertical")
+            } actions: {
+                if !query.isEmpty { Button("Clear search") { query = "" } }
+                else { Button("New notebook") { onNew() } }
+            }
+        } else {
+            ScrollView {
+                if !childFolders.isEmpty { folderShelf.padding(.bottom, 12) }
+                if grid {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 182, maximum: 292), spacing: 18)], spacing: 16) {
+                        ForEach(entries) { entry in card(entry) }
+                    }
+                } else {
+                    LazyVStack(spacing: 7) {
+                        ForEach(entries) { entry in card(entry) }
+                    }
+                }
+            }.padding(.vertical, 4)
+        }
+    }
+
+    private var matchingDeleted: [UUID] {
+        deletedTitles.keys.filter { id in
+            query.isEmpty || (deletedTitles[id] ?? "").localizedCaseInsensitiveContains(query)
+        }.sorted { (deletedTitles[$0] ?? "").localizedStandardCompare(deletedTitles[$1] ?? "") == .orderedAscending }
+    }
+
+    @ViewBuilder private var deletedNotebooks: some View {
+        if matchingDeleted.isEmpty {
+            ContentUnavailableView(query.isEmpty ? "No deleted notebooks" : "No matching notebooks", systemImage: "trash")
+        } else {
+            List(matchingDeleted, id: \.self) { id in
+                HStack {
+                    Label(deletedTitles[id] ?? id.uuidString, systemImage: "book.closed")
+                    Spacer()
+                    Button("Restore") { model.restoreTrashedNotebook(id) }.buttonStyle(.bordered)
+                }
+            }.listStyle(.plain)
+        }
+    }
+
+    @ViewBuilder var filterChoices:some View {ForEach(["All notebooks","Favorites","Recent","Open notebooks","Unfiled","Recently Deleted"]+folderNames.map{"Folder: "+$0}+tags.map{"Tag: "+$0},id:\.self){Text($0.replacingOccurrences(of:"Folder: ",with:"")).tag($0)}}
+    var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:8){
+        Text("LIBRARY").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        filterRow("All notebooks","books.vertical");filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
+        Divider();Text("FOLDERS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        ForEach(folderNames.filter{path in !collapsedFolders.contains(where:{path.hasPrefix($0+"/")})},id:\.self){path in
+            HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:8))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
+        }
+        if !tags.isEmpty {Divider();Text("TAGS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary);ForEach(tags,id:\.self){filterRow("Tag: "+$0,"tag")}}
+    }.padding(12)}.background(ReleaseAppearance.chrome)}
+    func filterRow(_ name:String,_ icon:String)->some View{Button{filter=name}label:{Label(name.replacingOccurrences(of:"Folder: ",with:""),systemImage:icon).font(.subheadline).frame(maxWidth:.infinity,alignment:.leading).padding(10).background(filter==name ? ReleaseAppearance.selection:Color.clear,in:RoundedRectangle(cornerRadius:8))}.buttonStyle(.plain).accessibilityAddTraits(filter == name ? .isSelected : [])}
+    private func card(_ entry: GalleryEntry) -> some View {
+        Group {
+            if grid {
+                VStack(alignment: .leading, spacing: 3) {
+                    Button { onOpen(entry.id) } label: { cover(entry) }
+                        .buttonStyle(.plain).accessibilityLabel(entry.title)
+                    HStack(spacing: 0) {
+                        notebookCaption(entry)
+                        Spacer(minLength: 0)
+                        notebookActions(entry)
+                    }
+                }.padding(5)
+            } else {
+                HStack(spacing: 12) {
+                    Button { onOpen(entry.id) } label: {
+                        HStack(spacing: 12) {
+                            cover(entry)
+                            notebookCaption(entry)
+                            Spacer(minLength: 0)
+                        }.contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                    notebookActions(entry)
+                }.padding(8).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 10))
+            }
+        }
+    }
+
+    private func notebookCaption(_ entry: GalleryEntry) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
+            Text("\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func notebookActions(_ entry: GalleryEntry) -> some View {
+        let favorite = favorites.contains(entry.id.uuidString)
+        return HStack(spacing: 0) {
+            Button { toggleFavorite(entry.id) } label: {
+                Image(systemName: favorite ? "star.fill" : "star")
+                    .foregroundStyle(ReleaseAppearance.accent).frame(width: 44, height: 44)
+            }.buttonStyle(.plain).grimoireTip(favorite ? "Remove from favorites" : "Add to favorites")
+            Menu {
+                Button("Move to folder", systemImage: "folder") {
+                    folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
+                }
+                if !entry.hasCustomCover {
+                    Menu("Cover") {
+                        ForEach(["First page", "Lavender", "Forest", "Midnight", "Parchment"], id: \.self) { style in
+                            Button(style) { setCover(style, id: entry.id) }
+                        }
+                    }
+                }
+                Button("Move to Recently Deleted", systemImage: "trash", role: .destructive) { deleting = entry }
+                Button("Recover a separate copy", systemImage: "clock.arrow.circlepath") { onRecover(entry.id) }
+            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                .grimoireTip("Notebook actions")
+        }
+    }
+
+    private func cover(_ entry: GalleryEntry) -> some View {
+        ZStack(alignment: .leading) {
+            ReleaseAppearance.paper
+            if !entry.hasCustomCover, let style = covers[entry.id.uuidString], style != "First page" {
+                legacyCover(style, title: entry.title)
+            } else {
+                ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
+            }
+            LinearGradient(colors: [.black.opacity(0.25), .white.opacity(0.16), .clear],
+                           startPoint: .leading, endPoint: .trailing)
+                .frame(width: grid ? 19 : 5)
+            if grid {
+                RoundedRectangle(cornerRadius: 6)
+                    .strokeBorder(.white.opacity(0.34), lineWidth: 1)
+                    .padding(8)
+            }
+        }
+        .frame(width: grid ? nil : 52, height: grid ? 202 : 64)
+        .clipShape(RoundedRectangle(cornerRadius: 9))
+        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(ReleaseAppearance.border))
+        .shadow(color: .black.opacity(0.14), radius: 4, y: 3)
+        .accessibilityHidden(true)
+    }
+
+    private func legacyCover(_ style: String, title: String) -> some View {
+        let color: Color = switch style {
+        case "Forest": Color(red: 0.23, green: 0.39, blue: 0.32)
+        case "Midnight": Color(red: 0.19, green: 0.22, blue: 0.36)
+        case "Parchment": Color(red: 0.50, green: 0.39, blue: 0.27)
+        default: Color(red: 0.49, green: 0.36, blue: 0.59)
+        }
+        return ZStack {
+            color
+            VStack {
+                Image(systemName: "book.closed")
+                if grid { Text(title).font(.system(.headline, design: .serif)).lineLimit(2) }
+            }.foregroundStyle(.white).padding(10)
+        }.overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(0.4)).padding(7))
+    }
+    func toggleFavorite(_ id:UUID){var set=favorites;if !set.insert(id.uuidString).inserted{set.remove(id.uuidString)};favoriteStorage=set.sorted().joined(separator:",")}
+    func reload(){entries=model.books.map{id in let doc=model.snapshot(id);return GalleryEntry(id:id,title:doc?.title ?? model.title(id),count:doc?.pages.count ?? 0,tags:Array(Set(doc?.pages.flatMap{$0.tags ?? []} ?? [])).sorted(),hasCustomCover:doc?.coverImage != nil)}}
+}
+struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool}
+
+@MainActor struct ReleaseNotebookCover:View {
+    @ObservedObject var model:WorkspaceModel
+    let id:UUID
+    let fillsCover: Bool
+    @State private var image:UIImage?
+    var body:some View {
+        Group {
+            if let image {
+                GeometryReader { geometry in
+                    Image(uiImage: image).resizable()
+                        .aspectRatio(contentMode: fillsCover ? .fill : .fit)
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                }.clipped()
+            }
+            else {Image(systemName:"book.closed").font(.largeTitle).foregroundStyle(ReleaseAppearance.accent).frame(maxWidth:.infinity,maxHeight:.infinity)}
+        }.task(id:id){
+            let doc = model.snapshot(id)
+            if let data = doc?.coverImage, let cover = UIImage(data: data) {
+                image = cover
+            } else if let page = doc?.pages.first {
+                image = ProofExport.thumbnail(page, maxDimension: 200)
+            }
+        }.onDisappear{image=nil}
+    }
+}

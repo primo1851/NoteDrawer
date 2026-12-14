@@ -1,0 +1,5 @@
+# Beta 35.2 — Translucent menus
+
+Based on the complete Beta 35.1 archive. Floating brush browser, layers, colors, pages, transform and quick actions panels and vertical drawing controls use an adaptive light/dark background tint with 72% default opacity. Settings → Appearance → Menu opacity allows 55–100% and includes a reset. Text, controls and hit testing retain full opacity. System Reduce Transparency overrides the setting. A simple translucent fill avoids adding a live blur pass over the canvas. The brush browser uses an inline header and transparent list background; the detailed Brush Studio retains its native navigation and opaque editing surface. System menus, alerts, modal settings and docked navigation remain unchanged. Outside-tap dismissal remains unchanged. No engine or storage schema changes. Back up notebooks before installing a separate Playgrounds project.
+
+Verification: 59 platform-independent regression groups passed, Swift source and manifest syntax parsed. Native iPadOS compilation, appearance and touch behavior require device validation.
