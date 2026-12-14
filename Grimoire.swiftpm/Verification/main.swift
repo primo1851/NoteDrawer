@@ -1925,3 +1925,36 @@ func pageOrganizationTest() throws {
     print("PASS: page organization: inherited paper, default setup, explicit template, reorder and undo, section moves keep sequence, duplicate after original, save, reopen and backup")
 }
 try pageOrganizationTest()
+
+func abandonedRestoreTest() throws {
+    // GRI-1103: a restore interrupted before its move leaves only a hidden stage; launch cleanup
+    // removes it, never touches notebooks, and a repeated restore neither duplicates nor overwrites.
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    let books = root.appendingPathComponent("Books"), restored = root.appendingPathComponent("Restored")
+    var doc = DomainDocument(); doc.title = "Ledger"
+    try DomainPackage(root: books.appendingPathComponent(doc.id.uuidString + ".grimoire")).save(doc)
+    let backup = root.appendingPathComponent("Backup")
+    try PortableBackup.make(at: backup, notebooks: books, archives: root.appendingPathComponent("A"), brushes: root.appendingPathComponent("B"))
+    // Simulate the interruption: a complete stage that was never moved into place.
+    let stage = restored.appendingPathComponent(PortableBackup.stagePrefix + UUID().uuidString)
+    try DomainPackage(root: stage).save(doc)
+    var unrelated = DomainDocument(); unrelated.title = "Unrelated"
+    let unrelatedPackage = DomainPackage(root: restored.appendingPathComponent(unrelated.id.uuidString + ".grimoire"))
+    try unrelatedPackage.save(unrelated)
+    precondition(PortableBackup.removeAbandonedStages(notebooks: restored) == 1)
+    let afterCleanup = try unrelatedPackage.load()
+    precondition(!fm.fileExists(atPath: stage.path) && afterCleanup == unrelated)
+    precondition(PortableBackup.removeAbandonedStages(notebooks: restored) == 0)
+    precondition(PortableBackup.removeAbandonedStages(notebooks: root.appendingPathComponent("Missing")) == 0)
+    // Restoring twice: the first imports, the second skips; the unrelated notebook is unchanged.
+    let first = try PortableBackup.restore(from: backup, notebooks: restored, archives: root.appendingPathComponent("A2"), brushes: root.appendingPathComponent("B2"))
+    let second = try PortableBackup.restore(from: backup, notebooks: restored, archives: root.appendingPathComponent("A2"), brushes: root.appendingPathComponent("B2"))
+    precondition(first.contains("0 failed") && second.contains("1 existing items skipped") && second.contains("0 failed"))
+    let packages = try fm.contentsOfDirectory(atPath: restored.path).filter { $0.hasSuffix(".grimoire") }
+    let afterRestore = try unrelatedPackage.load(), leftovers = try fm.contentsOfDirectory(atPath: restored.path)
+    precondition(packages.count == 2 && afterRestore == unrelated)
+    precondition(leftovers.allSatisfy { !$0.hasPrefix(PortableBackup.stagePrefix) })
+    print("PASS: abandoned restore stages removed at launch, notebooks untouched, repeated restore skips without duplicates")
+}
+try abandonedRestoreTest()

@@ -16,6 +16,7 @@ import UniformTypeIdentifiers
     private let writer=BackgroundSave()
     var document:DomainDocument{history.document}
     init(){
+        PortableBackup.removeAbandonedStages(notebooks: root)
         var initial=DomainDocument();initial.pages[0].layers=[.vectorInk()];history=try! DomainHistory(document:initial);refresh()
         if let data=UserDefaults.standard.data(forKey:"grimoire.v2.tabs"),let saved=try? JSONDecoder().decode(NotebookTabs.self,from:data){tabs=saved}
         tabs.reconcile(available:Set(books))

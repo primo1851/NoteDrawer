@@ -84,6 +84,18 @@ enum PortableBackup {
             try Data("GrimoireBackup2\n".utf8).write(to:destination.appendingPathComponent("format.txt"),options:.atomic)
         }catch{try? fm.removeItem(at:destination);throw error}
     }
+    static let stagePrefix = ".restore-"
+    /// A restore stages each notebook in a hidden folder and moves it into place only when complete.
+    /// If the app stops mid-restore the folder is left behind; it never holds the only copy of a
+    /// notebook (the backup does), so it is removed at the next launch. Returns the number removed.
+    @discardableResult static func removeAbandonedStages(notebooks: URL) -> Int {
+        let items = (try? fm.contentsOfDirectory(at: notebooks, includingPropertiesForKeys: nil)) ?? []
+        var removed = 0
+        for url in items where url.lastPathComponent.hasPrefix(stagePrefix) {
+            if (try? fm.removeItem(at: url)) != nil { removed += 1 }
+        }
+        return removed
+    }
     private static func preferenceKey(_ key:String)->Bool {
         // Never import arbitrary system preferences, or replace current tab identity.
         (key.hasPrefix("grimoire.") && !key.hasPrefix("grimoire.v2.")) || key=="lastImportedBrushArchive"
@@ -106,7 +118,7 @@ enum PortableBackup {
                     doc.revision = 0
                 }
                 let root = destination(doc.id)
-                let stage = notebooks.appendingPathComponent(".restore-" + UUID().uuidString)
+                let stage = notebooks.appendingPathComponent(stagePrefix + UUID().uuidString)
                 defer { try? fm.removeItem(at: stage) }
                 try DomainPackage(root: stage).save(doc)
                 let recognition=RecognitionStore(root:stage.appendingPathComponent("recognition-v1"))

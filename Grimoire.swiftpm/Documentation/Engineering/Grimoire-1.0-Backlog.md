@@ -185,6 +185,8 @@ Audit the acknowledged save boundary, interruption while staging/replacing data,
 
 **Accept when** tested interruptions recover the last valid committed revision, repeated restore attempts do not duplicate transactions or overwrite an unrelated notebook, and older or invalid packages yield a usable recovery result or actionable error. Verify storage growth and cleanup against retained revisions and assets.
 
+**Source audit, 14 December 2026 (build 97).** The domain harness already covers the save boundary and stale or conflicting saves, corrupt and interrupted manifests (`resumeAfterInterruption`), invalid revisions, orphan page-file cleanup that preserves history, legacy snapshot migration, non-overwriting and copy-on-conflict restore, Recently Deleted round trips, and backups of setups, sections, links, covers and assets. Gap fixed: a restore interrupted between staging and moving a notebook into place left a hidden `.restore-…` folder in the library for good. Launch now removes abandoned stages (`PortableBackup.removeAbandonedStages`), covered by `abandonedRestoreTest` together with a repeated restore that skips without duplicating or touching an unrelated notebook. Low free space, Playgrounds-to-standalone migration (GRI-504) and storage growth need device measurements.
+
 ### GRI-1104 · Complete accessibility and appearance coverage
 **Task · P0 · Depends on GRI-600, GRI-700, and GRI-900**
 
