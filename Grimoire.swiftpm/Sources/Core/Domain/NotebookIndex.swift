@@ -84,3 +84,34 @@ extension DomainDocument {
         return entries
     }
 }
+
+extension DomainPackage {
+    var recognitionStore: RecognitionStore { RecognitionStore(root: root.appendingPathComponent("recognition-v1", isDirectory: true)) }
+}
+
+/// The library-wide search corpus (GRI-901). Derived data only: rebuilt from saved notebooks and
+/// recognition records each time search opens, offline, so it cannot go stale or need repair.
+/// Recognized handwriting is used only while its page's artwork still matches the record.
+enum SearchCorpus {
+    static func build(notebooks root: URL, current: DomainDocument, others: [UUID],
+                      fingerprint: (DomainPage) -> String?) -> (entries: [NotebookSearchEntry], unreadable: Int) {
+        var entries: [NotebookSearchEntry] = []
+        var unreadable = 0
+        func index(_ doc: DomainDocument) {
+            let store = DomainPackage(root: root.appendingPathComponent(doc.id.uuidString + ".grimoire")).recognitionStore
+            var recognized: [UUID: String] = [:]
+            for page in doc.pages {
+                if let record = store.load(page.id), let current = fingerprint(page), current == record.fingerprint {
+                    recognized[page.id] = record.text
+                }
+            }
+            entries += doc.indexEntries(recognized: recognized)
+        }
+        index(current)
+        for id in others where id != current.id {
+            do { index(try DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire")).load()) }
+            catch { unreadable += 1 }
+        }
+        return (entries, unreadable)
+    }
+}

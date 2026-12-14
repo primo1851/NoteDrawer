@@ -2544,7 +2544,6 @@ struct DomainWorkspace: View {
         opacityDraft = inkOpacity ?? currentLayer?.vectorBrushProfile?.opacity ?? activeBrush?.settings.opacity ?? 1
     }
     func syncSize(){sizeDraft=currentLayer?.brushSize ?? activeBrush?.settings.size ?? 24; let range=activeBrush?.sizeRange ?? BrushControlRange(minimum:nil,maximum:nil);sizeDraft=range.value(range.fraction(sizeDraft))}
-    var searchPanel:some View{NavigationStack{List(model.document.search(query)){hit in Button{model.execute([.selectPage(hit.pageID)]);selected=hit.id;searching=false}label:{VStack(alignment:.leading){Text(hit.title);Text(hit.detail).font(.caption).lineLimit(2)}}}.searchable(text:$query).navigationTitle("Search notebook").toolbar{Button("Done"){searching=false}}}}
     func geometryControls(_ l:DomainLayer)->some View {
         let item=l.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem()
         func update(_ change:(inout GeometryItem)->Void){updateLayer(l.id){var value=$0.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem();change(&value);$0.payload=try? JSONEncoder().encode(value)}}

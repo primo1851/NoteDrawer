@@ -10,9 +10,6 @@ extension DomainPage {
         return SHA256.hash(data:bytes).map { String(format:"%02x",$0) }.joined()
     }
 }
-extension DomainPackage {
-    var recognitionStore: RecognitionStore { RecognitionStore(root:root.appendingPathComponent("recognition-v1",isDirectory:true)) }
-}
 
 private enum RecognitionError: LocalizedError {
     case empty, render, unsupportedLanguage, changed
@@ -228,22 +225,11 @@ private enum HandwritingVision {
     }
     private func rebuild() async {
         let root = model.root, current = model.document, ids = model.books.filter{$0 != current.id}
-        let result = await Task.detached(priority:.userInitiated) { () -> ([NotebookSearchEntry],Int) in
-            var result:[NotebookSearchEntry] = []; var failed = 0
-            func index(_ doc:DomainDocument) {
-                let store = DomainPackage(root:root.appendingPathComponent(doc.id.uuidString+".grimoire")).recognitionStore
-                var recognized:[UUID:String] = [:]
-                for p in doc.pages { if let rec = store.load(p.id), p.handwritingFingerprint == rec.fingerprint { recognized[p.id] = rec.text } }
-                result += doc.indexEntries(recognized:recognized)
-            }
-            index(current)
-            for id in ids {
-                do { index(try DomainPackage(root:root.appendingPathComponent(id.uuidString+".grimoire")).load()) } catch { failed += 1 }
-            }
-            return (result,failed)
+        let result = await Task.detached(priority:.userInitiated) {
+            SearchCorpus.build(notebooks: root, current: current, others: ids) { $0.handwritingFingerprint }
         }.value
         guard !Task.isCancelled else { return }
-        entries = result.0; loading = false
-        message = result.1 == 0 ? "" : "\(result.1) notebooks could not be read."
+        entries = result.entries; loading = false
+        message = result.unreadable == 0 ? "" : "\(result.unreadable) notebooks could not be read."
     }
 }

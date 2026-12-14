@@ -1999,3 +1999,55 @@ func linkTargetStateTest() throws {
     print("PASS: link target states for removed pages, Recently Deleted and missing notebooks; trash and restore reconnects")
 }
 try linkTargetStateTest()
+
+func searchCorpusTest() throws {
+    // GRI-901: known results appear after edit, rename, delete and restore; stale handwriting is ignored.
+    let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: root) }
+    func package(_ id: UUID) -> DomainPackage { DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire")) }
+    func library() -> [UUID] {
+        ((try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []).compactMap { UUID(uuidString: $0.deletingPathExtension().lastPathComponent) }
+    }
+    // A stand-in for the SHA-256 fingerprint the app uses: any value that changes with the artwork.
+    let fingerprint: (DomainPage) -> String? = { page in (try? page.recognitionBytes()).map { "\($0.count):\($0.hashValue)" } }
+    func hits(_ query: String, current: DomainDocument) -> [NotebookSearchEntry] {
+        SearchCorpus.build(notebooks: root, current: current, others: library(), fingerprint: fingerprint).entries.filter { $0.matches(query) }
+    }
+
+    var herbal = DomainDocument(); herbal.title = "Herbal"; herbal.pages[0].name = "Mandrake"
+    var note = DomainLayer(name: "Note", kind: .text); note.payload = Data("Gather at dawn".utf8)
+    herbal.pages[0].layers = [.vectorInk(), note]
+    herbal.pages[0].tags = ["roots"]
+    var ledger = DomainDocument(); ledger.title = "Ledger"
+    try package(herbal.id).save(herbal); try package(ledger.id).save(ledger)
+    // Handwriting recorded against the current artwork is searchable from the saved record.
+    var ink = VectorInkArtwork(); ink.strokes = [VectorInkStroke(samples: [VectorInkSample(x: 1, y: 2, radius: 1), VectorInkSample(x: 8, y: 3, radius: 1)], rgba: [0, 0, 0, 1])]
+    ledger.pages[0].layers = [.vectorInk()]; ledger.pages[0].layers[0].payload = try JSONEncoder().encode(ink)
+    try package(ledger.id).save(ledger)
+    try package(ledger.id).recognitionStore.save(RecognitionRecord(fingerprint: fingerprint(ledger.pages[0])!, text: "Três moedas de prata", language: "Portuguese"), page: ledger.pages[0].id)
+
+    // Page and layer entries carry their page name, so a page-name query finds that one page.
+    precondition(Set(hits("mandrake", current: ledger).map(\.pageID)) == [herbal.pages[0].id] && hits("dawn", current: ledger).map(\.kind) == ["Text"])
+    precondition(hits("roots herbal", current: ledger).count == 1)
+    precondition(hits("tres moedas", current: herbal).first?.kind == "Handwriting")
+    // The current notebook's unsaved edits are searched, not its last save.
+    var edited = herbal; edited.pages[0].name = "Wolfsbane"
+    precondition(hits("wolfsbane", current: edited).contains { $0.kind == "Page" } && hits("mandrake", current: edited).isEmpty)
+    // Rename is picked up on the next build.
+    let renamed = try package(herbal.id).load().renamed(to: "Herbarium"); try package(herbal.id).save(renamed)
+    precondition(hits("herbarium", current: ledger).count >= 1 && hits("herbal", current: ledger).isEmpty)
+    // Editing the handwriting makes its old recognition stale until recognized again.
+    var changed = ledger; changed.pages[0].layers[0].payload = try JSONEncoder().encode(VectorInkArtwork())
+    precondition(hits("moedas", current: changed).isEmpty)
+    // Deleted notebooks leave search; restoring brings them back unchanged.
+    try NotebookTrash(notebooks: root).moveToTrash(herbal.id)
+    precondition(hits("herbarium", current: ledger).isEmpty)
+    try NotebookTrash(notebooks: root).restore(herbal.id)
+    precondition(hits("dawn herbarium", current: ledger).count == 1)
+    // A damaged notebook is reported, not silently dropped, and does not stop the others.
+    let damaged = UUID(); try fm.createDirectory(at: root.appendingPathComponent(damaged.uuidString + ".grimoire"), withIntermediateDirectories: true)
+    let corpus = SearchCorpus.build(notebooks: root, current: ledger, others: library(), fingerprint: fingerprint)
+    precondition(corpus.unreadable == 1 && corpus.entries.contains { $0.matches("dawn") })
+    print("PASS: search corpus follows edits, rename, stale handwriting, trash and restore, and reports unreadable notebooks")
+}
+try searchCorpusTest()

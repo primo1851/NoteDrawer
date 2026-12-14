@@ -124,6 +124,8 @@ Cover notebook titles, handwriting text, typed content, tags, and relevant metad
 
 **Accept when** known results appear after edit, rename, delete, and restore. The corpus can rebuild offline and handwriting stays responsive during index work. Opening a result navigates to the correct page.
 
+**Source audit, 14 December 2026 (build 97).** Search notebooks covers notebook titles, page names, tags, object-link titles, typed text layers, layer names and saved handwriting recognition, across all notebooks or the current one, case- and accent-insensitively. The corpus is derived data rebuilt offline on a background task each time search opens, so there is no persistent index to corrupt; handwriting records are used only while the page artwork still matches. The rebuild moved from the view into the domain (`SearchCorpus.build`) and is covered by `searchCorpusTest`: unsaved edits in the open notebook, rename, edited handwriting going stale, trash and restore, and an unreadable notebook reported without hiding the rest. An unused single-notebook search view was removed. Responsiveness during index work and result navigation need iPad checks.
+
 ### GRI-902 · Finish links, backlinks, and graph
 **Story · P1 · Depends on GRI-601 and GRI-603 · Reuses GRI-302**
 
