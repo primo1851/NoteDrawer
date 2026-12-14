@@ -80,9 +80,9 @@ jobs:
           if-no-files-found: ignore
 
   ios-simulator:
-    name: iPad simulator launch test
+    name: iPad simulator tests
     runs-on: macos-15
-    timeout-minutes: 50
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - name: Tool versions
@@ -119,7 +119,7 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
             -resultBundlePath "$RUNNER_TEMP/LaunchTests.xcresult" \
             | tee "$RUNNER_TEMP/xcodebuild-test.log" \
-            | grep -E 'error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|\*\* |XCTAssert' || true
+            | grep -E 'error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|\*\* |XCTAssert|expected failure' || true
           grep -q 'TEST SUCCEEDED' "$RUNNER_TEMP/xcodebuild-test.log"
       - name: Summarize compiler warnings
         if: always()
@@ -136,12 +136,22 @@ jobs:
           find ~/Library/Logs/DiagnosticReports -name 'Grimoire*' -newer "$RUNNER_TEMP/DerivedData" -exec cp {} "$out/" \; 2>/dev/null || true
           ls -la "$out" "$out/xcresult" 2>/dev/null || true
           echo "### Simulator evidence" >> "$GITHUB_STEP_SUMMARY"
-          ls "$out" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f "$out/results.md" ]; then
+            cat "$out/results.md" >> "$GITHUB_STEP_SUMMARY"
+            echo "== RESULTS =="; cat "$out/results.md"; echo "== END RESULTS =="
+          fi
+          # Failed assertions, readable without opening the result bundle.
+          grep -E "error: -\[|XCTAssert|failed \(" "$RUNNER_TEMP/xcodebuild-test.log" | sort -u > "$out/failures.txt" || true
+          echo "== FAILURES =="; cat "$out/failures.txt"; echo "== END FAILURES =="
+          echo '<details><summary>Failures</summary>' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"; echo '```' >> "$GITHUB_STEP_SUMMARY"
+          head -100 "$out/failures.txt" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"; echo '</details>' >> "$GITHUB_STEP_SUMMARY"
           # Small JPEG copies printed to the log, readable without artifact downloads.
           for png in "$out"/*.png; do
             [ -f "$png" ] || continue
             name=$(basename "$png" .png)
-            sips -s format jpeg -s formatOptions 60 -Z 1100 "$png" --out "$RUNNER_TEMP/$name.jpg" >/dev/null
+            sips -s format jpeg -s formatOptions 60 -Z 900 "$png" --out "$RUNNER_TEMP/$name.jpg" >/dev/null
             echo "== IMAGE $name =="
             base64 -i "$RUNNER_TEMP/$name.jpg" | tr -d '\n'; echo
             echo "== END IMAGE =="
@@ -149,7 +159,7 @@ jobs:
           for txt in "$out"/*-hierarchy.txt; do
             [ -f "$txt" ] || continue
             echo "== HIERARCHY $(basename "$txt") =="
-            head -400 "$txt"
+            head -300 "$txt"
             echo "== END HIERARCHY =="
           done
           for crash in "$out"/*.ips; do

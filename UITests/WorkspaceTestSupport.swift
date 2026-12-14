@@ -1,0 +1,178 @@
+import XCTest
+
+/// Shared helpers for the workspace acceptance tests.
+///
+/// The simulator cannot produce Apple Pencil touches, and Grimoire draws only
+/// with Pencil, so these tests cover toolbar, panel, page and finger-gesture
+/// behavior. Each test writes evidence to /tmp/grimoire-ui for CI to collect.
+class WorkspaceTestCase: XCTestCase {
+    let evidence = URL(fileURLWithPath: "/tmp/grimoire-ui", isDirectory: true)
+    var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = true
+        try? FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    override func tearDown() {
+        app?.terminate()
+        XCUIDevice.shared.orientation = .portrait
+        super.tearDown()
+    }
+
+    // MARK: Launch
+
+    @discardableResult
+    func launch(orientation: UIDeviceOrientation = .portrait, arguments: [String] = []) -> XCUIApplication {
+        XCUIDevice.shared.orientation = orientation
+        let app = XCUIApplication()
+        app.launchArguments = arguments
+        app.launch()
+        self.app = app
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")
+        XCTAssertTrue(library.waitForExistence(timeout: 30), "Workspace toolbar did not appear")
+        settle(2)
+        return app
+    }
+
+    func relaunch(orientation: UIDeviceOrientation = .portrait, arguments: [String] = []) {
+        app.terminate()
+        launch(orientation: orientation, arguments: arguments)
+    }
+
+    func settle(_ seconds: TimeInterval = 0.8) { Thread.sleep(forTimeInterval: seconds) }
+
+    // MARK: Toolbar
+
+    var library: XCUIElement { app.buttons["Library"] }
+    var pen: XCUIElement { app.buttons["Pen"] }
+    var picker: XCUIElement { app.buttons["Choose pen or brush"] }
+    var eraser: XCUIElement { app.buttons["Eraser"] }
+    var undo: XCUIElement { app.buttons["Undo"] }
+    var inkColor: XCUIElement { app.buttons["Ink color"] }
+    var pages: XCUIElement { app.buttons["Pages"] }
+    var addPage: XCUIElement { app.buttons["Add page"] }
+    var more: XCUIElement { app.buttons["More"] }
+
+    /// Core controls named by GRI-102, GRI-104 and GRI-106.
+    var coreControls: [(String, XCUIElement)] {
+        [("Library", library), ("Pen", pen), ("Pen or brush picker", picker), ("Eraser", eraser),
+         ("Undo", undo), ("Ink color", inkColor), ("Pages", pages), ("Add page", addPage), ("More", more)]
+    }
+
+    var inkHex: String { (inkColor.value as? String) ?? "" }
+
+    /// Current and total page numbers from the counter's accessibility value, "Page 2 of 3".
+    var pagePosition: (current: Int, total: Int) {
+        let words = ((pages.value as? String) ?? "").split(separator: " ")
+        guard words.count == 4, let current = Int(words[1]), let total = Int(words[3]) else { return (0, 0) }
+        return (current, total)
+    }
+
+    func button(startingWith label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    /// Closes menus and popovers without touching the page.
+    func dismissTransientUI() {
+        let dismiss = app.otherElements["PopoverDismissRegion"]
+        if dismiss.exists { dismiss.tap(); settle(); return }
+        if app.buttons["Close colors"].exists { app.buttons["Close colors"].tap(); settle(); return }
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        settle()
+    }
+
+    // MARK: Page area
+
+    /// The screen below the toolbar, in points.
+    var pageArea: CGRect {
+        let window = app.windows.firstMatch.frame
+        let top = library.exists ? library.frame.maxY + 4 : window.minY
+        return CGRect(x: window.minX, y: top, width: window.width, height: window.maxY - top - 24)
+    }
+
+    func pageCoordinate(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+        let area = pageArea
+        return app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: area.minX + area.width * x, dy: area.minY + area.height * y))
+    }
+
+    func pageSnapshot() -> PixelGrid {
+        PixelGrid(screenshot: XCUIScreen.main.screenshot().image, region: pageArea,
+                  window: app.windows.firstMatch.frame)
+    }
+
+    // MARK: Evidence
+
+    func capture(_ name: String, hierarchy: Bool = false) {
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        try? shot.pngRepresentation.write(to: evidence.appendingPathComponent("\(name).png"))
+        if hierarchy {
+            try? app.debugDescription.write(to: evidence.appendingPathComponent("\(name)-hierarchy.txt"),
+                                            atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// Appends a line to results.md, which CI prints in the job summary.
+    func record(_ line: String) {
+        let file = evidence.appendingPathComponent("results.md")
+        let data = Data((line + "\n").utf8)
+        if let handle = try? FileHandle(forWritingTo: file) {
+            handle.seekToEndOfFile(); handle.write(data); try? handle.close()
+        } else {
+            try? data.write(to: file)
+        }
+        let attachment = XCTAttachment(string: line)
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    func assertTouchTarget(_ name: String, _ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.exists, "\(name) is missing", file: file, line: line)
+        guard element.exists else { return }
+        let frame = element.frame
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(element.isHittable, "\(name) is not hittable", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.width.rounded(), 44, "\(name) is narrower than 44 points: \(frame)", file: file, line: line)
+        XCTAssertGreaterThanOrEqual(frame.height.rounded(), 44, "\(name) is shorter than 44 points: \(frame)", file: file, line: line)
+        XCTAssertTrue(window.contains(frame.insetBy(dx: 1, dy: 1)), "\(name) extends past the window: \(frame)", file: file, line: line)
+    }
+}
+
+/// A downsampled grayscale copy of part of a screenshot, for coarse visual comparisons.
+struct PixelGrid {
+    let width: Int
+    let height: Int
+    let values: [UInt8]
+
+    init(screenshot: UIImage, region: CGRect, window: CGRect, width: Int = 160) {
+        let scale = screenshot.size.width > 0 ? screenshot.scale * screenshot.size.width / max(window.width, 1) : 1
+        let crop = CGRect(x: region.minX * scale, y: region.minY * scale,
+                          width: region.width * scale, height: region.height * scale).integral
+        let height = max(1, Int(CGFloat(width) * region.height / max(region.width, 1)))
+        var values = [UInt8](repeating: 0, count: width * height)
+        if let source = screenshot.cgImage?.cropping(to: crop),
+           let context = CGContext(data: &values, width: width, height: height, bitsPerComponent: 8,
+                                   bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(),
+                                   bitmapInfo: CGImageAlphaInfo.none.rawValue) {
+            context.interpolationQuality = .medium
+            context.draw(source, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        self.width = width
+        self.height = height
+        self.values = values
+    }
+
+    /// Fraction of cells whose gray level differs by more than `threshold`.
+    func changedFraction(from other: PixelGrid, threshold: Int = 6) -> Double {
+        guard other.values.count == values.count, !values.isEmpty else { return 1 }
+        var changed = 0
+        for index in values.indices where abs(Int(values[index]) - Int(other.values[index])) > threshold { changed += 1 }
+        return Double(changed) / Double(values.count)
+    }
+}
