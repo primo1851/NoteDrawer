@@ -1,0 +1,27 @@
+# Grimoire release notes
+
+The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
+
+## 0.2.0 (97) · first TestFlight build
+
+**Welcome to the Grimoire beta.** Grimoire is an offline notebook for handwriting, calligraphy and drawing on iPad (iPadOS 17 or later, Apple Pencil recommended). Nothing you make leaves your iPad unless you export or share it.
+
+**Please try**
+- Create a notebook, write and draw on a few pages, then close and reopen the app: your notebook, page, zoom, ink colour and tool should come back as you left them.
+- Library: rename, duplicate, move to a folder, delete and restore from Recently Deleted.
+- Pages: add, duplicate, reorder, bookmark; change paper (ruled, grid, dotted, calligraphy guides) and save it as a template.
+- Writing zoom, two-page spread, pinned guides, and **Back to previous passage** after following a link.
+- Precision tools (ruler, compass, protractor, perspective, isometric, symmetry, QuickShape) and measured lines and circles in millimetres.
+- Layers: groups, masks, clipping, blend modes, merge down, and reusable assets (independent copy or linked).
+- Handwriting recognition and search across notebooks (English and Portuguese, on device).
+- Import PDFs to annotate, SVG artwork, and brushes: Grimoire brushes, Procreate .brush and .brushset, Krita .kpp presets and bundles.
+- Export a notebook PDF, page PNGs (including transparent and 16-bit) and SVGs (vector ink, imported paths, geometry); make a portable backup and restore it.
+
+**Back up before you experiment.** More > Backup and restore > **Export portable backup** writes a folder you can save to Files or iCloud Drive; **Import portable backup** brings it back. Restoring adds notebooks and never overwrites one that already exists.
+
+**Reporting a problem.** Take a screenshot in Grimoire and use TestFlight's feedback, or open TestFlight > Grimoire > Send Beta Feedback. Settings > About > **Copy diagnostic summary** copies the version, iPadOS, device and library size (no notebook names or content) to paste into your report.
+
+**Known limits in this build**
+- Copy-protected PDFs cannot be imported; the app explains why.
+- Recognition quality varies with handwriting and is offline only.
+- Some Procreate brush settings have no Grimoire equivalent and are skipped.
