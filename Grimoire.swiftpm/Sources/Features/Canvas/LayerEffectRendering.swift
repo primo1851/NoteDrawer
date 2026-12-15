@@ -25,6 +25,16 @@ extension VectorLayerMask {
         }
         return failed ? nil:image
     }
+    /// Every visible layer on a transparent page, without paper; what a fill sees when it samples all layers.
+    static func visibleLayers(page:DomainPage,pixels:PagePixels)->UIImage? {
+        let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=false
+        var failed=false
+        let image=UIGraphicsImageRenderer(size:CGSize(width:pixels.width,height:pixels.height),format:format).image { r in
+            r.cgContext.scaleBy(x:CGFloat(pixels.width)/CGFloat(page.width),y:CGFloat(pixels.height)/CGFloat(page.height))
+            ProofExport.drawLayers(page.layers,page:page,context:r.cgContext,previewPixels:pixels,highPrecision:false,onFailure:{failed=true})
+        }
+        return failed ? nil:image
+    }
     static func flatten(_ layer:DomainLayer,page:DomainPage)->DomainLayer? {
         guard let pixels=page.rasterPixels else{return nil}
         var local=layer;local.transform=nil;local.opacity=1;local.visible=true

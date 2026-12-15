@@ -2,6 +2,28 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E4 brushes and painting
+
+**New in this build**
+- Truer Procreate brushes: flow now imports (current brushes store it under a new name, so every brush came in at full flow), grain depth imports from current brushes, opacity stays between the brush's minimum and maximum, and shapes stamped several times in one spot keep their strength. Flat nibs with a fixed angle, such as Parallel Clean Tilt, are no longer turned an extra quarter.
+- Import report: after importing a Procreate set, the message lists the settings Grimoire does not reproduce yet and how many brushes use each. Brush Studio > Properties > Not carried over explains each one for the open brush.
+- Hover shows the brush tip: holding Apple Pencil above the page shows the tip itself, filled with the ink and turned as the nib will be, for brushes with a shaped tip and for flat-nib vector ink.
+- Flat-nib vector ink: in Brush Studio > Properties, Rendering method > Solid vector approximation now keeps a flat nib (parallel and broad-edge pens) as sharp outlines that turn with the Pencil, thick across the nib and a hairline along it.
+- Vector ink erases as you move instead of when you lift the Pencil.
+- Fill on any layer: a layer's menu > Fill… fills the area you tap with the current colour, sampling that layer or all visible layers, with Grow to tuck the fill under line edges, placed above or beneath the layer.
+- Colour adjustments for any layer: a layer's menu > Adjust colours… has hue, saturation, brightness, contrast, exposure, curves (shadows, midtones, highlights), a two-colour gradient map with strength, blur and sharpen. Ink and vector layers become an image when applied; Undo restores them.
+
+**Known limits**
+- Not reproduced from Procreate yet: brush blend modes, wet mixing (an approximation is in Brush Studio > Wet mixing), grain brightness, contrast and blend mode, intense glaze and blending rendering, touch tapers, and colour dynamics.
+- Brushes saved in Grimoire before this build keep their old settings; Brush Studio > Restore original settings reimports them. Brushes used straight from an imported set update by themselves.
+- Vector flat nibs have no grain or taper and erase as round ink.
+
+**Please check on iPad**
+- Parallel Clean Tilt: write the same word as in Procreate and compare thick and thin strokes; then switch it to Solid vector approximation and compare again.
+- Hover over the page with Parallel Clean Tilt and turn the Pencil.
+- Erase vector ink and watch it go as you move.
+- Fill an enclosed shape on an ink layer sampling all visible layers, then try a gradient map on a drawing layer.
+
 ## 0.2.0 · E3 layouts and windows
 
 **New in this build**

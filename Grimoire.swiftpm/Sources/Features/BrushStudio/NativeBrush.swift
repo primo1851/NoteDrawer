@@ -52,7 +52,28 @@ struct NativeBrush: Codable, Identifiable, Equatable {
     var renderingMethod:BrushRenderingMethod? = nil
     var isImportedEraser: Bool { sourceProperties?["kritaTool"] == "eraser" }
     var isImportedSmudger: Bool { sourceProperties?["kritaTool"] == "smudge" }
-    var vectorProfile:VectorBrushProfile {VectorBrushProfile(name:name,size:settings.size,opacity:settings.opacity,pressureGamma:settings.advanced?.pressureGamma ?? 1,response:settings.sizeResponse,pressureEnabled:settings.pressure,curve:settings.advanced?.pressureSizeCurve)}
+    var vectorProfile:VectorBrushProfile {var p=VectorBrushProfile(name:name,size:settings.size,opacity:settings.opacity,pressureGamma:settings.advanced?.pressureGamma ?? 1,response:settings.sizeResponse,pressureEnabled:settings.pressure,curve:settings.advanced?.pressureSizeCurve);p.nib=vectorNib;return p}
+    /// A long, thin tip becomes a flat vector nib with the same angle and Pencil following.
+    var vectorNib:VectorNib? {
+        let advanced=settings.advanced
+        let turns=advanced?.shapeAzimuth == true
+        guard turns || advanced?.fixedTipAngle != nil, let extent=Self.tipExtent(shape, invert:settings.invert) else{return nil}
+        return VectorNib.fromTip(width:extent.width,height:extent.height,offset:advanced?.fixedTipAngle ?? 0,followsAzimuth:turns)
+    }
+    static func tipExtent(_ data:Data, invert:Bool)->CGSize? {
+        guard let image=UIImage(data:data)?.cgImage else{return nil}
+        let w=min(512,image.width),h=min(512,image.height)
+        var pixels=[UInt8](repeating:0,count:w*h)
+        let drawn=pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let c=CGContext(data:buffer.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue) else{return false}
+            c.draw(image,in:CGRect(x:0,y:0,width:w,height:h));return true
+        }
+        guard drawn else{return nil}
+        var minX=w,maxX = -1,minY=h,maxY = -1
+        for y in 0..<h { for x in 0..<w where (invert ? 255-Int(pixels[y*w+x]) : Int(pixels[y*w+x])) >= 128 { minX=min(minX,x);maxX=max(maxX,x);minY=min(minY,y);maxY=max(maxY,y) } }
+        guard maxX>=minX,maxY>=minY else{return nil}
+        return CGSize(width:CGFloat(maxX-minX+1),height:CGFloat(maxY-minY+1))
+    }
     var sizeRange: BrushControlRange {
         BrushControlRange(minimum: sourceProperties?["minSize"].flatMap(Double.init), maximum: sourceProperties?["maxSize"].flatMap(Double.init))
     }

@@ -3055,3 +3055,84 @@ func fillHelpersTest() {
     print("PASS: fill masks grow under line edges and composite over existing paint")
 }
 fillHelpersTest()
+
+func vectorNibTest() {
+    // A tall, thin tip turned a quarter back lies flat; round tips are not nibs.
+    let nib = VectorNib.fromTip(width: 12, height: 266, offset: -Double.pi / 2, followsAzimuth: true)!
+    precondition(abs(nib.angle) < 1e-12 && nib.followsAzimuth && abs(nib.thickness - 12.0 / 266) < 1e-12 && nib.valid)
+    precondition(VectorNib.fromTip(width: 200, height: 180, offset: 0, followsAzimuth: true) == nil)
+    precondition(VectorNib.fromTip(width: 0, height: 10, offset: 0, followsAzimuth: false) == nil)
+    precondition(abs(nib.direction(azimuth: 0.5) - 0.5) < 1e-12)
+    precondition(!VectorNib(angle: 0, followsAzimuth: false, thickness: 0).valid)
+    let flat = VectorNib(angle: 0, followsAzimuth: false, thickness: 0.05)
+    func extent(_ samples: [VectorInkSample]) -> (Double, Double, Int) {
+        var minY = Double.infinity, maxY = -Double.infinity, minX = Double.infinity, maxX = -Double.infinity, count = 0
+        flat.polygons(samples) { q in
+            count += 1
+            var area = 0.0
+            for (a, b) in zip(q, q.dropFirst() + [q[0]]) { area += a.x * b.y - b.x * a.y }
+            precondition(area > 0, "every polygon winds the same way")
+            for p in q { minX = min(minX, p.x); maxX = max(maxX, p.x); minY = min(minY, p.y); maxY = max(maxY, p.y) }
+        }
+        return (maxX - minX, maxY - minY, count)
+    }
+    // Moving across a horizontal nib paints its full width; moving along it leaves a hairline.
+    let down = extent((0...10).map { VectorInkSample(x: 50, y: Double($0) * 10, radius: 10) })
+    precondition(abs(down.0 - 20) < 1e-9 && down.1 > 100 && down.2 == 11 + 10)
+    let across = extent((0...10).map { VectorInkSample(x: Double($0) * 10, y: 50, radius: 10) })
+    precondition(abs(across.1 - 1) < 1e-9 && across.2 == 11, "swept area along the nib is empty and skipped")
+    // A stroke following the Pencil turns the nib with each sample's azimuth.
+    let turning = VectorNib(angle: 0, followsAzimuth: true, thickness: 0.05)
+    var tall = 0.0
+    turning.polygons([VectorInkSample(x: 0, y: 0, radius: 10, azimuth: Double.pi / 2)]) { q in tall = (q.map(\.y).max() ?? 0) - (q.map(\.y).min() ?? 0) }
+    precondition(abs(tall - 20) < 1e-9)
+    // Strokes keep the nib through encoding, invalid nibs are refused, and SVG has no round joins.
+    var profile = VectorBrushProfile(name: "Parallel", size: 12, opacity: 1, pressureGamma: 1, response: 0.05, pressureEnabled: true, curve: nil)
+    profile.nib = flat
+    let stroke = VectorInkStroke(samples: (0...5).map { VectorInkSample(x: 10, y: 10 + Double($0) * 5, radius: 6) }, rgba: [0, 0, 0, 1], brushProfile: profile)
+    precondition(stroke.valid)
+    var bad = stroke; bad.brushProfile?.nib?.thickness = 2
+    precondition(!bad.valid)
+    let data = try! JSONEncoder().encode(VectorInkArtwork(strokes: [stroke]))
+    precondition(try! VectorInkArtwork.decode(data).strokes[0].brushProfile?.nib == flat)
+    let old = try! JSONDecoder().decode(VectorBrushProfile.self, from: Data(#"{"name":"Pen","size":3,"opacity":1,"pressureGamma":1,"response":1,"pressureEnabled":true}"#.utf8))
+    precondition(old.nib == nil)
+    print("PASS: flat vector nibs sweep full width across the nib, a hairline along it, and turn with the Pencil")
+}
+vectorNibTest()
+
+func liveEraseTest() {
+    let a = VectorInkStroke(samples: (0...10).map { VectorInkSample(x: Double($0) * 10, y: 10, radius: 2) }, rgba: [0, 0, 0, 1])
+    let b = VectorInkStroke(samples: (0...10).map { VectorInkSample(x: Double($0) * 10, y: 80, radius: 2) }, rgba: [0, 0, 0, 1])
+    var art = VectorInkArtwork(strokes: [a, b])
+    // Applying an eraser path a segment at a time matches applying it whole, and names what changed.
+    let path = [LassoPoint(x: 50, y: 0), LassoPoint(x: 50, y: 20), LassoPoint(x: 52, y: 40)]
+    var whole = art; let wholeHit = whole.erase(path: path, radius: 3)
+    var hits = Set<UUID>()
+    for i in path.indices { hits.formUnion(art.erase(path: Array(path[max(0, i - 1)...i]), radius: 3)) }
+    precondition(wholeHit == [a.id] && hits == [a.id])
+    precondition(art.strokes.count == whole.strokes.count && art.strokes.count == 3)
+    precondition(art.strokes.map { $0.samples.count } == whole.strokes.map { $0.samples.count })
+    precondition(art.erase(path: [LassoPoint(x: 500, y: 500)], radius: 3).isEmpty)
+    print("PASS: vector erasing applies while the Pencil moves and reports only the strokes it cut")
+}
+liveEraseTest()
+
+func colorAdjustmentTest() {
+    let neutral = ColorAdjustment()
+    precondition(!neutral.changed && !neutral.curved)
+    precondition(neutral.curvePoints.map { $0.y } == [0, 0.25, 0.5, 0.75, 1])
+    var off = neutral; off.gradientStrength = 0.4
+    precondition(!off.changed, "a strength with the gradient map off changes nothing")
+    off.gradientMap = true
+    precondition(off.changed)
+    var lifted = neutral; lifted.shadows = 0.5
+    precondition(lifted.curved && lifted.changed && lifted.curvePoints[0].y == 0.2 && lifted.curvePoints[4].y == 1)
+    var crushed = neutral; crushed.highlights = -0.5; crushed.shadows = 0.5
+    let ys = crushed.curvePoints.map { $0.y }
+    precondition(zip(ys, ys.dropFirst()).allSatisfy { $0 <= $1 } && ys.allSatisfy { (0...1).contains($0) })
+    var hue = neutral; hue.hue = 30
+    precondition(hue.changed && !hue.curved)
+    print("PASS: colour adjustments are neutral by default and curves keep tones in order")
+}
+colorAdjustmentTest()

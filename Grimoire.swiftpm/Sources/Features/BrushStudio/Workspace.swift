@@ -19,6 +19,12 @@ struct BrushWorkspace: View {
     @State private var textured = true; @State private var pressure = true; @State private var pressureOpacity = true; @State private var roll = true; @State private var moving = false; @State private var invert = false; @State private var reset = 0
     private var archiveProperties: [String: String]? { native?.sourceProperties ?? (zip != nil ? brush.properties : nil) }
     private var vectorMode: Bool { allowsVector && renderingMethod == .solidVector }
+    private var vectorNibNote: String {
+        let flat = (try? snapshot())?.vectorNib != nil
+        return (flat ? "Vector mode draws this flat nib as sharp outlines that turn with the Pencil as the brush does."
+                     : "Vector mode draws round, pressure-sensitive outlines.")
+            + " Texture, wet mixing, taper and per-stamp effects are not applied; the original settings are kept."
+    }
 
     // MARK: Drawing pad
 
@@ -320,7 +326,7 @@ struct BrushWorkspace: View {
                         Text("Solid vector approximation").tag(BrushRenderingMethod.solidVector)
                     }.onChange(of: renderingMethod) { _, _ in reset += 1 }
                     if renderingMethod == .solidVector {
-                        Text("Vector mode draws round, pressure-sensitive outlines. Texture, wet mixing, taper and per-stamp effects are not applied; the original settings are kept.")
+                        Text(vectorNibNote)
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }

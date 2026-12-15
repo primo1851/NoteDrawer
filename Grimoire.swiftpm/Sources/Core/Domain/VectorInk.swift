@@ -20,7 +20,7 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
     var handles:[Int:InkHandles]? = nil
     var brushProfile:VectorBrushProfile? = nil
     var spreadStrokeID: UUID? = nil
-    var valid:Bool{!samples.isEmpty && samples.count<=200000 && samples.allSatisfy(\.valid) && (handles?.allSatisfy{(0..<max(0,samples.count-1)).contains($0.key) && $0.value.valid} ?? true) && rgba.count==4 && rgba.allSatisfy{$0.isFinite && (0...1).contains($0)}}
+    var valid:Bool{!samples.isEmpty && samples.count<=200000 && samples.allSatisfy(\.valid) && (handles?.allSatisfy{(0..<max(0,samples.count-1)).contains($0.key) && $0.value.valid} ?? true) && rgba.count==4 && rgba.allSatisfy{$0.isFinite && (0...1).contains($0)} && (brushProfile?.nib?.valid ?? true)}
     // Each swept segment is an oriented quadrilateral; round sample discs close joins.
     // All subpaths use matching winding so overlap is filled once, not accumulated.
     func quads(_ visit:([LassoPoint])->Void) { Self.quads(renderedSamples, visit) }
@@ -86,8 +86,11 @@ struct VectorInkArtwork: Codable, Equatable {
     }
     // Erase a swept circular region by splitting centerline samples. Approximate
     // partial stroke erasure; never flatten the source to pixels.
-    mutating func erase(path:[LassoPoint],radius:Double) {
-        guard !path.isEmpty,radius.isFinite,radius>0,path.allSatisfy(\.finite) else{return}
+    /// Returns the ids of strokes that were cut or removed; the first piece of a cut stroke keeps its id.
+    @discardableResult
+    mutating func erase(path:[LassoPoint],radius:Double) -> Set<UUID> {
+        guard !path.isEmpty,radius.isFinite,radius>0,path.allSatisfy(\.finite) else{return []}
+        var hitIDs=Set<UUID>()
         func hit(_ s:VectorInkSample)->Bool {
             let reach=radius+s.radius
             if path.count==1{return hypot(s.x-path[0].x,s.y-path[0].y)<=reach}
@@ -110,7 +113,7 @@ struct VectorInkArtwork: Codable, Equatable {
                 let steps=max(1,Int(min(4096,ceil(hypot(b.x-a.x,b.y-a.y)/max(0.25,min(2,radius/3))))))
                 for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps)))}
             }
-            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]}
+            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id)
             return runs.enumerated().flatMap{ index,points in
                 // Cap the payload of unusually large imported strokes.
                 stride(from:0,to:points.count,by:199999).map{ start in
@@ -118,6 +121,7 @@ struct VectorInkArtwork: Codable, Equatable {
                 }
             }
         }
+        return hitIDs
     }
 }
 extension DomainLayer {
@@ -153,8 +157,10 @@ enum VectorInkSVG {
                 out += "<g\(clip) opacity=\"\(n(l.opacity))\" transform=\"translate(\(n(cx+t.x)) \(n(cy+t.y))) rotate(\(n(t.rotation))) scale(\(n(t.scale))) translate(\(n(-cx)) \(n(-cy)))\">\n"
             for stroke in a.strokes {
                 let rendered=stroke.renderedSamples
-                var d="";VectorInkStroke.quads(rendered){q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}
-                for s in VectorInkStroke.joinDiscs(rendered).map({ rendered[$0] }) {let r=n(s.radius),y=n(s.y),right=n(s.x+s.radius),left=n(s.x-s.radius);d += "M \(right) \(y) A \(r) \(r) 0 1 1 \(left) \(y) A \(r) \(r) 0 1 1 \(right) \(y) Z "}
+                var d=""
+                if let nib=stroke.brushProfile?.nib {nib.polygons(rendered){q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}}
+                else {VectorInkStroke.quads(rendered){q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}}
+                for s in (stroke.brushProfile?.nib == nil ? VectorInkStroke.joinDiscs(rendered) : []).map({ rendered[$0] }) {let r=n(s.radius),y=n(s.y),right=n(s.x+s.radius),left=n(s.x-s.radius);d += "M \(right) \(y) A \(r) \(r) 0 1 1 \(left) \(y) A \(r) \(r) 0 1 1 \(right) \(y) Z "}
                 let rgb=stroke.rgba.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")
                 out += "<path id=\"stroke-\(stroke.id.uuidString)\" fill=\"rgb(\(rgb))\" fill-opacity=\"\(n(stroke.rgba[3]))\" fill-rule=\"nonzero\" d=\"\(d)\"/>\n";count += 1
             };out += "</g>\n"

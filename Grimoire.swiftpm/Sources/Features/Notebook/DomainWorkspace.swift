@@ -744,6 +744,7 @@ struct DomainWorkspace: View {
     @State private var pixelMode=false
     @State private var pixelSource:UIImage?
     @State private var adjustmentLayer: DomainLayer?
+    @State private var adjustmentOriginal: DomainLayer?
     @State private var fillReference: DomainLayer?
     @State private var maskEditor:DomainLayer?
     @State private var lassoRegion:LassoRegion?
@@ -2662,19 +2663,27 @@ struct DomainWorkspace: View {
                     }
                 }
             }
-            .sheet(item: $adjustmentLayer) { original in
-                ImageAdjustmentPanel(layer: original) { data in
+            .sheet(item: $adjustmentLayer) { target in
+                let original = adjustmentOriginal ?? target
+                ImageAdjustmentPanel(layer: target, convertsLayer: original.kind != .image) { data in
                     guard LayerTree.find(page.layers, original.id) == original else { return }
-                    updateLayer(original.id) { $0.payload = data }
+                    if original.kind == .image {
+                        updateLayer(original.id) { $0.payload = data }
+                    } else {
+                        var flat = target
+                        flat.payload = data
+                        edit { p in LayerTree.edit(&p.layers, original.id) { $0 = flat } }
+                        selected = original.id
+                    }
                 }
             }
             .sheet(item: $fillReference) { reference in
-                ReferenceFillPanel(page: page, reference: reference, ink: inkColor) { data in
+                ReferenceFillPanel(page: page, reference: reference, ink: inkColor) { data, above in
                     guard LayerTree.find(page.layers, reference.id) == reference else { return }
                     let fill = DomainLayer(name: reference.name + " fill", kind: .image, payload: data)
                     edit { page in
                         LayerTree.siblings(&page.layers, reference.id) { siblings, index in
-                            siblings.insert(fill, at: index)
+                            siblings.insert(fill, at: above ? index + 1 : index)
                         }
                     }
                     selected = fill.id
@@ -4450,6 +4459,16 @@ struct DomainWorkspace: View {
     func layerIcon(_ kind:DomainLayerKind)->String {
         switch kind {case .vectorInk:return "pencil.line";case .raster:return "paintbrush.pointed";case .ink:return "pencil.line";case .image:return "photo";case .text:return "textformat";case .geometry:return "square.on.circle";case .vector:return "scribble";case .group:return "folder"}
     }
+    /// Image layers are adjusted in place; ink and vector layers are flattened first, at page resolution.
+    private func adjustColours(_ layer: DomainLayer) {
+        adjustmentOriginal = layer
+        if layer.kind == .image { adjustmentLayer = layer; return }
+        guard let flat = LayerEffectRendering.flatten(layer, page: page) else {
+            layerActionMessage = "This layer could not be prepared for colour adjustment."
+            return
+        }
+        adjustmentLayer = flat
+    }
     private func flattenLayer(_ id:UUID){
         guard let original=LayerTree.find(page.layers,id),original.assetID == nil,let flat=LayerEffectRendering.flatten(original,page:page) else{layerActionMessage="Flattening failed. Original artwork was not changed.";return}
         edit{p in LayerTree.edit(&p.layers,id){$0=flat}};selected=id;soloLayer=nil;clearLasso()
@@ -4623,13 +4642,13 @@ struct DomainWorkspace: View {
                     selected = layer.id
                     layerDetails = true
                 }
-                if layer.kind == .image && layer.assetID == nil {
-                    Button("Adjust image", systemImage: "slider.horizontal.3") { adjustmentLayer = layer }
+                if layer.assetID == nil && layer.kind != .group && layer.kind != .text {
+                    Button("Adjust colours…", systemImage: "camera.filters") { adjustColours(layer) }
                 }
                 Divider()
-                Button("Fill beneath using this reference", systemImage: "drop.fill") {
+                Button("Fill…", systemImage: "drop.fill") {
                     fillReference = layer
-                }.disabled(!layer.visible || layer.clippedToBelow == true)
+                }.disabled(!layer.visible || layer.clippedToBelow == true || layer.kind == .group)
                 Button("Paint mask", systemImage: "rectangle.inset.filled") {
                     selected = layer.id
                     maskEditor = layer

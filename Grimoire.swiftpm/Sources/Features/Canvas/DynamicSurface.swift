@@ -2,6 +2,7 @@ import UIKit
 import UIKit.UIGestureRecognizerSubclass
 import PencilKit
 import MetalKit
+import CoreImage
 
 struct CanvasObjectFocus: Equatable {
     let request = UUID()
@@ -269,12 +270,14 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         guard paper.bounds.width > 0, paper.bounds.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        let ringWasHidden = hoverRing.isHidden
+        let ringWasHidden = hoverRing.isHidden, tipWasHidden = hoverTip.isHidden
         hoverRing.isHidden = true
+        hoverTip.isHidden = true
         let image = UIGraphicsImageRenderer(bounds: paper.bounds, format: format).image { _ in
             _ = paper.drawHierarchy(in: paper.bounds, afterScreenUpdates: false)
         }
         hoverRing.isHidden = ringWasHidden
+        hoverTip.isHidden = tipWasHidden
         return image.cgImage
     }
     @objc private func colorHeld(_ g: UILongPressGestureRecognizer) {
@@ -325,15 +328,59 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     @objc private func undoTapped(){undoAction();Haptics.tap()}
     @objc private func redoTapped(){redoAction();Haptics.tap()}
     @objc private func pickTapped(_ recognizer:UITapGestureRecognizer){let p=recognizer.location(in:paper);guard paper.bounds.contains(p),paper.bounds.width>0,paper.bounds.height>0 else{return};pickAction(CGPoint(x:p.x/paper.bounds.width,y:p.y/paper.bounds.height))}
-    private func hideCursor(){CATransaction.begin();CATransaction.setDisableActions(true);hoverRing.isHidden=true;CATransaction.commit()}
+    private func hideCursor(){CATransaction.begin();CATransaction.setDisableActions(true);hoverRing.isHidden=true;hoverTip.isHidden=true;CATransaction.commit()}
     private var showsNibDirection = true
     private var tipOffset: CGFloat = 0
     private var tipUsesAzimuth = false
+    /// Hover shows the brush's own tip, filled with the ink and turned as the nib will be,
+    /// for brushes with a shaped tip and for flat-nib vector ink.
+    private let hoverTip = CALayer()
+    private let hoverTipMask = CALayer()
+    private var hoverTipShape: Data?
+    private var hoverNib: VectorNib?
+    private var hoverInk = UIColor.black
+    private var hoverUsesRoll = false
+    private static let tipContext = CIContext()
+    private static func tipMask(_ data: Data, invert: Bool) -> CGImage? {
+        guard var image = CIImage(data: data) else { return nil }
+        if invert { image = image.applyingFilter("CIColorInvert") }
+        image = image.applyingFilter("CIMaskToAlpha")
+        return tipContext.createCGImage(image, from: image.extent)
+    }
+    private func configureHoverTip(page p: DomainPage, selected: UUID?, brush: NativeBrush?, ink: UIColor, erasing: Bool) {
+        hoverInk = ink
+        hoverUsesRoll = brush?.settings.roll == true
+        let layer = LayerTree.find(p.layers, selected)
+        let nib = layer?.kind == .vectorInk && !erasing ? layer?.vectorBrushProfile?.nib : nil
+        hoverNib = nib
+        if let nib { tipOffset = CGFloat(nib.angle); tipUsesAzimuth = nib.followsAzimuth }
+        let shape = erasing || nib != nil ? nil : brush?.shape
+        if shape != hoverTipShape {
+            hoverTipShape = shape
+            hoverTipMask.contents = shape.flatMap { Self.tipMask($0, invert: brush?.settings.invert == true) }
+        }
+    }
 
     private func drawCursor(at p: CGPoint, roll: CGFloat?, azimuth: CGFloat) {
         guard paper.bounds.contains(p) else {hideCursor();return}
         let diameter=max(2/max(scale,0.08),hoverSize)
         CATransaction.begin();CATransaction.setDisableActions(true)
+        if showsNibDirection, hoverNib != nil || (hoverTipShape != nil && hoverTipMask.contents != nil) {
+            let turn = tipOffset + (tipUsesAzimuth ? azimuth : 0) + (hoverNib == nil && hoverUsesRoll ? roll ?? 0 : 0)
+            let thickness = hoverNib.map { max(1.5 / max(scale, 0.08), diameter * CGFloat($0.thickness)) } ?? diameter
+            hoverTip.mask = hoverNib == nil ? hoverTipMask : nil
+            hoverTip.setAffineTransform(.identity)
+            hoverTip.bounds = CGRect(x: 0, y: 0, width: diameter, height: thickness)
+            hoverTipMask.frame = hoverTip.bounds
+            hoverTip.position = p
+            hoverTip.setAffineTransform(CGAffineTransform(rotationAngle: turn))
+            hoverTip.backgroundColor = hoverInk.withAlphaComponent(0.6).cgColor
+            hoverTip.isHidden = false
+            hoverRing.isHidden = true
+            CATransaction.commit()
+            return
+        }
+        hoverTip.isHidden = true
         let outline = UIBezierPath(ovalIn: CGRect(x: p.x - diameter/2, y: p.y - diameter/2,
                                                   width: diameter, height: diameter))
         if showsNibDirection, let roll {
@@ -606,6 +653,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         hoverGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];hoverGesture.cancelsTouchesInView=false;hoverGesture.delaysTouchesBegan=false;hoverGesture.delaysTouchesEnded=false;hoverGesture.delegate=self;addGestureRecognizer(hoverGesture)
         contactObserver.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];contactObserver.cancelsTouchesInView=false;contactObserver.delaysTouchesBegan=false;contactObserver.delaysTouchesEnded=false;contactObserver.delegate=self;contactObserver.contact={[weak self] point in self?.contactChanged(point)};contactObserver.motion={ speed, pressure in WritingSound.shared.writing(speed: speed, pressure: pressure) };addGestureRecognizer(contactObserver)
         hoverRing.strokeColor=UIColor.darkGray.cgColor;hoverRing.fillColor=nil;hoverRing.zPosition=11000;hoverRing.isHidden=true;paper.layer.addSublayer(hoverRing)
+        hoverTip.zPosition=10999;hoverTip.isHidden=true;hoverTip.mask=hoverTipMask;paper.layer.addSublayer(hoverTip)
         let pencil=UIPencilInteraction();pencil.delegate=self;addInteraction(pencil)
         moveGesture.minimumNumberOfTouches=1;moveGesture.maximumNumberOfTouches=1;moveGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue),NSNumber(value:UITouch.TouchType.pencil.rawValue)];moveGesture.isEnabled=false;addGestureRecognizer(moveGesture)
         lassoGesture.maximumNumberOfTouches=1;lassoGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];lassoGesture.isEnabled=false;addGestureRecognizer(lassoGesture)
@@ -640,6 +688,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         configureHighlightErasing(page: p, erasing: eraseInk, diameter: liveSize)
         tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
         tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
+        configureHoverTip(page: p, selected: selected, brush: liveBrush, ink: liveColor, erasing: eraseInk || smudgeInk)
         tapAction=onTap;squeezeAction=onSqueeze;transformAction=onTransform;moveGesture.isEnabled=transforming;transformID=selected; if !movingLayer {transformValue=LayerTree.find(p.layers,selected)?.transform ?? LayerTransform()};callback=changed; loading=true; defer { loading=false }
         let resized = pageID == p.id && paper.bounds.size != CGSize(width: CGFloat(p.width), height: CGFloat(p.height))
         let oldHeight = paper.bounds.height
