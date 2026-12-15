@@ -749,6 +749,73 @@ do {
     print("PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom")
 }
 do {
+    // Ribbon bookmark and paper finish are notebook properties with undo.
+    var doc = DomainDocument(); doc.pages.append(DomainPage()); doc.pages.append(DomainPage())
+    var history = try DomainHistory(document: doc)
+    let marked = doc.pages[1].id
+    try history.execute([.setRibbon(marked)])
+    precondition(history.document.ribbonPageID == marked && history.canUndo)
+    history.undo(); precondition(history.document.ribbonPageID == nil)
+    history.redo(); precondition(history.document.ribbonPageID == marked)
+    do { try history.execute([.setRibbon(UUID())]); preconditionFailure("ribbon on a missing page") } catch DomainError.missing {}
+    try history.execute([.removePage(marked)]); precondition(history.document.ribbonPageID == nil)
+    history.undo(); precondition(history.document.ribbonPageID == marked)
+    try history.execute([.setPaperFinish("Kraft")])
+    precondition(history.document.paperFinish == "Kraft" && history.document.pages.allSatisfy { $0.paperFinish == "Kraft" })
+    try history.execute([.addPage(DomainPage())]); precondition(history.document.pages.last?.paperFinish == "Kraft")
+    var ownPaper = DomainPage(); ownPaper.paperFinish = "Laid"
+    try history.execute([.insertPage(ownPaper, after: history.document.pages[0].id)])
+    precondition(history.document.pages[1].paperFinish == "Laid")
+    try history.execute([.setPaperFinish("Smooth")])
+    precondition(history.document.paperFinish == nil && history.document.pages.allSatisfy { $0.paperFinish == nil })
+    history.undo(); precondition(history.document.pages.contains { $0.paperFinish == "Laid" })
+    history.redo()
+    precondition(PaperFinish(stored: nil) == .smooth && PaperFinish(stored: "Laid") == .laid && PaperFinish(stored: "Velvet") == .smooth)
+    var legacy = try JSONSerialization.jsonObject(with: JSONEncoder().encode(DomainDocument())) as! [String: Any]
+    legacy["ribbonPageID"] = nil; legacy["paperFinish"] = nil
+    let decoded = try JSONDecoder().decode(DomainDocument.self, from: JSONSerialization.data(withJSONObject: legacy))
+    precondition(decoded.ribbonPageID == nil && decoded.paperFinish == nil)
+    var finished = history.document; finished.paperFinish = "Laid"
+    let roundTrip = try JSONDecoder().decode(DomainDocument.self, from: JSONEncoder().encode(finished))
+    precondition(roundTrip.paperFinish == "Laid" && roundTrip.ribbonPageID == marked)
+
+    // Paper grain: deterministic, gentle, and coarser for rougher papers.
+    func variance(_ values: [Float]) -> Double {
+        let mean = values.reduce(0.0) { $0 + Double($1) } / Double(values.count)
+        return values.reduce(0.0) { $0 + (Double($1) - mean) * (Double($1) - mean) } / Double(values.count)
+    }
+    for finish in PaperFinish.allCases {
+        let tile = PaperGrain.tile(finish, size: 64)
+        precondition(tile.count == 64 * 64 && tile == PaperGrain.tile(finish, size: 64))
+        let mean = tile.reduce(0.0) { $0 + Double($1) } / Double(tile.count)
+        precondition(mean > 0.95 && mean < 1.02 && tile.allSatisfy { $0 >= 0.86 && $0 <= 1.08 })
+    }
+    precondition(variance(PaperGrain.tile(.smooth, size: 64)) < variance(PaperGrain.tile(.kraft, size: 64)))
+    precondition(PaperGrain.tile(.cotton, size: 64) != PaperGrain.tile(.kraft, size: 64))
+
+    // Page curl: the page is conserved, the flap mirrors what lifted, the sheet never stretches.
+    let w = 600.0, h = 800.0
+    let flat = PageCurl.shape(width: w, height: h, corner: .bottomRight, pointer: PageCurl.Point(x: w, y: h))
+    precondition(flat.revealed.isEmpty && abs(PageCurl.area(flat.kept) - w * h) < 1e-6)
+    let pointer = PageCurl.Point(x: 360, y: 700)
+    let lifted = PageCurl.shape(width: w, height: h, corner: .bottomRight, pointer: pointer)
+    precondition(abs(PageCurl.area(lifted.kept) + PageCurl.area(lifted.revealed) - w * h) < 1e-3)
+    precondition(abs(PageCurl.area(lifted.flap) - PageCurl.area(lifted.revealed)) < 1e-3 && PageCurl.area(lifted.revealed) > 0)
+    precondition(lifted.flap.contains { abs($0.x - pointer.x) < 1e-6 && abs($0.y - pointer.y) < 1e-6 })
+    precondition(lifted.foldStart != nil && lifted.foldEnd != nil)
+    let back = PageCurl.shape(width: w, height: h, corner: .topLeft, pointer: PageCurl.Point(x: 200, y: 90))
+    precondition(PageCurl.area(back.revealed) > 0 && abs(PageCurl.area(back.kept) + PageCurl.area(back.revealed) - w * h) < 1e-3)
+    let far = PageCurl.clamp(PageCurl.Point(x: -5 * w, y: h), corner: .bottomRight, width: w, height: h)
+    precondition(hypot(far.x - 0, far.y - h) <= w + 1e-6 && hypot(far.x, far.y) <= hypot(w, h) + 1e-6)
+    let near = PageCurl.clamp(pointer, corner: .bottomRight, width: w, height: h)
+    precondition(near == pointer)
+    precondition(PageCurl.progress(PageCurl.Point(x: w, y: h), corner: .bottomRight, width: w) == 0)
+    precondition(abs(PageCurl.progress(PageCurl.Point(x: 0, y: h), corner: .bottomRight, width: w) - 0.5) < 1e-9)
+    precondition(PageCurl.progress(PageCurl.Point(x: -w, y: h), corner: .bottomRight, width: w) == 1)
+    precondition(abs(PageCurl.progress(PageCurl.Point(x: w, y: 0), corner: .topLeft, width: w) - 0.5) < 1e-9)
+    print("PASS: ribbon bookmark and paper finish with undo, seamless paper grain and page-curl geometry")
+}
+do {
     var book = DomainDocument(); book.title = "Herbal"
     book.pages = (0..<5).map { index in var page = DomainPage(); page.name = "Leaf \(index)"; return page }
     func at(_ index: Int) -> PageAddress { PageAddress(notebookID: book.id, pageID: book.pages[index].id) }

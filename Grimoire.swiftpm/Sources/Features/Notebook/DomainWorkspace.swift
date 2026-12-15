@@ -417,6 +417,9 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.smudge.opacity") private var smudgeOpacity=0.65
     @AppStorage("grimoire.gestures.undo") private var touchUndo=true
     @AppStorage("grimoire.gestures.holdPick") private var holdToPickColor = true
+    @AppStorage("grimoire.touch.palmGuard") private var palmGuard = true
+    @AppStorage("grimoire.touch.fingerPages") private var fingerPages = true
+    @AppStorage("grimoire.ribbon.visible") private var showRibbon = true
     @AppStorage("grimoire.haptics") private var hapticsEnabled = true
     @AppStorage("grimoire.responsiveStrokeTracking") private var limitStrokeLag=true
     @AppStorage("grimoire.hover.outline") private var hoverOutline=true
@@ -1797,6 +1800,8 @@ struct DomainWorkspace: View {
             advanceWriting = nil
         }
 
+        let single = !embedded && !partner && !writingMode
+        let neighbors = neighborPages(of: entry.id)
         let saveTransform: (UUID, LayerTransform) -> Void = { id, transform in
             guard model.document.id == documentID,
                   var updated = model.document.pages.first(where: { $0.id == entry.id }),
@@ -1857,6 +1862,18 @@ struct DomainWorkspace: View {
                 guard model.document.id == documentID else { return }
                 inkColor = Color(uiColor: color)
                 rememberColor()
+            },
+            palmGuard: palmGuard,
+            fingerMovesPage: single && fingerPages,
+            neighbors: neighbors,
+            onTurnPage: { offset in
+                guard model.document.id == documentID else { return }
+                turnPage(from: entry.id, by: offset)
+            },
+            ribbon: single && showRibbon ? ribbonPlacement(on: entry.id) : nil,
+            onRibbon: { action in
+                guard model.document.id == documentID else { return }
+                handleRibbon(action, on: entry.id)
             },
             changed: saveArtwork
         ).id(entry.id)
@@ -1937,6 +1954,48 @@ struct DomainWorkspace: View {
                     statusAlert = true
                 }
             }
+    }
+
+    // MARK: Ribbon bookmark and page turns
+
+    private func neighborPages(of id: UUID) -> (previous: DomainPage?, next: DomainPage?) {
+        let pages = model.document.pages
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return (nil, nil) }
+        let previous: DomainPage? = index > 0 ? pages[index - 1] : nil
+        let next: DomainPage? = index + 1 < pages.count ? pages[index + 1] : nil
+        return (previous, next)
+    }
+
+    private func turnPage(from id: UUID, by offset: Int) {
+        let pages = model.document.pages
+        guard let index = pages.firstIndex(where: { $0.id == id }), pages.indices.contains(index + offset) else { return }
+        selectPage(pages[index + offset].id)
+    }
+
+    private func ribbonPlacement(on id: UUID) -> RibbonView.Placement {
+        guard let marked = model.document.ribbonPageID,
+              model.document.pages.contains(where: { $0.id == marked }) else { return .loose }
+        return marked == id ? .here : .elsewhere
+    }
+
+    private func handleRibbon(_ action: RibbonView.Action, on id: UUID) {
+        guard model.document.pages.contains(where: { $0.id == id }) else { return }
+        switch action {
+        case .goToMarked:
+            guard let marked = model.document.ribbonPageID, marked != page.id else { return }
+            Haptics.tap()
+            selectPage(marked)
+        case .placeHere:
+            let previous = model.document.ribbonPageID
+            model.execute([.setRibbon(id)])
+            Haptics.selection()
+            showToast("Ribbon marks this page", symbol: "bookmark.fill", undo: {
+                model.execute([.setRibbon(previous.flatMap { old in model.document.pages.contains { $0.id == old } ? old : nil })])
+            })
+        case .remove:
+            model.execute([.setRibbon(nil)])
+            Haptics.selection()
+        }
     }
 
     private func showToast(_ text: String, symbol: String, undo: (() -> Void)? = nil) {
@@ -2660,6 +2719,15 @@ struct DomainWorkspace: View {
         // Page
         list.append(PaletteCommand("page.add", "Add page", section: "Page", symbol: "plus", shortcut: "⇧⌘N", keywords: ["new page"]) { newPage() })
         list.append(PaletteCommand("page.template", "Add page from template", section: "Page", symbol: "doc.on.doc", keywords: ["paper", "new page"]) { refreshPaperPresets(); choosingPaper = true })
+        let ribbonPage = model.document.ribbonPageID.flatMap { id in model.document.pages.contains { $0.id == id } ? id : nil }
+        list.append(PaletteCommand("ribbon.go", "Go to the ribbon", section: "Page", symbol: "bookmark",
+                                   keywords: ["bookmark", "marker", "ribbon"], enabled: ribbonPage != nil && ribbonPage != page.id) {
+            if let ribbonPage { selectPage(ribbonPage) }
+        })
+        list.append(PaletteCommand("ribbon.place", "Mark this page with the ribbon", section: "Page", symbol: "bookmark.fill",
+                                   keywords: ["bookmark", "marker", "ribbon"], enabled: ribbonPage != page.id) {
+            handleRibbon(.placeHere, on: page.id)
+        })
         list.append(PaletteCommand("page.today", "Today's page", section: "Page", symbol: "calendar", keywords: ["daily note", "journal", "diary", "today"]) { openTodayPage() })
         list.append(PaletteCommand("page.previous", "Previous page", section: "Page", symbol: "chevron.left", shortcut: "⌘[", enabled: pageIndex > 0) { navigate(-1) })
         list.append(PaletteCommand("page.next", "Next page", section: "Page", symbol: "chevron.right", shortcut: "⌘]", enabled: pageIndex + 1 < model.document.pages.count) { navigate(1) })
@@ -3391,12 +3459,15 @@ struct DomainWorkspace: View {
             Section {
                 Toggle("Two- and three-finger tap to undo and redo", isOn: $touchUndo)
                 Toggle("Touch and hold to pick a color", isOn: $holdToPickColor)
+                Toggle("Ignore my palm while writing", isOn: $palmGuard)
+                Toggle("One finger moves and turns pages", isOn: $fingerPages)
+                Toggle("Ribbon bookmark", isOn: $showRibbon)
                 Toggle("Haptic feedback", isOn: $hapticsEnabled)
                 Button("Center the drawing sidebar") { sidebarPosition = 0.5 }
             } header: {
                 Text("Touch")
             } footer: {
-                Text("Hold one finger still on the page to see the color under it in a loupe; lift to use it.")
+                Text("Apple Pencil is the only thing that writes. Rest your hand on the page: large touches, and fingers while the Pencil is writing or just lifted, are ignored. Drag a page corner to turn it, flick to turn quickly, or drag with one finger to move a zoomed page. Hold one finger still to see the color under it in a loupe; lift to use it.")
             }
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)
@@ -3584,6 +3655,16 @@ struct DomainWorkspace: View {
                                 .offset(y: -1)
                         }
                     }
+                    .overlay(alignment: .topTrailing) {
+                        // The ribbon lies across the page it marks, as on the canvas.
+                        if model.document.ribbonPageID == entry.id {
+                            Rectangle()
+                                .fill(Color(red: 0.55, green: 0.12, blue: 0.17))
+                                .frame(width: 5, height: 30)
+                                .padding(.trailing, 22)
+                                .accessibilityLabel("Ribbon bookmark")
+                        }
+                    }
                     .overlay {
                         RoundedRectangle(cornerRadius: 3)
                             .strokeBorder(selected ? ReleaseAppearance.accent : ReleaseAppearance.border,
@@ -3651,6 +3732,15 @@ struct DomainWorkspace: View {
                         PaperSpacingPicker(spacing: Binding(get: { page.paperSpacing }, set: { value in edit { $0.paperSpacing = value } }))
                     }
                     Text("\(page.width / 72 * 25.4, specifier: "%.1f") × \(page.height / 72 * 25.4, specifier: "%.1f") mm")
+                }
+                Section {
+                    PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish),
+                                      onNotebook: { finish in model.execute([.setPaperFinish(finish.rawValue)]); Haptics.selection() },
+                                      onPage: { finish in edit { $0.paperFinish = finish == .smooth ? nil : finish.rawValue } })
+                } header: {
+                    Text("Paper finish")
+                } footer: {
+                    Text("Tap to change the paper for the whole notebook; new pages use it too. Touch and hold for this page only.")
                 }
                 Section("Resolution") {
                     Picker("PNG output profile", selection: Binding(get: { page.exportProfile ?? .sRGB },

@@ -13,6 +13,10 @@ struct DomainDocument: Codable, Equatable {
     var pages = [DomainPage()]
     var revision = 0
     var selectedPageID: UUID? = nil
+    /// The page the ribbon bookmark lies across; nil when it hangs loose.
+    var ribbonPageID: UUID? = nil
+    /// PaperFinish raw value given to new pages; nil is Smooth.
+    var paperFinish: String? = nil
     func validate() throws {
         guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
               (coverImage?.count ?? 0) <= 2_000_000,
@@ -50,6 +54,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var referenceImage: Data? = nil
     var referenceOpacity: Double? = nil
     var tags: [String]? = nil
+    /// PaperFinish raw value; nil is Smooth.
+    var paperFinish: String? = nil
     var links: [PageAddress]? = nil
     var objectLinks: [NotebookObjectLink]? = nil
     var pdfBackground: Data? = nil
@@ -83,6 +89,7 @@ struct DomainLayer: Codable, Equatable, Identifiable {
 enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
     case setCover(Data?)
+    case setRibbon(UUID?), setPaperFinish(String?)
     func apply(to document: inout DomainDocument) throws {
         switch self {
         case let .restoreDocument(snapshot):
@@ -90,6 +97,7 @@ enum DomainCommand {
         case let .removePage(id):
             guard document.pages.count > 1, let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.invalid }
             document.pages.remove(at:i)
+            if document.ribbonPageID == id { document.ribbonPageID = nil }
             if document.selectedPageID == id || document.selectedPageID == nil { document.selectedPageID = document.pages[min(i,document.pages.count-1)].id }
         case let .movePage(id, delta):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; let j = i + delta; guard document.pages.indices.contains(j) else { return }; document.selectedPageID = id; document.pages.swapAt(i,j)
@@ -99,13 +107,26 @@ enum DomainCommand {
             guard let i = document.pages.firstIndex(where: {$0.id == page.id}) else { throw DomainError.missing }; document.pages[i] = page
         case let .renameDocument(name): document.title = name
         case let .setCover(image): document.coverImage = image
+        case let .setRibbon(id):
+            guard id.map({ page in document.pages.contains { $0.id == page } }) != false else { throw DomainError.missing }
+            document.ribbonPageID = id
+        case let .setPaperFinish(finish):
+            // The whole notebook changes paper, and pages added later use it too.
+            let stored = finish == PaperFinish.smooth.rawValue ? nil : finish
+            document.paperFinish = stored
+            for index in document.pages.indices { document.pages[index].paperFinish = stored }
         case let .selectPage(id): document.selectedPageID = id
         case let .renamePage(id, name):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].name = name
-        case let .addPage(page): document.pages.append(page)
+        case let .addPage(page):
+            var page = page
+            if page.paperFinish == nil { page.paperFinish = document.paperFinish }
+            document.pages.append(page)
         case let .insertPage(page, after):
             // Lands right after `after`; at the end when that page no longer exists.
             let i = document.pages.firstIndex { $0.id == after }.map { $0 + 1 } ?? document.pages.endIndex
+            var page = page
+            if page.paperFinish == nil { page.paperFinish = document.paperFinish }
             document.pages.insert(page, at: i)
         case let .addLayer(id, layer):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].layers.append(layer)

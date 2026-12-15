@@ -62,10 +62,12 @@ enum ViewportMemory {
 /// follows every change of position, size and transform (zoom, pan and rotation).
 final class PaperSheetView: UIView {
     let shadow = UIView()
-    override var center: CGPoint { didSet { shadow.center = center } }
+    /// Lies on top of the sheet and follows it, for the ribbon and other things on the paper.
+    let decorations = PageDecorationView()
+    override var center: CGPoint { didSet { shadow.center = center; decorations.center = center } }
     override var bounds: CGRect { didSet { syncShadow() } }
-    override var transform: CGAffineTransform { didSet { shadow.transform = transform } }
-    override var isHidden: Bool { didSet { shadow.isHidden = isHidden } }
+    override var transform: CGAffineTransform { didSet { shadow.transform = transform; decorations.transform = transform } }
+    override var isHidden: Bool { didSet { shadow.isHidden = isHidden; decorations.isHidden = isHidden } }
 
     func configureShadow() {
         shadow.isUserInteractionEnabled = false
@@ -83,6 +85,9 @@ final class PaperSheetView: UIView {
         shadow.bounds = bounds
         shadow.center = center
         shadow.transform = transform
+        decorations.bounds = bounds
+        decorations.center = center
+        decorations.transform = transform
         shadow.layer.shadowPath = UIBezierPath(rect: bounds).cgPath
     }
 }
@@ -175,6 +180,29 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private lazy var undoGesture=UITapGestureRecognizer(target:self,action:#selector(undoTapped))
     private lazy var redoGesture=UITapGestureRecognizer(target:self,action:#selector(redoTapped))
     private lazy var pickGesture=UITapGestureRecognizer(target:self,action:#selector(pickTapped(_:)))
+    // Notebook feel: palm rest, one-finger page moves and turns, page curl and ribbon.
+    var palmGuard = true
+    var fingerMovesPage = true
+    var neighborPages: (previous: DomainPage?, next: DomainPage?) = (nil, nil)
+    var onTurnPage: ((Int) -> Void)?
+    var onRibbon: ((RibbonView.Action) -> Void)?
+    private enum FingerMode { case none, curl, move, flick }
+    private var fingerMode = FingerMode.none
+    private let ribbon = RibbonView(frame: .zero)
+    private var lastPencilActivity: TimeInterval = -.infinity
+    private lazy var fingerPan = UIPanGestureRecognizer(target: self, action: #selector(fingerPanned(_:)))
+    private var panOrigin: CGPoint?
+    private var curl: PageCurlView?
+    private var curlNeighbor: DomainPage?
+    private var curlDirection = 0
+    private var curlGrab = CGPoint.zero
+    private var curlLink: CADisplayLink?
+    private var curlFrom = PageCurl.Point(x: 0, y: 0)
+    private var curlTo = PageCurl.Point(x: 0, y: 0)
+    private var curlStarted: CFTimeInterval = 0
+    private var curlDuration: CFTimeInterval = 0.3
+    private var curlCompletes = false
+    private var prefetchScheduled = false
     // Touch and hold with one finger to pick up a colour, with a loupe (Procreate-style).
     var holdToPick = true
     var currentInk: UIColor = .black
@@ -272,6 +300,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         CATransaction.commit()
     }
     private func contactChanged(_ point:CGPoint?){
+        lastPencilActivity = ProcessInfo.processInfo.systemUptime
         pencilContact=point != nil
         if point != nil {latestHover=nil}
         PencilPreviewActivity.contact(point != nil)
@@ -288,6 +317,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         // that event hide or reposition the contact cursor.
         guard !pencilContact else{return}
         guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();return}
+        lastPencilActivity = ProcessInfo.processInfo.systemUptime
         latestHover=recognizer.location(in:self)
         if showContactCursor {
             var roll: CGFloat?
@@ -340,6 +370,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         rulingDetails.opacity = Float(ruling.opacity * 0.55)
     }
 
+    private var shownFinish: PaperFinish?
     private let guides = CAShapeLayer()
     private let pdfPaper = UIImageView()
     private let customPaper=UIImageView()
@@ -462,7 +493,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if embedded != value {embedded=value;viewportPan.isEnabled = !value;reset()}
         if value { configureParentScroll() }
     }
-    override func didMoveToWindow(){super.didMoveToWindow();if window == nil {effectsTask?.cancel();latestHover=nil;squeezeHover=nil;if pencilContact {contactChanged(nil)}};if embedded {configureParentScroll()};if window != nil && effectsPage != nil {refreshEffectsPreview()}}
+    override func didMoveToWindow(){super.didMoveToWindow();if window == nil {curlLink?.invalidate();curlLink=nil};if window == nil {effectsTask?.cancel();latestHover=nil;squeezeHover=nil;if pencilContact {contactChanged(nil)}};if embedded {configureParentScroll()};if window != nil && effectsPage != nil {refreshEffectsPreview()}}
     private func configureParentScroll(){
         var ancestor=superview
         while let view=ancestor {
@@ -476,6 +507,10 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     override init(frame: CGRect) {
         super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
         paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
+        addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(ribbon); ribbon.isHidden = true
+        fingerPan.minimumNumberOfTouches = 1; fingerPan.maximumNumberOfTouches = 1
+        fingerPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        fingerPan.cancelsTouchesInView = false; fingerPan.delegate = self; addGestureRecognizer(fingerPan)
         for guide in [rulingBaseline, rulingDetails] {
             guide.fillColor = nil
             guide.strokeColor = UIColor(red: 0.36, green: 0.23, blue: 0.41, alpha: 1).cgColor
@@ -544,6 +579,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         tapAction=onTap;squeezeAction=onSqueeze;transformAction=onTransform;moveGesture.isEnabled=transforming;transformID=selected; if !movingLayer {transformValue=LayerTree.find(p.layers,selected)?.transform ?? LayerTransform()};callback=changed; loading=true; defer { loading=false }
         if pageID != p.id {latestHover=nil;squeezeHover=nil;previewBudget=nil;views.values.forEach{$0.removeFromSuperview()};views.removeAll();viewKinds.removeAll();payloads.removeAll();maskPayloads.removeAll();vectorMasks.removeAll();effectsRenderedPage=nil;effectsPreview.image=nil;pageID=p.id;paper.bounds=CGRect(x:0,y:0,width:CGFloat(p.width),height:CGFloat(p.height));reset()}
         customPaper.frame=paper.bounds;tracing.frame=paper.bounds
+        let finish = PaperFinish(stored: p.paperFinish)
+        if finish != shownFinish { shownFinish = finish; paper.backgroundColor = PaperTexture.patternColor(finish) }
         if paperData != p.paperBackground {paperData=p.paperBackground;customPaper.image=paperData.flatMap{UIImage(data:$0)}}
         if referenceData != p.referenceImage {referenceData=p.referenceImage;tracing.image=referenceData.flatMap{UIImage(data:$0)}}
         customPaper.isHidden=p.paperBackground == nil;tracing.isHidden=p.referenceImage == nil;tracing.alpha=CGFloat(p.tracingOpacity)
@@ -700,6 +737,222 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func emit(_ id:UUID,_ data:Data){guard !loading, let p=pageID,payloads[id] != data else{return};payloads[id]=data;callback?(p,id,data)}
     func canvasViewDrawingDidChange(_ canvasView:PKCanvasView){if let id=views.first(where:{$0.value === canvasView})?.key{emit(id,canvasView.drawing.dataRepresentation())}}
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer,shouldRecognizeSimultaneouslyWith otherGestureRecognizer:UIGestureRecognizer)->Bool{true}
+    // MARK: Notebook feel: resting the hand, moving and turning pages with a finger, the ribbon.
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard palmGuard, touch.type == .direct else { return true }
+        // A resting palm is a large contact, and fingers never act while Apple Pencil writes.
+        if touch.majorRadius > 38 || pencilContact { return false }
+        if gestureRecognizer === viewportPan { return true }
+        // Taps, holds and one-finger moves just after writing are the writing hand landing.
+        return ProcessInfo.processInfo.systemUptime - lastPencilActivity > 0.6
+    }
+
+    func setRibbon(_ placement: RibbonView.Placement?) {
+        guard let placement, !embedded, paper.bounds.width > 0 else { ribbon.isHidden = true; return }
+        let wasHidden = ribbon.isHidden
+        ribbon.isHidden = false
+        ribbon.onAction = onRibbon
+        ribbon.place(placement, pageWidth: paper.bounds.width, pageHeight: paper.bounds.height, animated: !wasHidden)
+    }
+
+    /// Draws the pages either side ahead of time, so a page turn shows them at once.
+    func prefetchNeighbors(attempt: Int = 0) {
+        guard !prefetchScheduled || attempt > 0, attempt < 6 else { return }
+        prefetchScheduled = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.window != nil else { return }
+            guard PencilPreviewActivity.isIdle, self.curl == nil else { self.prefetchNeighbors(attempt: attempt + 1); return }
+            for page in [self.neighborPages.next, self.neighborPages.previous].compactMap({ $0 }) {
+                _ = PageThumbnailCache.image(page, maxDimension: 1024)
+            }
+        }
+    }
+
+    private var pageExceedsView: Bool {
+        paper.frame.width > bounds.width + 2 || paper.frame.height > bounds.height + 2
+    }
+
+    private func curlCorner(at point: CGPoint) -> PageCurl.Corner? {
+        guard abs(angle) < 0.01, !UIAccessibility.isReduceMotionEnabled else { return nil }
+        let frame = paper.frame
+        guard frame.width > 40, frame.height > 40, frame.minX >= bounds.minX - 2, frame.maxX <= bounds.maxX + 2,
+              frame.minY >= bounds.minY - 2, frame.maxY <= bounds.maxY + 2,
+              point.y >= frame.minY - 20, point.y <= frame.maxY + 20 else { return nil }
+        let zone = min(64, frame.width * 0.15)
+        let top = point.y < frame.midY
+        if point.x >= frame.maxX - zone && point.x <= frame.maxX + 28 { return top ? .topRight : .bottomRight }
+        if point.x <= frame.minX + zone && point.x >= frame.minX - 28 { return top ? .topLeft : .bottomLeft }
+        return nil
+    }
+
+    private func clampedCenter(_ proposed: CGPoint) -> CGPoint {
+        // Keep at least a hand's width of the page on screen.
+        let frame = paper.frame, margin: CGFloat = 120
+        let x = min(bounds.maxX - margin + frame.width / 2, max(bounds.minX + margin - frame.width / 2, proposed.x))
+        let y = min(bounds.maxY - margin + frame.height / 2, max(bounds.minY + margin - frame.height / 2, proposed.y))
+        return CGPoint(x: x, y: y)
+    }
+
+    @objc private func fingerPanned(_ g: UIPanGestureRecognizer) {
+        let location = g.location(in: self)
+        let translation = g.translation(in: self)
+        switch g.state {
+        case .began:
+            fingerMode = .none
+            let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
+            let onRibbon = !ribbon.isHidden && ribbon.point(inside: ribbon.convert(start, from: self), with: nil)
+            guard fingerMovesPage, !embedded, writingWindow == nil, previous == nil, curlLink == nil, curl == nil, !onRibbon,
+                  !moveGesture.isEnabled, !pickGesture.isEnabled, !lassoGesture.isEnabled else { return }
+            if let corner = curlCorner(at: start) {
+                beginCurl(corner, grab: start)
+                fingerMode = .curl
+                updateCurl(to: location)
+            } else if pageExceedsView {
+                panOrigin = paper.center
+                fingerMode = .move
+            } else {
+                fingerMode = .flick
+            }
+        case .changed:
+            if previous != nil {
+                // A second finger arrived: pinching takes over.
+                if fingerMode == .curl { animateCurl(complete: false) }
+                fingerMode = .none
+                return
+            }
+            switch fingerMode {
+            case .curl: updateCurl(to: location)
+            case .move:
+                guard let origin = panOrigin else { return }
+                fittedLine = nil
+                hasCustomViewport = true
+                paper.center = clampedCenter(CGPoint(x: origin.x + translation.x, y: origin.y + translation.y))
+            case .flick, .none: break
+            }
+        case .ended:
+            let velocity = g.velocity(in: self)
+            switch fingerMode {
+            case .curl: releaseCurl(velocity: velocity)
+            case .move: refreshPreviewResolution(); viewportDidSettle()
+            case .flick:
+                if abs(velocity.x) > 700, abs(velocity.x) > abs(velocity.y) * 2, abs(translation.x) > 30 {
+                    flickTurn(velocity.x < 0 ? 1 : -1)
+                }
+            case .none: break
+            }
+            fingerMode = .none
+        case .cancelled, .failed:
+            if fingerMode == .curl { animateCurl(complete: false) }
+            fingerMode = .none
+        default: break
+        }
+    }
+
+    private func beginCurl(_ corner: PageCurl.Corner, grab: CGPoint) {
+        hideCursor()
+        let frame = paper.frame
+        let neighbor = corner.forward ? neighborPages.next : neighborPages.previous
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window?.screen.scale ?? traitCollection.displayScale
+        let snapshot = UIGraphicsImageRenderer(bounds: frame, format: format).image { _ in
+            drawHierarchy(in: bounds, afterScreenUpdates: false)
+        }
+        let beneath = neighbor.flatMap { PageThumbnailCache.image($0, maxDimension: 1024) }
+        let finish = shownFinish ?? .smooth
+        let endpaper = UIColor(red: 0.30, green: 0.24, blue: 0.29, alpha: 1)
+        let beneathColor = neighbor.map { PaperTexture.base(PaperFinish(stored: $0.paperFinish)) } ?? endpaper
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        let base = PaperTexture.base(finish)
+        _ = base.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha)
+        let back = UIColor(hue: hue, saturation: saturation, brightness: brightness * 0.94, alpha: 1)
+        let view = PageCurlView(frame: frame, corner: corner, current: snapshot, beneath: beneath,
+                                beneathColor: beneathColor, backColor: back)
+        addSubview(view)
+        curl = view
+        curlNeighbor = neighbor
+        curlDirection = corner.forward ? 1 : -1
+        curlGrab = grab
+    }
+
+    private func updateCurl(to location: CGPoint) {
+        guard let curl else { return }
+        let width = Double(curl.bounds.width), height = Double(curl.bounds.height)
+        let corner = PageCurl.cornerPoint(curl.corner, width: width, height: height)
+        // The corner follows the finger from where it was picked up.
+        var pointer = PageCurl.Point(x: corner.x + Double(location.x - curlGrab.x), y: corner.y + Double(location.y - curlGrab.y))
+        if curlNeighbor == nil {
+            // First or last page: the sheet lifts a little and resists.
+            pointer = PageCurl.Point(x: corner.x + (pointer.x - corner.x) * 0.2, y: corner.y + (pointer.y - corner.y) * 0.2)
+        }
+        curl.update(pointer: pointer)
+    }
+
+    private func releaseCurl(velocity: CGPoint) {
+        guard let curl else { return }
+        let progress = PageCurl.progress(curl.pointer, corner: curl.corner, width: Double(curl.bounds.width))
+        let flicked = curl.corner.forward ? velocity.x < -650 : velocity.x > 650
+        animateCurl(complete: curlNeighbor != nil && (progress > 0.3 || flicked))
+    }
+
+    private func animateCurl(complete: Bool) {
+        guard let curl else { return }
+        let width = Double(curl.bounds.width), height = Double(curl.bounds.height)
+        let corner = PageCurl.cornerPoint(curl.corner, width: width, height: height)
+        curlFrom = curl.pointer
+        curlTo = complete ? PageCurl.Point(x: curl.corner.forward ? -width : 2 * width, y: corner.y) : corner
+        curlDuration = complete ? 0.34 : 0.22
+        curlCompletes = complete
+        curlStarted = CACurrentMediaTime()
+        curlLink?.invalidate()
+        let link = CADisplayLink(target: self, selector: #selector(curlFrame))
+        link.add(to: .main, forMode: .common)
+        curlLink = link
+    }
+
+    @objc private func curlFrame() {
+        guard let curl else { curlLink?.invalidate(); curlLink = nil; return }
+        let t = min(1, (CACurrentMediaTime() - curlStarted) / curlDuration)
+        let eased = 1 - pow(1 - t, 3)
+        // A turning sheet rises in a gentle arc before it settles on the other side.
+        let lift = curlCompletes ? sin(eased * Double.pi) * Double(curl.bounds.height) * 0.08 : 0
+        let x = curlFrom.x + (curlTo.x - curlFrom.x) * eased
+        let y = curlFrom.y + (curlTo.y - curlFrom.y) * eased + (curl.corner.top ? lift : -lift)
+        curl.update(pointer: PageCurl.Point(x: x, y: y))
+        guard t >= 1 else { return }
+        curlLink?.invalidate()
+        curlLink = nil
+        if curlCompletes {
+            Haptics.tap()
+            onTurnPage?(curlDirection)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in self?.removeCurl(fade: true) }
+        } else {
+            removeCurl(fade: false)
+        }
+    }
+
+    private func removeCurl(fade: Bool) {
+        guard let view = curl else { return }
+        curl = nil
+        curlNeighbor = nil
+        guard fade else { view.removeFromSuperview(); return }
+        UIView.animate(withDuration: 0.15, animations: { view.alpha = 0 }, completion: { _ in view.removeFromSuperview() })
+    }
+
+    private func flickTurn(_ direction: Int) {
+        let neighbor = direction > 0 ? neighborPages.next : neighborPages.previous
+        guard neighbor != nil else { return }
+        guard !UIAccessibility.isReduceMotionEnabled, abs(angle) < 0.01, curl == nil else {
+            Haptics.tap()
+            onTurnPage?(direction)
+            return
+        }
+        let corner: PageCurl.Corner = direction > 0 ? .bottomRight : .bottomLeft
+        let frame = paper.frame
+        beginCurl(corner, grab: CGPoint(x: direction > 0 ? frame.maxX : frame.minX, y: frame.maxY))
+        animateCurl(complete: true)
+    }
+
     @objc private func pan(_ g:UIPanGestureRecognizer){guard g.state == .began || g.state == .changed,g.numberOfTouches==2 else{previous=nil;refreshPreviewResolution();return};let a=g.location(ofTouch:0,in:self),b=g.location(ofTouch:1,in:self);let m=CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2),d=hypot(b.x-a.x,b.y-a.y),r=atan2(b.y-a.y,b.x-a.x);guard d>8 else{return};if let old=previous{fittedLine=nil;hasCustomViewport=true;let anchor=paper.convert(old.0,from:self);scale=max(0.08,min(8,scale*d/old.1));angle += atan2(sin(r-old.2),cos(r-old.2));apply();let q=paper.convert(anchor,to:self);paper.center=CGPoint(x:paper.center.x+m.x-q.x,y:paper.center.y+m.y-q.y)};previous=(m,d,r)}
 }
 

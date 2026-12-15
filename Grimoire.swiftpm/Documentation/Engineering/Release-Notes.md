@@ -12,7 +12,12 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Faster Library: it reads each notebook's title, page count and tags without decoding its drawings, and does so in the background, so it opens and scrolls without pausing; covers read only the cover or first page.
 - Faster panels: page, layer and link thumbnails are remembered while the page is unchanged, so the Pages and Layers panels reopen at once. Recently used notebooks stay in memory, so saving no longer re-reads the whole notebook, and Connections reads other notebooks' links without their artwork.
 
-**Please check:** set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.
+- Paper finish (Page options > Paper finish): Smooth, Cotton, Laid, Parchment or Kraft, each with its own tint and a faint grain that zooms with the page and appears in thumbnails and exports. Tap a finish for the whole notebook (new pages use it too); touch and hold for this page only.
+- Page curl: drag a page's corner or outer edge with a finger and the page lifts and folds back, showing the next page beneath; let go past a third of the way, or flick, to turn it. The first and last pages lift a little and fall back. Flick anywhere on the page to turn quickly. With Reduce Motion the page simply changes.
+- Ribbon bookmark: a red ribbon hangs from the top of the page. Tap it to jump to the page it marks; pull it down to mark this page, push it up to take it off; touch and hold for all three. The marked page shows the ribbon in the Pages panel, and the command palette has "Go to the ribbon".
+- Rest your hand on the page: Apple Pencil is the only thing that writes. Large touches (a palm), and fingers while the Pencil is writing or has just lifted, no longer undo, open the color loupe or move the page. One finger moves a zoomed-in page. Settings > Drawing > Touch has switches for the palm guard, one-finger page moves and the ribbon.
+
+**Please check:** with your hand resting on the page, write a few lines and confirm nothing else happens; turn pages by dragging the corner and by flicking. Set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.
 
 ## 0.2.0 (97) · December 15 update
 

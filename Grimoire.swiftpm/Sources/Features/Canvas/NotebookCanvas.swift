@@ -38,6 +38,13 @@ struct NotebookCanvas: UIViewRepresentable {
     var readingPosition: ReadingPositionBridge? = nil
     var holdToPick = true
     var onHoldPickedColor: ((UIColor) -> Void)? = nil
+    var palmGuard = true
+    var fingerMovesPage = false
+    var neighbors: (previous: DomainPage?, next: DomainPage?) = (nil, nil)
+    var onTurnPage: ((Int) -> Void)? = nil
+    /// nil hides the ribbon (spreads, continuous pages and partner pages).
+    var ribbon: RibbonView.Placement? = nil
+    var onRibbon: ((RibbonView.Action) -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -57,6 +64,13 @@ struct NotebookCanvas: UIViewRepresentable {
         view.holdToPick = holdToPick
         view.currentInk = liveColor
         view.onHoldPickedColor = onHoldPickedColor
+        view.palmGuard = palmGuard
+        view.fingerMovesPage = fingerMovesPage
+        view.neighborPages = neighbors
+        view.onTurnPage = onTurnPage
+        view.onRibbon = onRibbon
+        view.setRibbon(ribbon)
+        if fingerMovesPage { view.prefetchNeighbors() }
         view.configureInteractions(
             hover: hoverEnabled, shortcuts: tapShortcuts, picking: pickingColor,
             size: liveSize, transforming: transforming, undo: onUndo, redo: onRedo, pick: onPickColor
