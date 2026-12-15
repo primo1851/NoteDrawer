@@ -3294,7 +3294,8 @@ func reflowBookTest() throws {
     precondition(blocks[0].kind == .heading && blocks[0].level == 1)
     precondition(blocks[1].text == "The old practitioners kept two hands." && blocks[1].runs.contains { $0.text == "two" && $0.italic == true })
     precondition(blocks[2].kind == .quote && blocks[2].text == "Nothing is learned in the hour of the rite.")
-    precondition(blocks[3].text == "• First" && blocks[4].text == "• Second" && blocks[4].runs.last?.bold == true)
+    precondition(blocks[3].kind == .listItem && blocks[3].text == "First" && blocks[3].marker == "•" && blocks[3].level == 1)
+    precondition(blocks[4].text == "Second" && blocks[4].runs.last?.bold == true)
     precondition(blocks[5].kind == .image && blocks[5].image == "image1.png" && images["image1.png"]?.count == 4)
     precondition(blocks[6].kind == .separator && blocks[7].text == "Line one\nline two\u{00A0}end")
     precondition(!blocks.contains { $0.text.contains("Skip me") })
@@ -4424,3 +4425,163 @@ func workAndReadingTest() throws {
     print("PASS: actions gather from every notebook and tick on their page; the weekly review, highlights export and reading progress add up")
 }
 try workAndReadingTest()
+
+func readingExperienceTest() throws {
+    // EPUB: note references, links inside the book and to the web, numbered and nested lists,
+    // tables with a heading row, small capitals and footnote bodies.
+    let files: [String: String] = [
+        "META-INF/container.xml": "<container><rootfiles><rootfile full-path=\"OEBPS/content.opf\"/></rootfiles></container>",
+        "OEBPS/content.opf": """
+        <package><metadata><dc:title>Notes</dc:title></metadata><manifest>
+        <item id="a" href="one.xhtml" media-type="application/xhtml+xml"/><item id="b" href="two.xhtml" media-type="application/xhtml+xml"/>
+        <item id="n" href="notes.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <spine><itemref idref="a"/><itemref idref="b"/><itemref idref="n"/></spine></package>
+        """,
+        "OEBPS/one.xhtml": """
+        <html><body><h1>One</h1>
+        <p>Text<a epub:type="noteref" href="notes.xhtml#n1"><sup>1</sup></a> and <a href="two.xhtml#s2">see two</a> and <a href="https://example.com/x">web</a><a href="gone.xhtml#x"><sup>2</sup></a>.</p>
+        <ol start="3"><li>Third</li><li><p>Fourth</p><ul><li>Inner</li></ul></li></ol>
+        <table><thead><tr><th>Herb</th> <th>Planet</th></tr></thead>
+        <tr><td><p>Rose</p></td> <td>Venus</td></tr><tr><td></td><td>Alone</td></tr></table>
+        <p><span class="smallcaps">Anno</span> Domini</p></body></html>
+        """,
+        "OEBPS/two.xhtml": "<html><body><h1>Two</h1><p>Intro.</p><h2 id=\"s2\">Section two</h2><p>Body.</p><h3>Deeper</h3><p>More.</p></body></html>",
+        "OEBPS/notes.xhtml": "<html><body><aside epub:type=\"footnote\" id=\"n1\"><p>The note text.</p></aside></body></html>",
+    ]
+    let (book, _) = try EPUBImport.book(title: "x") { files.mapValues { Data($0.utf8) }[$0] }
+    precondition(book.chapters.count == 3)
+    let one = book.chapters[0].blocks
+    let runs = one[1].runs
+    precondition(one[1].text == "Text1 and see two and web2.")
+    let ref = runs.first { $0.text == "1" }
+    precondition(ref?.noteRef == true && ref?.superscript == true && ref?.target == BookPosition(chapter: 2, block: 0, offset: 0))
+    precondition(runs.first { $0.text == "see two" }?.target == BookPosition(chapter: 1, block: 2, offset: 0))
+    precondition(runs.first { $0.text == "web" }?.url == "https://example.com/x" && runs.first { $0.text == "web" }?.target == nil)
+    let broken = runs.first { $0.text == "2" }
+    precondition(broken?.target == nil && broken?.noteRef == nil && broken?.url == nil && broken?.superscript == true)
+    precondition(!runs.contains { $0.url?.hasPrefix(EPUBImport.internalPrefix) == true })
+    precondition(one[2].kind == .listItem && one[2].text == "Third" && one[2].marker == "3." && one[2].level == 1)
+    precondition(one[3].text == "Fourth" && one[3].marker == "4." && one[4].text == "Inner" && one[4].marker == "◦" && one[4].level == 2)
+    precondition(one[5].kind == .tableRow && one[5].text == "Herb\tPlanet" && one[5].header == true)
+    precondition(one[6].kind == .tableRow && one[6].text == "Rose\tVenus" && one[6].header == nil && one[7].text == "\tAlone")
+    precondition(one[8].text == "Anno Domini" && one[8].runs[0].smallCaps == true && one[8].runs.last?.smallCaps == nil)
+    precondition(book.chapters[2].blocks[0].note == true && book.chapters[2].blocks[0].text == "The note text.")
+    precondition(book.chapters[1].blocks[0].note == nil)
+    let roundTrip = try JSONDecoder().decode(ReflowBook.self, from: JSONEncoder().encode(book))
+    precondition(roundTrip == book && book.valid)
+
+    // Contents: chapters with their sections, and where the reader is.
+    let contents = BookContents.entries(book)
+    precondition(contents.map(\.title) == ["One", "Two", "Section two", "Deeper", "Part 3"])
+    precondition(contents.map(\.level) == [1, 1, 2, 3, 1] && contents[2].position == BookPosition(chapter: 1, block: 2, offset: 0))
+    precondition(BookContents.current(contents, at: BookPosition(chapter: 1, block: 3, offset: 2)) == 2)
+    precondition(BookContents.current(contents, at: BookPosition(chapter: 0, block: 4, offset: 0)) == 0)
+
+    // Progress through the whole book, a place from a fraction, and each chapter read.
+    func paragraph(_ text: String) -> BookBlock { BookBlock(kind: .paragraph, runs: [BookRun(text: text)]) }
+    let plain = ReflowBook(title: "Plain", source: .epub, chapters: [
+        BookChapter(title: "A", blocks: [paragraph(String(repeating: "a", count: 60)), paragraph(String(repeating: "b", count: 40))]),
+        BookChapter(title: "B", blocks: [paragraph(String(repeating: "c", count: 100))]),
+    ])
+    let progress = BookProgress(plain)
+    let at = { (c: Int, b: Int, o: Int) in BookPosition(chapter: c, block: b, offset: o) }
+    precondition(progress.characters(at: at(0, 1, 10), in: plain) == 70 && progress.characters(at: at(1, 0, 50), in: plain) == 150)
+    precondition(progress.chapterLength(0) == 100 && progress.chapterLength(1) == 100 && progress.chapterLength(5) == 0)
+    precondition(progress.position(atFraction: 0.35, in: plain) == at(0, 1, 10))
+    precondition(progress.position(atFraction: 0.5, in: plain) == at(1, 0, 0) && progress.position(atFraction: 1, in: plain) == at(1, 0, 100))
+    precondition(progress.position(atFraction: 0, in: plain) == at(0, 0, 0))
+    precondition(progress.chapterRead(0, furthest: at(1, 0, 5), in: plain) == 1 && progress.chapterRead(1, furthest: at(1, 0, 25), in: plain) == 0.25)
+    precondition(progress.chapterRead(1, furthest: at(0, 1, 0), in: plain) == 0 && progress.chapterRead(0, furthest: nil, in: plain) == 0)
+
+    // Reading pace: learned gently, pauses and jumps left out.
+    var pace = ReadingPace()
+    precondition(pace.speed == ReadingPace.typical && pace.minutes(for: 3000) == 3)
+    pace.record(characters: 1200, seconds: 60)
+    precondition(pace.charactersPerMinute == 1200)
+    pace.record(characters: 600, seconds: 60)
+    precondition(abs(pace.speed - 1080) < 1e-9)
+    pace.record(characters: 90_000, seconds: 10)
+    pace.record(characters: 500, seconds: 2000)
+    pace.record(characters: -400, seconds: 60)
+    precondition(abs(pace.speed - 1080) < 1e-9)
+    precondition(ReadingPace.label(minutes: 0.3) == "Under a minute" && ReadingPace.label(minutes: 12.4) == "12 min")
+    precondition(ReadingPace.label(minutes: 185) == "3 h 5 min" && ReadingPace.label(minutes: 120) == "2 h")
+
+    // The way back after jumps; nearby moves leave nothing.
+    var trail = BookTrail()
+    trail.leave(at(0, 0, 0), for: at(0, 1, 0))
+    precondition(trail.places.isEmpty)
+    trail.leave(at(0, 0, 0), for: at(3, 0, 0))
+    trail.leave(at(0, 0, 0), for: at(4, 0, 0))
+    trail.leave(at(3, 0, 0), for: at(0, 9, 0))
+    precondition(trail.places == [at(0, 0, 0), at(3, 0, 0)] && trail.back() == at(3, 0, 0) && trail.last == at(0, 0, 0))
+    for i in 0..<30 { trail.leave(at(i, 0, 0), for: at(i + 10, 0, 0)) }
+    precondition(trail.places.count == BookTrail.maxPlaces && trail.last == at(29, 0, 0))
+
+    // Bookmarks: one per paragraph, in reading order.
+    var marks = BookBookmarks.toggled([], at: at(1, 0, 5), excerpt: "cc")
+    marks = BookBookmarks.toggled(marks, at: at(0, 1, 2), excerpt: "bb")
+    precondition(marks.map(\.position) == [at(0, 1, 2), at(1, 0, 5)] && BookBookmarks.at(at(1, 0, 80), in: marks)?.excerpt == "cc")
+    marks = BookBookmarks.toggled(marks, at: at(0, 1, 30), excerpt: "again")
+    precondition(marks.map(\.position) == [at(1, 0, 5)])
+
+    // Picking up again: the sentence at the place, past pictures; a snippet for bookmarks.
+    var prose = ReflowBook(title: "Prose", source: .epub, chapters: [BookChapter(title: "P", blocks: [
+        paragraph("First sentence here. Second one! “Third,” she said? Last"),
+        BookBlock(kind: .image),
+    ])])
+    precondition(prose.sentence(at: at(0, 0, 25)) == "Second one!")
+    precondition(prose.sentence(at: at(0, 0, 0)) == "First sentence here.")
+    precondition(prose.sentence(at: at(0, 0, 36)) == "“Third,” she said?")
+    precondition(prose.sentence(at: at(0, 0, 55)) == "Last" && prose.sentence(at: at(0, 1, 0)) == "Last")
+    prose.chapters[0].blocks[0] = paragraph(String(repeating: "word ", count: 40))
+    precondition(prose.snippet(at: at(0, 0, 0), length: 22) == "word word word word…" && prose.snippet(at: at(0, 0, 195)) == "word")
+
+    // Refreshing a book: marks found again by their words, near where they were.
+    let old = ReflowBook(title: "Old", source: .epub, chapters: [BookChapter(title: "A", blocks: [
+        paragraph("• Rose of the world"), paragraph("end of one"), paragraph("Start of two and more")])])
+    var updated = ReflowBook(title: "Old", source: .epub, chapters: [
+        BookChapter(title: "Intro", blocks: [paragraph("A new preface.")]),
+        BookChapter(title: "A", blocks: [paragraph("end of one"), paragraph("Start of two and more")]),
+    ])
+    var rose = BookBlock(kind: .listItem, runs: [BookRun(text: "Rose of the world")]); rose.marker = "•"; rose.level = 1
+    updated.chapters[1].blocks.insert(rose, at: 0)
+    let annotations = [
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 0, 2), end: at(0, 0, 13), excerpt: "• Rose of the", created: Date()),
+        BookAnnotation(style: .underline, colorHex: "#F3E2A6", start: at(0, 1, 4), end: at(0, 2, 5), excerpt: "of one\nStart", created: Date()),
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 0, 0), end: at(0, 0, 3), excerpt: "Vanished words", created: Date()),
+    ]
+    let moved = BookReanchor.annotations(annotations, in: updated)
+    precondition(moved.lost == 1 && moved.kept.count == 2)
+    precondition(moved.kept[0].start == at(1, 0, 0) && moved.kept[0].end == at(1, 0, 11))
+    precondition(moved.kept[1].start == at(1, 1, 4) && moved.kept[1].end == at(1, 2, 5))
+    precondition(BookReanchor.place(at(0, 2, 0), from: old, to: updated) == at(1, 2, 0))
+    let movedMarks = BookReanchor.bookmarks([BookBookmark(position: at(0, 1, 0), excerpt: "end of one", created: Date())], in: updated)
+    precondition(movedMarks.first?.position == at(1, 1, 0))
+
+    // Typesetting: curly quotes and dashes, one character for one.
+    let straight = "\"Hello,\" she said. 'It's - fine' (\"x\")"
+    let curly = BookTypesetting.curled(straight, after: nil)
+    precondition(curly == "“Hello,” she said. ‘It’s – fine’ (“x”)" && curly.count == straight.count && curly.utf16.count == straight.utf16.count)
+    precondition(BookTypesetting.curled("\"", after: "a") == "”" && BookTypesetting.curled("'", after: " ") == "‘")
+    precondition(BookTypesetting.margin(width: 1000, size: 20, characters: 60, margin: 48) == 200)
+    precondition(BookTypesetting.margin(width: 500, size: 20, characters: 60, margin: 48) == 48 && BookTypesetting.margin(width: 1000, size: 20, characters: nil, margin: 48) == 48)
+
+    // Settings and reading state saved before this version still read, and the new ones keep.
+    let saved = try JSONDecoder().decode(BookTypography.self, from: Data("{\"family\":\"New York\",\"size\":19,\"lineSpacing\":1.45,\"margin\":48,\"justified\":true,\"theme\":\"paper\"}".utf8))
+    precondition(saved == BookTypography() && saved.valid && saved.indented == nil && saved.dark == false)
+    var typography = BookTypography(); typography.theme = .dusk; typography.hyphenation = 0.5; typography.lineLength = 70; typography.columns = 2
+    let typographyAgain = try JSONDecoder().decode(BookTypography.self, from: JSONEncoder().encode(typography))
+    precondition(typographyAgain == typography && typography.valid && typography.dark == true)
+    typography.theme = .system
+    precondition(typography.dark == nil)
+    typography.hyphenation = 2
+    precondition(!typography.valid)
+    typography.hyphenation = nil; typography.columns = 3
+    precondition(!typography.valid)
+    var state = BookState(); state.bookmarks = marks; state.lastRead = Date(timeIntervalSince1970: 1_000); state.furthest = at(1, 0, 4); state.pace = 900
+    let stateAgain = try JSONDecoder().decode(BookState.self, from: JSONEncoder().encode(state))
+    precondition(stateAgain == state)
+    print("PASS: books keep notes, links, lists and tables, and the reader knows where you are, how long is left and the way back")
+}
+try readingExperienceTest()

@@ -259,7 +259,7 @@ struct BookTextLayout {
                 style.alignment = .center
                 style.paragraphSpacingBefore = size * 0.5
                 color = colors.secondary
-            case .paragraph:
+            case .paragraph, .listItem, .tableRow:
                 break
             }
             starts.append(out.length)
