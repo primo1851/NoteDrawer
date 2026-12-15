@@ -92,6 +92,7 @@ extension DomainWorkspace {
                 }
             }.listRowBackground(ReleaseAppearance.panel)
             Section("Workspace") {
+                Toggle("Floating tools", isOn: $floatingTools)
                 Toggle("Vertical drawing controls", isOn: $showSidebar)
                 Toggle("Right-hand sidebar", isOn: $rightControls)
                 Toggle("Hover descriptions", isOn: $hoverHelpEnabled)

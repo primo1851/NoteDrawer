@@ -602,11 +602,13 @@ extension DomainWorkspace {
             AnyView(workspaceToolbarRow(showsTitle: false, showsPageArrows: false))
             ReleaseToolbarLayout {
                 tool("books.vertical", "Library", action: openLibrary)
-                HStack(spacing: 0) { inkingTool(labeled: false); nibTool }
-                highlighterTool
-                eraserTool
-                colorsTool
-                if guidesPinned { guidesButton(labeled: false) }
+                if !floatingTools {
+                    HStack(spacing: 0) { inkingTool(labeled: false); nibTool }
+                    highlighterTool
+                    eraserTool
+                    colorsTool
+                    if guidesPinned { guidesButton(labeled: false) }
+                }
                 workspaceUndoTool
                 workspaceRedoTool
                 workspacePagesMenu
@@ -627,17 +629,19 @@ extension DomainWorkspace {
             }
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: ReleaseAppearance.Spacing.control) {
-                // The drawing tools share one well, set apart from undo and redo.
-                HStack(spacing: 0) {
-                    inkingTool(labeled: showsPageArrows)
-                    nibTool
-                    highlighterTool
-                    eraserTool
-                    colorsTool
-                    if guidesPinned { guidesButton(labeled: false) }
+                // The drawing tools share one well, set apart from undo and redo, unless they float.
+                if !floatingTools {
+                    HStack(spacing: 0) {
+                        inkingTool(labeled: showsPageArrows)
+                        nibTool
+                        highlighterTool
+                        eraserTool
+                        colorsTool
+                        if guidesPinned { guidesButton(labeled: false) }
+                    }
+                    .padding(.horizontal, 2)
+                    .background(ReleaseAppearance.tile.opacity(0.7), in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius + 2))
                 }
-                .padding(.horizontal, 2)
-                .background(ReleaseAppearance.tile.opacity(0.7), in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius + 2))
                 HStack(spacing: 0) {
                     workspaceUndoTool
                     workspaceRedoTool

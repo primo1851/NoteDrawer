@@ -1,0 +1,91 @@
+import SwiftUI
+import UIKit
+
+/// The floating tool island (E7): the drawing tools and recent inks in a small bar that can be
+/// dragged anywhere over the page. Against the left or right edge it stands upright.
+extension DomainWorkspace {
+    static let islandEdge = 0.12
+
+    var islandVertical: Bool { islandX < Self.islandEdge || islandX > 1 - Self.islandEdge }
+
+    /// Up to three recent inks other than the current one.
+    var islandInks: [String] {
+        let current = currentHex()
+        return Array(colorHistory.split(separator: ",").map(String.init).filter { $0 != current }.prefix(3))
+    }
+
+    func toolIsland(in size: CGSize) -> some View {
+        let layout = islandVertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
+        let inkLayout = islandVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        return layout {
+            islandHandle(in: size)
+            inkingTool(labeled: false)
+            nibTool
+            highlighterTool
+            eraserTool
+            colorsTool
+            if guidesPinned { guidesButton(labeled: false) }
+            if !islandInks.isEmpty {
+                inkLayout {
+                    ForEach(islandInks, id: \.self) { hex in
+                        Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
+                            Circle().fill(swatchColor(hex: hex))
+                                .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+                                .frame(width: 22, height: 22)
+                                .frame(width: 32, height: 32)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Recent ink #\(hex)")
+                    }
+                }
+                .padding(islandVertical ? .vertical : .horizontal, 4)
+            }
+        }
+        .padding(5)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
+        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .fixedSize()
+        .position(x: islandX * size.width + islandDrag.width, y: islandY * size.height + islandDrag.height)
+        .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: islandVertical)
+        .contextMenu {
+            Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
+            Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
+            Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
+            Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Tools")
+    }
+
+    private func islandHandle(in size: CGSize) -> some View {
+        Image(systemName: "line.3.horizontal")
+            .rotationEffect(islandVertical ? .zero : .degrees(90))
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(width: islandVertical ? 44 : 22, height: islandVertical ? 22 : 44)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .onChanged { islandDrag = $0.translation }
+                    .onEnded { value in
+                        let width = max(1, size.width), height = max(1, size.height)
+                        var x = islandX + value.translation.width / width
+                        var y = islandY + value.translation.height / height
+                        // Settle against an edge when dropped near it.
+                        if x < Self.islandEdge { x = 0.04 } else if x > 1 - Self.islandEdge { x = 0.96 }
+                        x = min(0.96, max(0.04, x))
+                        y = min(0.95, max(0.05, y))
+                        var settle = Transaction()
+                        settle.disablesAnimations = true
+                        withTransaction(settle) { islandX = x; islandY = y; islandDrag = .zero }
+                        Haptics.tap()
+                    }
+            )
+            .onTapGesture(count: 2) { islandX = 0.5; islandY = 0.93 }
+            .accessibilityLabel("Move tools")
+            .accessibilityHint("Drag to move the tools anywhere over the page. Double-tap to return them to the bottom.")
+            .grimoireTip("Move tools", detail: "Drag anywhere; against the left or right edge the tools stand upright. Double-tap to return them to the bottom.")
+    }
+}

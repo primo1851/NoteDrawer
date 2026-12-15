@@ -228,6 +228,12 @@ struct DomainWorkspace: View {
     @State var quickMenuCoordinates=PencilMenuCoordinates()
     @AppStorage("grimoire.squeeze.slots") var squeezeSlots=PencilQuickMenu.encode(PencilQuickMenu.defaults)
     @AppStorage("grimoire.color.history") var colorHistory=""
+    /// The drawing tools float over the page (E7) instead of sitting in the top bar.
+    @AppStorage("grimoire.tools.floating") var floatingTools = true
+    /// The tool island's centre, as a fraction of the page area.
+    @AppStorage("grimoire.tools.island.x") var islandX = 0.5
+    @AppStorage("grimoire.tools.island.y") var islandY = 0.93
+    @State var islandDrag: CGSize = .zero
     var activeEraserBrush: NativeBrush? {
         if toolMode == .write { return currentLayer?.isWritingBrushLayer == true ? writingEraserBrush : nil }
         return eraserBrush

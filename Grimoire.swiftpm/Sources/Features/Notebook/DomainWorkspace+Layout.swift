@@ -618,6 +618,9 @@ extension DomainWorkspace {
                 AnyView(workspaceWritingPrompt)
             }
             if !focus && pickingColor { AnyView(workspaceColorPrompt) }
+            if !focus && floatingTools && !precisionMode {
+                GeometryReader { area in AnyView(toolIsland(in: area.size)) }
+            }
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {
                 AnyView(floatingReferencePanel(image))
             }
