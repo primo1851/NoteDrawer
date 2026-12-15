@@ -771,10 +771,8 @@ struct DomainWorkspace: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @State private var maskPhoto:PhotosPickerItem?
     @State private var layerDetails=false
-    @State private var deletingLayer:UUID?
     @State private var flatteningLayer:UUID?
     @State private var overview=false
-    @State private var deletingPage=false
     @State private var statusAlert=false
     @AppStorage("grimoire.notebook.continuous") private var legacyContinuous = false
     @AppStorage("grimoire.notebook.layouts") private var notebookLayouts = "{}"
@@ -4026,7 +4024,6 @@ struct DomainWorkspace: View {
                 }.padding(.vertical,8)}.frame(maxHeight:300)}.padding(12)
             }
         }.alert("Layer action",isPresented:Binding(get:{layerActionMessage != nil},set:{if !$0{layerActionMessage=nil}})){Button("OK",role:.cancel){layerActionMessage=nil}}message:{Text(layerActionMessage ?? "")}
-        .confirmationDialog("Delete this layer?",isPresented:Binding(get:{deletingLayer != nil},set:{if !$0{deletingLayer=nil}}),titleVisibility:.visible){Button("Delete layer",role:.destructive){if let id=deletingLayer{model.execute([.removeLayer(page.id,id)]);if selected==id{selected=nil};soloLayer=nil};deletingLayer=nil};Button("Cancel",role:.cancel){deletingLayer=nil}}
         .confirmationDialog("Flatten to image?",isPresented:Binding(get:{flatteningLayer != nil},set:{if !$0{flatteningLayer=nil}}),titleVisibility:.visible){Button("Flatten at page DPI",role:.destructive){if let id=flatteningLayer{flattenLayer(id)};flatteningLayer=nil};Button("Cancel",role:.cancel){flatteningLayer=nil}}message:{Text("Replaces this layer or group with a transparent bitmap at the page resolution. Vector and brush editability will be lost in this layer. Content outside the local page bounds is cropped. Undo restores the original.")}
         .onChange(of:maskPhoto){_,item in guard let item,let lid=active else{return};let pid=page.id,did=model.document.id;Task{if let data=try? await item.loadTransferable(type:Data.self),let mask=LayerMaskImage.make(data),model.document.id==did,let source=model.document.pages.first(where:{$0.id==pid}),LayerTree.contains(source.layers,lid){var updated=source;LayerTree.edit(&updated.layers,lid){$0.maskPNG=mask};model.execute([.replacePage(updated)])}else{model.status="Mask import failed or the source page changed"};maskPhoto=nil}}
         .onChange(of:photo){_,item in let pid=page.id;let lid=active;Task{if let d=try? await item?.loadTransferable(type:Data.self),let image=UIImage(data:d),let data=image.pngData(),page.id==pid{if let lid{updateLayer(lid){$0.payload=data}}}}}
