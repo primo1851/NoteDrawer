@@ -774,7 +774,7 @@ do {
     history.undo(); precondition(history.document.pages[0].attachmentList.count == 2)
     next.removeAttachment(note.id); precondition(next.attachments == nil)
     let restored = try JSONDecoder().decode(DomainDocument.self, from: JSONEncoder().encode(doc))
-    precondition(restored == doc && restored.pages[0].attachmentList[1].image == photo)
+    precondition(restored == doc && restored.pages[0].attachmentList[0].image == photo)
     var broken = doc; broken.pages[0].attachments?[0].width = .nan
     do { try broken.validate(); preconditionFailure("invalid attachment accepted") } catch {}
     var crowded = DomainPage()
