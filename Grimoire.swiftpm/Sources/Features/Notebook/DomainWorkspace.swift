@@ -292,6 +292,9 @@ struct DomainWorkspace: View {
     @State private var floatingReference = false
     @State private var referenceCenter: CGPoint?
     @GestureState private var referenceDrag: CGSize = .zero
+    @AppStorage("grimoire.reference.width") private var referenceWidth = 280.0
+    @AppStorage("grimoire.reference.height") private var referenceHeight = 260.0
+    @State private var referenceWindowPhoto: PhotosPickerItem?
     @State private var restoreHistory=false
     @State private var precisionLength=50.0
     @State private var precisionAngle=0.0
@@ -1466,6 +1469,15 @@ struct DomainWorkspace: View {
                 Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
                 Button("Edit calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
                 Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
+                if page.referenceImage != nil {
+                    Button(floatingReference ? "Close reference window" : "Reference window", systemImage: "photo.on.rectangle") {
+                        closePanels(); floatingReference.toggle()
+                    }
+                } else {
+                    PhotosPicker(selection: $referenceWindowPhoto, matching: .images) {
+                        Label("Reference window…", systemImage: "photo.on.rectangle")
+                    }
+                }
                 if !returnTrail.isEmpty {
                     Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
                 }
@@ -2199,6 +2211,7 @@ struct DomainWorkspace: View {
         }
         .background(AnyView(workspaceKeyboardShortcuts))
         .onChange(of: page.id) { _, _ in endHighlighter() }
+        .onChange(of: referenceWindowPhoto) { _, item in openReferenceWindow(item) }
         .ignoresSafeArea(.container, edges: focus ? .all : [])
         // Fill the home-indicator inset with the desk color; content stays in the safe area.
         .background(Color(uiColor: ReleaseAppearance.desk).ignoresSafeArea())
@@ -2651,6 +2664,7 @@ struct DomainWorkspace: View {
         list.append(PaletteCommand("page.setup", "Page setup", section: "Page", symbol: "doc.badge.gearshape", keywords: ["nib", "manuscript"]) { showingSetups = true })
         list.append(PaletteCommand("page.guides", "Edit calligraphy guides", section: "Page", symbol: "ruler", keywords: ["ruling", "x-height", "lines"]) { editingRuling = true })
         list.append(PaletteCommand("page.only", focus ? "Show toolbar" : "Page only", section: "Page", symbol: "viewfinder", shortcut: "⌃⌘F", keywords: ["focus", "full screen"]) { focus.toggle() })
+        list.append(PaletteCommand("page.reference", floatingReference ? "Close reference window" : "Reference window", section: "Page", symbol: "photo.on.rectangle", keywords: ["reference", "image", "photo"], enabled: page.referenceImage != nil) { floatingReference.toggle() })
         list.append(PaletteCommand("page.zoom", "Writing zoom", section: "Page", symbol: "text.magnifyingglass", keywords: ["magnify"]) { openWritingZoom() })
         // Paper
         for style in NotebookPaperStyle.allCases {
@@ -3789,6 +3803,37 @@ struct DomainWorkspace: View {
         }
     }
 
+    /// Small status badges, as in a painting app's layer docker: blend mode, clipping, masks,
+    /// locked transparency, linked asset and isolation. Only what applies is shown.
+    @ViewBuilder
+    private func layerBadges(_ layer: DomainLayer) -> some View {
+        let blend = LayerBlend.resolve(layer.blendMode)
+        let showsBlend = blend != nil && blend != .normal
+        let masked = layer.maskPNG != nil || layer.vectorMask != nil
+        if showsBlend || layer.clippedToBelow == true || masked || layer.alphaLocked == true
+            || layer.assetID != nil || soloLayer == layer.id {
+            HStack(spacing: 4) {
+                if let blend, showsBlend { layerBadge(blend.title, symbol: "circle.lefthalf.filled") }
+                if layer.clippedToBelow == true { layerBadge("Clipped", symbol: "arrow.turn.down.right") }
+                if masked { layerBadge("Mask", symbol: "rectangle.inset.filled") }
+                if layer.alphaLocked == true { layerBadge("Alpha lock", symbol: "lock.fill") }
+                if layer.assetID != nil { layerBadge("Linked", symbol: "link") }
+                if soloLayer == layer.id { layerBadge("Isolated", symbol: "eye.circle") }
+            }
+        }
+    }
+
+    private func layerBadge(_ title: String, symbol: String) -> some View {
+        Label(title, systemImage: symbol)
+            .labelStyle(.titleAndIcon)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(ReleaseAppearance.accent)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(ReleaseAppearance.selection, in: Capsule())
+            .lineLimit(1)
+            .fixedSize()
+    }
+
     private func layerRow(_ row: LayerTree.Row, groups: [LayerTree.Row]) -> some View {
         let layer = row.layer
         let highlighted = selectingLayers ? selectedLayers.contains(layer.id) : active == layer.id
@@ -3832,13 +3877,8 @@ struct DomainWorkspace: View {
                             .lineLimit(3)
                         let detail = layer.opacity < 0.995
                             ? layer.representation + " · \(Int((layer.opacity * 100).rounded()))%" : layer.representation
-                        if layer.clippedToBelow == true {
-                            Label(detail, systemImage: "arrow.turn.down.right")
-                                .font(.caption).foregroundStyle(.secondary)
-                                .accessibilityHint("Clipped to the layer below")
-                        } else {
-                            Text(detail).font(.caption).foregroundStyle(.secondary)
-                        }
+                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                        layerBadges(layer)
                     }
                     // Hidden layers read as hidden at a glance.
                     .opacity(layer.visible ? 1 : 0.5)
@@ -3895,9 +3935,20 @@ struct DomainWorkspace: View {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
             }.grimoireTip("Layer actions", detail: layer.name)
         }.padding(.vertical, 4)
-            .padding(.leading, CGFloat(min(row.depth, 3)) * 8)
+            .padding(.leading, CGFloat(min(row.depth, 3)) * 12)
             .background(highlighted ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                         in: RoundedRectangle(cornerRadius: 8))
+            .overlay(alignment: .leading) {
+                // Layers inside a group hang from a thin guide, like a folder tree.
+                if row.depth > 0 {
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(ReleaseAppearance.accent.opacity(0.35))
+                        .frame(width: 2)
+                        .padding(.vertical, 6)
+                        .padding(.leading, CGFloat(min(row.depth, 3)) * 12 - 6)
+                        .allowsHitTesting(false)
+                }
+            }
             .overlay {
                 if highlighted {
                     RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.accent.opacity(0.6), lineWidth: 1)
@@ -4438,37 +4489,21 @@ extension DomainWorkspace {
     }
 
     private func floatingReferencePanel(_ image: UIImage) -> some View {
-        GeometryReader { geometry in
-            let width = min(240, max(1, geometry.size.width - 16))
-            let height = min(210, max(1, geometry.size.height - 16))
-            let base = referenceCenter ?? CGPoint(x: geometry.size.width - width / 2 - 8, y: height / 2 + 8)
-            let center = CGPoint(
-                x: max(width / 2, min(geometry.size.width - width / 2, base.x + referenceDrag.width)),
-                y: max(height / 2, min(geometry.size.height - height / 2, base.y + referenceDrag.height))
-            )
-            VStack(spacing: 4) {
-                HStack {
-                    Label("Reference", systemImage: "line.3.horizontal")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                        .gesture(DragGesture(coordinateSpace: .global)
-                            .updating($referenceDrag) { value, offset, _ in offset = value.translation }
-                            .onEnded { value in
-                                referenceCenter = CGPoint(
-                                    x: max(width / 2, min(geometry.size.width - width / 2, base.x + value.translation.width)),
-                                    y: max(height / 2, min(geometry.size.height - height / 2, base.y + value.translation.height))
-                                )
-                            })
-                    Button { floatingReference = false } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Close floating reference")
-                }.font(.caption)
-                Image(uiImage: image).resizable().scaledToFit().accessibilityLabel("Reference image")
-            }
-            .padding(8)
-            .frame(width: width, height: height)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .position(center)
-        }
+        ReferenceWindow(image: image, center: $referenceCenter,
+                        size: Binding(get: { CGSize(width: referenceWidth, height: referenceHeight) },
+                                      set: { referenceWidth = $0.width; referenceHeight = $0.height }),
+                        onPick: { color in
+                            inkColor = Color(uiColor: color)
+                            rememberColor()
+                        },
+                        onClose: { floatingReference = false })
+    }
+
+    private func openReferenceWindow(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        floatingReference = true
+        loadNotebookImage(item, reference: true)
+        referenceWindowPhoto = nil
     }
     private func insertPrecision(circle:Bool){
         let layer=DomainLayer.measured(circle:circle,millimetres:precisionLength,angle:precisionAngle,on:page)

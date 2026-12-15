@@ -28,6 +28,11 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Haptics: a light tap for finger undo and redo and for a new page, a click when the loupe or highlighter starts, and a confirmation when a colour is picked or an export is saved. An "Exported" notice appears at the top. Settings > Drawing > Touch can turn haptics off.
 - Command palette (⌘P, or More > Command palette): type part of any action, such as "grid", "export", "lasso" or "today", and press Return. Each command shows its section and keyboard shortcut; the ones you use most recently come first.
 - Today's page (⇧⌘T, More > Today's page, or "today" in the command palette): opens today's dated page in your Journal notebook, adding the page, or the ruled Journal notebook itself, the first time.
+- Deleting is instant and undoable: deleting a page or a layer, or moving a notebook to Recently Deleted, happens at once and shows a notice with Undo for five seconds, instead of asking first.
+- Backups: the Library footer says your notebooks are saved on this iPad, when you last backed up ("Backed up 3 days ago"), and offers Back up now, highlighted after two weeks. A saved backup shows "Backup saved". "Back up all notebooks" is also in the command palette.
+- Links and backlinks: linked pages show as cards with a page thumbnail, title and notebook, with counts for Links and Backlinks; swipe or touch and hold a link to remove it. A new Unlinked mentions section lists pages whose typed text or recognized handwriting names this page, with a short quote and a Link button.
+- Layers: each row shows small badges for blend mode, clipping, mask, alpha lock, linked asset and isolation; layers inside a group hang from a guide line; thumbnails show transparency as a light checkerboard.
+- Reference window (More > Reference window…, or the command palette): choose a photo and it floats beside the page. Drag the title bar to move it, drag the corner to resize, pinch to zoom, and turn on the eyedropper to pick colors from the image. Its size is remembered.
 - Welcome card and main buttons are easier to read, including in dark mode.
 - Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, go to, command palette, today's page, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".

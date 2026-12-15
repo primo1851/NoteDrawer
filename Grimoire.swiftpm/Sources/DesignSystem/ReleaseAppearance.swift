@@ -90,7 +90,8 @@ struct ReleaseLayerThumbnail: View {
         Group {
             if let image {Image(uiImage:image).resizable().scaledToFit()}
             else {Image(systemName:layer.kind == .group ? "folder" : "square.dashed").foregroundStyle(.secondary)}
-        }.frame(width:48,height:48).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:6))
+        }.frame(width:48,height:48).background(TransparencyGrid().clipShape(RoundedRectangle(cornerRadius:6)))
+            .overlay(RoundedRectangle(cornerRadius:6).strokeBorder(ReleaseAppearance.border,lineWidth:0.5))
             .clipShape(RoundedRectangle(cornerRadius:6)).accessibilityHidden(true)
             .task(id:layer) { await refresh() }
     }
@@ -188,5 +189,25 @@ struct ReleaseToolbarLayout: Layout {
             x += size.width + spacing
         }
         return (CGSize(width: widestRow, height: y + rowHeight), frames)
+    }
+}
+
+/// Light checkerboard behind layer thumbnails, so transparent areas read as transparent.
+struct TransparencyGrid: View {
+    var square: CGFloat = 6
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(white: 0.97)))
+            var path = Path()
+            let columns = Int(ceil(size.width / square))
+            let rows = Int(ceil(size.height / square))
+            for row in 0..<rows {
+                for column in 0..<columns where (row + column) % 2 == 0 {
+                    path.addRect(CGRect(x: CGFloat(column) * square, y: CGFloat(row) * square, width: square, height: square))
+                }
+            }
+            context.fill(path, with: .color(Color(white: 0.88)))
+        }
+        .accessibilityHidden(true)
     }
 }
