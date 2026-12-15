@@ -24,3 +24,57 @@ struct NotebookPalette:Codable,Identifiable,Equatable {
     var id=UUID(); var name:String; var colors:[String]=[]
     mutating func add(_ raw:String){let hex=raw.uppercased();guard hex.count==6,hex.utf8.allSatisfy({(48...57).contains($0) || (65...70).contains($0)}),!colors.contains(hex),colors.count<48 else{return};colors.append(hex)}
 }
+
+/// The three uses a notebook can be labelled with in the Library (E7). A label is presentation
+/// metadata kept beside the notebooks, like folders, so notebook files are unchanged.
+enum LibrarySpace: String, CaseIterable, Codable, Identifiable {
+    case work = "Work", reading = "Reading", grimoire = "Grimoire"
+    var id: String { rawValue }
+    var symbol: String {
+        switch self {
+        case .work: return "briefcase"
+        case .reading: return "book"
+        case .grimoire: return "moon.stars"
+        }
+    }
+    /// The starter template collection that suits the space.
+    var templateCollection: String {
+        switch self {
+        case .work: return "Work"
+        case .reading: return "Books"
+        case .grimoire: return "Grimoire"
+        }
+    }
+
+    /// Notebook id → space, as stored. Unknown names and ids are dropped.
+    static func decode(_ stored: String) -> [UUID: LibrarySpace] {
+        let raw = (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
+        var out: [UUID: LibrarySpace] = [:]
+        for (key, value) in raw { if let id = UUID(uuidString: key), let space = LibrarySpace(rawValue: value) { out[id] = space } }
+        return out
+    }
+    static func encode(_ spaces: [UUID: LibrarySpace]) -> String {
+        let raw = Dictionary(uniqueKeysWithValues: spaces.map { ($0.key.uuidString, $0.value.rawValue) })
+        guard let data = try? JSONEncoder().encode(raw) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
+    }
+    /// The stored labels with one notebook moved to a space, or taken out of any with nil.
+    static func assigning(_ stored: String, id: UUID, to space: LibrarySpace?) -> String {
+        var spaces = decode(stored)
+        spaces[id] = space
+        return encode(spaces)
+    }
+    /// The notebooks to offer under Continue: most recently opened first, in the space when one is chosen.
+    static func continuing(recent: [String], available: [UUID], spaces: [UUID: LibrarySpace],
+                           in space: LibrarySpace?, limit: Int = 3) -> [UUID] {
+        let known = Set(available)
+        var out: [UUID] = []
+        for raw in recent {
+            guard let id = UUID(uuidString: raw), known.contains(id), !out.contains(id) else { continue }
+            if let space, spaces[id] != space { continue }
+            out.append(id)
+            if out.count == limit { break }
+        }
+        return out
+    }
+}

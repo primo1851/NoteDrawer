@@ -65,15 +65,13 @@ extension DomainWorkspace {
         var first = card?.instantiate(context: TemplateClock.context(pageNumber: 1, notebook: book.title),
                                       values: ["Book": book.title, "Author": book.author ?? ""]) ?? DomainPage()
         if card == nil { first.properties = ["Book": String(book.title.prefix(PageProperties.maxValueLength))] }
-        let drawable = LayerTree.rows(first.layers).contains { row in
-            [.ink, .vectorInk, .raster].contains(row.layer.kind) && row.layer.assetID == nil
-        }
-        if !drawable { first.layers.append(.vectorInk()) }
-        guard model.newReadingNotebook(title: book.title, bookID: book.id, firstPage: first) else {
+        guard model.newReadingNotebook(title: book.title, bookID: book.id, firstPage: Self.writable(first)) else {
             statusAlert = true
             return
         }
         model.synchronizeAssets()
+        spaceData = LibrarySpace.assigning(spaceData, id: model.document.id, to: .reading)
+        library = false
         readingBookID = book.id
         showToast("“\(book.title)” is ready", symbol: "book")
     }
@@ -166,5 +164,30 @@ extension DomainWorkspace {
         model.execute([.addPage(created.page), .selectPage(created.page.id)])
         closePanels()
         Haptics.tap()
+    }
+
+    /// A first page with somewhere to write: templates made only of text boxes get an ink layer.
+    static func writable(_ page: DomainPage) -> DomainPage {
+        var page = page
+        let drawable = LayerTree.rows(page.layers).contains { row in
+            [.ink, .vectorInk, .raster].contains(row.layer.kind) && row.layer.assetID == nil
+        }
+        if !drawable { page.layers.append(.vectorInk()) }
+        return page
+    }
+
+    /// The Library's quick starts: a labelled notebook opened on a starter page, or a book to read.
+    func quickStart(_ space: LibrarySpace) {
+        if space == .reading { openFileImport(.book); return }
+        let name = space == .work ? "Daily log" : "Moon journal"
+        let title = space == .work ? "Work notes" : "Grimoire"
+        let template = templateLibrary.load().first { $0.name == name && $0.collection == space.templateCollection }
+            ?? StarterTemplates.all.first { $0.name == name }
+        let first = template?.instantiate(context: TemplateClock.context(pageNumber: 1, notebook: title), values: [:]) ?? DomainPage()
+        guard model.newNotebook(title: title, firstPage: Self.writable(first)) else { statusAlert = true; return }
+        model.synchronizeAssets()
+        spaceData = LibrarySpace.assigning(spaceData, id: model.document.id, to: space)
+        rememberToolMode(.write)
+        library = false
     }
 }

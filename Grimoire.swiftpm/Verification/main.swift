@@ -3429,3 +3429,24 @@ func pageIndexTest() throws {
     print("PASS: index pages list pages by template and properties, sorted or grouped, as text on the page")
 }
 try pageIndexTest()
+
+func librarySpaceTest() {
+    let work = UUID(), reading = UUID(), grimoire = UUID(), unlabelled = UUID(), gone = UUID()
+    var stored = "{}"
+    stored = LibrarySpace.assigning(stored, id: work, to: .work)
+    stored = LibrarySpace.assigning(stored, id: reading, to: .reading)
+    stored = LibrarySpace.assigning(stored, id: grimoire, to: .grimoire)
+    stored = LibrarySpace.assigning(stored, id: unlabelled, to: .work)
+    stored = LibrarySpace.assigning(stored, id: unlabelled, to: nil)
+    let spaces = LibrarySpace.decode(stored)
+    precondition(spaces == [work: .work, reading: .reading, grimoire: .grimoire])
+    precondition(LibrarySpace.decode("not json").isEmpty)
+    precondition(LibrarySpace.decode("{\"x\":\"Work\",\"\(work.uuidString)\":\"Garden\"}").isEmpty)
+    let recent = [gone, grimoire, work, reading, unlabelled].map(\.uuidString) + ["junk"]
+    let available = [work, reading, grimoire, unlabelled]
+    precondition(LibrarySpace.continuing(recent: recent, available: available, spaces: spaces, in: nil) == [grimoire, work, reading])
+    precondition(LibrarySpace.continuing(recent: recent, available: available, spaces: spaces, in: .work) == [work])
+    precondition(LibrarySpace.continuing(recent: recent, available: available, spaces: spaces, in: .reading, limit: 1) == [reading])
+    print("PASS: notebooks carry Work, Reading or Grimoire labels, and Continue follows the chosen space")
+}
+librarySpaceTest()

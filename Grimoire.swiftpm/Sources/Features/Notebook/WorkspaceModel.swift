@@ -190,6 +190,11 @@ import UniformTypeIdentifiers
 
     /// A notebook for notes on a reflowable book, opening on its book card.
     @discardableResult func newReadingNotebook(title: String, bookID: UUID, firstPage: DomainPage) -> Bool {
+        newNotebook(title: title, firstPage: firstPage, bookID: bookID)
+    }
+
+    /// A notebook that starts with a prepared first page, such as one made from a template.
+    @discardableResult func newNotebook(title: String, firstPage: DomainPage, bookID: UUID? = nil) -> Bool {
         willSwitchNotebook?()
         var doc = DomainDocument()
         doc.title = String(title.prefix(200))

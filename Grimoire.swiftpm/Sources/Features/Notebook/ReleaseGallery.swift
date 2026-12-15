@@ -15,6 +15,16 @@ import UIKit
     var onBackup: (() -> Void)? = nil
     /// Opens a notebook in a window of its own; nil where the iPad shows one window.
     var onNewWindow: ((UUID) -> Void)? = nil
+    /// New notebook, labelled with a space.
+    var onNewIn: ((LibrarySpace) -> Void)? = nil
+    /// A labelled notebook on a starter page, or a book to read.
+    var onQuickStart: ((LibrarySpace) -> Void)? = nil
+    @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    private var spaces: [UUID: LibrarySpace] { LibrarySpace.decode(spaceData) }
+    /// The space the Library is showing, if any.
+    private var currentSpace: LibrarySpace? {
+        filter.hasPrefix("Space: ") ? LibrarySpace(rawValue: String(filter.dropFirst(7))) : nil
+    }
     @AppStorage(BackupReminder.storageKey) private var lastBackup = 0.0
     @AppStorage("grimoire.gallery.favorites") private var favoriteStorage=""
     @AppStorage("grimoire.gallery.grid") private var grid=true
@@ -79,6 +89,7 @@ import UIKit
         case "Unfiled": return folder.isEmpty
         case "Recent": return recentIDs.contains(entry.id.uuidString)
         default:
+            if name.hasPrefix("Space: ") { return spaces[entry.id]?.rawValue == String(name.dropFirst(7)) }
             if name.hasPrefix("Tag: ") { return entry.tags.contains(String(name.dropFirst(5))) }
             if name.hasPrefix("Folder: ") { return InterfaceLibrary.contains(folder: String(name.dropFirst(8)), path: folder) }
             return false
@@ -115,41 +126,13 @@ import UIKit
                             Text(filterTitle).font(.system(.largeTitle, design: .serif))
                                 .accessibilityAddTraits(.isHeader)
                             Spacer()
+                            todayMoon
                             Text(Self.notebookCount(filter == "Recently Deleted" ? matchingDeleted.count : filtered.count)).font(.caption)
                                 .padding(.horizontal, 10).padding(.vertical, 5)
                                 .background(ReleaseAppearance.tile, in: Capsule())
                         }
-                        if filter == "All notebooks", query.isEmpty,
-                           let recent = recentIDs.first,
-                           let entry = entries.first(where: { $0.id.uuidString == recent }) {
-                            Button { onOpen(entry.id) } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "book.closed.fill")
-                                        .font(.title3).foregroundStyle(Color.white)
-                                        .frame(width: 40, height: 50)
-                                        .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: 6))
-                                        .accessibilityHidden(true)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Continue writing").font(.caption.weight(.semibold))
-                                            .foregroundStyle(ReleaseAppearance.accent)
-                                        Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
-                                        Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 12)
-                                    Image(systemName: "arrow.right.circle.fill").font(.title2)
-                                        .foregroundStyle(ReleaseAppearance.accent)
-                                }
-                                .padding(10)
-                                .frame(maxWidth: 420)
-                                .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 12))
-                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReleaseAppearance.border))
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("Continue writing in \(entry.title)")
-                            .accessibilityAddTraits(.isButton)
+                        if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
+                            libraryHome
                         }
                         if filter == "Recently Deleted" {
                             deletedNotebooks.task(id: model.books) {
@@ -180,6 +163,7 @@ import UIKit
     }
     private var filterTitle: String {
         filter.replacingOccurrences(of: "Folder: ", with: "").replacingOccurrences(of: "Tag: ", with: "")
+            .replacingOccurrences(of: "Space: ", with: "")
     }
 
     private func documentTabs(wide: Bool) -> some View {
@@ -252,7 +236,7 @@ import UIKit
             Button(action: onSettings) {
                 Image(systemName: "gearshape").frame(width: 44, height: 44)
             }.grimoireTip("Settings")
-            Button { onNew() } label: {
+            Button { newNotebook() } label: {
                 HStack(spacing: 6) { Image(systemName: "plus"); if expanded { Text("New notebook").fontWeight(.semibold) } }
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, expanded ? 14 : 0).frame(minWidth: 44, minHeight: 44)
@@ -347,10 +331,14 @@ import UIKit
         }
     }
 
-    @ViewBuilder var filterChoices:some View {ForEach(["All notebooks","Favorites","Recent","Open notebooks","Unfiled","Recently Deleted"]+folderNames.map{"Folder: "+$0}+tags.map{"Tag: "+$0},id:\.self){Text($0.replacingOccurrences(of:"Folder: ",with:"")).tag($0)}}
+    @ViewBuilder var filterChoices:some View {ForEach(["All notebooks"]+LibrarySpace.allCases.map{"Space: "+$0.rawValue}+["Favorites","Recent","Open notebooks","Unfiled","Recently Deleted"]+folderNames.map{"Folder: "+$0}+tags.map{"Tag: "+$0},id:\.self){Text($0.replacingOccurrences(of:"Folder: ",with:"").replacingOccurrences(of:"Space: ",with:"")).tag($0)}}
     var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
         sidebarHeading("Library")
-        filterRow("All notebooks","books.vertical");filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
+        filterRow("All notebooks","books.vertical")
+        sidebarHeading("Spaces").padding(.top, 10)
+        ForEach(LibrarySpace.allCases) { space in filterRow("Space: " + space.rawValue, space.symbol) }
+        sidebarHeading("Collections").padding(.top, 10)
+        filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
         sidebarHeading("Folders").padding(.top, 10)
         if folderNames.isEmpty {
             Text("Use Move to folder in a notebook's ⋯ menu to start one.")
@@ -373,7 +361,7 @@ import UIKit
             HStack(spacing: 8) {
                 Image(systemName: icon).frame(width: 22)
                     .foregroundStyle(selected ? ReleaseAppearance.accent : Color.secondary)
-                Text(name.replacingOccurrences(of:"Tag: ",with:"")).lineLimit(1)
+                Text(name.replacingOccurrences(of:"Tag: ",with:"").replacingOccurrences(of:"Space: ",with:"")).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 0 {
                     Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -386,7 +374,7 @@ import UIKit
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name.replacingOccurrences(of:"Tag: ",with:"Tag "))
+        .accessibilityLabel(name.replacingOccurrences(of:"Tag: ",with:"Tag ").replacingOccurrences(of:"Space: ",with:""))
         .accessibilityValue(count == 1 ? "1 notebook" : "\(count) notebooks")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -421,7 +409,15 @@ import UIKit
         VStack(alignment: .leading, spacing: 2) {
             Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(grid ? 2 : 1)
                 .fixedSize(horizontal: false, vertical: true)
-            Text(entry.count == 1 ? "1 page" : "\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                if let space = spaces[entry.id] {
+                    Label(space.rawValue, systemImage: space.symbol)
+                        .labelStyle(.titleAndIcon)
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(ReleaseAppearance.accent)
+                }
+                Text(entry.count == 1 ? "1 page" : "\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
+            }
         }
     }
 
@@ -440,6 +436,15 @@ import UIKit
                 if let onNewWindow {
                     Button("Open in new window", systemImage: "rectangle.split.2x1") { onNewWindow(entry.id) }
                 }
+                Picker(selection: Binding(get: { spaces[entry.id] }, set: { space in
+                    spaceData = LibrarySpace.assigning(spaceData, id: entry.id, to: space)
+                })) {
+                    Text("None").tag(LibrarySpace?.none)
+                    ForEach(LibrarySpace.allCases) { space in
+                        Label(space.rawValue, systemImage: space.symbol).tag(Optional(space))
+                    }
+                } label: { Label("Space", systemImage: "square.stack") }
+                .pickerStyle(.menu)
                 Button("Move to folder", systemImage: "folder") {
                     folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
                 }
@@ -534,6 +539,136 @@ import UIKit
         let bytes = withUnsafeBytes(of: id.uuid) { Array($0) }
         return styles[bytes.reduce(0) { ($0 + Int($1)) % styles.count }]
     }
+    // MARK: Library home (E7)
+
+    /// A new notebook joins the space being shown.
+    private func newNotebook() {
+        if let space = currentSpace, let onNewIn { onNewIn(space) } else { onNew() }
+    }
+
+    /// Today's moon, as a Grimoire page made now would record it.
+    private var todayMoon: some View {
+        let now = Date()
+        let phase = MoonPhase.name(at: now)
+        let lit = Int((MoonPhase.illumination(at: now) * 100).rounded())
+        return Label("\(phase) · \(lit)%", systemImage: PageCardView.moonSymbol(phase))
+            .font(.caption)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(ReleaseAppearance.tile, in: Capsule())
+            .accessibilityLabel("Moon today: \(phase), \(lit) percent lit")
+    }
+
+    private var spaceChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                spaceChip("All", symbol: "books.vertical", tag: "All notebooks")
+                ForEach(LibrarySpace.allCases) { space in
+                    spaceChip(space.rawValue, symbol: space.symbol, tag: "Space: " + space.rawValue)
+                }
+            }
+        }
+    }
+
+    private func spaceChip(_ title: String, symbol: String, tag: String) -> some View {
+        let selected = filter == tag
+        return Button { filter = tag } label: {
+            Label(title, systemImage: symbol)
+                .font(.subheadline.weight(selected ? .semibold : .regular))
+                .padding(.horizontal, 12).frame(minHeight: 36)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(selected ? AnyShapeStyle(ReleaseAppearance.primaryFill) : AnyShapeStyle(ReleaseAppearance.tile), in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var continuing: [GalleryEntry] {
+        LibrarySpace.continuing(recent: recentIDs, available: entries.map(\.id), spaces: spaces, in: currentSpace)
+            .compactMap { id in entries.first { $0.id == id } }
+    }
+
+    @ViewBuilder private var libraryHome: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            spaceChips
+            let recent = continuing
+            if !recent.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 10) { ForEach(recent) { entry in continueCard(entry) } }
+                }
+            }
+            if onQuickStart != nil || onNewIn != nil { quickStarts }
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func continueCard(_ entry: GalleryEntry) -> some View {
+        let space = spaces[entry.id]
+        return Button { onOpen(entry.id) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: space?.symbol ?? "book.closed.fill")
+                    .font(.title3).foregroundStyle(Color.white)
+                    .frame(width: 40, height: 50)
+                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(space == .reading ? "Continue reading" : "Continue writing").font(.caption.weight(.semibold))
+                        .foregroundStyle(ReleaseAppearance.accent)
+                    Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
+                    Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 12)
+                Image(systemName: "arrow.right.circle.fill").font(.title2)
+                    .foregroundStyle(ReleaseAppearance.accent)
+            }
+            .padding(10)
+            .frame(width: 280)
+            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReleaseAppearance.border))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel((space == .reading ? "Continue reading " : "Continue writing in ") + entry.title)
+        .accessibilityAddTraits(.isButton)
+    }
+
+    /// One-tap starts: a work log, a book to read, a moon journal; in a space, just that space's.
+    private var quickStarts: some View {
+        let shown = currentSpace.map { [$0] } ?? LibrarySpace.allCases
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                if let onQuickStart {
+                    ForEach(shown) { space in
+                        quickStartButton(Self.quickStartTitle(space), symbol: space.symbol) { onQuickStart(space) }
+                    }
+                }
+                if let space = currentSpace, let onNewIn {
+                    quickStartButton("New \(space.rawValue.lowercased()) notebook", symbol: "plus") { onNewIn(space) }
+                }
+            }
+        }
+    }
+
+    static func quickStartTitle(_ space: LibrarySpace) -> String {
+        switch space {
+        case .work: return "Daily log"
+        case .reading: return "Read a book"
+        case .grimoire: return "Moon journal"
+        }
+    }
+
+    private func quickStartButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.subheadline)
+                .padding(.horizontal, 12).frame(minHeight: 40)
+                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 9))
+                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(ReleaseAppearance.border))
+        }
+        .buttonStyle(.plain)
+    }
+
     static func notebookCount(_ count: Int) -> String { count == 1 ? "1 notebook" : "\(count) notebooks" }
     func toggleFavorite(_ id:UUID){var set=favorites;if !set.insert(id.uuidString).inserted{set.remove(id.uuidString)};favoriteStorage=set.sorted().joined(separator:",")}
     /// Reads each notebook's title, page count and tags off the main thread, from the

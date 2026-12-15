@@ -332,6 +332,9 @@ struct DomainWorkspace: View {
     @State var exportName = ExportNaming.fallback
     @AppStorage("grimoire.squeeze.mode.v2") var squeezeAction="Quick actions"
     @AppStorage("grimoire.book.folders") var folderData=""
+    /// Work, Reading or Grimoire label per notebook (E7), kept beside the notebooks like folders.
+    @AppStorage("grimoire.gallery.spaces") var spaceData = "{}"
+    @State var newNotebookSpace: LibrarySpace?
     @State var folderName=""
     var folders:[String:String]{(try? JSONDecoder().decode([String:String].self,from:Data(folderData.utf8))) ?? [:]}
     func assignFolder(_ id:UUID){var f=folders;f[id.uuidString]=InterfaceLibrary.folderPath(folderName);if let d=try? JSONEncoder().encode(f){folderData=String(decoding:d,as:UTF8.self)}}
