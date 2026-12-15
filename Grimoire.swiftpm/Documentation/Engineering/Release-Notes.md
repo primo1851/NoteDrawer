@@ -2,6 +2,24 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E9 precision
+
+**New in this build**
+- Pen (precision mode › Pen): tap to place points, drag while placing to pull out handles. Drag any point or handle to reshape the curve, or drag the curve itself to add a point there. Tap the first point to close the shape; double-tap a point to switch smooth and corner. Add curve saves it as ink in one undo step.
+- Edit a stroke: in the Pen, choose Edit a stroke and tap any ink on the page. Pen curves open with their points; freehand strokes become a few smooth points that follow the line. Save curve puts it back in place, same colour and width.
+- Grid (precision mode › Grid): square, triangle or polar grids, spacing in millimetres, rotated with the axis slider and centred on Set origin. Strokes snap to the crossings; on a polar grid, a stroke that bows between two points of one ring follows the ring as an arc. Choose how many spokes it has.
+- With Snap on, the Pen shows the grid and places points on it.
+
+**Known limits**
+- Curves have one even width; pressure is not kept when a freehand stroke is edited as a curve.
+- Strokes on moved, rotated or hidden layers, and in linked components, cannot be edited as curves.
+- The grid is a guide only: it is not printed or exported.
+
+**Please check on iPad**
+- Draw a shape with the Pen: smooth and corner points, a closed shape, and a point added on the curve.
+- Edit a freehand stroke as a curve and save it; undo it.
+- Draw on each grid; make a polar arc; snap Pen points to the grid.
+
 ## 0.2.0 · E8 books and templates polish
 
 **New in this build**
