@@ -23,13 +23,15 @@ extension DomainWorkspace {
             let layer = row.layer
             guard let box = layer.textBox, layer.bookLink != nil || layer.indexText == true else { continue }
             let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let height = max(box.size * 1.45, IndexHover.height(of: text, size: box.size)) + 8
+            let height = max(box.size * 1.45, Double(TextBoxRenderer.height(text, style: box))) + 8
             guard x >= box.x - 4, x <= box.x + box.width + 4, y >= box.y - 4, y <= box.y + height else { continue }
             if let link = layer.bookLink {
                 previewQuote(link, layer: layer.id, at: windowPoint)
                 return
             }
-            if let query = target.indexQuery, let index = IndexHover.row(in: text, size: box.size, y: y - box.y) {
+            if let query = target.indexQuery,
+               let line = TextBoxRenderer.line(at: CGFloat(y - box.y), in: text, style: box),
+               let index = IndexHover.row(in: text, line: line) {
                 let rows = PageIndex.rows(model.document, query, excluding: target.id)
                 guard rows.indices.contains(index),
                       let page = model.document.pages.first(where: { $0.id == rows[index].pageID }) else { break }

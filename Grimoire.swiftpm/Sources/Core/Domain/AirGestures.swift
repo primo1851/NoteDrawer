@@ -128,6 +128,14 @@ enum IndexHover {
         return nil
     }
 
+    /// The position among the `- ` page lines of the text's line number `line` (E10), for
+    /// when the line under the tip is found by laying the text out, wrapped lines and all.
+    static func row(in text: String, line: Int) -> Int? {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.indices.contains(line), lines[line].hasPrefix("- ") else { return nil }
+        return lines[..<line].filter { $0.hasPrefix("- ") }.count
+    }
+
     /// How tall the text is, for knowing whether the tip is over it.
     static func height(of text: String, size: Double) -> Double {
         text.split(separator: "\n", omittingEmptySubsequences: false).reduce(0) { $0 + lineHeight(String($1), size: size) }

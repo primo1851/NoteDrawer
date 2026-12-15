@@ -32,7 +32,10 @@ extension DomainWorkspace {
             connectionsCategory = "Links"
             connected = true
         case .circle:
-            guard let region = LassoRegion(points.map { LassoPoint(x: $0.x, y: $0.y) }) else { return }
+            // The loop is drawn on the page; the selection is in the current layer's coordinates.
+            let drawn = points.map { LassoPoint(x: $0.x, y: $0.y) }
+            let local = currentLayer.map { target.layerPoints(drawn, for: $0.id) } ?? drawn
+            guard let region = LassoRegion(local) else { return }
             closePanels()
             panelPlacement = .toolbarLeft
             transforming = true

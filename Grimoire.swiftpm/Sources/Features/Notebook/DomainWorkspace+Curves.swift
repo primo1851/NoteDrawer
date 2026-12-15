@@ -113,6 +113,23 @@ extension DomainWorkspace {
                         .disabled(penPath.anchors.count < 2)
                 }
             }
+            if let i = penSelection, penPath.anchors.indices.contains(i) {
+                HStack(spacing: 8) {
+                    Text("Width here")
+                    Slider(value: Binding(get: { penPath.anchors[i].width ?? 1 }, set: { value in
+                        guard penPath.anchors.indices.contains(i) else { return }
+                        penPath.anchors[i].width = abs(value - 1) < 0.02 ? nil : value
+                    }), in: 0.1...4)
+                    .frame(maxWidth: 220)
+                    .accessibilityLabel("Width at this point")
+                    Text("\(Int(((penPath.anchors[i].width ?? 1) * 100).rounded()))%").monospacedDigit().frame(width: 44, alignment: .trailing)
+                    if penPath.anchors.contains(where: { $0.width != nil || $0.pressure != nil }) {
+                        Button("Even width") {
+                            for k in penPath.anchors.indices { penPath.anchors[k].width = nil; penPath.anchors[k].pressure = nil }
+                        }
+                    }
+                }
+            }
             Text(penEditing != nil ? "Drag points and handles; tap the curve to add a point. Double-tap a point for smooth or corner."
                  : "Tap to place points, drag to pull out handles. Tap the first point to close. Double-tap a point for smooth or corner.")
                 .foregroundStyle(.secondary)

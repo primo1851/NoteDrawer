@@ -4032,3 +4032,80 @@ func originalSelectionTest() {
     print("PASS: text chosen on an original page is found in the reflowed book")
 }
 originalSelectionTest()
+
+func curvePressureTest() {
+    // A pen curve keeps a width and pressure per anchor through ink and back.
+    var path = BezierPath(anchors: [LassoPoint(x: 0, y: 0), LassoPoint(x: 40, y: 0), LassoPoint(x: 80, y: 0)].map { BezierAnchor(point: $0) })
+    path.anchors[0].width = 0.5
+    path.anchors[2].width = 1.5
+    path.anchors[1].pressure = 0.4
+    let stroke = path.stroke(radius: 2, rgba: [0, 0, 0, 1])!
+    precondition(stroke.samples.map(\.radius) == [1, 2, 3])
+    precondition(stroke.samples.map(\.pressure) == [1, 0.4, 1])
+    let back = BezierPath(stroke: stroke)!
+    precondition(back.anchors.map(\.width) == [0.5, 1, 1.5] && back.anchors[1].pressure == 0.4)
+    // Splitting a segment blends the widths either side.
+    var split = path
+    let index = split.insertAnchor(segment: 1, at: 0.5)!
+    precondition(abs(split.anchors[index].width! - 1.25) < 0.0001)
+    // An even curve stays even.
+    let even = BezierPath(anchors: path.anchors.map { BezierAnchor(point: $0.point) })
+    precondition(BezierPath(stroke: even.stroke(radius: 2, rgba: [0, 0, 0, 1])!)!.anchors.allSatisfy { $0.width == nil && $0.pressure == nil })
+    // Widths are kept to a sane range.
+    var wild = path
+    wild.anchors[0].width = 100
+    precondition(wild.stroke(radius: 1, rgba: [0, 0, 0, 1])!.samples[0].radius == BezierAnchor.widthRange.upperBound)
+    // A freehand stroke that swells keeps its swell when it becomes a curve.
+    let swell = (0...200).map { i -> VectorInkSample in
+        let x = Double(i)
+        return VectorInkSample(x: x, y: 0, radius: 1 + 3 * sin(x / 200 * .pi), pressure: 0.2 + 0.6 * sin(x / 200 * .pi))
+    }
+    let freehand = VectorInkStroke(samples: swell, rgba: [0, 0, 0, 1])
+    let simple = BezierPath.simplified(freehand, tolerance: 1.5)!
+    precondition(simple.anchors.count >= 3 && simple.anchors.count < 30 && simple.anchors.allSatisfy { $0.width != nil && $0.pressure != nil }, "\(simple.anchors.count)")
+    precondition(simple.anchors.contains { $0.width! > 1.2 })
+    let base = BezierPath.baseRadius(swell.map(\.radius))
+    let ends = simple.stroke(radius: base, rgba: [0, 0, 0, 1])!
+    precondition(abs(ends.samples.first!.radius - 1) < 0.05 && abs(ends.samples.last!.radius - 1) < 0.05, "\(ends.samples.map(\.radius))")
+    precondition(ends.samples.contains { $0.radius > 3.5 }, "\(ends.samples.map(\.radius))")
+    print("PASS: curves keep a width and pressure at each point")
+}
+curvePressureTest()
+
+func loopOnTransformedLayerTest() {
+    var page = DomainPage(width: 200, height: 100, printDPI: nil)
+    var child = DomainLayer(name: "Ink", kind: .vectorInk)
+    child.transform = LayerTransform(x: 0, y: 0, scale: 2, rotation: 0)
+    var group = DomainLayer(name: "Group", kind: .group)
+    group.transform = LayerTransform(x: 30, y: -10, scale: 1, rotation: 90)
+    group.children = [child]
+    let plain = DomainLayer(name: "Plain", kind: .vectorInk)
+    page.layers = [plain, group]
+    func near(_ a: LassoPoint, _ b: LassoPoint) -> Bool { hypot(a.x - b.x, a.y - b.y) < 0.0001 }
+    // Untransformed layers see page points unchanged.
+    let p = LassoPoint(x: 120, y: 70)
+    precondition(near(page.layerPoints([p], for: plain.id)[0], p))
+    // A local point drawn through the chain comes back to where it started.
+    let center = LassoPoint(x: 100, y: 50)
+    let local = LassoPoint(x: 110, y: 40)
+    let onPage = group.transform!.page(child.transform!.page(local, center: center), center: center)
+    precondition(near(page.layerPoints([onPage], for: child.id)[0], local))
+    // Turned 90° and moved: the page point straight below the moved centre is to the left in the group.
+    let groupLocal = page.layerPoints([LassoPoint(x: 130, y: 60)], for: group.id)[0]
+    precondition(near(groupLocal, LassoPoint(x: 120, y: 50)), "\(groupLocal)")
+    precondition(page.transformChain(to: UUID()) == nil)
+    print("PASS: a loop selects on moved, turned and scaled layers")
+}
+loopOnTransformedLayerTest()
+
+func indexRowByLineTest() {
+    let text = "# Rituals\n\n- Full moon, a long name that wraps\n- New moon\nnote\n- Dark moon"
+    precondition(IndexHover.row(in: text, line: 0) == nil)
+    precondition(IndexHover.row(in: text, line: 2) == 0)
+    precondition(IndexHover.row(in: text, line: 3) == 1)
+    precondition(IndexHover.row(in: text, line: 4) == nil)
+    precondition(IndexHover.row(in: text, line: 5) == 2)
+    precondition(IndexHover.row(in: text, line: 6) == nil && IndexHover.row(in: text, line: -1) == nil)
+    print("PASS: index rows are found by the line under the tip")
+}
+indexRowByLineTest()

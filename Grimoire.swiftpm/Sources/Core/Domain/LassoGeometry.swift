@@ -86,3 +86,45 @@ struct LassoTransform: Equatable {
         return LassoPoint(x:c.x+x+dx*cos(a)-dy*sin(a),y:c.y+y+dx*sin(a)+dy*cos(a))
     }
 }
+
+extension LayerTransform {
+    /// A page point in the coordinates of a layer drawn with this transform, which pivots on the
+    /// page centre: moved, then turned and scaled about the centre.
+    func local(_ p: LassoPoint, center: LassoPoint) -> LassoPoint {
+        guard scale.isFinite, scale > 0 else { return p }
+        let angle = -rotation * .pi / 180
+        let dx = (p.x - center.x - x) / scale, dy = (p.y - center.y - y) / scale
+        return LassoPoint(x: center.x + dx * cos(angle) - dy * sin(angle), y: center.y + dx * sin(angle) + dy * cos(angle))
+    }
+
+    /// The page point of a point in the layer's coordinates.
+    func page(_ p: LassoPoint, center: LassoPoint) -> LassoPoint {
+        let angle = rotation * .pi / 180
+        let dx = (p.x - center.x) * scale, dy = (p.y - center.y) * scale
+        return LassoPoint(x: center.x + x + dx * cos(angle) - dy * sin(angle), y: center.y + y + dx * sin(angle) + dy * cos(angle))
+    }
+}
+
+extension DomainPage {
+    /// The transforms from the page down to a layer, the outermost group first; nil if the
+    /// layer is not on the page.
+    func transformChain(to id: UUID) -> [LayerTransform]? {
+        func search(_ layers: [DomainLayer], _ chain: [LayerTransform]) -> [LayerTransform]? {
+            for layer in layers {
+                let next = chain + [layer.transform ?? LayerTransform()]
+                if layer.id == id { return next }
+                if let found = search(layer.children, next) { return found }
+            }
+            return nil
+        }
+        return search(layers, [])
+    }
+
+    /// Page points, such as a loop drawn as a command, in a layer's own coordinates (E10), so a
+    /// loop selects what is under it on a moved, turned or scaled layer.
+    func layerPoints(_ points: [LassoPoint], for id: UUID) -> [LassoPoint] {
+        guard let chain = transformChain(to: id) else { return points }
+        let center = LassoPoint(x: width / 2, y: height / 2)
+        return points.map { point in chain.reduce(point) { $1.local($0, center: center) } }
+    }
+}

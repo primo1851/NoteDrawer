@@ -12,10 +12,17 @@ struct BezierAnchor: Equatable {
     var outHandle: LassoPoint? = nil
     /// A smooth anchor keeps its two handles in line; a corner lets them point anywhere.
     var smooth = false
+    /// The stroke's width here as a multiple of the curve's width (E10); nil is even width.
+    var width: Double? = nil
+    /// Pencil pressure here, for brushes that read it; nil is full pressure.
+    var pressure: Double? = nil
+
+    static let widthRange = 0.05...8.0
 }
 
 struct BezierPath: Equatable {
     static let maxAnchors = 2000
+    static var widthLimit: ClosedRange<Double> { BezierAnchor.widthRange }
     var anchors: [BezierAnchor] = []
     var closed = false
 
@@ -132,7 +139,14 @@ struct BezierPath: Equatable {
             anchors[segment].outHandle = a
             anchors[next].inHandle = c
         }
-        let anchor = BezierAnchor(point: middle, inHandle: straight ? nil : d, outHandle: straight ? nil : e, smooth: !straight)
+        var anchor = BezierAnchor(point: middle, inHandle: straight ? nil : d, outHandle: straight ? nil : e, smooth: !straight)
+        let left = anchors[segment], right = anchors[next]
+        if left.width != nil || right.width != nil {
+            anchor.width = (left.width ?? 1) + ((right.width ?? 1) - (left.width ?? 1)) * t
+        }
+        if left.pressure != nil || right.pressure != nil {
+            anchor.pressure = (left.pressure ?? 1) + ((right.pressure ?? 1) - (left.pressure ?? 1)) * t
+        }
         let index = segment + 1
         anchors.insert(anchor, at: index)
         // A handle left on top of its anchor is no handle.
@@ -176,17 +190,22 @@ struct BezierPath: Equatable {
 
     // MARK: Ink
 
-    /// The path as a vector ink stroke of even width.
+    /// The path as a vector ink stroke: `radius` times each anchor's width, even where none is set.
     func stroke(radius: Double, rgba: [Double], id: UUID = UUID(), brushProfile: VectorBrushProfile? = nil) -> VectorInkStroke? {
         guard anchors.count >= 2 else { return nil }
-        var points = anchors.map(\.point)
-        if closed { points.append(anchors[0].point) }
+        var ends = anchors
+        if closed { ends.append(anchors[0]) }
         var handles: [Int: InkHandles] = [:]
         for s in 0..<segmentCount {
             let (_, c1, c2, _) = controls(s)
             handles[s] = InkHandles(x1: c1.x, y1: c1.y, x2: c2.x, y2: c2.y)
         }
-        var stroke = VectorInkStroke(samples: points.map { VectorInkSample(x: $0.x, y: $0.y, radius: radius) }, rgba: rgba)
+        let samples = ends.map { anchor in
+            VectorInkSample(x: anchor.point.x, y: anchor.point.y,
+                            radius: radius * min(Self.widthLimit.upperBound, max(Self.widthLimit.lowerBound, anchor.width ?? 1)),
+                            pressure: min(1, max(0, anchor.pressure ?? 1)))
+        }
+        var stroke = VectorInkStroke(samples: samples, rgba: rgba)
         stroke.id = id
         stroke.curveFit = true
         stroke.handles = handles
@@ -205,6 +224,8 @@ struct BezierPath: Equatable {
         let isClosed = samples.count >= 4 && hypot(first.x - last.x, first.y - last.y) < 0.001
         let count = isClosed ? samples.count - 1 : samples.count
         var anchors = (0..<count).map { BezierAnchor(point: samples[$0].point) }
+        Self.keepWidths(&anchors, radii: samples.prefix(count).map(\.radius), pressures: samples.prefix(count).map(\.pressure),
+                        base: Self.baseRadius(samples.map(\.radius)))
         for s in 0..<(samples.count - 1) {
             let c: InkCubic? = stroke.curveFit == true ? stroke.fittedCubic(at: s) : nil
             guard let c else { continue }
@@ -223,6 +244,22 @@ struct BezierPath: Equatable {
         self.closed = isClosed
     }
 
+    /// The mean radius of a stroke: the curve's width that anchor widths are measured against.
+    static func baseRadius(_ radii: [Double]) -> Double {
+        radii.isEmpty ? 1 : radii.reduce(0, +) / Double(radii.count)
+    }
+
+    /// Widths and pressures kept from the samples a curve was made from, where they vary.
+    private static func keepWidths(_ anchors: inout [BezierAnchor], radii: [Double], pressures: [Double], base: Double) {
+        guard radii.count == anchors.count, pressures.count == anchors.count, !radii.isEmpty else { return }
+        if base > 0, radii.contains(where: { abs($0 / base - 1) > 0.02 }) {
+            for i in anchors.indices { anchors[i].width = min(widthLimit.upperBound, max(widthLimit.lowerBound, radii[i] / base)) }
+        }
+        if pressures.contains(where: { abs($0 - 1) > 0.001 }) {
+            for i in anchors.indices { anchors[i].pressure = pressures[i] }
+        }
+    }
+
     init(anchors: [BezierAnchor] = [], closed: Bool = false) {
         self.anchors = anchors
         self.closed = closed
@@ -231,29 +268,44 @@ struct BezierPath: Equatable {
     /// A long freehand stroke turned into a few anchors: points that matter are kept (within
     /// `tolerance` of the stroke), gentle turns become smooth anchors, sharp ones corners.
     static func simplified(_ stroke: VectorInkStroke, tolerance: Double) -> BezierPath? {
-        var points: [LassoPoint] = []
-        for p in stroke.renderedSamples.map(\.point) where points.last.map({ hypot($0.x - p.x, $0.y - p.y) > 0.01 }) ?? true { points.append(p) }
+        var points: [LassoPoint] = [], radii: [Double] = [], pressures: [Double] = []
+        for sample in stroke.renderedSamples {
+            let p = sample.point
+            guard points.last.map({ hypot($0.x - p.x, $0.y - p.y) > 0.01 }) ?? true else { continue }
+            points.append(p); radii.append(sample.radius); pressures.append(sample.pressure)
+        }
         guard points.count >= 2 else { return nil }
         let first = points[0], last = points[points.count - 1]
         let closed = points.count >= 8 && hypot(first.x - last.x, first.y - last.y) <= max(tolerance * 2, 2)
         var keep = Set([0, points.count - 1])
+        let widthTolerance = max(0.2, baseRadius(radii) * 0.12)
         func reduce(_ a: Int, _ b: Int) {
             guard b > a + 1 else { return }
             let pa = points[a], pb = points[b]
             let dx = pb.x - pa.x, dy = pb.y - pa.y, length = hypot(dx, dy)
             var worst = -1.0, index = a
+            // Where the width swells or thins away from a straight blend, a point is kept too.
+            var worstWidth = -1.0, widthIndex = a
             for i in (a + 1)..<b {
                 let p = points[i]
                 let d = length < 0.000001 ? hypot(p.x - pa.x, p.y - pa.y) : abs((p.x - pa.x) * dy - (p.y - pa.y) * dx) / length
                 if d > worst { worst = d; index = i }
+                let blend = radii[a] + (radii[b] - radii[a]) * Double(i - a) / Double(b - a)
+                let w = abs(radii[i] - blend)
+                if w > worstWidth { worstWidth = w; widthIndex = i }
             }
             if worst > tolerance { keep.insert(index); reduce(a, index); reduce(index, b) }
+            else if worstWidth > widthTolerance { keep.insert(widthIndex); reduce(a, widthIndex); reduce(widthIndex, b) }
         }
         reduce(0, points.count - 1)
-        var kept = keep.sorted().map { points[$0] }
-        if closed, kept.count > 3 { kept.removeLast() }
+        var indices = keep.sorted()
+        if closed, indices.count > 3 { indices.removeLast() }
+        let kept = indices.map { points[$0] }
         guard kept.count >= 2, kept.count <= maxAnchors else { return nil }
         var path = BezierPath(anchors: kept.map { BezierAnchor(point: $0) }, closed: closed && kept.count >= 3)
+        // Widths are measured against the whole stroke's mean radius, as the Pen reads it.
+        keepWidths(&path.anchors, radii: indices.map { radii[$0] }, pressures: indices.map { pressures[$0] },
+                   base: baseRadius(stroke.samples.map(\.radius)))
         for i in path.anchors.indices {
             let hasPrevious = i > 0 || path.closed, hasNext = i < kept.count - 1 || path.closed
             guard hasPrevious, hasNext else { continue }

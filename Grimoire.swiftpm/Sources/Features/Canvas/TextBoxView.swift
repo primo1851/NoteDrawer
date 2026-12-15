@@ -102,6 +102,26 @@ enum TextBoxRenderer {
                   options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
     }
 
+    /// Which line of the stored text, counted from 0, is at `y` page points below the box's
+    /// top, with lines wrapped as on the page (E10). Nil below the text.
+    static func line(at y: CGFloat, in text: String, style: TextBoxStyle) -> Int? {
+        let shown = attributed(text, style: style, editing: false)
+        guard y >= 0, shown.length > 0 else { return nil }
+        let storage = NSTextStorage(attributedString: shown)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: style.width, height: 100_000))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for: container)
+        guard y <= layout.usedRect(for: container).maxY else { return nil }
+        let glyph = layout.glyphIndex(for: CGPoint(x: 1, y: y), in: container)
+        let character = layout.characterIndexForGlyph(at: glyph)
+        // One stored line is one paragraph of the shown text.
+        let before = (shown.string as NSString).substring(to: min(character, shown.length))
+        return before.reduce(0) { $1 == "\n" ? $0 + 1 : $0 }
+    }
+
     /// The box's height for its text, in page points.
     static func height(_ text: String, style: TextBoxStyle) -> CGFloat {
         ceil(attributed(text, style: style, editing: false)
