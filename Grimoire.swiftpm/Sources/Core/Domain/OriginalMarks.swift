@@ -13,13 +13,13 @@ struct PDFTextSpan: Equatable {
 enum PDFTextMatch {
     /// The letters and digits of a text, folded, each with the UTF-16 range it came from.
     private static func significant(_ text: String) -> [(scalar: Unicode.Scalar, start: Int, end: Int)] {
-        var out: [(Unicode.Scalar, Int, Int)] = []
+        var out: [(scalar: Unicode.Scalar, start: Int, end: Int)] = []
         var offset = 0
         for character in text {
             let width = String(character).utf16.count
             let folded = String(character).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
             for scalar in folded.unicodeScalars where CharacterSet.alphanumerics.contains(scalar) {
-                out.append((scalar, offset, offset + width))
+                out.append((scalar: scalar, start: offset, end: offset + width))
             }
             offset += width
         }
@@ -33,7 +33,7 @@ enum PDFTextMatch {
         guard needle.count >= 2 else { return [] }
         var hay: [(scalar: Unicode.Scalar, page: Int, start: Int, end: Int)] = []
         for (page, text) in pages {
-            for item in significant(text) { hay.append((item.scalar, page, item.start, item.end)) }
+            for item in significant(text) { hay.append((scalar: item.scalar, page: page, start: item.start, end: item.end)) }
         }
         guard hay.count >= needle.count else { return [] }
         let first = needle[0]

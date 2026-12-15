@@ -474,10 +474,10 @@ struct BookOriginalView: UIViewRepresentable {
                 let count = document.pageCount
                 let first = max(1, min(mark.firstPage, count)), last = max(first, min(mark.lastPage, count))
                 // The pages it was made on, then one page either side for text that runs over.
-                var spans = PDFTextMatch.spans(of: mark.excerpt, in: (first...last).map { ($0, text($0)) })
+                var spans = PDFTextMatch.spans(of: mark.excerpt, in: (first...last).map { (page: $0, text: text($0)) })
                 if spans.isEmpty {
                     let wide = max(1, first - 1)...min(count, last + 1)
-                    spans = PDFTextMatch.spans(of: mark.excerpt, in: wide.map { ($0, text($0)) })
+                    spans = PDFTextMatch.spans(of: mark.excerpt, in: wide.map { (page: $0, text: text($0)) })
                 }
                 let color = BookTheme.color(hex: mark.colorHex)
                 for span in spans {
@@ -747,14 +747,9 @@ struct BookReaderView: View {
     }
 
     private func searchRow(_ hit: BookSearchHit) -> some View {
-        var line = AttributedString(hit.before)
-        var match = AttributedString(hit.match)
-        match.font = .callout.weight(.bold)
-        match.backgroundColor = Color(uiColor: BookTheme.color(hex: markColor)).opacity(0.6)
-        line += match
-        line += AttributedString(hit.after)
+        let line = Text(hit.before) + Text(hit.match).bold().foregroundColor(ReleaseAppearance.accent) + Text(hit.after)
         return VStack(alignment: .leading, spacing: 3) {
-            Text(line).font(.callout).lineLimit(3)
+            line.font(.callout).lineLimit(3)
             if let book, book.source == .pdf, let page = book.sourcePage(at: hit.start) {
                 Text("Page \(page)").font(.caption2).foregroundStyle(.secondary)
             }
