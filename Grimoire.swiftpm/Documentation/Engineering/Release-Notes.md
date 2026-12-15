@@ -2,6 +2,14 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 (97) · resolution update
+
+**New in this build**
+- 600 DPI: Page settings > Resolution and the PNG export sheet now offer 600 DPI. An A4 page at 600 DPI is 4961 × 7016 pixels and US Letter is 5100 × 6600, for print-quality exports and painting. Pages can be up to 16384 pixels on a side and 36 megapixels in all (an A3 page fits at 300 DPI, which it did not before).
+- Sharper canvas: on iPads with 8 GB of memory or more (including iPad Air with M4) the page on screen can use almost three times as many pixels as before, so it stays sharp with many layers and when zoomed in. iPads with 6 GB use twice as many; others are unchanged. What you export is always full resolution.
+
+**Please check:** set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.
+
 ## 0.2.0 (97) · December 15 update
 
 **New in this build**

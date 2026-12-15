@@ -7,23 +7,54 @@ struct PagePixels: Equatable {
     let height: Int
     var count: Int { width * height }
 }
+// One limit for every full-resolution raster: pages, exports, fills and Metal
+// surfaces. 16384 is the Metal texture side limit on Apple silicon; 36 MP fits an
+// A4 or US Letter page at 600 DPI.
+enum RasterLimits {
+    static let supportedDPI = [72, 150, 300, 600]
+    static let maxSide = 16384
+    static let maxPixels = 36_000_000
+    static func allows(width: Int, height: Int) -> Bool {
+        width > 0 && height > 0 && width <= maxSide && height <= maxSide && width * height <= maxPixels
+    }
+    static func allows(_ pixels: PagePixels) -> Bool { allows(width: pixels.width, height: pixels.height) }
+}
+
+// How much memory the on-screen canvas may use. Documents and exports always keep
+// rasterPixels; only the live preview scales with the device.
+struct PreviewMemory: Equatable {
+    let pixels: Double
+    let bytes: Double
+    static let standard = PreviewMemory(pixels: 12_000_000, bytes: 192 * 1024 * 1024)
+    static let large = PreviewMemory(pixels: 24_000_000, bytes: 320 * 1024 * 1024)
+    static let pro = PreviewMemory(pixels: 36_000_000, bytes: 512 * 1024 * 1024)
+    static func forDevice(physicalMemory: UInt64) -> PreviewMemory {
+        let gigabytes = Double(physicalMemory) / 1_073_741_824
+        if gigabytes >= 7.5 { return .pro }
+        if gigabytes >= 5.5 { return .large }
+        return .standard
+    }
+    static let current = forDevice(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+}
+
 extension DomainPage {
     var effectiveDPI: Int { printDPI ?? 72 }
     var rasterScale: Double { Double(effectiveDPI) / 72 }
     var rasterPixels: PagePixels? {
         guard width.isFinite, height.isFinite, width > 0, height > 0,
-              [72,150,300].contains(effectiveDPI) else { return nil }
+              RasterLimits.supportedDPI.contains(effectiveDPI) else { return nil }
         let w = max(1,(width * rasterScale).rounded()), h = max(1,(height * rasterScale).rounded())
-        guard w <= 8192, h <= 8192, w*h <= 16_000_000 else { return nil }
+        guard w <= Double(RasterLimits.maxSide), h <= Double(RasterLimits.maxSide),
+              w * h <= Double(RasterLimits.maxPixels) else { return nil }
         return PagePixels(width:Int(w),height:Int(h))
     }
-    func previewPixels(rasterLayers: Int, workingSurfaces: Int = 1, widePreview:Bool = false, composite:Bool = false,extraCompositeSurface:Bool=false) -> PagePixels? {
+    func previewPixels(rasterLayers: Int, workingSurfaces: Int = 1, widePreview:Bool = false, composite:Bool = false,extraCompositeSurface:Bool=false, memory: PreviewMemory = .current) -> PagePixels? {
         guard let p = rasterPixels else { return nil }
-        // Keep the historical aggregate pixel limit and additionally account for
+        // Aggregate pixel limit scaled to device memory, also accounting for
         // half-float caches, BGRA display textures and active half-float scratch.
         let layers=Double(max(1,rasterLayers))
         let bytesPerPixel=(widePreview ? 16.0 : 12.0)*layers+8*Double(max(0,min(2,workingSurfaces)))+(composite ? 16.0 : 0.0)+(extraCompositeSurface ? 8.0:0.0)
-        let budget = min(12_000_000.0/layers, 192*1024*1024/bytesPerPixel)
+        let budget = min(memory.pixels/layers, memory.bytes/bytesPerPixel)
         let s = min(1,sqrt(budget / Double(p.count)))
         return PagePixels(width:max(1,Int(Double(p.width)*s)),height:max(1,Int(Double(p.height)*s)))
     }

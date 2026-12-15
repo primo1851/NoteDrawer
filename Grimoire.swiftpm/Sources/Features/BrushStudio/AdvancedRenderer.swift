@@ -544,7 +544,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
         if styles.values.contains(where: { $0.color.prefix(3).contains(where: {$0 < 0 || $0 > 1}) }) {
             return highPrecisionImage(size:size,pixels:pixels).map { UIImage(cgImage:$0) }
         }
-        guard let queue, pipeline != nil, erasePipeline != nil, size.width > 0, size.height > 0, pixels.width > 0, pixels.height > 0, pixels.width <= 8192, pixels.height <= 8192, pixels.count <= 16_000_000 else { return nil }
+        guard let queue, pipeline != nil, erasePipeline != nil, size.width > 0, size.height > 0, RasterLimits.allows(pixels) else { return nil }
         let w = pixels.width, h = pixels.height
         defer { maskSurface = nil }
         guard let artwork = surface(width:w,height:h), let target = surface(width:w,height:h,readable:true), let command = queue.makeCommandBuffer(), render(command,into:artwork,lower:0,upper:dabs.count,extent:SIMD2<Float>(Float(size.width),Float(size.height)),clear:true,background:MTLClearColorMake(0,0,0,0)), present(command,source:artwork,target:target) else { return nil }
@@ -556,8 +556,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
     // Direct shared half-float render/readback, avoiding the 8-bit display conversion.
     // Metal values use the historical encoded sRGB working values, premultiplied.
     func highPrecisionImage(size: CGSize, pixels: PagePixels) -> CGImage? {
-        guard let queue, let device, pipeline != nil, pixels.width > 0, pixels.height > 0,
-              pixels.width <= 8192, pixels.height <= 8192, pixels.count <= 16_000_000,
+        guard let queue, let device, pipeline != nil, RasterLimits.allows(pixels),
               size.width > 0, size.height > 0 else { return nil }
         let w=pixels.width,h=pixels.height
         defer { maskSurface=nil; workingSurface=nil }

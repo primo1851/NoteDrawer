@@ -141,7 +141,7 @@ private struct NotebookExportOptions: View {
         self.format = format
         self.pageCount = max(1, pageCount)
         self.onExport = onExport
-        resolutions = Array(Set([dpi, 72, 150, 300])).sorted()
+        resolutions = Array(Set([dpi] + RasterLimits.supportedDPI)).sorted()
         _endPage = State(initialValue: max(1, pageCount))
         _resolution = State(initialValue: dpi)
     }

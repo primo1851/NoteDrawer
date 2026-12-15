@@ -111,8 +111,8 @@ print("PASS: initial dab spacing, segment invariance, deterministic calibration 
 // Print resolution is independent of logical page geometry.
 let a4 = DomainPage()
 precondition(a4.effectiveDPI == 300 && a4.rasterPixels == PagePixels(width:2480,height:3508))
-precondition(a4.previewPixels(rasterLayers:1) == a4.rasterPixels)
-let preview = a4.previewPixels(rasterLayers:4)!
+precondition(a4.previewPixels(rasterLayers:1,memory:.standard) == a4.rasterPixels)
+let preview = a4.previewPixels(rasterLayers:4,memory:.standard)!
 precondition(preview.count * 4 <= 12_000_000 && preview.width < 2480)
 var legacyPage = DomainPage(width:768,height:1024,printDPI:nil)
 let legacyEncoded = try JSONEncoder().encode(legacyPage)
@@ -175,9 +175,9 @@ precondition(WetPaint.wet(red16,blue16,color:SIMD3<Float>(1,0,0),coverage:0.5,st
 precondition(WetPaint.transport(SIMD2<Float>(6,8),radius:5)==SIMD2<Float>(3,4))
 precondition(WetPaint.transport(.zero,radius:5) == .zero)
 for n in 1...20 {let a=Float(n)/20;let q=WetPaint.wet(clear16,red16*a,color:SIMD3<Float>(0.3,0.6,0.9),coverage:0.31,strength:0.62,deposit:0.14);precondition(q.x>=0 && q.x<=q.w && q.y>=0 && q.y<=q.w && q.z>=0 && q.z<=q.w && q.w<=1)}
-let wetPreview16=a4.previewPixels(rasterLayers:1,workingSurfaces:2)!
+let wetPreview16=a4.previewPixels(rasterLayers:1,workingSurfaces:2,memory:.standard)!
 precondition(wetPreview16.count*28 <= 192*1024*1024 && wetPreview16.count < a4.rasterPixels!.count)
-for layers in 1...12 {let px=a4.previewPixels(rasterLayers:layers,workingSurfaces:2)!;precondition(px.count*(12*layers+16)<=192*1024*1024)}
+for layers in 1...12 {let px=a4.previewPixels(rasterLayers:layers,workingSurfaces:2,memory:.standard)!;precondition(px.count*(12*layers+16)<=192*1024*1024)}
 precondition(a4.rasterPixels == PagePixels(width:2480,height:3508))
 print("PASS: wet pigment transport, premultiplied transparency, deposit-free smudging and half-float preview budget")
 
@@ -619,7 +619,7 @@ do {
     print("PASS: wet footprint normalization, pressure response, taper mapping and fine spacing consistency")
 }
 do {
-    let p=DomainPage();let legacy=p.previewPixels(rasterLayers:3,workingSurfaces:2)!,wide=p.previewPixels(rasterLayers:3,workingSurfaces:2,widePreview:true,composite:true)!
+    let p=DomainPage();let legacy=p.previewPixels(rasterLayers:3,workingSurfaces:2,memory:.standard)!,wide=p.previewPixels(rasterLayers:3,workingSurfaces:2,widePreview:true,composite:true,memory:.standard)!
     precondition(wide.count<legacy.count && wide.count*80 <= 192*1024*1024)
     print("PASS: bounded high precision preview budget")
 }
@@ -747,6 +747,33 @@ do {
     precondition(zoom==full && page.rasterPixels==full)
     precondition(InteractivePreview.pixels(full:full,logicalWidth:page.width,logicalHeight:page.height,zoom:0,displayScale:2)==full)
     print("PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom")
+}
+do {
+    var print600 = DomainPage(); print600.printDPI = 600
+    let full = print600.rasterPixels!
+    precondition(full == PagePixels(width:4961,height:7016) && RasterLimits.allows(full))
+    var letter = DomainPage(width:612,height:792,printDPI:600)
+    precondition(letter.rasterPixels == PagePixels(width:5100,height:6600))
+    letter.printDPI = 450; precondition(letter.rasterPixels == nil)
+    var a3 = DomainPage(width:842,height:1191,printDPI:600); precondition(a3.rasterPixels == nil)
+    a3.printDPI = 300; precondition(a3.rasterPixels != nil)
+    precondition(!RasterLimits.allows(width:16385,height:10) && !RasterLimits.allows(width:0,height:10) && RasterLimits.allows(width:16384,height:2000))
+    let doc = DomainDocument(pages:[print600]); try doc.validate()
+    let gib: UInt64 = 1_073_741_824
+    precondition(PreviewMemory.forDevice(physicalMemory:4*gib) == .standard && PreviewMemory.forDevice(physicalMemory:6*gib) == .large)
+    precondition(PreviewMemory.forDevice(physicalMemory:8*gib) == .pro && PreviewMemory.forDevice(physicalMemory:12*gib) == .pro)
+    for layers in 1...12 {
+        let small = print600.previewPixels(rasterLayers:layers,workingSurfaces:2,memory:.standard)!
+        let big = print600.previewPixels(rasterLayers:layers,workingSurfaces:2,memory:.pro)!
+        precondition(big.count >= small.count && big.count <= full.count)
+        precondition(Double(big.count)*(12*Double(layers)+16) <= PreviewMemory.pro.bytes && Double(big.count)*Double(layers) <= PreviewMemory.pro.pixels)
+    }
+    let a4 = DomainPage()
+    precondition(a4.previewPixels(rasterLayers:4,workingSurfaces:2,memory:.pro)!.count > a4.previewPixels(rasterLayers:4,workingSurfaces:2,memory:.standard)!.count)
+    precondition(a4.previewPixels(rasterLayers:2,workingSurfaces:2,memory:.pro) == a4.rasterPixels)
+    let zoomed = InteractivePreview.pixels(full:full,logicalWidth:print600.width,logicalHeight:print600.height,zoom:8,displayScale:2)
+    precondition(zoomed == full)
+    print("PASS: 600 DPI pages, shared raster limits and memory-scaled canvas preview")
 }
 
 do {

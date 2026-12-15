@@ -4,8 +4,7 @@ enum ReferenceFill {
     // Pixels use premultiplied RGBA. Only edge-connected matching pixels belong to the fill.
     static func mask(rgba: [UInt8], width: Int, height: Int, x: Int, y: Int,
                      tolerance: UInt8) -> [UInt8]? {
-        guard width > 0, height > 0, width <= 8192, height <= 8192,
-              width * height <= 16_000_000, rgba.count == width * height * 4,
+        guard RasterLimits.allows(width: width, height: height), rgba.count == width * height * 4,
               (0..<width).contains(x), (0..<height).contains(y) else { return nil }
         let seed = (y * width + x) * 4
         let limits = (0..<4).map { channel in

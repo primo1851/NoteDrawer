@@ -3653,7 +3653,7 @@ struct DomainWorkspace: View {
                         ForEach(PageExportProfile.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     Picker("DPI", selection: Binding(get: { page.effectiveDPI }, set: setPageDPI)) {
-                        ForEach([72, 150, 300], id: \.self) { Text("\($0)").tag($0) }
+                        ForEach(RasterLimits.supportedDPI, id: \.self) { Text("\($0)").tag($0) }
                     }
                     Text(page.rasterPixels.map { "\($0.width) × \($0.height) px" } ?? "Too large")
                         .font(.caption).foregroundStyle(.secondary)

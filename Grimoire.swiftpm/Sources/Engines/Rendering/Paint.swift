@@ -70,7 +70,7 @@ final class PaintView: MTKView, MTKViewDelegate {
         encoder.drawPrimitives(type:.triangle,vertexStart:0,vertexCount:6,instanceCount:dabs.count)
     }
     func renderedImage(size:CGSize,pixels:PagePixels)->UIImage? {
-        guard let device,let queue,pipeline != nil,pixels.width > 0,pixels.height > 0,pixels.width <= 8192,pixels.height <= 8192,pixels.count <= 16_000_000 else {return nil}
+        guard let device,let queue,pipeline != nil,RasterLimits.allows(pixels) else {return nil}
         let w=pixels.width,h=pixels.height
         let descriptor=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.bgra8Unorm,width:w,height:h,mipmapped:false)
         descriptor.storageMode = .shared;descriptor.usage = .renderTarget
