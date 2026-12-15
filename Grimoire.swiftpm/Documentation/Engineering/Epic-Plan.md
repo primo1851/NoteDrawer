@@ -38,6 +38,8 @@ Status: E5 finished on 15 December 2026 (page templates by collection, Save as t
 Status: E6 finished on 15 December 2026 (EPUB and PDF reflowed into books with your own fonts, highlights and underlines anchored to the text, Quote to notes and Open in book, Original layout for PDFs, index pages by template and property, updating pages from their template).
 Status: E7 finished on 15 December 2026, numbered as in Development-Roadmap.md (the notebook screen split into topic files; floating tool island; Page card; Library spaces, Continue cards, quick starts and today's moon; Apple Pencil Pro squeeze menus per context, squeeze-and-roll dial, sweeps, per-mode double-tap, shortcut strokes and sigils, flat-Pencil guides, hover previews, air gestures and snap haptics).
 
+Status: E8 finished on 15 December 2026, numbered as in Development-Roadmap.md (search inside a book; marks shown on Original pages; page-by-page reading; books and fonts in portable backups; PDF notebooks read as reflowed books; choice and long-text template fields; editing a template directly; rendered template thumbnails; updating pages from a template in every notebook).
+
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before
 performance tuning in E8, which needs the layouts settled and your benchmark numbers. E9 and E10

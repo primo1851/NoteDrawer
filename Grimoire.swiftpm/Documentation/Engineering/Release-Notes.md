@@ -2,6 +2,35 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E8 books and templates polish
+
+**New in this build**
+- Search inside a book (magnifying glass in the reader, or ⌘F): case and accents are ignored, results are grouped by chapter with a line of context, and opening one selects the match so you can mark it at once.
+- Highlights and underlines made in the Reflowed view now show on the Original PDF pages. Contents, search and the highlights list work in Original too.
+- Page by page: the book button next to Aa lays the text out in pages you swipe or tap at the edges to turn, two side by side in a wide landscape reader. Pull past the last page for the next chapter. The footer shows the page.
+- Portable backups now include books (reading place, marks, pictures, original PDF) and imported fonts. Restore adds what is missing and never replaces a book you already have.
+- Read reflowed: a notebook imported from PDF can become a reflowed book read beside it (book button in the top bar, or the command palette). Your notebook's pages and writing stay; Open this page in the book jumps to the page in view.
+- Template fields can be a line, a long text or a choice from a list, set in Save as template. The Correspondence and Divination starters pick their kind and method from a list; the Page card shows choices as a menu.
+- Edit template (touch and hold a template): its page opens in the notebook with placeholders as typed. Restyle, move boxes, draw or add components, then Save template from the banner.
+- Template thumbnails show the page as it will look: drawings, components and paper, with fields showing their names.
+- After saving or editing a template, update the pages made from it in every notebook, or only this one.
+
+**Known limits**
+- Search and highlights on Original pages need text in the PDF: scanned pages without text cannot be reflowed or searched yet.
+- A highlight shows on the original only where its text can be found again; tables and columns may be missed.
+- Marks are made in the Reflowed view; Original shows them but cannot make them.
+- Page by page lays out one chapter at a time; a chapter taller than 2,000 pages is cut short.
+- Choices are picked from the list only; a value not listed stays until changed.
+- Updating every notebook reads each notebook in the Library and can take a moment.
+
+**Please check on iPad**
+- Search a long book; open a result and highlight it.
+- Highlight in Reflowed, switch to Original and find the mark.
+- Read a chapter page by page in both orientations; turn into the next chapter.
+- Make a backup, restore it on a copy and open a book and an imported font.
+- Turn a PDF notebook into a book and open a page in it.
+- Save a template with a choice field; edit a starter template; update pages in every notebook.
+
 ## 0.2.0 · E7 interface and Pencil shortcuts
 
 **New in this build**

@@ -1,7 +1,7 @@
 # Grimoire · Development roadmap (15 December 2026)
 
 Built for three uses: work notes, reading notes on PDF and EPUB books, and a grimoire or book of
-shadows. One TestFlight build per finished epic. Epics E1 to E7 are done.
+shadows. One TestFlight build per finished epic. Epics E1 to E8 are done.
 
 1.0 is for the owner's own use through TestFlight, not the App Store: no store listing,
 review, support pages or privacy policy. Interface comes before polish, because the code split
