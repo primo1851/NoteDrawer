@@ -1,18 +1,23 @@
-# Grimoire · Development roadmap (draft, 15 December 2026)
+# Grimoire · Development roadmap (15 December 2026)
 
 Built for three uses: work notes, reading notes on PDF and EPUB books, and a grimoire or book of
 shadows. One TestFlight build per finished epic. Epics E1 to E6 are done.
+
+1.0 is for the owner's own use through TestFlight, not the App Store: no store listing,
+review, support pages or privacy policy. Interface comes before polish, because the code split
+it starts with makes every later epic safer, and daily use of the new interface will show which
+polish matters.
 
 ## Phase 1 · Finish 1.0
 
 | # | Epic | What it delivers | Why now |
 |---|---|---|---|
-| E7 | Interface | Floating tool island you can place anywhere; Page card on the right (template, fields, moon and date, tags, backlinks); Library with Work, Reading and Grimoire labels, Continue cards, quick-start templates and today's moon. First, the notebook screen's 5,000-line file is split so later work stays safe. | Changes how every page feels; decided in the mockups |
+| E7 | Interface and Pencil shortcuts | Floating tool island you can place anywhere; Page card on the right (template, fields, moon and date, tags, backlinks); Library with Work, Reading and Grimoire labels, Continue cards, quick-start templates and today's moon; the Apple Pencil as a shortcut tool (see below). First, the notebook screen's 5,000-line file is split so later work stays safe. | Changes how every page feels; decided in the mockups |
 | E8 | Books and templates polish | Reader: search inside a book, highlights shown on Original pages, a page-by-page mode; books and fonts in portable backups; turn an existing PDF notebook into a reflowed book. Templates: choice and long-text fields, editing a template directly, thumbnails with drawings and components, updating pages in every notebook. | Rough edges of E5 and E6 found in daily use |
 | E9 | Precision | Editable Bézier curves and a grid tool, completing measured drawing (sigils, diagrams, layouts) | Was E7 |
 | E10 | Speed | Budgets from your benchmark runs; fixes for page turn, opening, memory and dense pages | Needs the benchmark rerun on a current build |
 | E11 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader and index pages | Was E9 |
-| E12 | Release candidate | Onboarding refresh, store or TestFlight listing, screenshots, privacy review, full acceptance run on one build | Was E10 |
+| E12 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | Was E10; no App Store work |
 
 ## Phase 2 · After 1.0 (owner decision: out of 1.0)
 
@@ -31,9 +36,24 @@ shadows. One TestFlight build per finished epic. Epics E1 to E6 are done.
 - System: widgets (today's moon, continue page), Shortcuts actions (new page from template),
   Apple Pencil Pro squeeze and barrel roll for tool switching, running on a Mac.
 
-## Open questions
+## Pencil as a shortcut tool (E7, to be chosen)
 
-1. Is 1.0 for your own use through TestFlight, or for the App Store? (The App Store adds
-   review, a listing, support pages and a privacy policy to E12.)
-2. Interface (E7) before polish (E8), or the other way round?
-3. Which ideas, if any, belong before 1.0?
+Already there: squeeze (Apple Pencil Pro) opens six quick actions you choose; double-tap;
+barrel roll turns flat nibs. Candidates:
+
+- Context menus: squeeze shows different actions when writing, drawing or reading a book
+  (for example new page from a template, insert a component, quote, highlight).
+- Shortcut strokes: hold a finger on the page (or squeeze and draw) and draw a symbol to run a
+  command: a box for a checkbox, an arrow to link a page, a circle to select, a moon glyph to
+  place the moon component, a line to start a section.
+- Double-tap and squeeze mapped per tool, such as back to the last tool, eraser, or the colour
+  picker at the tip.
+- Barrel roll while hovering to change brush size or step through ink presets.
+- Hover to preview a link, a quote's passage or an index row before tapping.
+- Haptic confirmation on Apple Pencil Pro.
+
+## Decided
+
+1. 1.0 is for the owner's own use through TestFlight.
+2. Interface (E7) before polish (E8).
+3. Pencil shortcuts join E7; the other ideas wait.
