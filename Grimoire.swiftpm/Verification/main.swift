@@ -3829,3 +3829,122 @@ func templateUpdateEverywhereTest() throws {
     print("PASS: pages made from a template can be brought up to date in any notebook")
 }
 try templateUpdateEverywhereTest()
+
+func bezierPathTest() {
+    func near(_ a: LassoPoint, _ b: LassoPoint, _ e: Double = 0.001) -> Bool { hypot(a.x - b.x, a.y - b.y) <= e }
+    // Placing with the Pen: tap, then tap and drag.
+    var path = BezierPath()
+    path.append(LassoPoint(x: 0, y: 0))
+    path.append(LassoPoint(x: 100, y: 0))
+    path.pull(1, toward: LassoPoint(x: 130, y: 30))
+    precondition(path.anchors[1].smooth && near(path.anchors[1].inHandle!, LassoPoint(x: 70, y: -30)))
+    path.append(LassoPoint(x: 200, y: 0))
+    precondition(path.segmentCount == 2 && near(path.point(on: 0, at: 0), LassoPoint(x: 0, y: 0)) && near(path.point(on: 1, at: 1), LassoPoint(x: 200, y: 0)))
+    // A smooth anchor keeps its handles in line; a corner does not.
+    path.moveHandle(1, out: true, to: LassoPoint(x: 100, y: 50))
+    let mirrored = path.anchors[1].inHandle!
+    precondition(abs(mirrored.x - 100) < 0.001 && mirrored.y < 0 && abs(hypot(mirrored.x - 100, mirrored.y) - hypot(30, 30)) < 0.001)
+    path.toggleSmooth(1)
+    path.moveHandle(1, out: true, to: LassoPoint(x: 140, y: 0))
+    precondition(near(path.anchors[1].inHandle!, mirrored))
+    // Moving an anchor carries its handles.
+    path.moveAnchor(1, to: LassoPoint(x: 110, y: 10))
+    precondition(near(path.anchors[1].outHandle!, LassoPoint(x: 150, y: 10)) && near(path.anchors[1].inHandle!, LassoPoint(x: mirrored.x + 10, y: mirrored.y + 10)))
+    // Splitting keeps the shape.
+    let before = (0...10).map { path.point(on: 0, at: Double($0) / 10) }
+    let index = path.insertAnchor(segment: 0, at: 0.5)
+    precondition(index == 1 && path.anchors.count == 4)
+    let firstHalf = (0...10).map { path.point(on: 0, at: Double($0) / 10) }
+    // De Casteljau: the first half at t is the old curve at t / 2.
+    precondition(near(firstHalf[10], before[5]) && near(firstHalf[4], before[2]) && near(firstHalf[0], before[0]))
+    // Straight segments split straight.
+    var line = BezierPath(anchors: [BezierAnchor(point: LassoPoint(x: 0, y: 0)), BezierAnchor(point: LassoPoint(x: 10, y: 0))])
+    line.insertAnchor(segment: 0, at: 0.5)
+    precondition(line.anchors[1] == BezierAnchor(point: LassoPoint(x: 5, y: 0)))
+    // Finding handles before anchors before segments.
+    precondition(path.hit(path.anchors[2].outHandle!, tolerance: 4) == .handle(2, out: true))
+    precondition(path.hit(LassoPoint(x: 0, y: 1), tolerance: 4) == .anchor(0))
+    if case .segment(let s, _)? = path.hit(path.point(on: 3 - 1, at: 0.5), tolerance: 2) { precondition(s == 2) } else { preconditionFailure("segment") }
+    precondition(path.hit(LassoPoint(x: 500, y: 500), tolerance: 4) == nil)
+    // Round trip through ink: the stroke draws the same curve.
+    let stroke = path.stroke(radius: 1.5, rgba: [0, 0, 0, 1])!
+    precondition(stroke.valid && stroke.curveFit == true && stroke.samples.count == 4 && stroke.handles?.count == 3)
+    let back = BezierPath(stroke: stroke)!
+    precondition(back.anchors.count == 4 && !back.closed)
+    for s in 0..<3 { for k in 0...4 { precondition(near(back.point(on: s, at: Double(k) / 4), path.point(on: s, at: Double(k) / 4))) } }
+    precondition(back.anchors[2].smooth == path.anchors[2].smooth)
+    // A closed path keeps its closing segment.
+    var ring = BezierPath(anchors: [LassoPoint(x: 0, y: 0), LassoPoint(x: 50, y: 0), LassoPoint(x: 25, y: 40)].map { BezierAnchor(point: $0) }, closed: true)
+    ring.toggleSmooth(2)
+    let closedStroke = ring.stroke(radius: 1, rgba: [0, 0, 0, 1])!
+    precondition(closedStroke.samples.count == 4 && closedStroke.samples.first!.point == closedStroke.samples.last!.point)
+    let ringBack = BezierPath(stroke: closedStroke)!
+    precondition(ringBack.closed && ringBack.anchors.count == 3 && ringBack.anchors[2].smooth)
+    ring.removeAnchor(0)
+    precondition(!ring.closed && ring.anchors.count == 2)
+    // A freehand stroke becomes a few anchors that stay close to it.
+    let wave = (0...400).map { i -> VectorInkSample in
+        let x = Double(i)
+        return VectorInkSample(x: x, y: 30 * sin(x / 40), radius: 2)
+    }
+    let freehand = VectorInkStroke(samples: wave, rgba: [0, 0, 0, 1])
+    let simple = BezierPath.simplified(freehand, tolerance: 1.5)!
+    precondition(simple.anchors.count >= 4 && simple.anchors.count < 40 && !simple.closed, "\(simple.anchors.count)")
+    precondition(simple.anchors.dropFirst().dropLast().allSatisfy(\.smooth))
+    let curve = simple.polyline(steps: 16)
+    for p in curve { precondition(abs(p.y - 30 * sin(p.x / 40)) < 6, "\(p)") }
+    print("PASS: Bézier paths place, bend, split, find and round-trip through ink")
+}
+bezierPathTest()
+
+func precisionGridTest() {
+    func near(_ a: LassoPoint, _ b: LassoPoint) -> Bool { hypot(a.x - b.x, a.y - b.y) < 0.001 }
+    var grid = PrecisionGrid(kind: .square, spacing: 10, origin: LassoPoint(x: 5, y: 5))
+    precondition(near(grid.snap(LassoPoint(x: 17, y: 23)), LassoPoint(x: 15, y: 25)))
+    precondition(grid.path(for: [LassoPoint(x: 6, y: 4), LassoPoint(x: 30, y: 31), LassoPoint(x: 44, y: 46)]) == [LassoPoint(x: 5, y: 5), LassoPoint(x: 45, y: 45)])
+    grid.angle = .pi / 4
+    let turned = grid.snap(LassoPoint(x: 5 + 7.2, y: 5 + 7.0))
+    precondition(near(turned, LassoPoint(x: 5 + 10 * cos(.pi / 4), y: 5 + 10 * sin(.pi / 4))))
+    // Triangles: every crossing is a whole spacing from its neighbours.
+    grid = PrecisionGrid(kind: .triangle, spacing: 10, origin: LassoPoint(x: 0, y: 0))
+    let t = grid.snap(LassoPoint(x: 4, y: 8))
+    precondition(near(t, LassoPoint(x: 5, y: 10 * 3.0.squareRoot() / 2)), "\(t)")
+    // Polar: rings and spokes.
+    grid = PrecisionGrid(kind: .polar, spacing: 20, origin: LassoPoint(x: 100, y: 100), divisions: 8)
+    let p = grid.snap(LassoPoint(x: 100 + 38, y: 100 + 3))
+    precondition(near(p, LassoPoint(x: 140, y: 100)))
+    precondition(near(grid.snap(LassoPoint(x: 102, y: 99)), LassoPoint(x: 100, y: 100)))
+    // An arc along a ring, the way the stroke went.
+    let arc = grid.path(for: [LassoPoint(x: 140, y: 100), LassoPoint(x: 100 + 28, y: 100 + 28), LassoPoint(x: 100, y: 140)])
+    precondition(arc.count > 8 && near(arc.first!, LassoPoint(x: 140, y: 100)) && near(arc.last!, LassoPoint(x: 100, y: 140)))
+    precondition(arc.allSatisfy { abs(hypot($0.x - 100, $0.y - 100) - 40) < 0.001 } && arc.allSatisfy { $0.y >= 99.999 })
+    let other = grid.path(for: [LassoPoint(x: 140, y: 100), LassoPoint(x: 100 - 28, y: 100 - 28), LassoPoint(x: 100, y: 140)])
+    precondition(other.contains { $0.y < 90 })
+    // A straight stroke between rings stays straight.
+    precondition(grid.path(for: [LassoPoint(x: 120, y: 100), LassoPoint(x: 130, y: 100), LassoPoint(x: 160, y: 100)]).count == 2)
+    precondition(!grid.lines(width: 200, height: 200).isEmpty && PrecisionGrid(spacing: 1).lines(width: 10, height: 10).isEmpty)
+    print("PASS: square, triangle and polar grids snap to their crossings and rings")
+}
+precisionGridTest()
+
+func curveEditingOnPageTest() throws {
+    var page = DomainPage()
+    let wave = (0...200).map { VectorInkSample(x: 50 + Double($0), y: 100 + 20 * sin(Double($0) / 30), radius: 2) }
+    let freehand = VectorInkStroke(samples: wave, rgba: [0.2, 0.1, 0.4, 1])
+    let layerID = try page.appendGuidedInk([freehand], layerName: "Ink")
+    precondition(page.vectorStroke(near: LassoPoint(x: 500, y: 500), tolerance: 6) == nil)
+    let found = page.vectorStroke(near: LassoPoint(x: 150, y: 100 + 20 * sin(100.0 / 30) + 5), tolerance: 6)
+    precondition(found?.layer == layerID && found?.stroke.id == freehand.id)
+    var curve = BezierPath(stroke: found!.stroke) ?? BezierPath.simplified(found!.stroke, tolerance: 1.5)!
+    precondition(curve.anchors.count < 40)
+    curve.moveAnchor(0, to: LassoPoint(x: 40, y: 90))
+    let edited = curve.stroke(radius: 2, rgba: freehand.rgba, id: freehand.id)!
+    try page.replaceVectorStroke(edited, in: layerID)
+    let ink = try VectorInkArtwork.decode(page.layers.first { $0.id == layerID }!.payload)
+    precondition(ink.strokes.count == 1 && ink.strokes[0] == edited)
+    precondition(page.removingVectorStroke(edited.id, in: layerID).vectorStroke(near: LassoPoint(x: 40, y: 90), tolerance: 6) == nil)
+    var missing = edited; missing.id = UUID()
+    do { try page.replaceVectorStroke(missing, in: layerID); preconditionFailure("replaced a stroke that is not there") } catch {}
+    print("PASS: a stroke on the page can be found, edited as a curve and put back")
+}
+try curveEditingOnPageTest()
