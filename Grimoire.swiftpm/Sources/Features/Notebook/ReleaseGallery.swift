@@ -389,7 +389,7 @@ import UIKit
     private func cover(_ entry: GalleryEntry) -> some View {
         ZStack(alignment: .leading) {
             ReleaseAppearance.paper
-            if !entry.hasCustomCover, let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
+            if !entry.hasCustomCover, case let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
                 legacyCover(style, title: entry.title)
             } else {
                 ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
