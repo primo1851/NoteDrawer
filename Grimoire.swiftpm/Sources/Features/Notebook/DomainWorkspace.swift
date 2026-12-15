@@ -2453,6 +2453,61 @@ struct DomainWorkspace: View {
     }
 
     @State private var colorSection: ColorSection = .wheel
+    @State private var colorAtOpen: String? = nil
+
+    private func swatchColor(hex: String) -> Color {
+        let n = UInt32(hex, radix: 16) ?? 0
+        return Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255,
+                     blue: Double(n & 255) / 255)
+    }
+
+    /// Previous colour on the left (tap to go back to it) and the current colour on the right.
+    private var colorComparison: some View {
+        let previous = colorAtOpen ?? currentHex() ?? "000000"
+        let current = currentHex() ?? previous
+        return HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                Button { inkColor = swatchColor(hex: previous) } label: {
+                    Rectangle().fill(swatchColor(hex: previous))
+                }
+                .buttonStyle(.plain)
+                .grimoireTip("Previous color", detail: "Go back to #" + previous)
+                Rectangle().fill(inkColor).accessibilityHidden(true)
+            }
+            .frame(width: 96, height: 36)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+            VStack(alignment: .leading, spacing: 0) {
+                Text("#" + current).font(.subheadline.monospaced().weight(.medium))
+                Text("Tap the left half to go back").font(.caption2).foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Current color")
+            .accessibilityValue("#" + current)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var recentColorStrip: some View {
+        let recent = colorHistory.split(separator: ",").map(String.init)
+        let current = currentHex()
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("Recent").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            if recent.isEmpty {
+                Text("Colors you use appear here.").font(.caption).foregroundStyle(.secondary)
+                    .frame(minHeight: 34)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(recent, id: \.self) { hex in
+                            swatch(hex, selected: hex == current).frame(width: 34)
+                        }
+                    }.padding(.vertical, 2)
+                }
+            }
+        }
+    }
 
     private var colorPanel: some View {
         VStack(spacing: 8) {
@@ -2470,6 +2525,7 @@ struct DomainWorkspace: View {
                 .disabled(precisionMode)
                 tool("xmark", "Close colors") { closePanels() }
             }
+            colorComparison
             Picker("Color controls", selection: $colorSection) {
                 ForEach(ColorSection.allCases) { section in Text(section.rawValue).tag(section) }
             }.pickerStyle(.segmented)
@@ -2482,16 +2538,20 @@ struct DomainWorkspace: View {
                     }
                 }.padding(.vertical, 6)
             }
+            Divider()
+            recentColorStrip
         }.padding(12)
+            .tint(ReleaseAppearance.accent)
+            .onAppear {
+                colorAtOpen = currentHex()
+                rememberColor()
+            }
     }
 
     private var colorWheelControls: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Recent colors").font(.subheadline.weight(.semibold))
-            let recent = colorHistory.split(separator: ",").map(String.init)
-            colorSwatches(recent.isEmpty ? ["24202A", "765580", "9D807A", "747B55", "43666A", "E6D4BA"] : recent)
             HueWheel(color: $inkColor)
-            Text("Starter palette").font(.subheadline.weight(.semibold))
+            Text("Starter palette").font(.subheadline.weight(.semibold)).padding(.top, 4)
             colorSwatches(["000000", "FFFFFF", "777777", "B93D42", "DB8545", "E4C451",
                            "588B55", "378D91", "4277B8", "7353A6", "B46C99", "73513D"])
         }
@@ -2526,29 +2586,165 @@ struct DomainWorkspace: View {
     }
 
     private func colorSwatches(_ values: [String]) -> some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 6) {
-            ForEach(values, id: \.self) { swatch($0) }
+        let current = currentHex()
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 6) {
+            ForEach(values, id: \.self) { swatch($0, selected: $0 == current) }
         }
+    }
+
+    private var trimmedPaletteName: String {
+        paletteName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func createPalette() {
+        let name = trimmedPaletteName
+        guard !name.isEmpty else { return }
+        let palette = NotebookPalette(name: name)
+        savePalettes(palettes + [palette])
+        paletteID = palette.id.uuidString
+        paletteName = ""
+    }
+
+    private func addCurrentColor(to palette: NotebookPalette) {
+        guard let hex = currentHex() else { return }
+        var all = palettes
+        if let index = all.firstIndex(where: { $0.id == palette.id }) {
+            all[index].add(hex)
+            savePalettes(all)
+        }
+    }
+
+    private func removeColor(_ hex: String, from palette: NotebookPalette) {
+        var all = palettes
+        if let index = all.firstIndex(where: { $0.id == palette.id }) {
+            all[index].colors.removeAll { $0 == hex }
+            savePalettes(all)
+        }
+    }
+
+    private func renamePalette(_ palette: NotebookPalette) {
+        let name = trimmedPaletteName
+        guard !name.isEmpty else { return }
+        var all = palettes
+        if let index = all.firstIndex(where: { $0.id == palette.id }) {
+            all[index].name = name
+            savePalettes(all)
+            paletteName = ""
+        }
+    }
+
+    private func addSwatchTile(_ palette: NotebookPalette) -> some View {
+        Button { addCurrentColor(to: palette) } label: {
+            Circle()
+                .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                .foregroundStyle(.secondary)
+                .overlay(Image(systemName: "plus").font(.caption.weight(.semibold)).foregroundStyle(.secondary))
+                .frame(height: 34)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .grimoireTip("Add current color", detail: "Save the current color in " + palette.name + ".")
+    }
+
+    private func paletteCard(_ palette: NotebookPalette) -> some View {
+        let current = currentHex()
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(palette.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(palette.colors.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Spacer(minLength: 4)
+                Menu {
+                    Button("Rename to entered name", systemImage: "pencil") { renamePalette(palette) }
+                        .disabled(trimmedPaletteName.isEmpty)
+                    Divider()
+                    Button("Delete palette", systemImage: "trash", role: .destructive) {
+                        savePalettes(palettes.filter { $0.id != palette.id })
+                        paletteID = ""
+                    }
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                }
+                .grimoireTip("Palette actions", detail: palette.name)
+            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 6) {
+                ForEach(palette.colors, id: \.self) { hex in
+                    swatch(hex, selected: hex == current).contextMenu {
+                        Button("Remove color", systemImage: "trash", role: .destructive) {
+                            removeColor(hex, from: palette)
+                        }
+                    }
+                }
+                addSwatchTile(palette)
+            }
+            Text("Touch and hold a swatch to remove it.").font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func saveCurrentColor() {
+        guard let hex = currentHex() else { return }
+        var list = recentColors.split(separator: ",").map(String.init)
+        list.removeAll { $0 == hex }
+        list.insert(hex, at: 0)
+        recentColors = list.prefix(18).joined(separator: ",")
     }
 
     private var savedPaletteControls: some View {
         VStack(alignment: .leading, spacing: 12) {
-        HStack{TextField("New palette name",text:$paletteName).textFieldStyle(.roundedBorder);Button{let name=paletteName.trimmingCharacters(in:.whitespacesAndNewlines);guard !name.isEmpty else{return};let palette=NotebookPalette(name:name);savePalettes(palettes+[palette]);paletteID=palette.id.uuidString;paletteName=""}label:{Image(systemName:"plus.circle.fill")}.grimoireTip("Create palette").disabled(paletteName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)}
-        if !palettes.isEmpty {
-            Picker("Palette",selection:$paletteID){Text("Choose palette").tag("");ForEach(palettes){p in Text(p.name).tag(p.id.uuidString)}}
-            if let p=palettes.first(where:{$0.id.uuidString==paletteID}){
-                LazyVGrid(columns:Array(repeating:GridItem(.flexible()),count:6)){ForEach(p.colors,id:\.self){hex in swatch(hex).contextMenu{Button("Remove color",role:.destructive){var all=palettes;if let index=all.firstIndex(where:{$0.id==p.id}){all[index].colors.removeAll{$0==hex};savePalettes(all)}}}}}
-                Button("Add current color",systemImage:"plus"){guard let hex=currentHex() else{return};var all=palettes;if let index=all.firstIndex(where:{$0.id==p.id}){all[index].add(hex);savePalettes(all)}}
-                Menu("Palette actions"){Button("Rename to entered name"){var all=palettes;if let i=all.firstIndex(where:{$0.id==p.id}){let name=paletteName.trimmingCharacters(in:.whitespacesAndNewlines);if !name.isEmpty{all[i].name=name;savePalettes(all);paletteName=""}}}.disabled(paletteName.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty);Button("Delete palette",role:.destructive){savePalettes(palettes.filter{$0.id != p.id});paletteID=""}}
-                Text("Custom palettes store sRGB swatches.").font(.caption2).foregroundStyle(.secondary)
+            HStack {
+                TextField("New palette name", text: $paletteName).textFieldStyle(.roundedBorder)
+                    .onSubmit(createPalette)
+                Button(action: createPalette) {
+                    Image(systemName: "plus.circle.fill").font(.title3).frame(width: 44, height: 44)
+                }
+                .grimoireTip("Create palette")
+                .disabled(trimmedPaletteName.isEmpty)
             }
-        }
-            Text("Saved colors").font(.subheadline.weight(.semibold))
-            colorSwatches(recentColors.split(separator: ",").map(String.init))
-        Button("Save current color"){if let hex=currentHex(){var list=recentColors.split(separator:",").map(String.init);list.removeAll{$0==hex};list.insert(hex,at:0);recentColors=list.prefix(18).joined(separator:",")}}
+            if palettes.isEmpty {
+                Text("Name a palette to start collecting colors for this project.")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                Picker("Palette", selection: $paletteID) {
+                    Text("Choose palette").tag("")
+                    ForEach(palettes) { p in Text(p.name).tag(p.id.uuidString) }
+                }
+                if let p = palettes.first(where: { $0.id.uuidString == paletteID }) {
+                    paletteCard(p)
+                }
+            }
+            HStack {
+                Text("Saved colors").font(.subheadline.weight(.semibold))
+                Spacer()
+                Button("Save current", systemImage: "plus", action: saveCurrentColor).font(.subheadline)
+            }
+            let saved = recentColors.split(separator: ",").map(String.init)
+            if saved.isEmpty {
+                Text("Save a color to keep it here across notebooks.").font(.caption).foregroundStyle(.secondary)
+            } else {
+                colorSwatches(saved)
+            }
+            Text("Palettes store sRGB colors.").font(.caption2).foregroundStyle(.secondary)
         }
     }
-    func swatch(_ hex:String)->some View {let n=UInt32(hex,radix:16) ?? 0;let c=Color(red:Double((n>>16)&255)/255,green:Double((n>>8)&255)/255,blue:Double(n&255)/255);return Button{inkColor=c}label:{Circle().fill(c).overlay(Circle().strokeBorder(.white.opacity(0.35),lineWidth:1)).frame(height:34)}.buttonStyle(.plain).grimoireTip("#"+hex, detail: "Select this color swatch.")}
+    func swatch(_ hex: String, selected: Bool = false) -> some View {
+        let c = swatchColor(hex: hex)
+        return Button { inkColor = c } label: {
+            Circle().fill(c)
+                .overlay(Circle().strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                .padding(selected ? 4 : 0)
+                .overlay {
+                    if selected {
+                        Circle().strokeBorder(ReleaseAppearance.accent, lineWidth: 2.5)
+                    }
+                }
+                .frame(height: 34)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .grimoireTip("#" + hex, detail: "Select this color swatch.")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
     var transformPanel:some View {
         ScrollView{VStack(alignment:.leading,spacing:12){
             HStack{Text("Transform").font(.headline);Spacer();Button("Done"){closePanels()}}

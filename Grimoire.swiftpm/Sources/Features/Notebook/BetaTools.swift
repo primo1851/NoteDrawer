@@ -4,32 +4,141 @@ import PencilKit
 import ImageIO
 import UniformTypeIdentifiers
 
+/// Colour disc in the spirit of a painting app: hue around the edge, saturation toward the centre,
+/// and brightness on a gradient bar that also darkens the disc.
 struct HueWheel: View {
     @Binding var color: Color
+    var diameter: CGFloat = 220
     @State private var hue = 0.0
     @State private var saturation = 1.0
     @State private var brightness = 1.0
+    @State private var lastSet: Color? = nil
+
     var body: some View {
-        VStack {
-            GeometryReader { g in
-                let r = min(g.size.width,g.size.height)/2
-                ZStack {
-                    Circle().fill(AngularGradient(colors: (0...12).map { Color(hue:Double($0)/12,saturation:1,brightness:1) },center:.center))
-                    Circle().fill(RadialGradient(colors:[.white,.white.opacity(0)],center:.center,startRadius:0,endRadius:r))
-                    Circle().strokeBorder(.white,lineWidth:2).frame(width:14,height:14).position(x:g.size.width/2+CGFloat(cos(hue*2*Double.pi)*saturation)*r,y:g.size.height/2+CGFloat(sin(hue*2*Double.pi)*saturation)*r)
-                }.gesture(DragGesture(minimumDistance:0).onChanged { v in
-                    let x=Double(v.location.x-g.size.width/2), y=Double(v.location.y-g.size.height/2)
-                    hue=(atan2(y,x)/(2*Double.pi)+1).truncatingRemainder(dividingBy:1); saturation=min(1,hypot(x,y)/Double(max(1,r))); update()
-                })
-            }.frame(width:160,height:160)
-            HStack(spacing: 8) {
-                Image(systemName: "sun.min").foregroundStyle(.secondary).accessibilityHidden(true)
-                Slider(value:$brightness,in:0...1).onChange(of:brightness){_,_ in update()}.accessibilityLabel("Brightness")
-                Image(systemName: "sun.max").foregroundStyle(.secondary).accessibilityHidden(true)
-            }
-        }.onAppear { var h:CGFloat=0,s:CGFloat=0,b:CGFloat=0,a:CGFloat=0; if UIColor(color).getHue(&h,saturation:&s,brightness:&b,alpha:&a){hue=Double(h);saturation=Double(s);brightness=Double(b)} }
+        VStack(spacing: 14) {
+            disc
+            BrightnessBar(hue: hue, saturation: saturation, brightness: $brightness) { update() }
+        }
+        .onAppear { sync(from: color) }
+        .onChange(of: color) { _, newValue in
+            if newValue != lastSet { sync(from: newValue) }
+        }
     }
-    private func update(){color=Color(hue:hue,saturation:saturation,brightness:brightness)}
+
+    private var hueColors: [Color] {
+        (0...12).map { Color(hue: Double($0) / 12, saturation: 1, brightness: 1) }
+    }
+
+    private var disc: some View {
+        GeometryReader { g in
+            let r = min(g.size.width, g.size.height) / 2
+            let angle = hue * 2 * Double.pi
+            let knobX = g.size.width / 2 + CGFloat(cos(angle) * saturation) * r
+            let knobY = g.size.height / 2 + CGFloat(sin(angle) * saturation) * r
+            ZStack {
+                Circle().fill(AngularGradient(colors: hueColors, center: .center))
+                Circle().fill(RadialGradient(colors: [.white, .white.opacity(0)], center: .center,
+                                             startRadius: 0, endRadius: r))
+                Circle().fill(Color.black.opacity(1 - brightness))
+                Circle().strokeBorder(ReleaseAppearance.border, lineWidth: 1)
+                knob.position(x: knobX, y: knobY)
+            }
+            .contentShape(Circle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                let x = Double(v.location.x - g.size.width / 2)
+                let y = Double(v.location.y - g.size.height / 2)
+                hue = (atan2(y, x) / (2 * Double.pi) + 1).truncatingRemainder(dividingBy: 1)
+                saturation = min(1, hypot(x, y) / Double(max(1, r)))
+                update()
+            })
+        }
+        .frame(width: diameter, height: diameter)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement()
+        .accessibilityLabel("Color wheel")
+        .accessibilityValue(wheelDescription)
+        .accessibilityHint("Swipe up or down to change the hue.")
+        .accessibilityAdjustableAction { direction in
+            let step = 1.0 / 24
+            if direction == .increment { hue = (hue + step).truncatingRemainder(dividingBy: 1) }
+            if direction == .decrement { hue = (hue - step + 1).truncatingRemainder(dividingBy: 1) }
+            if saturation < 0.2 { saturation = 0.8 }
+            update()
+        }
+    }
+
+    private var knob: some View {
+        Circle()
+            .fill(Color(hue: hue, saturation: saturation, brightness: brightness))
+            .frame(width: 28, height: 28)
+            .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+            .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+            .allowsHitTesting(false)
+    }
+
+    private var wheelDescription: String {
+        let degrees = Int((hue * 360).rounded())
+        let sat = Int((saturation * 100).rounded())
+        return "Hue \(degrees) degrees, saturation \(sat) percent"
+    }
+
+    private func sync(from value: Color) {
+        var h: CGFloat = 0, s: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        guard UIColor(value).getHue(&h, saturation: &s, brightness: &b, alpha: &a) else { return }
+        if s > 0.01 { hue = Double(h) }
+        saturation = Double(s)
+        brightness = Double(b)
+    }
+
+    private func update() {
+        let next = Color(hue: hue, saturation: saturation, brightness: brightness)
+        lastSet = next
+        color = next
+    }
+}
+
+/// Brightness bar drawn as a gradient from black to the fully lit colour.
+struct BrightnessBar: View {
+    var hue: Double
+    var saturation: Double
+    @Binding var brightness: Double
+    var onChange: () -> Void
+
+    var body: some View {
+        GeometryReader { g in
+            let width = max(1, g.size.width - 28)
+            let x = 14 + CGFloat(brightness) * width
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(LinearGradient(colors: [.black, Color(hue: hue, saturation: saturation, brightness: 1)],
+                                         startPoint: .leading, endPoint: .trailing))
+                    .overlay(Capsule().strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                    .frame(height: 22)
+                Circle()
+                    .fill(Color(hue: hue, saturation: saturation, brightness: brightness))
+                    .frame(width: 28, height: 28)
+                    .overlay(Circle().strokeBorder(.white, lineWidth: 3))
+                    .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
+                    .position(x: x, y: g.size.height / 2)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                let value = Double((v.location.x - 14) / width)
+                brightness = min(1, max(0, value))
+                onChange()
+            })
+        }
+        .frame(height: 44)
+        .accessibilityElement()
+        .accessibilityLabel("Brightness")
+        .accessibilityValue("\(Int((brightness * 100).rounded())) percent")
+        .accessibilityAdjustableAction { direction in
+            if direction == .increment { brightness = min(1, brightness + 0.05) }
+            if direction == .decrement { brightness = max(0, brightness - 0.05) }
+            onChange()
+        }
+    }
 }
 
 // Advanced raster export uses the same Metal pipeline as the canvas.
