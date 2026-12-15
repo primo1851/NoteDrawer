@@ -47,6 +47,7 @@ enum HoverHelp {
         "New drawing layer": "Add a paint layer to the current page.", "Empty": "No action assigned to this shortcut.",
         "Page from template": "Add a page made from one of your templates.", "Page card": "Show or hide the panel with this page's template, fields, tags and backlinks.",
         "Read the book": "Open or close this notebook's book beside the page.",
+        "Draw a command": "Draw a symbol with Apple Pencil, such as a square for a checkbox or one of your sigils, to run its command.",
         "Customize squeeze shortcuts": "Choose the six actions in your Pencil squeeze menu.",
         "Close notebook tab": "Close this tab without deleting the notebook.",
         "New notebook tab": "Create a notebook and open it in a new tab.",

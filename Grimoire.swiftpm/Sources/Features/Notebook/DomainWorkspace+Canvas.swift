@@ -140,6 +140,12 @@ extension DomainWorkspace {
                 guard model.document.id == documentID else { return }
                 pencilHold(gesture, on: entry.id)
             },
+            commandCapture: drawingCommand,
+            onCommandStroke: { points in
+                guard model.document.id == documentID else { return }
+                runCommandStroke(points, on: entry.id)
+            },
+            onCommandCancel: { drawingCommand = false },
             changed: saveArtwork
         ).id(entry.id)
     }

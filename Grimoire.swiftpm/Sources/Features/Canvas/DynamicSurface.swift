@@ -437,6 +437,31 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var transformID:UUID?
     private var transformValue=LayerTransform()
     private let lassoOutline=CAShapeLayer()
+    /// Command mode (E7): one Pencil stroke over the page is read as a symbol, not drawn as ink.
+    private var commandView: CommandStrokeView?
+    func configureCommand(_ on: Bool, tint: UIColor, onStroke: @escaping ([SigilPoint]) -> Void, onCancel: @escaping () -> Void) {
+        guard on else { commandView?.removeFromSuperview(); commandView = nil; return }
+        let view = commandView ?? CommandStrokeView(frame: bounds)
+        if commandView == nil {
+            view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            addSubview(view)
+            commandView = view
+            hideCursor()
+        }
+        view.frame = bounds
+        view.tint = tint
+        bringSubviewToFront(view)
+        // Points as fractions of the page, so the workspace can place what a symbol adds.
+        view.onStroke = { [weak self, weak view] points in
+            guard let self, let view, self.paper.bounds.width > 0, self.paper.bounds.height > 0 else { return }
+            let size = self.paper.bounds.size
+            onStroke(points.map { p in
+                let q = self.paper.convert(p, from: view)
+                return SigilPoint(Double(q.x / size.width), Double(q.y / size.height))
+            })
+        }
+        view.onCancel = onCancel
+    }
     private lazy var lassoGesture=UIPanGestureRecognizer(target:self,action:#selector(handleLasso(_:)))
     private var lassoLayer:UUID?
     private var lassoRegion:LassoRegion?

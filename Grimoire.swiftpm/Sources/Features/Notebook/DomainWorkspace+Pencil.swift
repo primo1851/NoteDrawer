@@ -52,6 +52,7 @@ extension DomainWorkspace {
         case .book:
             if model.document.bookID != nil { toggleBook() }
             else { model.status="This notebook has no book. Import one from the Library with Read a book.";statusAlert=true }
+        case .command:drawingCommand=true
         case .none:break
         }
     }
@@ -109,11 +110,12 @@ extension DomainWorkspace {
         case "Undo": model.undo()
         case "Quick actions": let next = !quickActions; closePanels(); if next { panelPlacement = .hover(nil); quickActions = true }
         case "Page card": pageCardOpen.toggle()
+        case "Draw a command": drawingCommand.toggle()
         case "Nothing": break
         default: toggleEraser()
         }
     }
-    static let doubleTapChoices = ["Eraser", "Eyedropper", "Colors", "Undo", "Quick actions", "Page card", "Nothing"]
+    static let doubleTapChoices = ["Eraser", "Eyedropper", "Colors", "Undo", "Quick actions", "Page card", "Draw a command", "Nothing"]
 
     /// Squeeze held: rolling steps the brush size or the undo history; a sideways sweep turns the page.
     func pencilHold(_ gesture: PencilHoldGesture, on pageID: UUID) {

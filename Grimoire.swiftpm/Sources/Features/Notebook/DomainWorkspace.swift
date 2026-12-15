@@ -238,6 +238,9 @@ struct DomainWorkspace: View {
     @State var pencilDialText: String?
     @State var pencilDialSized = false
     @State var editingPencilContext = PencilContext.write
+    /// Command mode: the next Pencil stroke is read as a shortcut symbol or sigil.
+    @State var drawingCommand = false
+    @State var editingSigils = false
     @AppStorage("grimoire.color.history") var colorHistory=""
     /// The drawing tools float over the page (E7) instead of sitting in the top bar.
     @AppStorage("grimoire.tools.floating") var floatingTools = true

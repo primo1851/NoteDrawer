@@ -3476,3 +3476,50 @@ func pencilShortcutTest() {
     print("PASS: squeeze-and-roll dial ticks, sideways flicks and squeeze menus per writing, drawing and reading")
 }
 pencilShortcutTest()
+
+func shortcutStrokeTest() throws {
+    func dense(_ p: [SigilPoint]) -> [SigilPoint] {
+        var out: [SigilPoint] = []
+        for (a, b) in zip(p, p.dropFirst()) {
+            for i in 0..<8 { let t = Double(i) / 8; out.append(SigilPoint(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)) }
+        }
+        return out + [p[p.count - 1]]
+    }
+    // Drawn larger, turned a little and slightly wobbly, each shape is still read as itself.
+    var seed: UInt64 = 7
+    func wobble() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 33) / Double(1 << 31) * 4 - 2 }
+    func drawn(_ p: [SigilPoint]) -> [SigilPoint] {
+        let a = 0.2
+        return dense(p).map { q in
+            let x = q.x * 2.2, y = q.y * 2.2
+            return SigilPoint(x * cos(a) - y * sin(a) + wobble(), x * sin(a) + y * cos(a) + wobble())
+        }
+    }
+    for kind in ShortcutStroke.allCases {
+        for template in kind.templates {
+            let result = StrokeMatcher.match(drawn(template))
+            precondition(result?.match == .builtIn(kind), "\(kind) read as \(String(describing: result))")
+        }
+    }
+    precondition(StrokeMatcher.match([SigilPoint(0, 0), SigilPoint(2, 1)]) == nil)
+    precondition(StrokeMatcher.match([SigilPoint(0, 0), SigilPoint(.nan, 1), SigilPoint(30, 30)]) == nil)
+    // A person's sigil: a pentagram, and a sigil drawn like a built-in shape wins over it.
+    let star = (0...5).map { i -> SigilPoint in
+        let t = -Double.pi / 2 + Double(i) * 4 * Double.pi / 5
+        return SigilPoint(50 + 50 * cos(t), 50 + 50 * sin(t))
+    }
+    let spell = Sigil(name: "Protection", samples: [dense(star)], action: .shortcut(PencilShortcut.templatePage.rawValue))
+    let ward = Sigil(name: "Ward", samples: [dense(ShortcutStroke.box.templates[0])], action: .page(PageAddress(notebookID: UUID(), pageID: UUID())))
+    precondition(spell.valid && ward.valid)
+    precondition(StrokeMatcher.match(drawn(star), sigils: [spell, ward])?.match == .sigil(spell.id))
+    precondition(StrokeMatcher.match(drawn(ShortcutStroke.box.templates[0]), sigils: [spell, ward])?.match == .sigil(ward.id))
+    precondition(!Sigil(name: " ", samples: [star], action: .shortcut("Undo")).valid)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = SigilLibrary(notebooks: root)
+    precondition(library.load().isEmpty)
+    try library.save([spell, ward])
+    precondition(library.load() == [spell, ward])
+    print("PASS: shortcut strokes and sigils are recognised from one Pencil stroke, own sigils first")
+}
+try shortcutStrokeTest()

@@ -56,6 +56,10 @@ struct NotebookCanvas: UIViewRepresentable {
     var onEraseHighlights: ((UUID, [LassoPoint], Double) -> Void)? = nil
     var onPencilLift: ((UUID, Double) -> Void)? = nil
     var onPencilHold: ((PencilHoldGesture) -> Void)? = nil
+    /// Command mode: the next Pencil stroke is a symbol, given as fractions of the page.
+    var commandCapture = false
+    var onCommandStroke: (([SigilPoint]) -> Void)? = nil
+    var onCommandCancel: (() -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -71,6 +75,8 @@ struct NotebookCanvas: UIViewRepresentable {
         view.onEraseHighlights = onEraseHighlights
         view.onPencilLift = onPencilLift
         view.onPencilHold = onPencilHold
+        view.configureCommand(commandCapture && onCommandStroke != nil, tint: UIColor(ReleaseAppearance.accent),
+                              onStroke: { onCommandStroke?($0) }, onCancel: { onCommandCancel?() })
         view.update(
             page, selected, fit, eraseInk, smudgeInk, liveSize, liveOpacity,
             liveColor, liveBrush, transforming, onTap, onSqueeze, onTransform, changed

@@ -164,6 +164,16 @@ extension DomainWorkspace {
                 Text("Keep squeezing and roll the Pencil like a dial: each small turn is one step, felt as a tick in Apple Pencil Pro. Or sweep it sideways above the page to turn it. Let go without rolling or sweeping to open the usual squeeze action.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
+                Button("Shortcut strokes and sigils…", systemImage: "scribble.variable") {
+                    settingsOpen = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editingSigils = true }
+                }
+            } header: {
+                Text("Draw a command")
+            } footer: {
+                Text("In command mode one Pencil stroke runs a command: a square adds a checkbox, an arrow links a page, a loop selects, a crescent adds today's moon, a line starts a section, a zigzag undoes. Add your own sigils for templates, pages or shortcuts.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
                 Picker("While writing", selection: $doubleTapWrite) {
                     ForEach(Self.doubleTapChoices, id: \.self) { Text($0) }
                 }

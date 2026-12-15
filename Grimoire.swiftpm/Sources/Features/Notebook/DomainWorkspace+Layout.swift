@@ -235,6 +235,9 @@ extension DomainWorkspace {
             } message: { _ in
                 Text("Paper, where text boxes sit and how they look, parts added to the template and linked components follow it. Writing, drawing and field values stay as they are. Undo puts the pages back.")
             }
+            .sheet(isPresented: $editingSigils) {
+                SigilListSheet(library: sigilLibrary, templates: sigilTemplates, pages: sigilPageChoices).grimoireHoverHost()
+            }
             .sheet(item: $editingProperties) { source in
                 PagePropertiesSheet(page: source) { properties in
                     guard var updated = model.document.pages.first(where: { $0.id == source.id }) else { return }
@@ -628,6 +631,7 @@ extension DomainWorkspace {
             }
             if !focus && pickingColor { AnyView(workspaceColorPrompt) }
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
+            if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
             if !focus && floatingTools && !precisionMode {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
             }

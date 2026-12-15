@@ -6,6 +6,7 @@ enum PencilShortcut: String, CaseIterable, Identifiable {
     case undo = "Undo", redo = "Redo", fit = "Fit page", focus = "Focus mode"
     case newLayer = "New drawing layer", none = "Empty"
     case templatePage = "Page from template", pageCard = "Page card", book = "Read the book"
+    case command = "Draw a command"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -26,6 +27,7 @@ enum PencilShortcut: String, CaseIterable, Identifiable {
         case .templatePage: return "doc.badge.plus"
         case .pageCard: return "sidebar.right"
         case .book: return "book"
+        case .command: return "scribble.variable"
         }
     }
 }
@@ -103,9 +105,9 @@ enum PencilContext: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var defaults: [PencilShortcut] {
         switch self {
-        case .write: return [.eraser, .templatePage, .colors, .undo, .pageCard, .brushes]
+        case .write: return [.eraser, .templatePage, .colors, .undo, .pageCard, .command]
         case .draw: return PencilQuickMenu.defaults
-        case .read: return [.book, .templatePage, .pageCard, .eraser, .undo, .colors]
+        case .read: return [.book, .templatePage, .pageCard, .eraser, .undo, .command]
         }
     }
 }

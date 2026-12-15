@@ -64,6 +64,8 @@ extension DomainWorkspace {
                 readingBookID = link.bookID
             })
         }
+        list.append(PaletteCommand("pencil.command", "Draw a command", section: "Pencil", symbol: "scribble.variable", keywords: ["sigil", "gesture", "symbol", "stroke", "shortcut"]) { drawingCommand = true })
+        list.append(PaletteCommand("pencil.sigils", "Sigils and shortcut strokes", section: "Pencil", symbol: "sparkle", keywords: ["sigil", "gesture", "symbol", "record"]) { editingSigils = true })
         list.append(PaletteCommand("view.page-card", pageCardOpen ? "Hide the page card" : "Show the page card", section: "View", symbol: "sidebar.right", keywords: ["page", "card", "fields", "properties", "tags", "backlinks", "template", "inspector"]) { pageCardOpen.toggle() })
         list.append(PaletteCommand("view.floating-tools", floatingTools ? "Put tools in the top bar" : "Float the tools over the page", section: "View", symbol: "rectangle.on.rectangle", keywords: ["toolbar", "island", "tools", "floating"]) { floatingTools.toggle() })
         list.append(PaletteCommand("page.index", "New index page", section: "Page", symbol: "list.bullet.rectangle", keywords: ["index", "table", "list", "properties", "query"]) { editingIndex = IndexEdit(pageID: nil) })
