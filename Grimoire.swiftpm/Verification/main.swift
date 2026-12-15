@@ -3785,3 +3785,22 @@ func templateEditingTest() throws {
     print("PASS: a template's own page can be edited and saved back over it")
 }
 try templateEditingTest()
+
+func templatePreviewTest() {
+    var source = DomainPage()
+    source.name = "{{Working}} · {{moon}}"
+    var heading = DomainLayer(name: "Heading", kind: .text, payload: Data("# {{Working}}\n{{weekday}}".utf8))
+    heading.textBox = TextBoxStyle(x: 40, y: 40, width: 400, size: 20, face: .serif)
+    let ink = DomainLayer.vectorInk()
+    source.layers = [heading, ink]
+    let template = PageTemplate(name: "Ritual", collection: "Grimoire", from: source)
+    let context = TemplateContext(date: Date(timeIntervalSince1970: 0), dateText: "1 January", timeText: "", weekdayText: "Thursday", pageNumber: 1, notebook: "")
+    let preview = template.preview(context: context)
+    precondition(preview.id == template.page.id && preview.layers.map(\.id) == template.page.layers.map(\.id))
+    precondition(preview.layers[0].payload == Data("# Working\nThursday".utf8) && preview.layers[1] == ink)
+    precondition(preview.name.hasPrefix("Working · ") && !preview.name.contains("{{"))
+    // The same template and day give the same page, so its drawn image is reused.
+    precondition(template.preview(context: context) == preview)
+    print("PASS: template thumbnails draw the page with fields showing their names")
+}
+templatePreviewTest()

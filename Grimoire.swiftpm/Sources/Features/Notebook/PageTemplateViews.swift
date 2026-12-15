@@ -193,34 +193,62 @@ enum TemplateFieldChoices {
     }
 }
 
-/// A miniature of the template's page: paper, then its text boxes.
+/// A miniature of the template's page (E8): the page drawn as it will look, with drawings,
+/// components and paper, fields showing their names. A quick sketch of its text shows until then.
 struct TemplateThumbnail: View {
     let template: PageTemplate
+    @State private var image: UIImage?
+
     var body: some View {
         GeometryReader { geometry in
             let page = template.page
             let scale = min(geometry.size.width / CGFloat(page.width), geometry.size.height / CGFloat(page.height))
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.white)
-                if let data = page.paperBackground, let image = UIImage(data: data) {
-                    Image(uiImage: image).resizable().scaledToFill()
-                }
-                ForEach(page.layers.filter { $0.kind == .text && $0.textBox != nil }) { layer in
-                    let box = layer.textBox!
-                    let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-                    Text(text.split(separator: "\n").first.map(String.init)?.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespaces) ?? "")
-                        .font(.system(size: max(4, CGFloat(box.size) * scale), design: .serif))
-                        .foregroundStyle(.black.opacity(0.75))
-                        .lineLimit(1)
-                        .frame(width: CGFloat(box.width) * scale, alignment: .leading)
-                        .offset(x: CGFloat(box.x) * scale, y: CGFloat(box.y) * scale)
+                if let image {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                } else {
+                    sketch(page, scale: scale)
                 }
             }
             .frame(width: CGFloat(page.width) * scale, height: CGFloat(page.height) * scale)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(ReleaseAppearance.border))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }.accessibilityHidden(true)
+        }
+        .accessibilityHidden(true)
+        .task(id: template) { await render() }
+    }
+
+    @MainActor private func render() async {
+        let preview = template.preview(context: TemplateClock.context(pageNumber: 1, notebook: template.collection,
+                                                                      at: Calendar.current.startOfDay(for: Date())))
+        if let hit = PageThumbnailCache.cached(preview, maxDimension: 360, variant: "template") { image = hit; return }
+        do {
+            // Let the sheet open first, and stay out of the way of writing.
+            try await Task.sleep(nanoseconds: 60_000_000)
+            while !PencilPreviewActivity.isIdle { try await Task.sleep(nanoseconds: 250_000_000) }
+            try Task.checkCancellation()
+            image = PageThumbnailCache.image(preview, maxDimension: 360, variant: "template")
+        } catch { return }
+    }
+
+    private func sketch(_ page: DomainPage, scale: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            Rectangle().fill(Color.white)
+            if let data = page.paperBackground, let image = UIImage(data: data) {
+                Image(uiImage: image).resizable().scaledToFill()
+            }
+            ForEach(page.layers.filter { $0.kind == .text && $0.textBox != nil }) { layer in
+                let box = layer.textBox!
+                let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                Text(text.split(separator: "\n").first.map(String.init)?.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespaces) ?? "")
+                    .font(.system(size: max(4, CGFloat(box.size) * scale), design: .serif))
+                    .foregroundStyle(.black.opacity(0.75))
+                    .lineLimit(1)
+                    .frame(width: CGFloat(box.width) * scale, alignment: .leading)
+                    .offset(x: CGFloat(box.x) * scale, y: CGFloat(box.y) * scale)
+            }
+        }
     }
 }
 

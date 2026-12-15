@@ -195,6 +195,31 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         return next
     }
 
+    /// The template's page as a thumbnail shows it (E8): built-in placeholders filled in, each
+    /// field showing its own name. Identities are kept, so an unchanged template reuses its image.
+    func preview(context: TemplateContext) -> DomainPage {
+        let value: (String) -> String? = { name in context.value(forBuiltIn: name) ?? name }
+        func fill(_ layers: [DomainLayer]) -> [DomainLayer] {
+            layers.map { layer in
+                var l = layer
+                if l.kind == .text, let text = l.payload.flatMap({ String(data: $0, encoding: .utf8) }), text.contains("{{") {
+                    l.payload = Data(TemplatePlaceholders.fill(text, value).utf8)
+                }
+                l.children = fill(l.children)
+                return l
+            }
+        }
+        var copy = page
+        copy.name = TemplatePlaceholders.fill(page.name, value)
+        copy.layers = fill(page.layers)
+        copy.attachments = page.attachments?.map { attachment in
+            var a = attachment
+            a.text = a.text.map { TemplatePlaceholders.fill($0, value) }
+            return a
+        }
+        return copy
+    }
+
     /// How a field is asked for.
     func field(_ name: String) -> TemplateField {
         fieldTypes?.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value ?? TemplateField()
