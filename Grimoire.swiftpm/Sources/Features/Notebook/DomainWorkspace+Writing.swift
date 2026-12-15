@@ -232,7 +232,9 @@ extension DomainWorkspace {
                 HStack { precisionControls }.fixedSize(horizontal: true, vertical: false)
                 VStack { precisionControls }
             }.font(.caption).padding(.horizontal, 8)
-            if [.ruler, .protractor, .symmetry, .isometric].contains(precisionTool) {
+            if precisionTool == .pen { penControls }
+            if precisionTool == .grid || (precisionTool == .pen && precisionSnap) { gridControls }
+            if [.ruler, .protractor, .symmetry, .isometric, .grid].contains(precisionTool) {
                 HStack {
                     Text("Axis \(precisionAngle, specifier: "%.0f")°").monospacedDigit()
                     Slider(value: $precisionAngle, in: -180...180, step: 1)
@@ -247,13 +249,21 @@ extension DomainWorkspace {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .onChange(of: page.id) { _, _ in precisionAnchor = nil; precisionMeasurement = "" }
-        .onChange(of: precisionTool) { _, _ in precisionMeasurement = "" }
+        .onChange(of: page.id) { old, _ in
+            // A curve in progress is saved to the page it was drawn on.
+            if !penPath.anchors.isEmpty { penPageID = penPageID ?? old; commitPen() }
+            precisionAnchor = nil; precisionMeasurement = ""
+        }
+        .onChange(of: precisionTool) { old, _ in
+            if old == .pen { commitPen() }
+            precisionMeasurement = ""
+        }
+        .onDisappear { commitPen() }
     }
 
     @ViewBuilder var precisionControls: some View {
         HStack {
-            Button("Done") { precisionMode = false }
+            Button("Done") { commitPen(); precisionMode = false }
             Picker("Precision tool", selection: $precisionTool) {
                 ForEach(PrecisionTool.allCases) { Text($0.rawValue).tag($0) }
             }
@@ -279,11 +289,14 @@ extension DomainWorkspace {
         let snapDirection = !settingOrigin && ([.perspective, .isometric].contains(tool) || (spacing != nil && tool == .protractor))
         let rgba = guidedRGBA
         let vanishingPoints = [LassoPoint(x: 0, y: origin.y), LassoPoint(x: entry.width, y: origin.y)]
+        let grid = precisionGrid(origin: origin, angle: angle)
+        let editing = penEditing.flatMap { $0.pageID == entry.id ? $0 : nil }
+        let shown = editing.map { entry.removingVectorStroke($0.strokeID, in: $0.layerID) } ?? entry
         func guidedPaths(_ samples: [VectorInkSample]) -> [[VectorInkSample]] {
             guard !settingOrigin else { return [] }
             let points = samples.map(\.point)
             return tool.paths(for: points, origin: origin, angle: angle, spacing: spacing,
-                                       vanishingPoints: vanishingPoints).map { path in
+                                       vanishingPoints: vanishingPoints, grid: grid).map { path in
                 if path == points { return samples }
                 if path.count == samples.count && tool == .symmetry {
                     return zip(path, samples).map { point, sample in
@@ -298,9 +311,13 @@ extension DomainWorkspace {
             }
         }
         return ZStack {
-            editableCanvas(entry, embedded: true).allowsHitTesting(false)
-            PrecisionGuides(tool: precisionTool, origin: origin, angle: angle, vanishingPoints: vanishingPoints, scale: scale)
+            editableCanvas(shown, embedded: true).allowsHitTesting(false)
+            PrecisionGuides(tool: precisionTool, origin: origin, angle: angle, vanishingPoints: vanishingPoints, scale: scale,
+                            grid: grid, pageSize: CGSize(width: entry.width, height: entry.height))
                 .allowsHitTesting(false)
+            if tool == .pen && !settingOrigin {
+                penLayer(entry, scale: scale, grid: grid, editing: editing)
+            } else {
             GuidedPencilInput(pointsPerScreenPoint: 1 / scale, radius: guidedRadius, color: guidedColor,
                               paths: guidedPaths, ended: { samples in
                 guard model.document.id == notebookID, page.id == entry.id, let point = samples.last?.point else { return }
@@ -315,7 +332,7 @@ extension DomainWorkspace {
                     let dx = last.x - first.x, dy = last.y - first.y
                     if tool == .compass {
                         precisionMeasurement = String(format: "Radius %.1f mm", hypot(first.x - origin.x, first.y - origin.y) * 25.4 / 72)
-                    } else if [.ruler, .protractor, .perspective, .isometric].contains(tool) {
+                    } else if [.ruler, .protractor, .perspective, .isometric, .grid].contains(tool) {
                         precisionMeasurement = String(format: "%.1f mm · %.0f°", hypot(dx, dy) * 25.4 / 72, atan2(dy, dx) * 180 / .pi)
                     } else {
                         precisionMeasurement = ""
@@ -329,6 +346,7 @@ extension DomainWorkspace {
                     rememberColor()
                 } catch { model.status = "Could not save the precision stroke. \(error.localizedDescription)" }
             }, snapsLength: snapLength, snapsDirection: snapDirection)
+            }
         }.frame(width: entry.width * scale, height: entry.height * scale)
     }
 

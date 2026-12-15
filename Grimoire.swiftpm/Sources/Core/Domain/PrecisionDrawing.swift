@@ -8,11 +8,15 @@ enum PrecisionTool: String, CaseIterable, Hashable, Identifiable {
     case symmetry = "Symmetry"
     case perspective = "Perspective"
     case isometric = "Isometric"
+    /// Draws on a square, triangle or polar grid (E9).
+    case grid = "Grid"
+    /// Places Bézier anchors and handles, or edits a stroke as a curve (E9).
+    case pen = "Pen"
 
     var id: String { rawValue }
 
     func paths(for input: [LassoPoint], origin: LassoPoint, angle: Double, spacing: Double?,
-               vanishingPoints: [LassoPoint]) -> [[LassoPoint]] {
+               vanishingPoints: [LassoPoint], grid: PrecisionGrid? = nil) -> [[LassoPoint]] {
         guard let first = input.first, let last = input.last else { return [] }
         let step = spacing.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
         func snap(_ value: Double) -> Double { step.map { (value / $0).rounded() * $0 } ?? value }
@@ -54,6 +58,10 @@ enum PrecisionTool: String, CaseIterable, Hashable, Identifiable {
         case .perspective:
             let directions = vanishingPoints.map { atan2($0.y - first.y, $0.x - first.x) }
             return [Self.alignedLine(from: first, to: last, directions: directions, snap: snap)]
+        case .grid:
+            return [grid?.path(for: input) ?? input]
+        case .pen:
+            return [input]
         case .isometric:
             return [Self.alignedLine(from: first, to: last,
                                      directions: [angle + .pi / 6, angle + .pi / 2, angle + .pi * 5 / 6],

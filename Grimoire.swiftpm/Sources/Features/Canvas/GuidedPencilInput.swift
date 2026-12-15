@@ -170,6 +170,9 @@ struct PrecisionGuides: View {
     let angle: Double
     let vanishingPoints: [LassoPoint]
     let scale: Double
+    /// The grid to show for the Grid tool, and for the Pen when it snaps (E9).
+    var grid: PrecisionGrid? = nil
+    var pageSize = CGSize.zero
 
     var body: some View {
         Canvas { context, size in
@@ -223,6 +226,16 @@ struct PrecisionGuides: View {
                 }
             case .quickShape:
                 break
+            case .grid, .pen:
+                if let grid {
+                    var lines = Path()
+                    for polyline in grid.lines(width: Double(pageSize.width), height: Double(pageSize.height)) {
+                        guard let first = polyline.first else { continue }
+                        lines.move(to: CGPoint(x: first.x * scale, y: first.y * scale))
+                        for p in polyline.dropFirst() { lines.addLine(to: CGPoint(x: p.x * scale, y: p.y * scale)) }
+                    }
+                    context.stroke(lines, with: .color(ReleaseAppearance.accent.opacity(0.28)), lineWidth: 0.6)
+                }
             }
             path.addEllipse(in: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6))
             context.stroke(path, with: .color(ReleaseAppearance.accent.opacity(0.55)), lineWidth: 1)

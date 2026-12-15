@@ -32,6 +32,15 @@ struct DomainWorkspace: View {
     @State var precisionAnchor: LassoPoint?
     @State var settingPrecisionAnchor = false
     @State var precisionMeasurement = ""
+    // Pen and Grid tools (E9).
+    @State var penPath = BezierPath()
+    @State var penSelection: Int?
+    @State var penEditing: PenEditing?
+    @State var penPicking = false
+    @State var penPageID: UUID?
+    @AppStorage("grimoire.precision.grid-kind") var gridKindName = PrecisionGrid.Kind.square.rawValue
+    @AppStorage("grimoire.precision.grid-mm") var gridMillimetres = 5.0
+    @AppStorage("grimoire.precision.grid-spokes") var gridSpokes = 12
     @State var writingMode=false
     @State var writingX=0.25
     @State var writingY=0.15
