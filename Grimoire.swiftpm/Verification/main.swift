@@ -3730,7 +3730,8 @@ func templateFieldTypesTest() throws {
                                          "Reading": TemplateField(kind: .longText)], "\(String(describing: template.fieldTypes))")
     precondition(template.field("METHOD").kind == .choice && template.field("Question").kind == .text && template.valid)
     let data = try JSONEncoder().encode(template)
-    precondition(try JSONDecoder().decode(PageTemplate.self, from: data) == template)
+    let decoded = try JSONDecoder().decode(PageTemplate.self, from: data)
+    precondition(decoded == template)
     // Templates saved before field types decode as all text.
     var legacy = try JSONSerialization.jsonObject(with: data) as! [String: Any]
     legacy.removeValue(forKey: "fieldTypes")
