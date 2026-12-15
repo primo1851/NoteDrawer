@@ -259,43 +259,120 @@ import UniformTypeIdentifiers
             return false
         }
     }
-    /// Brings pages made from a template up to date in every notebook (E8). The open notebook
-    /// changes in one undo step; one edited in another window changes there; the rest are saved.
-    func updateEverywhere(_ template: PageTemplate) -> (notebooks: Int, pages: Int, failed: Int) {
+    /// Files a notebook under a Library space, on this iPad and inside the notebook (E10).
+    func assignSpace(_ id: UUID, to space: LibrarySpace?) {
+        let key = "grimoire.gallery.spaces"
+        let defaults = UserDefaults.standard
+        defaults.set(LibrarySpace.assigning(defaults.string(forKey: key) ?? "{}", id: id, to: space), forKey: key)
+        let name = space?.rawValue
+        if id == document.id {
+            if document.space != name { execute([.setSpace(name)]) }
+            return
+        }
+        if let other = ownership.owner(of: id, besides: self) {
+            if other.document.space != name { other.execute([.setSpace(name)]) }
+            return
+        }
+        do {
+            if var cached = sessions[id] {
+                guard cached.document.space != name else { return }
+                try cached.execute([.setSpace(name)])
+                try package(id).save(cached.document)
+                sessions[id] = cached
+            } else {
+                var stored = try package(id).load()
+                guard stored.space != name else { return }
+                stored.space = name
+                try package(id).save(stored)
+            }
+        } catch { status = "The space could not be saved in the notebook. \(error.localizedDescription)" }
+    }
+
+    struct TemplateUpdateResult {
         var notebooks = 0, pages = 0, failed = 0
+        /// Safety copies of the notebooks changed on disk, to put them back.
+        var copies: URL?
+        /// Whether the open notebook changed, in one undo step.
+        var openChanged = false
+    }
+
+    /// Brings pages made from a template up to date in every notebook (E8, E10). The open notebook
+    /// changes in one undo step and one edited in another window changes there. The rest are read
+    /// and saved away from the main thread, each copied first so the whole change can be put back.
+    func updateEverywhere(_ template: PageTemplate, progress: @escaping (Int, Int) -> Void) async -> TemplateUpdateResult {
+        var result = TemplateUpdateResult()
         func context(_ title: String) -> (Int) -> TemplateContext {
             { TemplateClock.context(pageNumber: $0, notebook: title) }
         }
         refresh()
+        var onDisk: [UUID] = []
         for id in books {
             if id == document.id {
                 let changed = TemplateUpdate.changedPages(template, in: document, context: context(document.title))
-                if !changed.isEmpty { execute(changed.map { .replacePage($0) }); notebooks += 1; pages += changed.count }
-                continue
-            }
-            if let other = ownership.owner(of: id, besides: self) {
+                if !changed.isEmpty {
+                    execute(changed.map { .replacePage($0) }); result.notebooks += 1; result.pages += changed.count
+                    result.openChanged = true
+                }
+            } else if let other = ownership.owner(of: id, besides: self) {
                 let changed = TemplateUpdate.changedPages(template, in: other.document, context: context(other.document.title))
-                if !changed.isEmpty { other.execute(changed.map { .replacePage($0) }); notebooks += 1; pages += changed.count }
-                continue
-            }
-            do {
-                if var cached = sessions[id] {
-                    let changed = TemplateUpdate.changedPages(template, in: cached.document, context: context(cached.document.title))
-                    guard !changed.isEmpty else { continue }
+                if !changed.isEmpty { other.execute(changed.map { .replacePage($0) }); result.notebooks += 1; result.pages += changed.count }
+            } else if var cached = sessions[id] {
+                let changed = TemplateUpdate.changedPages(template, in: cached.document, context: context(cached.document.title))
+                guard !changed.isEmpty else { continue }
+                do {
                     try cached.execute(changed.map { .replacePage($0) })
                     try package(id).save(cached.document)
                     sessions[id] = cached
-                    notebooks += 1; pages += changed.count
-                } else {
-                    let stored = try package(id).load()
-                    let changed = TemplateUpdate.changedPages(template, in: stored, context: context(stored.title))
-                    guard !changed.isEmpty else { continue }
-                    try package(id).save(TemplateUpdate.updated(stored, with: changed))
-                    notebooks += 1; pages += changed.count
-                }
-            } catch { failed += 1 }
+                    result.notebooks += 1; result.pages += changed.count
+                } catch { result.failed += 1 }
+            } else {
+                onDisk.append(id)
+            }
         }
-        return (notebooks, pages, failed)
+        let root = self.root
+        let total = onDisk.count
+        let report = progress
+        let background = await Task.detached(priority: .userInitiated) { () -> TemplateUpdateResult in
+            var out = TemplateUpdateResult()
+            let copies = NotebookSafetyCopies(notebooks: root)
+            for (index, id) in onDisk.enumerated() {
+                let package = DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire"))
+                do {
+                    let stored = try package.load()
+                    let title = stored.title
+                    let changed = TemplateUpdate.changedPages(template, in: stored) { TemplateClock.context(pageNumber: $0, notebook: title) }
+                    if !changed.isEmpty {
+                        if out.copies == nil { out.copies = try copies.begin() }
+                        if let folder = out.copies { try copies.copy(id, into: folder) }
+                        try package.save(TemplateUpdate.updated(stored, with: changed))
+                        out.notebooks += 1; out.pages += changed.count
+                    }
+                } catch { out.failed += 1 }
+                let done = index + 1
+                await MainActor.run { report(done, total) }
+            }
+            copies.prune()
+            return out
+        }.value
+        result.notebooks += background.notebooks
+        result.pages += background.pages
+        result.failed += background.failed
+        result.copies = background.copies
+        return result
+    }
+
+    /// Puts back notebooks from a run's safety copies, except ones open here or in another window.
+    func restoreSafetyCopies(_ folder: URL) -> Int {
+        let open = Set(books.filter { $0 == document.id || sessions[$0] != nil || ownership.owner(of: $0, besides: self) != nil })
+        do {
+            let copies = NotebookSafetyCopies(notebooks: root)
+            let count = try copies.restore(from: folder, skipping: open)
+            for id in copies.notebooks(in: folder) { PackageCache.shared.forget(package(id).root) }
+            return count
+        } catch {
+            status = "The notebooks could not be put back. \(error.localizedDescription)"
+            return 0
+        }
     }
 
     func trashNotebook(_ id: UUID) {

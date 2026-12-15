@@ -19,6 +19,9 @@ struct DomainDocument: Codable, Equatable {
     var paperFinish: String? = nil
     /// The reflowable book this notebook holds notes on (E6).
     var bookID: UUID? = nil
+    /// The Library space the notebook is filed under (Work, Reading, Grimoire), kept in the
+    /// notebook so backups and exports carry it (E10).
+    var space: String? = nil
     func validate() throws {
         guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
               (coverImage?.count ?? 0) <= 2_000_000,
@@ -126,6 +129,8 @@ enum DomainCommand {
     case setNotebookPaper(Data?)
     /// Links the notebook to a reflowed book it is read beside (E8); nil unlinks it.
     case setBook(UUID?)
+    /// Files the notebook under a Library space (E10); nil takes it out of any.
+    case setSpace(String?)
     func apply(to document: inout DomainDocument) throws {
         switch self {
         case let .restoreDocument(snapshot):
@@ -155,6 +160,9 @@ enum DomainCommand {
             guard (image?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
             for index in document.pages.indices { document.pages[index].paperBackground = image }
         case let .setBook(id): document.bookID = id
+        case let .setSpace(space):
+            guard space.map({ !$0.isEmpty && $0.count <= 40 }) ?? true else { throw DomainError.invalid }
+            document.space = space
         case let .selectPage(id): document.selectedPageID = id
         case let .renamePage(id, name):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].name = name

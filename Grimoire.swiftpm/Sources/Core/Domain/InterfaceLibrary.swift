@@ -64,6 +64,16 @@ enum LibrarySpace: String, CaseIterable, Codable, Identifiable {
         spaces[id] = space
         return encode(spaces)
     }
+    /// The stored labels with spaces kept inside notebooks added for notebooks that have none
+    /// here yet, such as ones restored from a backup or imported (E10).
+    static func adopting(_ stored: String, from notebooks: [UUID: String]) -> String {
+        var spaces = decode(stored)
+        var changed = false
+        for (id, name) in notebooks where spaces[id] == nil {
+            if let space = LibrarySpace(rawValue: name) { spaces[id] = space; changed = true }
+        }
+        return changed ? encode(spaces) : stored
+    }
     /// The notebooks to offer under Continue: most recently opened first, in the space when one is chosen.
     static func continuing(recent: [String], available: [UUID], spaces: [UUID: LibrarySpace],
                            in space: LibrarySpace?, limit: Int = 3) -> [UUID] {

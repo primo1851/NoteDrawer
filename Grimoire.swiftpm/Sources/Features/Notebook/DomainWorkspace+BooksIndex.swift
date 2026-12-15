@@ -120,7 +120,7 @@ extension DomainWorkspace {
             return
         }
         model.synchronizeAssets()
-        spaceData = LibrarySpace.assigning(spaceData, id: model.document.id, to: .reading)
+        model.assignSpace(model.document.id, to: .reading)
         library = false
         readingBookID = book.id
         showToast("“\(book.title)” is ready", symbol: "book")
@@ -179,17 +179,53 @@ extension DomainWorkspace {
 
     /// Brings pages made from the template up to date in every notebook (E8).
     func updatePagesEverywhere(from template: PageTemplate) {
-        let result = model.updateEverywhere(template)
-        model.synchronizeAssets()
-        if result.failed > 0 {
-            model.status = "Updated \(result.pages) page\(result.pages == 1 ? "" : "s"); \(result.failed) notebook\(result.failed == 1 ? "" : "s") could not be updated."
-            statusAlert = true
-        } else if result.pages == 0 {
-            showToast("No pages needed updating", symbol: "checkmark")
-        } else {
-            showToast("Updated \(result.pages) page\(result.pages == 1 ? "" : "s") in \(result.notebooks) notebook\(result.notebooks == 1 ? "" : "s")", symbol: "arrow.triangle.2.circlepath")
+        guard templateUpdateTotal == nil else { return }
+        templateUpdateDone = 0
+        templateUpdateTotal = 0
+        Task {
+            let result = await model.updateEverywhere(template) { done, total in
+                templateUpdateDone = done
+                templateUpdateTotal = total
+            }
+            templateUpdateTotal = nil
+            model.synchronizeAssets()
+            let undo: (() -> Void)? = result.pages == 0 ? nil : {
+                if result.openChanged { model.undo() }
+                if let copies = result.copies { _ = model.restoreSafetyCopies(copies) }
+                showToast("Pages put back as they were", symbol: "arrow.uturn.backward")
+            }
+            if result.failed > 0 {
+                model.status = "Updated \(result.pages) page\(result.pages == 1 ? "" : "s"); \(result.failed) notebook\(result.failed == 1 ? "" : "s") could not be updated."
+                statusAlert = true
+            } else if result.pages == 0 {
+                showToast("No pages needed updating", symbol: "checkmark")
+            } else {
+                showToast("Updated \(result.pages) page\(result.pages == 1 ? "" : "s") in \(result.notebooks) notebook\(result.notebooks == 1 ? "" : "s")",
+                          symbol: "arrow.triangle.2.circlepath", undo: undo)
+            }
+            Haptics.tap()
         }
-        Haptics.tap()
+    }
+
+    /// Shown while pages are updated across the Library; it keeps notebooks from being opened meanwhile.
+    var templateUpdateOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.18).ignoresSafeArea()
+            VStack(spacing: 10) {
+                Text("Updating pages in every notebook").font(.headline)
+                if let total = templateUpdateTotal, total > 0 {
+                    ProgressView(value: Double(templateUpdateDone), total: Double(total))
+                    Text("\(templateUpdateDone) of \(total) notebooks checked").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                } else {
+                    ProgressView()
+                }
+                Text("Each changed notebook is copied first, so Undo can put it back.").font(.caption2).foregroundStyle(.secondary)
+            }
+            .padding(20)
+            .frame(maxWidth: 360)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
     }
 
     /// Layers for the active tool on a new page.
@@ -251,7 +287,7 @@ extension DomainWorkspace {
         let first = template?.instantiate(context: TemplateClock.context(pageNumber: 1, notebook: title), values: [:]) ?? DomainPage()
         guard model.newNotebook(title: title, firstPage: Self.writable(first)) else { statusAlert = true; return }
         model.synchronizeAssets()
-        spaceData = LibrarySpace.assigning(spaceData, id: model.document.id, to: space)
+        model.assignSpace(model.document.id, to: space)
         rememberToolMode(.write)
         library = false
     }

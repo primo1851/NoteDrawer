@@ -27,7 +27,7 @@ extension DomainWorkspace {
             folderName = folder
             assignFolder(model.document.id)
         }
-        if let space = newNotebookSpace { spaceData = LibrarySpace.assigning(spaceData, id: model.document.id, to: space) }
+        if let space = newNotebookSpace { model.assignSpace(model.document.id, to: space) }
         newNotebookSpace = nil
         library = false
         return nil

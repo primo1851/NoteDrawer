@@ -3948,3 +3948,47 @@ func curveEditingOnPageTest() throws {
     print("PASS: a stroke on the page can be found, edited as a curve and put back")
 }
 try curveEditingOnPageTest()
+
+func spacesAndSafetyCopiesTest() throws {
+    // A notebook carries its space, through a save and a backup's summary.
+    var document = DomainDocument()
+    try DomainCommand.setSpace("Grimoire").apply(to: &document)
+    precondition(document.space == "Grimoire" && NotebookSummary(document).space == "Grimoire")
+    do { try DomainCommand.setSpace("").apply(to: &document); preconditionFailure("empty space") } catch {}
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("grimoire-safety-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    try fm.createDirectory(at: root, withIntermediateDirectories: true)
+    let package = DomainPackage(root: root.appendingPathComponent(document.id.uuidString + ".grimoire"))
+    try package.save(document)
+    let loaded = try package.load(), summary = try package.summary()
+    precondition(loaded.space == "Grimoire" && summary.space == "Grimoire")
+    // Spaces in notebooks are adopted only where this iPad has none.
+    let other = UUID(), third = UUID()
+    let stored = LibrarySpace.encode([other: .work])
+    let adopted = LibrarySpace.decode(LibrarySpace.adopting(stored, from: [document.id: "Grimoire", other: "Reading", third: "Nonsense"]))
+    precondition(adopted == [document.id: .grimoire, other: .work])
+    precondition(LibrarySpace.adopting(stored, from: [other: "Reading"]) == stored)
+
+    // Safety copies put a notebook back as it was.
+    let copies = NotebookSafetyCopies(notebooks: root)
+    let run = try copies.begin()
+    try copies.copy(document.id, into: run)
+    var changed = try package.load()
+    changed.title = "Changed"
+    try package.save(changed)
+    let changedTitle = try package.load().title
+    precondition(changedTitle == "Changed")
+    precondition(copies.notebooks(in: run) == [document.id])
+    let skipped = try copies.restore(from: run, skipping: [document.id])
+    let restored = try copies.restore(from: run)
+    let back = try DomainPackage(root: root.appendingPathComponent(document.id.uuidString + ".grimoire")).load()
+    precondition(skipped == 0 && restored == 1 && back.title == document.title)
+    // Only the newest runs are kept, and the Library does not list them as notebooks.
+    for i in 1...4 { _ = try copies.begin(at: Date(timeIntervalSince1970: Double(i))) }
+    precondition(copies.prune() == 2)
+    let names = try fm.contentsOfDirectory(atPath: root.path)
+    precondition(names.filter { UUID(uuidString: ($0 as NSString).deletingPathExtension) != nil } == [document.id.uuidString + ".grimoire"])
+    print("PASS: notebooks keep their space, and changes across the Library keep safety copies")
+}
+try spacesAndSafetyCopiesTest()

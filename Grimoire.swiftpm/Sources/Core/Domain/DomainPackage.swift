@@ -199,7 +199,8 @@ struct DomainPackage {
             }
             summary = NotebookSummary(id: pointer.id, revision: pointer.revision, title: entry.metadata.title,
                                       pageCount: entry.pageReferences.count, tags: tags,
-                                      hasCustomCover: entry.metadata.coverAssetID != nil || entry.metadata.coverImage != nil)
+                                      hasCustomCover: entry.metadata.coverAssetID != nil || entry.metadata.coverImage != nil,
+                                      space: entry.metadata.space)
         } else {
             summary = NotebookSummary(try load())
         }

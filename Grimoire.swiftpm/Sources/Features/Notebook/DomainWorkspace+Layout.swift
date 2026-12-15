@@ -645,6 +645,7 @@ extension DomainWorkspace {
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {
                 AnyView(floatingReferencePanel(image))
             }
+            if templateUpdateTotal != nil { AnyView(templateUpdateOverlay) }
         }
     }
 

@@ -450,7 +450,7 @@ import UIKit
                     Button("Open in new window", systemImage: "rectangle.split.2x1") { onNewWindow(entry.id) }
                 }
                 Picker(selection: Binding(get: { spaces[entry.id] }, set: { space in
-                    spaceData = LibrarySpace.assigning(spaceData, id: entry.id, to: space)
+                    model.assignSpace(entry.id, to: space)
                 })) {
                     Text("None").tag(LibrarySpace?.none)
                     ForEach(LibrarySpace.allCases) { space in
@@ -697,6 +697,11 @@ import UIKit
             return result
         }.value
         guard ids == model.books else { return }
+        // A notebook restored from a backup or export brings its space with it.
+        var stored: [UUID: String] = [:]
+        for id in ids { if let space = (open[id] ?? read[id])?.space { stored[id] = space } }
+        let adopted = LibrarySpace.adopting(spaceData, from: stored)
+        if adopted != spaceData { spaceData = adopted }
         entries = ids.map { id in
             let summary = open[id] ?? read[id]
             return GalleryEntry(id: id, title: summary?.title ?? model.title(id), count: summary?.pageCount ?? 0,

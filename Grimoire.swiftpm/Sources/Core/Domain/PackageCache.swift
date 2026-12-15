@@ -73,16 +73,18 @@ struct NotebookSummary: Equatable {
     var pageCount: Int
     var tags: [String]
     var hasCustomCover: Bool
+    /// The Library space stored in the notebook (E10).
+    var space: String? = nil
 
-    init(id: UUID, revision: Int, title: String, pageCount: Int, tags: [String], hasCustomCover: Bool) {
+    init(id: UUID, revision: Int, title: String, pageCount: Int, tags: [String], hasCustomCover: Bool, space: String? = nil) {
         self.id = id; self.revision = revision; self.title = title; self.pageCount = pageCount
-        self.tags = Array(Set(tags)).sorted(); self.hasCustomCover = hasCustomCover
+        self.tags = Array(Set(tags)).sorted(); self.hasCustomCover = hasCustomCover; self.space = space
     }
 
     init(_ document: DomainDocument) {
         self.init(id: document.id, revision: document.revision, title: document.title,
                   pageCount: document.pages.count, tags: document.pages.flatMap { $0.tags ?? [] },
-                  hasCustomCover: document.coverImage != nil)
+                  hasCustomCover: document.coverImage != nil, space: document.space)
     }
 }
 
