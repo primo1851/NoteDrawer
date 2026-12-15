@@ -94,7 +94,7 @@ extension DomainWorkspace {
             onWritingAdvance: advanceWriting, lassoEnabled: transforming && lassoMode,
             lassoRegion: lassoRegion, lassoTransform: lassoTransform,
             onLasso: { captureLasso($0) }, onLassoMove: { lassoTransform = $0 },
-            onTap: { toggleEraser() }, onSqueeze: { squeeze(at: $0) }, onTransform: saveTransform,
+            onTap: { pencilDoubleTap() }, onSqueeze: { squeeze(at: $0) }, onTransform: saveTransform,
             objectFocus: embedded ? nil : objectFocus, exitPageOnly: focus ? { focus = false } : nil,
             pageMenu: focus ? { pageOnlyMenu = true } : nil, readingPosition: partner ? nil : readingPosition,
             holdToPick: holdToPickColor && !partner,
@@ -135,6 +135,10 @@ extension DomainWorkspace {
                       let current = model.document.pages.first(where: { $0.id == pid }),
                       EndlessPage.shouldGrow(current, afterWritingAt: y) else { return }
                 extendPage(pid, automatic: true)
+            },
+            onPencilHold: { gesture in
+                guard model.document.id == documentID else { return }
+                pencilHold(gesture, on: entry.id)
             },
             changed: saveArtwork
         ).id(entry.id)

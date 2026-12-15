@@ -47,6 +47,11 @@ extension DomainWorkspace {
         case .fit:fit += 1
         case .focus:focus.toggle()
         case .newLayer:add(toolMode == .write ? .vectorInk : .raster)
+        case .templatePage:choosingPageTemplate=true
+        case .pageCard:pageCardOpen.toggle()
+        case .book:
+            if model.document.bookID != nil { toggleBook() }
+            else { model.status="This notebook has no book. Import one from the Library with Read a book.";statusAlert=true }
         case .none:break
         }
     }
@@ -55,15 +60,16 @@ extension DomainWorkspace {
         case .none:return false
         case .undo:return model.history.canUndo
         case .redo:return model.history.canRedo
+        case .book:return model.document.bookID != nil
         default:return true
         }
     }
     var squeezeMenu:some View {
         VStack(alignment:.leading,spacing:7){
-            HStack{Label("Quick actions",systemImage:"sparkles").font(.caption.weight(.semibold));Spacer(minLength:0);Button{closePanels();settingsOpen=true}label:{Image(systemName:"slider.horizontal.3").frame(width:32,height:32)}.buttonStyle(.plain).grimoireTip("Customize squeeze shortcuts")}
+            HStack{Label("Quick actions · \(pencilContext.rawValue)",systemImage:"sparkles").font(.caption.weight(.semibold));Spacer(minLength:0);Button{closePanels();settingsOpen=true}label:{Image(systemName:"slider.horizontal.3").frame(width:32,height:32)}.buttonStyle(.plain).grimoireTip("Customize squeeze shortcuts")}
             ScrollView {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:3),spacing:6){
-                    ForEach(Array(PencilQuickMenu.decode(squeezeSlots).enumerated()),id:\.offset){ item in
+                    ForEach(Array(squeezeShortcuts(pencilContext).enumerated()),id:\.offset){ item in
                         Button{runShortcut(item.element)}label:{
                             VStack(spacing:4){Image(systemName:item.element.symbol).font(.system(size:19));Text(item.element.rawValue).font(.caption2).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)}
                                 .frame(maxWidth:.infinity).frame(height:56)
@@ -75,6 +81,82 @@ extension DomainWorkspace {
         }.padding(10)
     }
     func slotBinding(_ index:Int)->Binding<PencilShortcut> {
-        Binding(get:{PencilQuickMenu.decode(squeezeSlots)[index]},set:{squeezeSlots=PencilQuickMenu.replacing(squeezeSlots,slot:index,with:$0)})
+        let context = editingPencilContext
+        return Binding(get:{squeezeShortcuts(context)[index]},
+                       set:{setSqueezeSlots(context, PencilQuickMenu.replacing(squeezeRaw(context),slot:index,with:$0,defaults:context.defaults))})
+    }
+
+    // MARK: Pencil Pro shortcuts (E7)
+
+    /// Reading while the book is open beside the page, otherwise the kind of tool in hand.
+    var pencilContext: PencilContext { readingBookID != nil ? .read : (toolMode == .write ? .write : .draw) }
+    func squeezeRaw(_ context: PencilContext) -> String {
+        switch context { case .write: return squeezeSlotsWrite; case .draw: return squeezeSlots; case .read: return squeezeSlotsRead }
+    }
+    func setSqueezeSlots(_ context: PencilContext, _ raw: String) {
+        switch context { case .write: squeezeSlotsWrite = raw; case .draw: squeezeSlots = raw; case .read: squeezeSlotsRead = raw }
+    }
+    func squeezeShortcuts(_ context: PencilContext) -> [PencilShortcut] {
+        PencilQuickMenu.decode(squeezeRaw(context), defaults: context.defaults)
+    }
+
+    /// Double-tap does what was chosen for writing or for drawing.
+    func pencilDoubleTap() {
+        guard !focus, !library, !settingsOpen else { return }
+        switch toolMode == .write ? doubleTapWrite : doubleTapDraw {
+        case "Eyedropper": runShortcut(.eyedropper)
+        case "Colors": let next = !colors; closePanels(); colors = next
+        case "Undo": model.undo()
+        case "Quick actions": let next = !quickActions; closePanels(); if next { panelPlacement = .hover(nil); quickActions = true }
+        case "Page card": pageCardOpen.toggle()
+        case "Nothing": break
+        default: toggleEraser()
+        }
+    }
+    static let doubleTapChoices = ["Eraser", "Eyedropper", "Colors", "Undo", "Quick actions", "Page card", "Nothing"]
+
+    /// Squeeze held: rolling steps the brush size or the undo history; a sideways sweep turns the page.
+    func pencilHold(_ gesture: PencilHoldGesture, on pageID: UUID) {
+        switch gesture {
+        case .dial(let ticks):
+            switch squeezeDial {
+            case "Undo history":
+                for _ in 0..<abs(ticks) {
+                    if ticks > 0 { guard model.history.canRedo else { break }; model.redo() }
+                    else { guard model.history.canUndo else { break }; model.undo() }
+                }
+                pencilDialText = ticks > 0 ? "Redo" : "Undo"
+            case "Off":
+                break
+            default:
+                let fraction = min(1, max(0, sizeFraction.wrappedValue + Double(ticks) * 0.04))
+                sizeFraction.wrappedValue = fraction
+                pencilDialSized = true
+                pencilDialText = "Size \(Int((fraction * 100).rounded()))%"
+            }
+        case .flick(let offset):
+            guard squeezeFlick else { return }
+            turnPage(from: pageID, by: offset)
+            pencilDialText = offset > 0 ? "Next page" : "Previous page"
+        case .ended:
+            if pencilDialSized { commitToolSize(false); pencilDialSized = false }
+            let shown = pencilDialText
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if pencilDialText == shown { pencilDialText = nil } }
+        }
+    }
+
+    /// What the dial is doing, shown near the top of the page while squeeze is held.
+    @ViewBuilder var pencilDialReadout: some View {
+        if let text = pencilDialText {
+            Label(text, systemImage: squeezeDial == "Undo history" && !text.contains("page") ? "clock.arrow.circlepath" : "dial.medium")
+                .font(.callout.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
+                .padding(.top, 14)
+                .allowsHitTesting(false)
+                .transition(.opacity)
+                .accessibilityAddTraits(.updatesFrequently)
+        }
     }
 }

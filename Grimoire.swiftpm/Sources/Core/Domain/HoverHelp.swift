@@ -45,6 +45,8 @@ enum HoverHelp {
         "Fit page": "Fit the page within the visible workspace.", "Fit canvas": "Fit the page within the visible workspace.",
         "Focus mode": "Hide workspace controls to focus on the page.", "Exit focus": "Restore workspace controls.",
         "New drawing layer": "Add a paint layer to the current page.", "Empty": "No action assigned to this shortcut.",
+        "Page from template": "Add a page made from one of your templates.", "Page card": "Show or hide the panel with this page's template, fields, tags and backlinks.",
+        "Read the book": "Open or close this notebook's book beside the page.",
         "Customize squeeze shortcuts": "Choose the six actions in your Pencil squeeze menu.",
         "Close notebook tab": "Close this tab without deleting the notebook.",
         "New notebook tab": "Create a notebook and open it in a new tab.",

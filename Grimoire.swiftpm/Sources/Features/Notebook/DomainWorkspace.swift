@@ -227,6 +227,17 @@ struct DomainWorkspace: View {
     @AppStorage(BackupReminder.storageKey) var lastBackup = 0.0
     @State var quickMenuCoordinates=PencilMenuCoordinates()
     @AppStorage("grimoire.squeeze.slots") var squeezeSlots=PencilQuickMenu.encode(PencilQuickMenu.defaults)
+    /// Squeeze menus for writing and for reading; drawing keeps the original slots above (E7).
+    @AppStorage("grimoire.squeeze.slots.write") var squeezeSlotsWrite = PencilQuickMenu.encode(PencilContext.write.defaults)
+    @AppStorage("grimoire.squeeze.slots.read") var squeezeSlotsRead = PencilQuickMenu.encode(PencilContext.read.defaults)
+    /// What rolling the Pencil does while squeeze is held: Brush size, Undo history or Off.
+    @AppStorage("grimoire.squeeze.dial") var squeezeDial = "Brush size"
+    @AppStorage("grimoire.squeeze.flick") var squeezeFlick = true
+    @AppStorage("grimoire.doubletap.write") var doubleTapWrite = "Eraser"
+    @AppStorage("grimoire.doubletap.draw") var doubleTapDraw = "Eraser"
+    @State var pencilDialText: String?
+    @State var pencilDialSized = false
+    @State var editingPencilContext = PencilContext.write
     @AppStorage("grimoire.color.history") var colorHistory=""
     /// The drawing tools float over the page (E7) instead of sitting in the top bar.
     @AppStorage("grimoire.tools.floating") var floatingTools = true

@@ -132,20 +132,48 @@ extension DomainWorkspace {
     }
 
     var pencilSettings: some View {
-        Section {
-            ForEach(0..<PencilQuickMenu.defaults.count, id: \.self) { index in
-                Picker("Slot \(index + 1)", selection: slotBinding(index)) {
-                    ForEach(PencilShortcut.allCases) { action in
-                        Label(action.rawValue, systemImage: action.symbol).tag(action)
+        Group {
+            Section {
+                Picker("Menu for", selection: $editingPencilContext) {
+                    ForEach(PencilContext.allCases) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                ForEach(0..<PencilQuickMenu.defaults.count, id: \.self) { index in
+                    Picker("Slot \(index + 1)", selection: slotBinding(index)) {
+                        ForEach(PencilShortcut.allCases) { action in
+                            Label(action.rawValue, systemImage: action.symbol).tag(action)
+                        }
                     }
                 }
-            }
-            Button("Reset squeeze shortcuts") { squeezeSlots = PencilQuickMenu.encode(PencilQuickMenu.defaults) }
-        } header: {
-            Text("Squeeze shortcuts")
-        } footer: {
-            Text("Squeeze while hovering over the canvas to open quick actions at the Pencil tip.")
-        }.listRowBackground(ReleaseAppearance.panel)
+                Button("Reset \(editingPencilContext.rawValue.lowercased()) shortcuts") {
+                    setSqueezeSlots(editingPencilContext, PencilQuickMenu.encode(editingPencilContext.defaults))
+                }
+            } header: {
+                Text("Squeeze shortcuts")
+            } footer: {
+                Text("Squeeze while hovering over the canvas to open quick actions at the Pencil tip. Writing, drawing and reading a book each have their own six.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
+                Picker("Roll while squeezing", selection: $squeezeDial) {
+                    ForEach(["Brush size", "Undo history", "Off"], id: \.self) { Text($0) }
+                }
+                Toggle("Sweep sideways while squeezing to turn the page", isOn: $squeezeFlick)
+            } header: {
+                Text("Squeeze and hold")
+            } footer: {
+                Text("Keep squeezing and roll the Pencil like a dial: each small turn is one step, felt as a tick in Apple Pencil Pro. Or sweep it sideways above the page to turn it. Let go without rolling or sweeping to open the usual squeeze action.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
+                Picker("While writing", selection: $doubleTapWrite) {
+                    ForEach(Self.doubleTapChoices, id: \.self) { Text($0) }
+                }
+                Picker("While drawing", selection: $doubleTapDraw) {
+                    ForEach(Self.doubleTapChoices, id: \.self) { Text($0) }
+                }
+            } header: {
+                Text("Double-tap")
+            }.listRowBackground(ReleaseAppearance.panel)
+        }
     }
 
     var notebookSettings: some View {

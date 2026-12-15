@@ -119,6 +119,8 @@ final class PaperSheetView: UIView {
     }
 }
 
+enum PencilHoldGesture: Equatable { case dial(Int), flick(Int), ended }
+
 final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
     weak var readingPosition: ReadingPositionBridge?
     var pageMenu: (() -> Void)?
@@ -913,18 +915,55 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     @available(iOS 17.5, *) func pencilInteraction(_ interaction:UIPencilInteraction,didReceiveSqueeze squeeze:UIPencilInteraction.Squeeze){
         // Apple supplies a position in the interaction view's own coordinates.
         // Capture it during the squeeze as well, in case hover ends before release.
+        // Held, the squeeze is a modifier: rolling turns a dial and a sideways sweep turns the page.
         switch squeeze.phase {
-        case .began: squeezeHover=squeeze.hoverPose?.location ?? latestHover
-        case .changed: if let point=squeeze.hoverPose?.location ?? latestHover {squeezeHover=point}
+        case .began:
+            squeezeHover=squeeze.hoverPose?.location ?? latestHover
+            squeezeDial = PencilDial(); squeezeHeld = false
+            if let pose = squeeze.hoverPose { _ = squeezeDial.update(roll: Double(pose.rollAngle)); flickStart = (pose.location, squeeze.timestamp) } else { flickStart = nil }
+        case .changed:
+            if let point=squeeze.hoverPose?.location ?? latestHover {squeezeHover=point}
+            guard let onPencilHold, !pencilContact, let pose = squeeze.hoverPose else { break }
+            if let start = flickStart, !squeezeHeld {
+                let turn = PencilFlick.direction(dx: Double(pose.location.x - start.point.x), dy: Double(pose.location.y - start.point.y),
+                                                 elapsed: squeeze.timestamp - start.time)
+                if turn != 0 {
+                    squeezeHeld = true; flickStart = nil
+                    pencilFeedback(at: pose.location)
+                    onPencilHold(.flick(turn))
+                    break
+                }
+                if squeeze.timestamp - start.time > PencilFlick.window { flickStart = (pose.location, squeeze.timestamp) }
+            }
+            let ticks = squeezeDial.update(roll: Double(pose.rollAngle))
+            if ticks != 0 {
+                squeezeHeld = true; flickStart = nil
+                pencilFeedback(at: pose.location)
+                onPencilHold(.dial(ticks))
+            }
         case .ended:
             let point=squeeze.hoverPose?.location ?? latestHover ?? squeezeHover
             squeezeHover=nil
+            if squeezeHeld { squeezeHeld = false; onPencilHold?(.ended); return }
             guard !pencilContact,let window else{return}
             let anchor=point.flatMap{bounds.contains($0) ? convert($0,to:window) : nil}
             squeezeAction(anchor)
-        case .cancelled: squeezeHover=nil
+        case .cancelled:
+            squeezeHover=nil
+            if squeezeHeld { squeezeHeld = false; onPencilHold?(.ended) }
         @unknown default: squeezeHover=nil
         }
+    }
+    /// Squeeze-and-hold gestures for the workspace: dial ticks, page flicks and the release.
+    var onPencilHold: ((PencilHoldGesture) -> Void)?
+    private var squeezeDial = PencilDial()
+    private var squeezeHeld = false
+    private var flickStart: (point: CGPoint, time: TimeInterval)?
+    /// A tick felt in Apple Pencil Pro where it supports it, on the iPad otherwise.
+    private func pencilFeedback(at point: CGPoint) {
+        guard Haptics.enabled else { return }
+        if #available(iOS 17.5, *) { UICanvasFeedbackGenerator(view: self).alignmentOccurred(at: point) }
+        else { UISelectionFeedbackGenerator().selectionChanged() }
     }
     private func emit(_ id:UUID,_ data:Data){guard !loading, let p=pageID,payloads[id] != data else{return};payloads[id]=data;callback?(p,id,data)}
     func canvasViewDrawingDidChange(_ canvasView:PKCanvasView){if let id=views.first(where:{$0.value === canvasView})?.key{emit(id,canvasView.drawing.dataRepresentation())}}

@@ -627,6 +627,7 @@ extension DomainWorkspace {
                 AnyView(workspaceWritingPrompt)
             }
             if !focus && pickingColor { AnyView(workspaceColorPrompt) }
+            VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if !focus && floatingTools && !precisionMode {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
             }

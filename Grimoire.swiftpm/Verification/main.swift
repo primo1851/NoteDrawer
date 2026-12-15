@@ -3450,3 +3450,29 @@ func librarySpaceTest() {
     print("PASS: notebooks carry Work, Reading or Grimoire labels, and Continue follows the chosen space")
 }
 librarySpaceTest()
+
+func pencilShortcutTest() {
+    var dial = PencilDial()
+    precondition(dial.update(roll: 0.1) == 0)
+    precondition(dial.update(roll: 0.1 + PencilDial.step * 0.9) == 0 && !dial.engaged)
+    precondition(dial.update(roll: 0.1 + PencilDial.step * 2.1) == 2 && dial.engaged)
+    precondition(dial.update(roll: 0.1) == -2)
+    // Rolling through ±180 degrees keeps counting rather than jumping a full turn.
+    var wrap = PencilDial()
+    _ = wrap.update(roll: .pi - 0.05)
+    precondition(wrap.update(roll: -.pi + PencilDial.step + 0.05 - 0.04) == 1)
+    precondition(wrap.update(roll: .nan) == 0)
+    precondition(abs(PencilDial.delta(from: 3.0, to: -3.0) - (2 * .pi - 6.0)) < 1e-9)
+    precondition(PencilFlick.direction(dx: -120, dy: 20, elapsed: 0.2) == 1)
+    precondition(PencilFlick.direction(dx: 120, dy: -10, elapsed: 0.3) == -1)
+    precondition(PencilFlick.direction(dx: -120, dy: 100, elapsed: 0.2) == 0)
+    precondition(PencilFlick.direction(dx: -60, dy: 0, elapsed: 0.2) == 0)
+    precondition(PencilFlick.direction(dx: -200, dy: 0, elapsed: 0.9) == 0)
+    precondition(PencilQuickMenu.decode("", defaults: PencilContext.read.defaults) == PencilContext.read.defaults)
+    let changed = PencilQuickMenu.replacing("", slot: 1, with: .pageCard, defaults: PencilContext.write.defaults)
+    precondition(PencilQuickMenu.decode(changed, defaults: PencilContext.write.defaults)[1] == .pageCard)
+    precondition(PencilQuickMenu.decode(changed, defaults: PencilContext.write.defaults)[0] == PencilContext.write.defaults[0])
+    precondition(PencilContext.draw.defaults == PencilQuickMenu.defaults)
+    print("PASS: squeeze-and-roll dial ticks, sideways flicks and squeeze menus per writing, drawing and reading")
+}
+pencilShortcutTest()
