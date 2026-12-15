@@ -21,8 +21,9 @@ polish matters.
 | E13 | Reading experience | The reader's controls float over the text and hide with a tap or while reading. Scrolling runs on into the next chapter. EPUB lists, tables, small caps, note numbers, links and pictures, with notes shown over the text and pictures full screen. Progress through the whole book, time left from your own pace, a scrubber with the chapter, and Back after any jump. Contents with sections, where you are and how much of each chapter is read. Bookmarks and "You were here". Indented paragraphs, hyphenation, line length, a large first letter, curly quotes, Dusk and System colours, one or two pages. Slide, curl or instant page turns, wider tap zones and keys. Refresh an EPUB from its file, keeping marks. | Owner decision: reading comes first after E12 |
 | E14 | System | Widgets for today's moon and for continuing the last page; Shortcuts actions (today's moon, continue writing, open a notebook, new page from a template, moon calendar). Widgets need an extension target, so they live in the Xcode project, not the Swift Playgrounds package. The iPad app on a Mac moved after 1.0. | Owner decision: open ideas join 1.0 |
 | E15 | Speed | Budgets from your benchmark runs; fixes for page turn, opening, memory and dense pages | Needs the benchmark rerun on a current build; after E10 to E14 so it measures the finished feature set |
-| E16 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader, index pages, calendar, tables and widgets | Covers the new epics too |
-| E17 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | No App Store work |
+| E16 | The book | Your place always kept between chapters and after any relayout. Real pages for the whole book with page numbers that stay put. A subtle old-volume look. The book first, with a notebook you choose sliding in over it at a width you drag. Cleaner reflow of PDF books, read mostly in portrait. | Owner decision, 15 December 2026: the reader still did not feel like a book; see Epic-Plan.md, E16 book design |
+| E17 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader, index pages, calendar, tables and widgets | Covers the new epics too |
+| E18 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | No App Store work |
 
 ## Phase 2 · After 1.0 (owner decision: out of 1.0)
 
@@ -85,3 +86,6 @@ the air), Find My, and custom haptic patterns.
    photos) are not needed for now (15 December 2026).
 7. A reading-experience epic (E13) comes after E12, before System; the later epics move one number
    (15 December 2026).
+8. The book (E16) is added after Speed: the owner reads mostly PDF books in portrait, wants a
+   subtle old volume with real pages and the book first, with notes sliding in. Reliability and the
+   release candidate move to E17 and E18 (15 December 2026).

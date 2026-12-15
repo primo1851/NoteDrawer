@@ -60,8 +60,9 @@ Status: E13 Reading experience finished on 15 December 2026 (controls that float
 | E13 | Reading experience | Full-screen reading, chapters that run on, notes, links and pictures, progress and time left, contents, bookmarks, typesetting, page turns |
 | E14 | System | Widgets (today's moon, continue page); Shortcuts actions. The iPad app on a Mac moved after 1.0 (owner decision, 15 December 2026) |
 | E15 | Speed | Reader timings and a smoothness check added; budgets from your runs and fixes for what is slowest (GRI-1101, GRI-1102) |
-| E16 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
-| E17 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
+| E16 | The book | Your place always kept; real pages for the whole book with fixed page numbers; a subtle old-volume look; the book first with a notebook sliding in over it; cleaner reflow of PDF books. Added at the owner's request, 15 December 2026 (see E16 book design) |
+| E17 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
+| E18 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
 The table above under Order keeps its original numbering for the epics already done.
 
@@ -135,3 +136,44 @@ grouped. The list is written on the page as a generated text box, refreshed when
 opened; the rest of the page is free for writing. Pages made from templates now also keep the
 date, weekday and moon they were made under as properties. Quotes open their book from the
 text box editor ("Open in book").
+
+### E16 book design (15 December 2026)
+
+The owner reads mostly **PDF books, reflowed, in portrait**, without the Pencil, and wants the
+reader to feel like **a subtle old volume** with **real pages**, the **book first** and notes
+sliding in when wanted. Their screenshot of build 97.93.1 (book beside a reading-log page, in
+portrait) and the code showed:
+
+- Changing chapter by pulling past the last or first page lets the bounce decide the page: going
+  back lands on the previous chapter's first page instead of its last, and going forward can land
+  a page in. That wrong page is then saved as the place.
+- Each change of page size (rotation, Split View, notes beside the book, type settings) finds the
+  page holding the first word of the old page, then saves that page's start, so the place drifts
+  back by up to a page each time.
+- Beside notes, two toolbars stack (the notebook's and the book's); the book's is too wide for
+  half the screen and is clipped at both ends, and its controls neither float nor hide.
+- In a narrow column, fully justified large type leaves wide gaps between words.
+- Scrolling is the default; page numbers count only within a chapter.
+- The notes page floats small in a dark pane, in a different cream from the book.
+
+Parts, in order:
+
+1. **Your place kept.** Change chapter only once a turn has settled; remember the place actually
+   reached and return to it after any relayout, moving it only when a page is turned.
+2. **Real pages.** The whole book as one run of pages for the current type and screen, chapters
+   opening on a fresh page, "page 112 of 384" at the foot that stays until type or screen change,
+   page numbers in the contents, go to page. Pages the default for books.
+3. **A subtle old volume.** Warm aged paper with faint grain; edges of the page stack showing
+   what is read and left; book title and chapter in small capitals at the head, page numbers at
+   the foot; chapter openings set lower with an ornament and a decorated first letter; an ornament
+   at section breaks; old-style figures and ligatures; one "Old book" look turns it all on.
+   Justified text eases off in a narrow column (less hyphenation, a word-gap limit).
+4. **Book first, notes slide in.** The book fills the screen without notebook chrome; its
+   controls always float and fit any width. Pulling from the right edge or a button asks which
+   notebook to open (the book's own notes first, then recent ones); the notebook slides over the
+   book, its edge dragged to choose how much it covers, the width remembered, and the pages
+   underneath never reflow. The notebook fills its panel in the book's paper colour. Quotes go to
+   the open notebook.
+5. **Cleaner PDF reflow.** Running heads, page numbers and footers left out of the text; words
+   hyphenated across lines joined; headings and chapters found more reliably.
+
