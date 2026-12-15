@@ -19,6 +19,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Library toolbar: one View menu for covers or list and sort order; New notebook is the filled button; Continue writing shows the notebook and its page count; an empty Library explains what to do.
 - Brush Library: the sidebar is grouped into Library and Collections with counts, the brush in use is shown above the list, the Vector pen matches the other brushes, and empty collections say how to fill them.
 - Colour: a larger colour disc that darkens with brightness, a gradient brightness bar, the previous and current colour side by side (tap the previous one to go back), recent colours along the bottom of every tab, the chosen swatch is ringed, and each palette shows as a card with a + tile to add the current colour.
+- Brush editor: a larger drawing pad with Test strokes and Clear above the settings; settings are grouped into Stroke, Taper, Pressure and tilt, Shape and grain, Wet paint and Properties, with names and values above full-width sliders; pressure curves for size and opacity can be dragged, tapped to add a point and double-tapped to remove one; Use brush is the main button and the rest sit in one ⋯ menu.
 - Welcome card and main buttons are easier to read, including in dark mode.
 - Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".

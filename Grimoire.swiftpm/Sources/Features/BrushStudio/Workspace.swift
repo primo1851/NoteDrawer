@@ -7,96 +7,446 @@ struct BrushWorkspace: View {
     @State private var shape: UIImage?; @State private var grain: UIImage?; @State private var preview: UIImage?
     @State private var advanced = AdvancedDynamics()
     @State private var calibration = 0
-    @State private var category="Stroke"
+    @State private var section: StudioSection = .stroke
     @State private var renderingMethod:BrushRenderingMethod = .automatic
     var allowsVector=true
-    private let categories=["Stroke","Dynamics","Texture","Wet paint"]
     @State private var reference: UIImage?; @State private var pickingReference=false
     @State private var ready = false; @State private var inspect = false
+    @State private var curveTarget = "Size"
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var size = 32.0; @State private var opacity = 0.7; @State private var spacing = 0.12; @State private var scale = 1.0
     @State private var grainDepth = 0.35; @State private var grainInvert = false; @State private var sizeResponse = 1.0; @State private var opacityResponse = 0.0; @State private var smoothing = 0.15
     @State private var textured = true; @State private var pressure = true; @State private var pressureOpacity = true; @State private var roll = true; @State private var moving = false; @State private var invert = false; @State private var reset = 0
-    var body: some View {
-        VStack(spacing: 6) {
-            if let preview { Image(uiImage: preview).resizable().scaledToFit().frame(maxWidth: .infinity).frame(height: 64).background(Color.gray) } else if ready { Text("Original preview unavailable").font(.caption) }
-            if ready, shape != nil {
-                HStack(spacing:4) { if allowsVector && renderingMethod == .solidVector {VectorBrushTestSurface(profile:VectorBrushProfile(name:name,size:size,opacity:opacity,pressureGamma:advanced.pressureGamma,response:sizeResponse,pressureEnabled:pressure,curve:advanced.pressureSizeCurve),reset:reset).frame(minHeight:120).clipShape(RoundedRectangle(cornerRadius:8))}else{BrushSurface(size: size, opacity: opacity, smoothing: smoothing, textured: textured, pressure: pressure, reset: reset, shape: shape, grain: grain, spacing: spacing, grainScale: scale, roll: roll, pressureOpacity: pressureOpacity, moving: moving, invert: invert, grainDepth: grainDepth, grainInvert: grainInvert, sizeResponse: sizeResponse, opacityResponse: opacityResponse, advanced: advanced, calibration: calibration).frame(minHeight: 120).clipShape(RoundedRectangle(cornerRadius: 8))}
-                if let reference { Image(uiImage:reference).resizable().scaledToFit().frame(maxWidth: .infinity).accessibilityLabel("External brush comparison reference") } }.frame(height:120)
-            } else if ready { ContentUnavailableView("No embedded shape", systemImage: "paintbrush") } else { ProgressView("Loading textures") }
-            Picker("Brush Studio section", selection: $category) {
-                ForEach(categories, id: \.self) { Text($0).tag($0) }
-            }.pickerStyle(.segmented)
-            ScrollView { VStack(alignment:.leading,spacing:8) {
-                if category=="Stroke" {
-                    TextField("Brush name",text:$name).textFieldStyle(.roundedBorder)
-                    if allowsVector{Picker("Rendering method",selection:$renderingMethod){Text("Automatic · preserve brush").tag(BrushRenderingMethod.automatic);Text("Solid vector approximation").tag(BrushRenderingMethod.solidVector)}.onChange(of:renderingMethod){_,_ in reset += 1}
-                    if renderingMethod == .solidVector{Text("Vector mode uses round, pressure-sensitive outlines. Texture, wet mixing, taper and per-stamp effects are not applied. Original brush settings are retained.").font(.caption2).foregroundStyle(.secondary)}}
-                    Button("Restore original settings"){restore()}
-                    control("Size (pt)",$size,0.5...studioSizeLimit);control("Opacity",$opacity,0.05...1);control("Spacing",$spacing,0...0.8);control("Smoothing",$smoothing,0...0.85);control("Scatter",$advanced.scatter,0...1);control("Flow",$advanced.flow,0.05...1);control("Size calibration",optional(\.sizeCalibration,1),0.25...4)
-                Toggle("Adaptive stroke engine", isOn: Binding(get: { advanced.adaptiveInput ?? true }, set: { advanced.adaptiveInput = $0; reset += 1 }))
-                if advanced.adaptiveInput != false {
-                    Toggle("Fine-line spacing", isOn: Binding(get: { advanced.fineStrokeSpacing ?? true }, set: { advanced.fineStrokeSpacing = $0; reset += 1 }))
-                    control("Pressure smoothing (ms)", optional(\.pressureSmoothingMS, 6), 0...40)
-                    control("Velocity smoothing (ms)", optional(\.velocitySmoothingMS, 18), 0...80)
+    private var archiveProperties: [String: String]? { native?.sourceProperties ?? (zip != nil ? brush.properties : nil) }
+    private var vectorMode: Bool { allowsVector && renderingMethod == .solidVector }
+
+    // MARK: Drawing pad
+
+    @ViewBuilder
+    private var testSurface: some View {
+        if vectorMode {
+            VectorBrushTestSurface(profile: VectorBrushProfile(name: name, size: size, opacity: opacity,
+                                                               pressureGamma: advanced.pressureGamma,
+                                                               response: sizeResponse, pressureEnabled: pressure,
+                                                               curve: advanced.pressureSizeCurve), reset: reset)
+        } else {
+            BrushSurface(size: size, opacity: opacity, smoothing: smoothing, textured: textured, pressure: pressure,
+                         reset: reset, shape: shape, grain: grain, spacing: spacing, grainScale: scale, roll: roll,
+                         pressureOpacity: pressureOpacity, moving: moving, invert: invert, grainDepth: grainDepth,
+                         grainInvert: grainInvert, sizeResponse: sizeResponse, opacityResponse: opacityResponse,
+                         advanced: advanced, calibration: calibration)
+        }
+    }
+
+    private var drawingPad: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 4) {
+                Label("Drawing pad", systemImage: "scribble").font(.subheadline.weight(.semibold))
+                Spacer(minLength: 4)
+                if !vectorMode {
+                    Button { calibration += 1 } label: {
+                        Label("Test strokes", systemImage: "waveform.path").font(.subheadline)
+                            .frame(minHeight: 44)
+                    }.grimoireTip("Calibration strokes", detail: "Draw a repeatable set of light-to-firm strokes.")
                 }
-                Text("Adaptive spacing and sensor filtering affect new strokes only. Disable to compare Beta 21 behavior.").font(.caption2).foregroundStyle(.secondary)
-                Picker("Ink accumulation", selection: Binding(get: { advanced.accumulation ?? .legacy }, set: { advanced.accumulation = $0 })) { Text("Per stamp").tag(BrushAccumulation.legacy); Text("Spacing compensated").tag(BrushAccumulation.spacingCompensated); Text("Uniform stroke").tag(BrushAccumulation.uniformStroke); Text("Glaze stroke").tag(BrushAccumulation.glazeStroke) }
-                Text("Uniform: strongest coverage wins. Glaze: ink builds within a stroke, then respects its opacity limit. New strokes only.").font(.caption2).foregroundStyle(.secondary)
-                }else if category=="Dynamics" {
-                    control("Start taper (pt)",$advanced.startTaper,0...100);control("End taper (pt)",$advanced.endTaper,0...100);control("Pressure gamma",$advanced.pressureGamma,0.25...4);control("Tilt size",$advanced.tilt,0...1);control("Speed thinning",$advanced.speed,0...1)
-                if let archive=native?.sourceProperties ?? (zip != nil ? brush.properties : nil),archive["pencilTaperStartLength"] != nil {
-                    Button("Try archive Pencil taper (approx.)") {
-                        advanced.startTaper=Double(BrushFinishing.archiveTaperLength(Float(Double(archive["pencilTaperStartLength"] ?? "") ?? 0),diameter:Float(size)))
-                        advanced.endTaper=Double(BrushFinishing.archiveTaperLength(Float(Double(archive["pencilTaperEndLength"] ?? "") ?? 0),diameter:Float(size)))
-                        advanced.taperSizeStrength=clamp(Double(archive["pencilTaperSize"] ?? "") ?? 1,0,1)
-                        advanced.taperOpacityStrength=clamp(Double(archive["pencilTaperOpacity"] ?? "") ?? 0,0,1)
-                        advanced.smoothEndTaper=true;reset += 1
-                    }
-                }
-                control("Taper size strength", optional(\.taperSizeStrength, 1), 0...1)
-                control("Taper opacity strength", optional(\.taperOpacityStrength, 0), 0...1)
-                    Toggle("Smooth ending taper",isOn:Binding(get:{advanced.smoothEndTaper ?? false},set:{advanced.smoothEndTaper=$0;reset += 1}))
-                    control("Tilt opacity",optional(\.tiltOpacity,0),0...1);control("Speed opacity",optional(\.speedOpacity,0),0...1);control("Signed speed size",optional(\.signedSpeedSize,advanced.speed),-1...1);control("Size pressure",$sizeResponse,0...1);control("Ink pressure",$opacityResponse,0...1);Toggle("Pressure size",isOn:$pressure);Toggle("Pressure opacity",isOn:$pressureOpacity);Toggle("Barrel roll",isOn:$roll)
-                }else if category=="Texture" {
-                    HStack{Button("Shape image"){pickingReference=false;pickingGrain=false;picking=true};Button("Grain image"){pickingReference=false;pickingGrain=true;picking=true};Button("Remove grain"){grain=nil;textured=false;reset += 1}}
-                    control("Grain scale",$scale,0.1...32);control("Grain depth",$grainDepth,0...1);Toggle("Invert grain",isOn:$grainInvert);Toggle("Grain",isOn:$textured);Toggle("Moving grain",isOn:$moving);Toggle("Invert shape",isOn:$invert)
-                control("Grain zoom", optional(\.grainZoom, 0), 0...1)
-                control(advanced.documentedGrain == true ? "Grain direction response" : "Grain rotation (turns)", optional(\.grainRotation, 0), -1...1)
-                if advanced.documentedGrain == true { control("Grain movement (drag → roll)", optional(\.grainMovement, 1), 0...1); Text("Grain zoom: 0 follows size, 1 keeps size fixed. Approximate compatibility model.").font(.caption2) }
-                if textured { control("Light-touch contrast", optional(\.lightTouchContrast, 0), 0...1) }
-                control("Grain contrast", optional(\.grainContrast, 1), 0.25...4)
-                }else{
-                if let archive = native?.sourceProperties ?? (zip != nil ? brush.properties : nil), archive["dynamicsMix"] != nil {
-                    Button("Try archive wet settings (approx.)") {
-                        advanced.wetMix=clamp(Double(archive["dynamicsMix"] ?? "") ?? 0,0,1)
-                        advanced.wetDeposit=clamp(Double(archive["dynamicsLoad"] ?? "") ?? 0.65,0,1)
-                        advanced.smudgeStrength=clamp(Double(archive["smudgeOpacity"] ?? "") ?? 0.65,0,1)
-                        advanced.wetPressureResponse=clamp(Double(archive["dynamicsPressureMix"] ?? "") ?? 0,0,1)
-                        advanced.wetPickupRadius=clamp(Double(archive["dynamicsMixSoftening"] ?? "") ?? 0.15,0,1)
-                        reset += 1
-                    }
-                }
-                control("Wet pressure response", optional(\.wetPressureResponse, 0), 0...1)
-                    control("Wet pickup footprint",optional(\.wetPickupRadius,0.15),0...1);control("Wet color pickup",optional(\.wetMix,0),0...1);control("Wet paint deposit",optional(\.wetDeposit,0.65),0...1);control("Smudge strength",optional(\.smudgeStrength,0.65),0...1)
-                    Text("Wet mixing samples the current layer and bypasses whole-stroke opacity masks.").font(.caption2)
-                }
-            }.padding(.horizontal, 4) }.frame(minHeight: 100,maxHeight: .infinity)
-            if renderingMethod != .solidVector || !allowsVector {HStack { Button("Calibration strokes") { calibration += 1 }; Text("Repeatable pressure test").font(.caption) }}
-            HStack { Button("Reference image") { pickingReference=true;picking=true }; if reference != nil { Button("Remove") { reference=nil } } }
-            if let notes=native?.sourceProperties?["kritaImportNotes"] { Text(notes).font(.caption2).foregroundStyle(.secondary) }
-            if let properties = native?.sourceProperties ?? (zip != nil ? brush.properties : nil) {
-                DisclosureGroup("Imported settings") {
-                    ScrollView { VStack(alignment: .leading, spacing: 4) {
-                        ForEach(Self.diagnosticKeys, id: \.self) { key in
-                            if let value = properties[key] { HStack { Text(key); Spacer(); Text(value).monospacedDigit() }.font(.caption2) }
-                        }
-                        Text("Archive values are not exact Procreate rendering instructions.").font(.caption2).foregroundStyle(.secondary)
-                    } }.frame(maxHeight: 110)
-                }.font(.caption)
+                Button { reset += 1 } label: {
+                    Image(systemName: "eraser").frame(width: 44, height: 44)
+                }.grimoireTip("Clear drawing pad")
             }
-        }.padding(10).grimoireSheetSurface().navigationTitle(brush.name).navigationBarTitleDisplayMode(.inline).toolbar { Button("Use brush") { do { onUse(try snapshot()) } catch { message = error.localizedDescription } }; Button("Clear") { reset += 1 }; if zip != nil { Button("Inspect") { inspect = true } }; Button("Save copy") { do { let b = try snapshot(); onSave(b); message = "Saved " + b.name } catch { message = error.localizedDescription } }; Button("Export") { do { document = BrushDocument(brush: try snapshot()); exporting = true } catch { message = error.localizedDescription } } }
+            HStack(spacing: 6) {
+                if ready, shape != nil {
+                    testSurface
+                        .frame(maxWidth: .infinity, minHeight: 170)
+                        .clipShape(RoundedRectangle(cornerRadius: 10))
+                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                } else if ready {
+                    ContentUnavailableView("No brush shape", systemImage: "paintbrush",
+                                           description: Text("Choose a shape image in Shape and grain."))
+                } else {
+                    ProgressView("Loading textures").frame(maxWidth: .infinity)
+                }
+                if let reference {
+                    Image(uiImage: reference).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity)
+                        .accessibilityLabel("External brush comparison reference")
+                }
+            }.frame(height: 170)
+        }
+    }
+
+    // MARK: Section navigation
+
+    private func sectionButton(_ item: StudioSection) -> some View {
+        let active = section == item
+        return Button { section = item } label: {
+            HStack(spacing: 8) {
+                Image(systemName: item.symbol)
+                    .foregroundStyle(active ? ReleaseAppearance.accent : Color.secondary)
+                    .frame(width: 22).accessibilityHidden(true)
+                Text(item.rawValue).font(.subheadline).lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 8)
+            .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private var sectionSidebar: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(StudioSection.allCases) { sectionButton($0) }
+            }.padding(6)
+        }
+        .frame(width: 180)
+        .background(ReleaseAppearance.shelf, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private var sectionChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(StudioSection.allCases) { item in
+                    let active = section == item
+                    Button { section = item } label: {
+                        Label(item.rawValue, systemImage: item.symbol).font(.subheadline)
+                            .padding(.horizontal, 12).frame(minHeight: 44)
+                            .background(active ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
+                            .overlay(Capsule().strokeBorder(active ? ReleaseAppearance.accent : ReleaseAppearance.border,
+                                                            lineWidth: active ? 2 : 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(active ? .isSelected : [])
+                }
+            }
+        }
+    }
+
+    // MARK: Sections
+
+    private var strokeSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StudioGroup(title: "Stroke") {
+                StudioSlider(title: "Size (pt)", value: $size, range: 0.5...studioSizeLimit, format: "%.1f")
+                StudioSlider(title: "Opacity", value: $opacity, range: 0.05...1)
+                StudioSlider(title: "Flow", value: $advanced.flow, range: 0.05...1)
+                StudioSlider(title: "Spacing", value: $spacing, range: 0...0.8)
+                StudioSlider(title: "Scatter", value: $advanced.scatter, range: 0...1)
+            }
+            StudioGroup(title: "Stabilization",
+                        footer: "Adaptive spacing and sensor filtering affect new strokes only.") {
+                StudioSlider(title: "Smoothing", value: $smoothing, range: 0...0.85)
+                Toggle("Adaptive stroke engine", isOn: Binding(get: { advanced.adaptiveInput ?? true },
+                                                               set: { advanced.adaptiveInput = $0; reset += 1 }))
+                if advanced.adaptiveInput != false {
+                    Toggle("Fine-line spacing", isOn: Binding(get: { advanced.fineStrokeSpacing ?? true },
+                                                              set: { advanced.fineStrokeSpacing = $0; reset += 1 }))
+                    StudioSlider(title: "Pressure smoothing (ms)", value: optional(\.pressureSmoothingMS, 6),
+                                 range: 0...40, format: "%.0f")
+                    StudioSlider(title: "Velocity smoothing (ms)", value: optional(\.velocitySmoothingMS, 18),
+                                 range: 0...80, format: "%.0f")
+                }
+            }
+            StudioGroup(title: "Ink build-up",
+                        footer: "Uniform: the strongest coverage wins. Glaze: ink builds within a stroke up to its opacity.") {
+                Picker("Ink accumulation", selection: Binding(get: { advanced.accumulation ?? .legacy },
+                                                              set: { advanced.accumulation = $0 })) {
+                    Text("Per stamp").tag(BrushAccumulation.legacy)
+                    Text("Spacing compensated").tag(BrushAccumulation.spacingCompensated)
+                    Text("Uniform stroke").tag(BrushAccumulation.uniformStroke)
+                    Text("Glaze stroke").tag(BrushAccumulation.glazeStroke)
+                }
+            }
+        }
+    }
+
+    private func applyArchiveTaper(_ archive: [String: String]) {
+        advanced.startTaper = Double(BrushFinishing.archiveTaperLength(Float(Double(archive["pencilTaperStartLength"] ?? "") ?? 0), diameter: Float(size)))
+        advanced.endTaper = Double(BrushFinishing.archiveTaperLength(Float(Double(archive["pencilTaperEndLength"] ?? "") ?? 0), diameter: Float(size)))
+        advanced.taperSizeStrength = clamp(Double(archive["pencilTaperSize"] ?? "") ?? 1, 0, 1)
+        advanced.taperOpacityStrength = clamp(Double(archive["pencilTaperOpacity"] ?? "") ?? 0, 0, 1)
+        advanced.smoothEndTaper = true
+        reset += 1
+    }
+
+    private var taperSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StudioGroup(title: "Length") {
+                StudioSlider(title: "Start taper (pt)", value: $advanced.startTaper, range: 0...100, format: "%.0f")
+                StudioSlider(title: "End taper (pt)", value: $advanced.endTaper, range: 0...100, format: "%.0f")
+                Toggle("Smooth ending taper", isOn: Binding(get: { advanced.smoothEndTaper ?? false },
+                                                            set: { advanced.smoothEndTaper = $0; reset += 1 }))
+            }
+            StudioGroup(title: "Strength") {
+                StudioSlider(title: "Taper size", value: optional(\.taperSizeStrength, 1), range: 0...1)
+                StudioSlider(title: "Taper opacity", value: optional(\.taperOpacityStrength, 0), range: 0...1)
+            }
+            if let archive = archiveProperties, archive["pencilTaperStartLength"] != nil {
+                Button("Use imported taper (approximate)", systemImage: "arrow.down.doc") { applyArchiveTaper(archive) }
+            }
+        }
+    }
+
+    private var pressureSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StudioGroup(title: "Pressure curve",
+                        footer: "Drag points to shape the response. Tap the grid to add a point; double-tap a point to remove it.") {
+                Picker("Curve", selection: $curveTarget) {
+                    Text("Size").tag("Size")
+                    Text("Opacity").tag("Opacity")
+                }.pickerStyle(.segmented)
+                if curveTarget == "Size" {
+                    PressureCurveEditor(points: $advanced.pressureSizeCurve, title: "Pressure size curve")
+                } else {
+                    PressureCurveEditor(points: $advanced.pressureOpacityCurve, title: "Pressure opacity curve")
+                }
+            }
+            StudioGroup(title: "Pressure") {
+                Toggle("Pressure changes size", isOn: $pressure)
+                StudioSlider(title: "Size response", value: $sizeResponse, range: 0...1)
+                Toggle("Pressure changes opacity", isOn: $pressureOpacity)
+                StudioSlider(title: "Opacity response", value: $opacityResponse, range: 0...1)
+                StudioSlider(title: "Pressure gamma", value: $advanced.pressureGamma, range: 0.25...4)
+                StudioSlider(title: "Size calibration", value: optional(\.sizeCalibration, 1), range: 0.25...4)
+            }
+            StudioGroup(title: "Tilt and roll") {
+                StudioSlider(title: "Tilt size", value: $advanced.tilt, range: 0...1)
+                StudioSlider(title: "Tilt opacity", value: optional(\.tiltOpacity, 0), range: 0...1)
+                Toggle("Barrel roll turns the shape", isOn: $roll)
+            }
+            StudioGroup(title: "Speed") {
+                StudioSlider(title: "Speed thinning", value: $advanced.speed, range: 0...1)
+                StudioSlider(title: "Speed opacity", value: optional(\.speedOpacity, 0), range: 0...1)
+                StudioSlider(title: "Signed speed size", value: optional(\.signedSpeedSize, advanced.speed), range: -1...1)
+            }
+        }
+    }
+
+    private func imageTile(_ title: String, image: UIImage?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Group {
+                    if let image {
+                        Image(uiImage: image).resizable().scaledToFit()
+                    } else {
+                        Image(systemName: "plus").font(.title3).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 72, height: 72)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                Text(title).font(.caption)
+            }
+        }
+        .buttonStyle(.plain)
+        .grimoireTip(title, detail: "Choose an image from Files.")
+    }
+
+    private var grainSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StudioGroup(title: "Images") {
+                HStack(alignment: .top, spacing: 16) {
+                    imageTile("Shape", image: shape) { pickingReference = false; pickingGrain = false; picking = true }
+                    imageTile("Grain", image: grain) { pickingReference = false; pickingGrain = true; picking = true }
+                    Spacer(minLength: 0)
+                }
+                if grain != nil {
+                    Button("Remove grain", systemImage: "trash", role: .destructive) {
+                        grain = nil; textured = false; reset += 1
+                    }
+                }
+                Toggle("Invert shape", isOn: $invert)
+            }
+            StudioGroup(title: "Grain") {
+                Toggle("Use grain", isOn: $textured)
+                Toggle("Moving grain", isOn: $moving)
+                Toggle("Invert grain", isOn: $grainInvert)
+                StudioSlider(title: "Scale", value: $scale, range: 0.1...32)
+                StudioSlider(title: "Depth", value: $grainDepth, range: 0...1)
+                StudioSlider(title: "Contrast", value: optional(\.grainContrast, 1), range: 0.25...4)
+                StudioSlider(title: "Zoom", value: optional(\.grainZoom, 0), range: 0...1)
+                StudioSlider(title: advanced.documentedGrain == true ? "Direction response" : "Rotation (turns)",
+                             value: optional(\.grainRotation, 0), range: -1...1)
+                if advanced.documentedGrain == true {
+                    StudioSlider(title: "Movement (drag to roll)", value: optional(\.grainMovement, 1), range: 0...1)
+                }
+                if textured {
+                    StudioSlider(title: "Light-touch contrast", value: optional(\.lightTouchContrast, 0), range: 0...1)
+                }
+            }
+            if advanced.documentedGrain == true {
+                Text("Zoom 0 follows the brush size; 1 keeps the grain fixed. Imported grain is an approximation.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func applyArchiveWet(_ archive: [String: String]) {
+        advanced.wetMix = clamp(Double(archive["dynamicsMix"] ?? "") ?? 0, 0, 1)
+        advanced.wetDeposit = clamp(Double(archive["dynamicsLoad"] ?? "") ?? 0.65, 0, 1)
+        advanced.smudgeStrength = clamp(Double(archive["smudgeOpacity"] ?? "") ?? 0.65, 0, 1)
+        advanced.wetPressureResponse = clamp(Double(archive["dynamicsPressureMix"] ?? "") ?? 0, 0, 1)
+        advanced.wetPickupRadius = clamp(Double(archive["dynamicsMixSoftening"] ?? "") ?? 0.15, 0, 1)
+        reset += 1
+    }
+
+    private var wetSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StudioGroup(title: "Wet mixing",
+                        footer: "Wet mixing picks up colour from the current layer and skips whole-stroke opacity limits.") {
+                StudioSlider(title: "Colour pickup", value: optional(\.wetMix, 0), range: 0...1)
+                StudioSlider(title: "Paint load", value: optional(\.wetDeposit, 0.65), range: 0...1)
+                StudioSlider(title: "Pickup footprint", value: optional(\.wetPickupRadius, 0.15), range: 0...1)
+                StudioSlider(title: "Pressure response", value: optional(\.wetPressureResponse, 0), range: 0...1)
+            }
+            StudioGroup(title: "Smudge") {
+                StudioSlider(title: "Smudge strength", value: optional(\.smudgeStrength, 0.65), range: 0...1)
+            }
+            if let archive = archiveProperties, archive["dynamicsMix"] != nil {
+                Button("Use imported wet settings (approximate)", systemImage: "arrow.down.doc") { applyArchiveWet(archive) }
+            }
+        }
+    }
+
+    private var propertiesSection: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            StudioGroup(title: "Brush") {
+                TextField("Brush name", text: $name).textFieldStyle(.roundedBorder)
+                if allowsVector {
+                    Picker("Rendering method", selection: $renderingMethod) {
+                        Text("Automatic · preserve brush").tag(BrushRenderingMethod.automatic)
+                        Text("Solid vector approximation").tag(BrushRenderingMethod.solidVector)
+                    }.onChange(of: renderingMethod) { _, _ in reset += 1 }
+                    if renderingMethod == .solidVector {
+                        Text("Vector mode draws round, pressure-sensitive outlines. Texture, wet mixing, taper and per-stamp effects are not applied; the original settings are kept.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Button("Restore original settings", systemImage: "arrow.uturn.backward") { restore() }
+            }
+            StudioGroup(title: "Comparison",
+                        footer: "Put a picture of the original brush beside the drawing pad to compare strokes.") {
+                if let preview {
+                    Image(uiImage: preview).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity).frame(height: 64)
+                        .background(Color.gray, in: RoundedRectangle(cornerRadius: 6))
+                        .accessibilityLabel("Original brush preview")
+                }
+                HStack {
+                    Button(reference == nil ? "Add reference image" : "Replace reference image", systemImage: "photo") {
+                        pickingReference = true; picking = true
+                    }
+                    if reference != nil {
+                        Spacer()
+                        Button("Remove", role: .destructive) { reference = nil }
+                    }
+                }
+            }
+            if let notes = native?.sourceProperties?["kritaImportNotes"] {
+                StudioGroup(title: "Import notes") {
+                    Text(notes).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if let properties = archiveProperties {
+                StudioGroup(title: "Imported settings",
+                            footer: "Archive values are not exact Procreate rendering instructions.") {
+                    DisclosureGroup("Show values") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(Self.diagnosticKeys, id: \.self) { key in
+                                if let value = properties[key] {
+                                    HStack { Text(key); Spacer(); Text(value).monospacedDigit() }.font(.caption2)
+                                }
+                            }
+                        }
+                    }.font(.subheadline)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var sectionContent: some View {
+        switch section {
+        case .stroke: strokeSection
+        case .taper: taperSection
+        case .pressure: pressureSection
+        case .grain: grainSection
+        case .wet: wetSection
+        case .properties: propertiesSection
+        }
+    }
+
+    private var sectionScroll: some View {
+        ScrollView {
+            sectionContent.padding(.horizontal, 4).padding(.vertical, 8)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: Actions
+
+    private func useBrush() {
+        do { onUse(try snapshot()) } catch { message = error.localizedDescription }
+    }
+
+    private func saveCopy() {
+        do {
+            let b = try snapshot()
+            onSave(b)
+            message = "Saved " + b.name
+        } catch { message = error.localizedDescription }
+    }
+
+    private func exportBrush() {
+        do {
+            document = BrushDocument(brush: try snapshot())
+            exporting = true
+        } catch { message = error.localizedDescription }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button("Save copy", systemImage: "square.and.arrow.down", action: saveCopy)
+            Button("Export", systemImage: "square.and.arrow.up", action: exportBrush)
+            if zip != nil {
+                Button("Inspect", systemImage: "doc.text.magnifyingglass") { inspect = true }
+            }
+            Divider()
+            Button("Restore original settings", systemImage: "arrow.uturn.backward") { restore() }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("Brush actions")
+    }
+
+    var body: some View {
+        GeometryReader { g in
+            let wide = g.size.width >= 620 && !dynamicTypeSize.isAccessibilitySize
+            VStack(spacing: 10) {
+                drawingPad
+                if wide {
+                    HStack(alignment: .top, spacing: 12) {
+                        sectionSidebar
+                        sectionScroll
+                    }
+                } else {
+                    sectionChips
+                    sectionScroll
+                }
+            }
+        }
+        .padding(10).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+        .navigationTitle(name.isEmpty ? brush.name : name).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { moreMenu }
+            ToolbarItem(placement: .primaryAction) {
+                Button("Use brush", action: useBrush).grimoirePrimaryButton()
+            }
+        }
         .sheet(isPresented: $inspect) { if let zip { NavigationStack { Inspector(zip: zip, brush: brush).toolbar { Button("Done") { inspect = false } } } } }
-        .task { restore(); ready = true; if autoUse { do { onUse(try snapshot()) } catch { message = error.localizedDescription } } }
+        .task { restore(); ready = true; if autoUse { useBrush() } }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.image]) { result in
             do { let url = try result.get(); let access = url.startAccessingSecurityScopedResource(); defer { if access { url.stopAccessingSecurityScopedResource() } }; let data = try Data(contentsOf: url); guard let image = UIImage(data: data), image.cgImage != nil else { throw StudioError.invalid }; if pickingReference { reference=image;return }; if pickingGrain { grain = image; textured = true } else { shape = image; invert = Self.lightBorder(image) }; reset += 1 } catch { message = error.localizedDescription }
         }
