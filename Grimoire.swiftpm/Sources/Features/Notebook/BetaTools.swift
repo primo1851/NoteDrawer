@@ -22,7 +22,11 @@ struct HueWheel: View {
                     hue=(atan2(y,x)/(2*Double.pi)+1).truncatingRemainder(dividingBy:1); saturation=min(1,hypot(x,y)/Double(max(1,r))); update()
                 })
             }.frame(width:160,height:160)
-            Slider(value:$brightness,in:0...1).onChange(of:brightness){_,_ in update()}.accessibilityLabel("Brightness")
+            HStack(spacing: 8) {
+                Image(systemName: "sun.min").foregroundStyle(.secondary).accessibilityHidden(true)
+                Slider(value:$brightness,in:0...1).onChange(of:brightness){_,_ in update()}.accessibilityLabel("Brightness")
+                Image(systemName: "sun.max").foregroundStyle(.secondary).accessibilityHidden(true)
+            }
         }.onAppear { var h:CGFloat=0,s:CGFloat=0,b:CGFloat=0,a:CGFloat=0; if UIColor(color).getHue(&h,saturation:&s,brightness:&b,alpha:&a){hue=Double(h);saturation=Double(s);brightness=Double(b)} }
     }
     private func update(){color=Color(hue:hue,saturation:saturation,brightness:brightness)}

@@ -11,6 +11,8 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Tool controls: size and opacity show their names and values.
 - The page has a soft edge and shadow, so it stands apart from the desk.
 - Library: notebooks without a chosen cover get a cloth cover with their title; titles wrap to two lines; counts read "1 notebook" and "1 page".
+- Pen picker: Fine, Medium and Broad show their stroke; Brush Library and Manage presets sit at the bottom. Guides stay in the page menu.
+- Layers: the active layer is outlined, hidden layers are dimmed, opacity below 100% shows beside the type, the layer menu is grouped, and Layer properties has more room.
 - Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".
 - Settings > About: **Performance benchmark** and **Apple Pencil check**. Please run both and send the copied results.

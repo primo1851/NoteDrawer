@@ -97,6 +97,12 @@ struct WritingNibPicker: View {
     let dismiss: () -> Void
     var recent: [NativeBrush] = []
     var selectRecent: (NativeBrush) -> Void = { _ in }
+    /// The plain pen's width when the pen (no preset or brush) is in use; nil otherwise.
+    var penWidth: Double? = nil
+    var inkColor: Color = Color(red: 0.12, green: 0.09, blue: 0.18)
+    var openLibrary: ((WorkspaceToolMode) -> Void)? = nil
+
+    static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
 
     var body: some View {
         VStack(spacing: 0) {
@@ -110,20 +116,21 @@ struct WritingNibPicker: View {
             .padding(.trailing, ReleaseAppearance.Spacing.small)
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                    sectionTitle("Pen")
+                    HStack(spacing: ReleaseAppearance.Spacing.control) {
+                        ForEach(Self.nibs, id: \.name) { nib in nibChip(nib.name, width: nib.width) }
+                    }
                     if !presets.isEmpty {
-                        Text("Pinned presets").font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                        sectionTitle("Pinned presets")
                         ForEach(presets) { preset in
                             Button { select(preset) } label: {
                                 WritingPresetRow(preset: preset, selected: selectedID == preset.id)
                             }.buttonStyle(.plain)
                         }
-                        Divider()
                     }
                     if !recent.isEmpty {
-                        Text("Recent writing brushes").font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                        sectionTitle("Recent writing brushes")
                         ForEach(recent) { brush in
                             Button { selectRecent(brush) } label: {
                                 HStack(spacing: 12) {
@@ -142,35 +149,74 @@ struct WritingNibPicker: View {
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
                         }
-                        Divider()
                     }
-                    pickerAction("Use pen", symbol: "pencil.line") { usePen(nil) }
-                    pickerAction("Fine · 1.5 pt") { usePen(1.5) }
-                    pickerAction("Medium · 3 pt") { usePen(3) }
-                    pickerAction("Broad · 6 pt") { usePen(6) }
-                    Divider()
-                    pickerAction("Manage writing presets", symbol: "pin", action: manage)
                 }
                 .padding(ReleaseAppearance.Spacing.panel)
             }
             .scrollBounceBehavior(.basedOnSize)
+            Divider()
+            HStack(spacing: 0) {
+                if let openLibrary {
+                    Menu {
+                        Button("Writing brushes", systemImage: "pencil.and.scribble") { openLibrary(.write) }
+                        Button("Painting brushes", systemImage: "paintbrush") { openLibrary(.draw) }
+                    } label: {
+                        Label("Brush Library", systemImage: "books.vertical")
+                            .frame(minHeight: ReleaseAppearance.touchTarget)
+                    }
+                    Spacer(minLength: ReleaseAppearance.Spacing.control)
+                }
+                Button(action: manage) {
+                    Label("Manage presets", systemImage: "pin")
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if openLibrary == nil { Spacer(minLength: 0) }
+            }
+            .font(.subheadline)
+            .foregroundStyle(ReleaseAppearance.accent)
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel)
         }
-        .frame(idealWidth: 300, maxWidth: 360, idealHeight: 390, maxHeight: 460)
+        .frame(idealWidth: 320, maxWidth: 360, idealHeight: 400, maxHeight: 480)
         .background(ReleaseAppearance.panel)
         .presentationBackground(ReleaseAppearance.panel)
     }
 
-    private func pickerAction(_ title: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                if let symbol { Image(systemName: symbol) }
-                Text(title)
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, ReleaseAppearance.Spacing.small)
+    }
+
+    /// A nib shows its own stroke, so sizes are compared by eye rather than by number.
+    private func nibChip(_ name: String, width: Double) -> some View {
+        let selected = penWidth.map { abs($0 - width) < 0.05 } ?? false
+        return Button { usePen(width) } label: {
+            VStack(spacing: 6) {
+                Capsule()
+                    .fill(inkColor)
+                    .frame(width: 44, height: CGFloat(width))
+                    .frame(height: 12)
+                Text(name).font(.caption.weight(selected ? .semibold : .regular))
+                Text("\(width.formatted(.number.precision(.fractionLength(0...1)))) pt")
+                    .font(.caption2).foregroundStyle(.secondary)
             }
-            .font(.subheadline)
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 72)
+            .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile,
+                        in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius))
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+                        .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
+                }
+            }
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) pen")
+        .accessibilityValue("\(width.formatted(.number.precision(.fractionLength(0...1)))) points")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 

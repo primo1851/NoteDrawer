@@ -1276,7 +1276,6 @@ struct DomainWorkspace: View {
         }
     }
 
-    private var guidesTool: some View { guidesButton(labeled: true) }
 
     private func guidesButton(labeled: Bool) -> some View {
         let visible = page.ruling?.visible == true
@@ -1304,22 +1303,7 @@ struct DomainWorkspace: View {
     }
 
     private var penPresetPopover: some View {
-        VStack(spacing: 0) {
-            HStack {
-                guidesTool
-                Spacer()
-                Menu("Brush Library") {
-                    Button("Choose a writing brush") {
-                        openBrushLibrary(for: .write)
-                    }
-                    Button("Choose a painting brush") {
-                        openBrushLibrary(for: .draw)
-                    }
-                }
-                .frame(minHeight: ReleaseAppearance.touchTarget)
-            }.padding(.horizontal, 12).font(.subheadline)
-            Divider()
-            WritingNibPicker(presets: writingPresets.filter(\.pinned), selectedID: activeWritingPresetID,
+        WritingNibPicker(presets: writingPresets.filter(\.pinned), selectedID: activeWritingPresetID,
                          select: applyWritingPreset, usePen: usePenFromPopover,
                          manage: openWritingPresetEditor, dismiss: { showPenPresets = false },
                          recent: recentWritingBrushes.map { $0.brush },
@@ -1328,8 +1312,10 @@ struct DomainWorkspace: View {
                              activeWritingPresetID = nil
                              let key = recentWritingBrushes.first { $0.brush.id == brush.id }?.key
                              useWritingBrush(brush, key: key)
-                         })
-        }.background(ReleaseAppearance.panel)
+                         },
+                         penWidth: activeBrush == nil && activeWritingPresetID == nil && !eraseInk && !smudgeInk ? toolSize : nil,
+                         inkColor: inkColor,
+                         openLibrary: { mode in openBrushLibrary(for: mode) })
     }
 
     private func usePenFromPopover(width: Double? = nil) {
@@ -3316,14 +3302,18 @@ struct DomainWorkspace: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(layer.name).font(.subheadline.weight(highlighted ? .semibold : .regular))
                             .lineLimit(3)
+                        let detail = layer.opacity < 0.995
+                            ? layer.representation + " · \(Int((layer.opacity * 100).rounded()))%" : layer.representation
                         if layer.clippedToBelow == true {
-                            Label(layer.representation, systemImage: "arrow.turn.down.right")
+                            Label(detail, systemImage: "arrow.turn.down.right")
                                 .font(.caption).foregroundStyle(.secondary)
                                 .accessibilityHint("Clipped to the layer below")
                         } else {
-                            Text(layer.representation).font(.caption).foregroundStyle(.secondary)
+                            Text(detail).font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    // Hidden layers read as hidden at a glance.
+                    .opacity(layer.visible ? 1 : 0.5)
                     Spacer(minLength: 0)
                     if highlighted {
                         Image(systemName: selectingLayers ? "checkmark.circle.fill" : "checkmark")
@@ -3340,6 +3330,7 @@ struct DomainWorkspace: View {
                 if layer.kind == .image && layer.assetID == nil {
                     Button("Adjust image", systemImage: "slider.horizontal.3") { adjustmentLayer = layer }
                 }
+                Divider()
                 Button("Fill beneath using this reference", systemImage: "drop.fill") {
                     fillReference = layer
                 }.disabled(!layer.visible || layer.clippedToBelow == true)
@@ -3351,6 +3342,7 @@ struct DomainWorkspace: View {
                        systemImage: "arrow.turn.down.right") {
                     updateLayer(layer.id) { $0.clippedToBelow = layer.clippedToBelow != true }
                 }.disabled(layer.clippedToBelow != true && !LayerEffects.canClip(page.layers, id: layer.id))
+                Divider()
                 Button("Duplicate", systemImage: "plus.square.on.square") { duplicateLayer(layer.id) }
                 Button(soloLayer == layer.id ? "Exit isolation" : "Isolate", systemImage: "eye.circle") {
                     soloLayer = soloLayer == layer.id ? nil : layer.id
@@ -3362,9 +3354,11 @@ struct DomainWorkspace: View {
                 if layer.assetID != nil {
                     Button("Make independent", systemImage: "link.badge.minus") { updateLayer(layer.id) { $0.detachAsset() } }
                 }
+                Divider()
                 groupMoveActions(row, groups: groups)
                 Button("Move up", systemImage: "arrow.up") { reorderLayer(layer.id, 1) }
                 Button("Move down", systemImage: "arrow.down") { reorderLayer(layer.id, -1) }
+                Divider()
                 Button("Flatten to image", systemImage: "square.stack.3d.down.right", role: .destructive) {
                     flatteningLayer = layer.id
                 }.disabled(layer.assetID != nil)
@@ -3376,6 +3370,12 @@ struct DomainWorkspace: View {
             .padding(.leading, CGFloat(min(row.depth, 3)) * 8)
             .background(highlighted ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                         in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if highlighted {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.accent.opacity(0.6), lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
             .draggable(layer.id.uuidString)
             .dropDestination(for: String.self) { items, _ in dropLayer(items, onto: layer) }
     }
@@ -3397,6 +3397,7 @@ struct DomainWorkspace: View {
 
     private var layerAddMenu: some View {
         Menu {
+            Section("Add layer") {
             Button("Drawing", systemImage: "paintbrush") { add(.raster) }
             Button("Vector ink", systemImage: "pencil.line") { add(.vectorInk) }
             Button("PencilKit handwriting", systemImage: "scribble") { add(.ink) }
@@ -3404,7 +3405,10 @@ struct DomainWorkspace: View {
             Button("Text", systemImage: "textformat") { add(.text); layerDetails = true }
             Button("Geometry", systemImage: "square.on.circle") { add(.geometry); layerDetails = true }
             Button("Group", systemImage: "folder.badge.plus") { add(.group) }
-            Toggle("Dock on wide screens", isOn: $dockLayersInLandscape)
+            }
+            Section("Panel") {
+                Toggle("Dock on wide screens", isOn: $dockLayersInLandscape)
+            }
         } label: {
             Image(systemName: "plus").frame(width: 44, height: 44)
         }.grimoireTip("Add layer")
@@ -3440,7 +3444,7 @@ struct DomainWorkspace: View {
                     if l.kind == .text {TextEditor(text:Binding(get:{currentLayer?.payload.flatMap{String(data:$0,encoding:.utf8)} ?? ""},set:{v in updateLayer(l.id){$0.payload=Data(v.utf8)}})).frame(minHeight:80)}
                     if l.kind == .geometry {geometryControls(l)}
                     if l.kind == .image {PhotosPicker("Choose image",selection:$photo,matching:.images)}
-                }.padding(.vertical,8)}.frame(maxHeight:150)}.padding(12)
+                }.padding(.vertical,8)}.frame(maxHeight:300)}.padding(12)
             }
         }.alert("Layer action",isPresented:Binding(get:{layerActionMessage != nil},set:{if !$0{layerActionMessage=nil}})){Button("OK",role:.cancel){layerActionMessage=nil}}message:{Text(layerActionMessage ?? "")}
         .confirmationDialog("Delete this layer?",isPresented:Binding(get:{deletingLayer != nil},set:{if !$0{deletingLayer=nil}}),titleVisibility:.visible){Button("Delete layer",role:.destructive){if let id=deletingLayer{model.execute([.removeLayer(page.id,id)]);if selected==id{selected=nil};soloLayer=nil};deletingLayer=nil};Button("Cancel",role:.cancel){deletingLayer=nil}}
