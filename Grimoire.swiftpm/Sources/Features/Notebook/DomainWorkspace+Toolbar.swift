@@ -649,6 +649,7 @@ extension DomainWorkspace {
             }.fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: 0) {
+                tool("sidebar.right", "Page card", active: pageCardOpen) { pageCardOpen.toggle() }
                 if model.document.bookID != nil {
                     tool("book", readingBookID == nil ? "Read" : "Close book", active: readingBookID != nil) { toggleBook() }
                 }

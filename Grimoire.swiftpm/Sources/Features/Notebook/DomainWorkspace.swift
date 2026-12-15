@@ -234,6 +234,11 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.tools.island.x") var islandX = 0.5
     @AppStorage("grimoire.tools.island.y") var islandY = 0.93
     @State var islandDrag: CGSize = .zero
+    /// The Page card on the right (E7).
+    @AppStorage("grimoire.page-card") var pageCardOpen = false
+    @State var pageCardTemplates: [PageTemplate] = []
+    @State var pageCardOtherPages: [KnowledgePage] = []
+    @State var pageCardLoading = false
     var activeEraserBrush: NativeBrush? {
         if toolMode == .write { return currentLayer?.isWritingBrushLayer == true ? writingEraserBrush : nil }
         return eraserBrush

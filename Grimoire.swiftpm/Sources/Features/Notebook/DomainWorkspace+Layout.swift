@@ -588,6 +588,15 @@ extension DomainWorkspace {
                     Divider()
                     AnyView(layerPanel).frame(width: 320).background(ReleaseAppearance.panel)
                 }
+                if pageCardDocked(width: geometry.size.width, layersDocked: docked) {
+                    Divider()
+                    AnyView(pageCard).frame(width: Self.pageCardWidth).background(ReleaseAppearance.panel)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if pageCardOpen && !focus && !pageCardDocked(width: geometry.size.width, layersDocked: docked) && !hasWorkspacePanel {
+                    floatingPageCard(in: geometry.size)
+                }
             }
             .overlay(alignment: .topTrailing) { if !focus { AnyView(workspacePanelOverlay(dockedLayers: docked)) } }
         }
