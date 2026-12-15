@@ -2,6 +2,19 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 (97) · December 15 update
+
+**New in this build**
+- Launch fixed on iPadOS 27: the app no longer closes before anything appears.
+- Toolbar: the pen, eraser and colour share one group, Redo sits beside Undo, the page number is larger, and Add page no longer competes with the pen.
+- More menu: grouped into Page, Tools, Notebook and Panels, without the items the page menu already has.
+- Tool controls: size and opacity show their names and values.
+- The page has a soft edge and shadow, so it stands apart from the desk.
+- Library: notebooks without a chosen cover get a cloth cover with their title; titles wrap to two lines; counts read "1 notebook" and "1 page".
+- Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, search, export, Library, Settings, Page only).
+- Exports are named for what they hold, for example "Herbarium – page 3".
+- Settings > About: **Performance benchmark** and **Apple Pencil check**. Please run both and send the copied results.
+
 ## 0.2.0 (97) · first TestFlight build
 
 **Welcome to the Grimoire beta.** Grimoire is an offline notebook for handwriting, calligraphy and drawing on iPad (iPadOS 17 or later, Apple Pencil recommended). Nothing you make leaves your iPad unless you export or share it.

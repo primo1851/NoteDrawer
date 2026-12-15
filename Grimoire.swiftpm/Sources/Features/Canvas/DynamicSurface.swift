@@ -58,6 +58,35 @@ enum ViewportMemory {
     case custom(ReadingPosition)
 }
 
+/// The page sheet. It clips its artwork, so its shadow is drawn by a sibling view that
+/// follows every change of position, size and transform (zoom, pan and rotation).
+final class PaperSheetView: UIView {
+    let shadow = UIView()
+    override var center: CGPoint { didSet { shadow.center = center } }
+    override var bounds: CGRect { didSet { syncShadow() } }
+    override var transform: CGAffineTransform { didSet { shadow.transform = transform } }
+    override var isHidden: Bool { didSet { shadow.isHidden = isHidden } }
+
+    func configureShadow() {
+        shadow.isUserInteractionEnabled = false
+        shadow.backgroundColor = .clear
+        shadow.layer.shadowColor = UIColor.black.cgColor
+        shadow.layer.shadowOpacity = 0.16
+        shadow.layer.shadowRadius = 10
+        shadow.layer.shadowOffset = CGSize(width: 0, height: 3)
+        layer.borderWidth = 0.5
+        layer.borderColor = UIColor.black.withAlphaComponent(0.08).cgColor
+        syncShadow()
+    }
+
+    private func syncShadow() {
+        shadow.bounds = bounds
+        shadow.center = center
+        shadow.transform = transform
+        shadow.layer.shadowPath = UIBezierPath(rect: bounds).cgPath
+    }
+}
+
 final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDelegate, UIPencilInteractionDelegate {
     weak var readingPosition: ReadingPositionBridge?
     var pageMenu: (() -> Void)?
@@ -232,7 +261,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var movingLayer=false
     private var dragStart=LayerTransform()
     private lazy var moveGesture=UIPanGestureRecognizer(target:self,action:#selector(moveLayer(_:)))
-    private let paper = UIView()
+    private let paper = PaperSheetView()
     private let rulingBaseline = CAShapeLayer()
     private let rulingDetails = CAShapeLayer()
     private var previousRuling: CalligraphyRuling?
@@ -392,7 +421,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
     override init(frame: CGRect) {
         super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
-        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
+        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
         for guide in [rulingBaseline, rulingDetails] {
             guide.fillColor = nil
             guide.strokeColor = UIColor(red: 0.36, green: 0.23, blue: 0.41, alpha: 1).cgColor

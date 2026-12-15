@@ -61,7 +61,7 @@ import UIKit
                             Text(filterTitle).font(.system(.largeTitle, design: .serif))
                                 .accessibilityAddTraits(.isHeader)
                             Spacer()
-                            Text("\(filter == "Recently Deleted" ? matchingDeleted.count : filtered.count) notebooks").font(.caption)
+                            Text(Self.notebookCount(filter == "Recently Deleted" ? matchingDeleted.count : filtered.count)).font(.caption)
                                 .padding(.horizontal, 10).padding(.vertical, 5)
                                 .background(ReleaseAppearance.tile, in: Capsule())
                         }
@@ -81,7 +81,7 @@ import UIKit
                         } else { notebookResults }
                     }.padding(18).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
                 }
-                Divider();HStack{Label(model.status,systemImage:"internaldrive").lineLimit(1);Spacer();Text("Local library · \(model.books.count) notebooks")}.font(.caption).foregroundStyle(.secondary).padding(10)
+                Divider();HStack{Label(model.status,systemImage:"internaldrive").lineLimit(1);Spacer();Text("Local library · " + Self.notebookCount(model.books.count))}.font(.caption).foregroundStyle(.secondary).padding(10)
             }.background(ReleaseAppearance.panel)
         }
         .confirmationDialog("Move notebook to Recently Deleted?", isPresented: Binding(
@@ -300,8 +300,9 @@ import UIKit
 
     private func notebookCaption(_ entry: GalleryEntry) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
-            Text("\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
+            Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(grid ? 2 : 1)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(entry.count == 1 ? "1 page" : "\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -338,7 +339,7 @@ import UIKit
     private func cover(_ entry: GalleryEntry) -> some View {
         ZStack(alignment: .leading) {
             ReleaseAppearance.paper
-            if !entry.hasCustomCover, let style = covers[entry.id.uuidString], style != "First page" {
+            if !entry.hasCustomCover, let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
                 legacyCover(style, title: entry.title)
             } else {
                 ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
@@ -368,12 +369,39 @@ import UIKit
         }
         return ZStack {
             color
-            VStack {
-                Image(systemName: "book.closed")
-                if grid { Text(title).font(.system(.headline, design: .serif)).lineLimit(2) }
-            }.foregroundStyle(.white).padding(10)
-        }.overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(0.4)).padding(7))
+            // A soft cloth sheen, lighter at the top.
+            LinearGradient(colors: [.white.opacity(0.14), .clear, .black.opacity(0.12)],
+                           startPoint: .top, endPoint: .bottom)
+            if grid {
+                VStack {
+                    Spacer(minLength: 0)
+                    // A paper title plate, as on a bound notebook.
+                    Text(title)
+                        .font(.system(.subheadline, design: .serif, weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22))
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .background(ReleaseAppearance.paper.opacity(0.94), in: RoundedRectangle(cornerRadius: 4))
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.5), lineWidth: 1).padding(2))
+                    Spacer(minLength: 0)
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, 26).padding(.trailing, 16)
+            } else {
+                Image(systemName: "book.closed").foregroundStyle(.white.opacity(0.9))
+            }
+        }
     }
+
+    /// Notebooks without a chosen cover get a cloth color from their ID, so each keeps its own.
+    static func defaultCover(_ id: UUID) -> String {
+        let styles = ["Lavender", "Forest", "Midnight", "Parchment"]
+        let bytes = withUnsafeBytes(of: id.uuid) { Array($0) }
+        return styles[bytes.reduce(0) { ($0 + Int($1)) % styles.count }]
+    }
+    static func notebookCount(_ count: Int) -> String { count == 1 ? "1 notebook" : "\(count) notebooks" }
     func toggleFavorite(_ id:UUID){var set=favorites;if !set.insert(id.uuidString).inserted{set.remove(id.uuidString)};favoriteStorage=set.sorted().joined(separator:",")}
     func reload(){entries=model.books.map{id in let doc=model.snapshot(id);return GalleryEntry(id:id,title:doc?.title ?? model.title(id),count:doc?.pages.count ?? 0,tags:Array(Set(doc?.pages.flatMap{$0.tags ?? []} ?? [])).sorted(),hasCustomCover:doc?.coverImage != nil)}}
 }

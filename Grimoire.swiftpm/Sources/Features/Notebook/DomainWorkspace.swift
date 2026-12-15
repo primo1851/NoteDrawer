@@ -50,7 +50,7 @@ import UniformTypeIdentifiers
                 switch result {
                 case .success:
                     if revision > (self.savedRevision ?? -1){self.savedRevision=revision}
-                    if self.savedRevision==self.document.revision {self.status="Saved · \(self.document.revision)"}
+                    if self.savedRevision==self.document.revision {self.status="Saved"}
                 case .failure(let error):
                     if revision==self.document.revision && self.savedRevision != revision {self.status="Save failed: \(error.localizedDescription)"}
                 }
@@ -1297,7 +1297,7 @@ struct DomainWorkspace: View {
 
     private func addPageTool(labeled: Bool) -> some View {
         Button(action: newPage) {
-            ReleaseToolLabel(symbol: "plus", title: labeled ? "Add page" : nil, emphasized: true)
+            ReleaseToolLabel(symbol: "plus", title: labeled ? "Add page" : nil)
         }
         .buttonStyle(.plain)
         .grimoireTip("Add page")
@@ -1467,67 +1467,64 @@ struct DomainWorkspace: View {
 
     @State private var showingToolControls = false
 
+    // Grouped by what the action works on. Page navigation, the outline and Writing zoom
+    // live in the page menu, and Redo sits beside Undo, so none are repeated here.
     private var moreTools: some View {
         Menu {
-            Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
-            Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
-            Button("Edit calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
-            Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
-            if !returnTrail.isEmpty {
-                Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
+            Section("Page") {
+                Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+                Button("Edit calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
+                Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
+                if !returnTrail.isEmpty {
+                    Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
+                }
+                Button {
+                    closePanels()
+                    focus = true
+                } label: {
+                    Label("Page only", systemImage: "viewfinder")
+                    Text("Hold two fingers for page controls")
+                }
             }
-            Button {
-                closePanels()
-                focus = true
-            } label: {
-                Label("Page only", systemImage: "viewfinder")
-                Text("Hold two fingers for page controls")
-            }
-            Button("Previous page", systemImage: "chevron.left") { navigate(-1) }.disabled(pageIndex == 0)
-            Button("Next page", systemImage: "chevron.right") { navigate(1) }.disabled(pageIndex + 1 >= model.document.pages.count)
-            Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searching = true }
-            Divider()
-            Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
-            Button("Tool controls", systemImage: "slider.horizontal.3") { closePanels(); showingToolControls = true }
-            Button("Lasso", systemImage: "lasso") { toggleSelection(lasso: true) }
-            Button("Smudge", systemImage: "hand.draw", action: openSmudge)
-            Button("Transform", systemImage: "arrow.up.left") { toggleSelection(lasso: false) }
-            Button("Layers", systemImage: "square.on.square", action: toggleLayers)
-            Button(writingMode ? "Close writing zoom" : "Writing zoom", systemImage: "magnifyingglass",
-                   action: toggleWritingZoom)
-            Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
-            Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
-            Button("Recognize handwriting", systemImage: "text.viewfinder") { closePanels(); recognizing = true }
-            if toolMode == .write {
-                if activeWritingLayer != nil && currentLayer?.isWritingBrushLayer == true {
-                    Button("Writing brush settings", systemImage: "slider.horizontal.3") {
+            Section("Tools") {
+                Button("Tool controls", systemImage: "slider.horizontal.3") { closePanels(); showingToolControls = true }
+                Button("Layers", systemImage: "square.on.square", action: toggleLayers)
+                Button("Lasso", systemImage: "lasso") { toggleSelection(lasso: true) }
+                Button("Transform", systemImage: "arrow.up.left.and.arrow.down.right") { toggleSelection(lasso: false) }
+                Button("Smudge", systemImage: "hand.draw", action: openSmudge)
+                if toolMode == .write, activeWritingLayer != nil, currentLayer?.isWritingBrushLayer == true {
+                    Button("Writing brush settings", systemImage: "paintbrush.pointed") {
                         closePanels()
                         eraseInk = false
                         smudgeInk = false
                         showWritingBrushSettings = true
                     }
                 }
-            }
-            if eraseInk && activeEraserBrush != nil {
-                Button("Use round eraser", systemImage: "circle") {
-                    if toolMode == .write {
-                        writingEraserBrush = nil
-                        writingEraserKey = nil
-                    } else {
-                        eraserBrush = nil
-                        eraserBrushKey = nil
+                if eraseInk && activeEraserBrush != nil {
+                    Button("Use round eraser", systemImage: "circle") {
+                        if toolMode == .write {
+                            writingEraserBrush = nil
+                            writingEraserKey = nil
+                        } else {
+                            eraserBrush = nil
+                            eraserBrushKey = nil
+                        }
                     }
                 }
+                Button("Recognize handwriting", systemImage: "text.viewfinder") { closePanels(); recognizing = true }
             }
-            Divider()
-            ForEach(WorkspaceActionsSection.allCases) { section in
-                Button(section.rawValue, systemImage: section.symbol) { openActions(section) }
+            Section("Notebook") {
+                Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searching = true }
+                Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
+                Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
+            }
+            Section("Panels") {
+                ForEach(WorkspaceActionsSection.allCases) { section in
+                    Button(section.rawValue, systemImage: section.symbol) { openActions(section) }
+                }
             }
         } label: {
-            VStack(spacing: 1) {
-                Image(systemName: "ellipsis.circle").font(.system(size: 18, weight: .medium))
-                Text("More").font(.caption2).fixedSize()
-            }.frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            ReleaseToolLabel(symbol: "ellipsis.circle")
         }.grimoireTip("More")
     }
 
@@ -1586,9 +1583,10 @@ struct DomainWorkspace: View {
                 tool("books.vertical", "Library", action: openLibrary)
                 HStack(spacing: 0) { inkingTool(labeled: false); nibTool }
                 eraserTool
-                workspaceUndoTool
                 colorsTool
                 if guidesPinned { guidesButton(labeled: false) }
+                workspaceUndoTool
+                workspaceRedoTool
                 workspacePagesMenu
                 addPageTool(labeled: false)
                 AnyView(moreTools)
@@ -1606,13 +1604,21 @@ struct DomainWorkspace: View {
                 if showsTitle { notebookSwitcher }
             }
             Spacer(minLength: showsTitle ? 12 : 4)
-            HStack(spacing: 0) {
-                inkingTool(labeled: showsPageArrows)
-                nibTool
-                eraserTool
-                workspaceUndoTool
-                colorsTool
-                if guidesPinned { guidesButton(labeled: false) }
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
+                // The drawing tools share one well, set apart from undo and redo.
+                HStack(spacing: 0) {
+                    inkingTool(labeled: showsPageArrows)
+                    nibTool
+                    eraserTool
+                    colorsTool
+                    if guidesPinned { guidesButton(labeled: false) }
+                }
+                .padding(.horizontal, 2)
+                .background(ReleaseAppearance.tile.opacity(0.7), in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius + 2))
+                HStack(spacing: 0) {
+                    workspaceUndoTool
+                    workspaceRedoTool
+                }
             }.fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: 0) {
@@ -1634,6 +1640,10 @@ struct DomainWorkspace: View {
         tool("arrow.uturn.backward", "Undo") { model.undo() }.disabled(!model.history.canUndo)
     }
 
+    private var workspaceRedoTool: some View {
+        tool("arrow.uturn.forward", "Redo") { model.redo() }.disabled(!model.history.canRedo)
+    }
+
     private var workspacePagesMenu: some View {
         Menu {
             Button("Previous page", systemImage: "chevron.left") { navigate(-1) }.disabled(pageIndex == 0)
@@ -1653,9 +1663,12 @@ struct DomainWorkspace: View {
                 Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
             }
         } label: {
-            Text("\(pageIndex + 1)/\(model.document.pages.count)")
-                .font(.caption.monospacedDigit())
+            Text("\(pageIndex + 1) / \(model.document.pages.count)")
+                .font(.subheadline.monospacedDigit().weight(.medium))
+                .foregroundStyle(Color.primary)
+                .padding(.horizontal, 6)
                 .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .accessibilityLabel("Pages")
         .accessibilityValue("Page \(pageIndex + 1) of \(model.document.pages.count)")
@@ -2142,22 +2155,44 @@ struct DomainWorkspace: View {
     private var workspaceToolControlsSheet: some View {
         NavigationStack {
             Form {
-                Slider(value: sizeFraction, in: 0...1, onEditingChanged: commitToolSize) {
-                    Text("Size")
-                }
-                .accessibilityValue("\(toolSize.formatted(.number.precision(.fractionLength(0...2)))) points")
-                Slider(value: toolOpacityBinding, in: 0.01...1) {
-                    Text(smudgeInk ? "Strength" : "Opacity")
-                }
-                Toggle("Show painting controls on canvas", isOn: $showSidebar)
-                if showSidebar {
-                    Picker("Painting controls side", selection: $rightControls) {
-                        Text("Left").tag(false)
-                        Text("Right").tag(true)
+                // Sliders in a Form hide their labels, so each gets a visible name and value.
+                Section("Stroke") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabeledContent("Size") {
+                            Text("\(toolSize.formatted(.number.precision(.fractionLength(0...1)))) pt")
+                                .monospacedDigit()
+                        }
+                        Slider(value: sizeFraction, in: 0...1, onEditingChanged: commitToolSize) {
+                            Text("Size")
+                        }
+                        .accessibilityValue("\(toolSize.formatted(.number.precision(.fractionLength(0...2)))) points")
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityHint("Choose the side that suits your drawing hand.")
+                    VStack(alignment: .leading, spacing: 6) {
+                        LabeledContent(smudgeInk ? "Strength" : "Opacity") {
+                            Text("\(Int((toolOpacity * 100).rounded()))%").monospacedDigit()
+                        }
+                        Slider(value: toolOpacityBinding, in: 0.01...1) {
+                            Text(smudgeInk ? "Strength" : "Opacity")
+                        }
+                    }
                 }
+                .listRowBackground(ReleaseAppearance.panel)
+                Section {
+                    Toggle("Show painting controls on canvas", isOn: $showSidebar)
+                    if showSidebar {
+                        Picker("Painting controls side", selection: $rightControls) {
+                            Text("Left").tag(false)
+                            Text("Right").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityHint("Choose the side that suits your drawing hand.")
+                    }
+                } header: {
+                    Text("Painting controls")
+                } footer: {
+                    Text("A size and opacity rail beside the page while painting.")
+                }
+                .listRowBackground(ReleaseAppearance.panel)
                 if let brush = toolBrush {
                     Section("Brush") {
                         HStack(spacing: 12) {
@@ -2176,9 +2211,12 @@ struct DomainWorkspace: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .grimoireSheetSurface()
+            .tint(ReleaseAppearance.accent)
             .navigationTitle("Tool controls")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showingToolControls = false } }
+            .toolbar { Button("Done") { showingToolControls = false }.fontWeight(.semibold) }
         }
         .presentationDetents([.medium, .large])
     }
