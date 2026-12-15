@@ -749,6 +749,73 @@ do {
     print("PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom")
 }
 do {
+    var book = DomainDocument(); book.title = "Herbal"
+    book.pages = (0..<5).map { index in var page = DomainPage(); page.name = "Leaf \(index)"; return page }
+    func at(_ index: Int) -> PageAddress { PageAddress(notebookID: book.id, pageID: book.pages[index].id) }
+    book.pages[0].links = [at(1), PageAddress(notebookID: UUID(), pageID: UUID())]
+    book.pages[1].links = [at(2)]
+    book.pages[3].links = [at(2)]
+    let graph = KnowledgeGraph([book])
+    let one = GraphNeighborhood.around(at(0), in: graph, depth: 1)
+    precondition(one.nodes.map(\.address) == [at(0), at(1)] && one.edges == [.init(a: 0, b: 1)] && one.hidden == 0)
+    let two = GraphNeighborhood.around(at(0), in: graph, depth: 2)
+    precondition(two.nodes.map(\.address) == [at(0), at(1), at(2)] && two.nodes.map(\.depth) == [0, 1, 2] && two.edges.count == 2)
+    let library = GraphNeighborhood.around(at(0), in: graph, depth: nil)
+    precondition(library.nodes.count == 4 && !library.nodes.contains { $0.address == at(4) } && library.nodes[0].address == at(0))
+    precondition(library.nodes.first { $0.address == at(2) }?.degree == 2 && library.edges.count == 3)
+    let capped = GraphNeighborhood.around(at(0), in: graph, depth: nil, limit: 2)
+    precondition(capped.nodes.count == 2 && capped.hidden == 2 && capped.nodes[0].address == at(0))
+    let lonely = GraphNeighborhood.around(at(4), in: graph, depth: 1)
+    precondition(lonely.nodes.map(\.address) == [at(4)] && lonely.edges.isEmpty)
+    let layout = ForceLayout.positions(count: library.nodes.count, edges: library.edges)
+    precondition(layout == ForceLayout.positions(count: library.nodes.count, edges: library.edges))
+    precondition(layout[0] == ForceLayout.Point(x: 0, y: 0) && layout.allSatisfy { abs($0.x) <= 1.0001 && abs($0.y) <= 1.0001 && $0.x.isFinite && $0.y.isFinite })
+    func gap(_ a: Int, _ b: Int) -> Double { let dx = layout[a].x - layout[b].x, dy = layout[a].y - layout[b].y; return sqrt(dx * dx + dy * dy) }
+    let index = Dictionary(uniqueKeysWithValues: library.nodes.enumerated().map { ($0.element.address, $0.offset) })
+    precondition(gap(index[at(0)]!, index[at(1)]!) < gap(index[at(0)]!, index[at(3)]!))
+    precondition(ForceLayout.positions(count: 0, edges: []).isEmpty && ForceLayout.positions(count: 1, edges: []) == [ForceLayout.Point(x: 0, y: 0)])
+    let free = ForceLayout.positions(count: 6, edges: [], pinFirst: false)
+    precondition(free.count == 6 && free.allSatisfy { abs($0.x) <= 1.0001 && abs($0.y) <= 1.0001 })
+    print("PASS: graph neighbourhood depth, library view, limits and deterministic force layout")
+}
+do {
+    let fm = FileManager.default, base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? fm.removeItem(at: base) }
+    let package = DomainPackage(root: base.appendingPathComponent("a.grimoire"))
+    var doc = DomainDocument(); doc.title = "Herbal"; doc.pages[0].tags = ["botany", "ink"]
+    var second = DomainPage(); second.tags = ["ink", "gold"]; doc.pages.append(second)
+    try package.save(doc)
+    let firstLoad = try package.load(); precondition(firstLoad == doc && PackageCache.shared.cachedDocumentCount >= 1)
+    PackageCache.shared.forget(package.root)
+    let summary = try package.summary()
+    precondition(summary == NotebookSummary(doc) && summary.pageCount == 2 && summary.tags == ["botany", "gold", "ink"] && !summary.hasCustomCover)
+    let outline = try package.knowledgePages()
+    precondition(outline == KnowledgeGraph([doc]).pages)
+    let firstPage = try package.firstPage(), noCover = try package.coverImage()
+    precondition(firstPage == doc.pages[0] && noCover == nil)
+    let cachedLoad = try package.load(), cachedSummary = try package.summary()
+    precondition(cachedLoad == doc && cachedSummary == summary)
+    // A newer save replaces what is remembered; an older manifest put back is read from disk.
+    let committed = try Data(contentsOf: package.root.appendingPathComponent("manifest.json"))
+    doc.revision = 1; doc.title = "Herbarium"; doc.coverImage = Data([1, 2, 3]); try package.save(doc)
+    let saved = try package.load(), savedSummary = try package.summary(), savedCover = try package.coverImage()
+    precondition(saved == doc && savedSummary.title == "Herbarium" && savedSummary.hasCustomCover && savedCover == Data([1, 2, 3]))
+    PackageCache.shared.forget(package.root)
+    let diskCover = try package.coverImage(), diskSummary = try package.summary()
+    precondition(diskCover == Data([1, 2, 3]) && diskSummary.hasCustomCover && diskSummary.title == "Herbarium")
+    try committed.write(to: package.root.appendingPathComponent("manifest.json"), options: .atomic)
+    let reverted = try package.load()
+    let revertedSummary = try package.summary()
+    precondition(reverted.revision == 0 && reverted.title == "Herbal" && revertedSummary.title == "Herbal")
+    // Only a few whole notebooks stay in memory.
+    for index in 0..<(PackageCache.documentLimit + 3) {
+        let other = DomainPackage(root: base.appendingPathComponent("n\(index).grimoire"))
+        try other.save(DomainDocument()); _ = try other.load()
+    }
+    precondition(PackageCache.shared.cachedDocumentCount <= PackageCache.documentLimit)
+    print("PASS: package cache follows the manifest, Library summaries skip artwork, and memory stays bounded")
+}
+do {
     var print600 = DomainPage(); print600.printDPI = 600
     let full = print600.rasterPixels!
     precondition(full == PagePixels(width:4961,height:7016) && RasterLimits.allows(full))

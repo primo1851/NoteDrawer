@@ -90,7 +90,7 @@ enum HoverHelp {
         "Two-page spread": "View facing pages side by side.", "Writing zoom": "Open the magnified handwriting window.",
         "Page overview": "Open the grid of page thumbnails.", "Hide page thumbnails": "Hide the left page navigation rail.",
         "Show page thumbnails": "Show the left page navigation rail.", "Recognize handwriting": "Recognize handwriting on the current page.",
-        "Connections and tags": "Manage links, tags and the local knowledge graph.", "Reusable assets": "Browse and insert saved symbols and illustrations.",
+        "Connections and tags": "Manage links, tags and the graph of linked pages.", "Reusable assets": "Browse and insert saved symbols and illustrations.",
         "Menu opacity": "Adjust floating panel backgrounds without fading their controls."
     ]
 }

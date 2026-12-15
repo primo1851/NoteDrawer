@@ -207,7 +207,12 @@ import UniformTypeIdentifiers
         } catch { status = error.localizedDescription }
     }
 
-    func title(_ id:UUID)->String{tabTitles[id] ?? (try? package(id).load().title) ?? id.uuidString}
+    func title(_ id:UUID)->String{tabTitles[id] ?? openDocument(id)?.title ?? (try? package(id).summary().title) ?? id.uuidString}
+    /// A notebook already in memory (the current one or an open tab), without touching disk.
+    func openDocument(_ id: UUID) -> DomainDocument? {
+        if id == document.id { return document }
+        return sessions[id]?.document
+    }
     func snapshot(_ id: UUID) -> DomainDocument? {
         if id == document.id { return document }
         return sessions[id]?.document ?? (try? package(id).load())

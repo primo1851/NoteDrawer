@@ -96,11 +96,13 @@ struct ReleaseLayerThumbnail: View {
             .task(id:layer) { await refresh() }
     }
     @MainActor private func refresh() async {
-        do {if image != nil {try await Task.sleep(nanoseconds:900_000_000)};while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:250_000_000)};try Task.checkCancellation()} catch {return}
         guard layer.payload != nil || layer.kind == .geometry || layer.kind == .group else{image=nil;return}
         var copy=page;var item=layer;item.visible=true;item.opacity=1;item.clippedToBelow=nil;item.blendMode=nil
         copy.layers=[item];copy.paperStyle="Blank";copy.paperBackground=nil;copy.pdfBackground=nil;copy.referenceImage=nil
-        image=ProofExport.thumbnail(copy,maxDimension:112)
+        // Layers that did not change keep their thumbnail when the panel reopens.
+        if let hit=PageThumbnailCache.cached(copy,maxDimension:112,variant:layer.id.uuidString) {image=hit;return}
+        do {if image != nil {try await Task.sleep(nanoseconds:900_000_000)};while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:250_000_000)};try Task.checkCancellation()} catch {return}
+        image=PageThumbnailCache.image(copy,maxDimension:112,variant:layer.id.uuidString)
     }
 }
 

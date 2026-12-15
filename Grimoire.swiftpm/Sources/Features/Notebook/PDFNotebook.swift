@@ -73,11 +73,13 @@ struct PagePreview23: View {
             .task(id:page) { await refresh() }.onDisappear{thumbnail=nil}
     }
     @MainActor private func refresh() async {
+        // Unchanged pages show at once when a panel reopens or scrolls back.
+        if let hit = PageThumbnailCache.cached(page, maxDimension: maxDimension) { thumbnail = hit; return }
         do {
             if thumbnail != nil {try await Task.sleep(nanoseconds:900_000_000)}
             while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:250_000_000)}
             try Task.checkCancellation()
-            thumbnail=ProofExport.thumbnail(page,maxDimension:maxDimension)
+            thumbnail=PageThumbnailCache.image(page,maxDimension:maxDimension)
         } catch { return }
     }
 }

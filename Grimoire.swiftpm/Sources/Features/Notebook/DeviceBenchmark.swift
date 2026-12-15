@@ -90,6 +90,8 @@ import UIKit
             }
             for run in 0..<Self.runs {
                 try await step("\(size) pages: opening, run \(run + 1)", done, of: steps)
+                // Opening measures reading from storage, so nothing may come from memory.
+                PackageCache.shared.forget(package.root)
                 started = Date()
                 let opened = try package.load()
                 open.append(Date().timeIntervalSince(started) * 1_000)

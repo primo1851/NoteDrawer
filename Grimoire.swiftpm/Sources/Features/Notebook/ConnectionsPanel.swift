@@ -31,10 +31,18 @@ import UIKit
         }
     }
     private func reloadLibrary() {
-        otherPages = model.books.filter { $0 != model.document.id }.flatMap { id in
-            model.snapshot(id).map { KnowledgeGraph([$0]).pages } ?? []
-        }
         trashed = Set(((try? NotebookTrash(notebooks: model.root).titles()) ?? [:]).keys)
+        let ids = model.books.filter { $0 != model.document.id }
+        let open = ids.compactMap { model.openDocument($0) }.flatMap { KnowledgeGraph([$0]).pages }
+        let closed = ids.filter { model.openDocument($0) == nil }.map { model.package($0) }
+        otherPages = open
+        // Other notebooks' titles and links are read off the main thread, without artwork.
+        Task {
+            let read = await Task.detached(priority: .userInitiated) { () -> [KnowledgePage] in
+                closed.flatMap { (try? $0.knowledgePages()) ?? [] }
+            }.value
+            otherPages = open + read
+        }
     }
     // MARK: Link cards
 
@@ -51,7 +59,7 @@ import UIKit
 
     private func loadThumbnail(_ target: PageAddress) {
         guard thumbnails[target] == nil, let source = domainPage(target),
-              let image = ProofExport.thumbnail(source, maxDimension: 160) else { return }
+              let image = PageThumbnailCache.image(source, maxDimension: 160) else { return }
         thumbnails[target] = image
     }
 
@@ -265,8 +273,8 @@ import UIKit
             if category=="Tags" { Section("Tags") { TextField("Tags separated by commas",text:$tagText);Button("Save tags"){edit{$0.tags=KnowledgeGraph.tags(tagText)};tagText=(page?.tags ?? []).joined(separator:", ")};Text((page?.tags ?? []).map{"#"+$0}.joined(separator:"  ")).foregroundStyle(.secondary) }
             };if category=="Links" { linksSections
             };if category=="Graph" {
-                Section("Local knowledge graph") {
-                    KnowledgeGraphView(center:graph.resolve(address)?.title ?? "Page",neighbors:graph.neighbors(address),onOpen:open)
+                Section("Graph") {
+                    KnowledgeGraphView(graph: graph, center: address, onOpen: open)
                 }
                 let outgoingObjects = page?.objectLinks ?? []
                 let incomingObjects = graph.pages.flatMap { node in node.objectLinks.filter { $0.page == address } }
@@ -290,27 +298,240 @@ import UIKit
     }
 }
 
-private struct KnowledgeGraphView: View {
-    let center:String
-    let neighbors:[KnowledgePage]
-    let onOpen:(PageAddress)->Void
-    var body:some View {
-        let nodes=Array(neighbors.prefix(10))
-        return VStack { GeometryReader{g in
-            let c=CGPoint(x:g.size.width/2,y:g.size.height/2)
-            let radius=max(20,min(g.size.width,g.size.height)/2-42)
-            ZStack {
-                Path{path in for i in nodes.indices {let a=Double(i)*2*Double.pi/Double(max(1,nodes.count)) - Double.pi/2;path.move(to:c);path.addLine(to:CGPoint(x:c.x+radius*CGFloat(cos(a)),y:c.y+radius*CGFloat(sin(a))))}}.stroke(Color.secondary.opacity(0.6),lineWidth:1)
-                Text(center).font(.caption.bold()).lineLimit(2).padding(8).background(ReleaseAppearance.selection,in:RoundedRectangle(cornerRadius:8)).frame(maxWidth:100).position(c)
-                ForEach(Array(nodes.enumerated()),id:\.element.id){entry in
-                    let a=Double(entry.offset)*2*Double.pi/Double(max(1,nodes.count)) - Double.pi/2
-                    Button{onOpen(entry.element.address)}label:{Text(entry.element.title).font(.caption2).lineLimit(2).frame(minWidth: 74, maxWidth: 74, minHeight: 44)
-                        .padding(.horizontal, 4).background(ReleaseAppearance.panel, in: Capsule())
-                        .overlay(Capsule().strokeBorder(ReleaseAppearance.border))}.buttonStyle(.plain).position(x:c.x+radius*CGFloat(cos(a)),y:c.y+radius*CGFloat(sin(a)))
+/// Pages as dots and links as lines, laid out so linked pages sit together. Shows the
+/// page's direct links, two steps out, or every linked page in the library.
+@MainActor private struct KnowledgeGraphView: View {
+    let graph: KnowledgeGraph
+    let center: PageAddress
+    let onOpen: (PageAddress) -> Void
+    @AppStorage("grimoire.graph.scope") private var scope = 1
+    @State private var focus: PageAddress?
+    @State private var search = ""
+    @State private var selected: PageAddress?
+    @State private var laidOut = GraphNeighborhood()
+    @State private var positions: [ForceLayout.Point] = []
+    @State private var zoom: CGFloat = 1
+    @State private var settledZoom: CGFloat = 1
+    @State private var offset: CGSize = .zero
+    @State private var settledOffset: CGSize = .zero
+
+    private static let palette: [Color] = [
+        Color(red: 0.36, green: 0.55, blue: 0.80), Color(red: 0.80, green: 0.47, blue: 0.33),
+        Color(red: 0.42, green: 0.66, blue: 0.45), Color(red: 0.70, green: 0.45, blue: 0.72),
+        Color(red: 0.78, green: 0.64, blue: 0.30), Color(red: 0.38, green: 0.66, blue: 0.70)
+    ]
+
+    private var origin: PageAddress { focus ?? center }
+    private var neighborhood: GraphNeighborhood {
+        GraphNeighborhood.around(origin, in: graph, depth: scope == 0 ? nil : scope, limit: scope == 0 ? 150 : 80)
+    }
+
+    var body: some View {
+        let hood = neighborhood
+        let notebooks = Array(Set(hood.nodes.map(\.notebook))).sorted()
+        return VStack(alignment: .leading, spacing: 10) {
+            Picker("Show", selection: $scope) {
+                Text("Linked").tag(1)
+                Text("Two steps").tag(2)
+                Text("All pages").tag(0)
+            }
+            .pickerStyle(.segmented)
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Highlight pages", text: $search).textInputAutocapitalization(.never)
+                if focus != nil {
+                    Button("Back to this page") { focus = nil; selected = nil; resetView() }
+                        .font(.caption).buttonStyle(.borderless)
                 }
             }
-        }.frame(height: 300)
-            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 12));if neighbors.count>10 {Text("Showing 10 of \(neighbors.count) connected pages").font(.caption)};if neighbors.isEmpty {Text("Add a link to start connecting pages.").font(.caption)} }
+            GeometryReader { geometry in
+                canvas(hood, notebooks: notebooks, size: geometry.size)
+            }
+            .frame(height: 420)
+            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .overlay(alignment: .bottomTrailing) {
+                if zoom != 1 || offset != .zero {
+                    Button { withAnimation(.easeOut(duration: 0.2)) { resetView() } } label: {
+                        Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
+                            .frame(width: 36, height: 36).background(ReleaseAppearance.panel, in: Circle())
+                    }
+                    .buttonStyle(.plain).padding(8).grimoireTip("Fit graph")
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Graph of \(hood.nodes.count) pages and \(hood.edges.count) links")
+            .accessibilityChildren {
+                ForEach(hood.nodes) { node in
+                    Button("\(node.title), \(node.notebook), \(linkCount(node.degree))") { onOpen(node.address) }
+                }
+            }
+            if let node = hood.nodes.first(where: { $0.address == selected }) {
+                selection(node)
+            }
+            legend(notebooks, hood: hood)
+        }
+        .task(id: hood) {
+            let next = hood
+            let pin = next.nodes.first?.depth == 0
+            let points = await Task.detached(priority: .userInitiated) {
+                ForceLayout.positions(count: next.nodes.count, edges: next.edges, pinFirst: pin)
+            }.value
+            guard !Task.isCancelled else { return }
+            laidOut = next
+            positions = points
+        }
+        .onChange(of: scope) { _, _ in selected = nil; resetView() }
+    }
+
+    private func resetView() { zoom = 1; settledZoom = 1; offset = .zero; settledOffset = .zero }
+    private func linkCount(_ count: Int) -> String { count == 1 ? "1 link" : "\(count) links" }
+
+    private func notebookColor(_ notebook: String, in notebooks: [String]) -> Color {
+        Self.palette[(notebooks.firstIndex(of: notebook) ?? 0) % Self.palette.count]
+    }
+
+    private func matches(_ node: GraphNeighborhood.Node) -> Bool {
+        let words = search.split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return false }
+        let text = node.title + " " + node.notebook + " " + node.tags.joined(separator: " ")
+        return words.allSatisfy { text.localizedCaseInsensitiveContains($0) }
+    }
+
+    private func screen(_ point: ForceLayout.Point, size: CGSize) -> CGPoint {
+        let radius = max(40, min(size.width, size.height) / 2 - 40) * zoom
+        return CGPoint(x: size.width / 2 + CGFloat(point.x) * radius + offset.width,
+                       y: size.height / 2 + CGFloat(point.y) * radius + offset.height)
+    }
+
+    private func nodeRadius(_ node: GraphNeighborhood.Node) -> CGFloat {
+        node.depth == 0 ? 11 : 5 + min(7, CGFloat(node.degree) * 1.2)
+    }
+
+    private func canvas(_ hood: GraphNeighborhood, notebooks: [String], size: CGSize) -> some View {
+        // Draw only a layout that belongs to the pages shown; a new one is computed off the main thread.
+        let ready = laidOut == hood && positions.count == hood.nodes.count
+        let nodes = ready ? hood.nodes : []
+        let points = ready ? positions.map { screen($0, size: size) } : []
+        let selectedIndex = nodes.firstIndex { $0.address == selected }
+        var neighbors = Set<Int>()
+        if let selectedIndex {
+            neighbors.insert(selectedIndex)
+            for edge in hood.edges where edge.a == selectedIndex || edge.b == selectedIndex { neighbors.insert(edge.a); neighbors.insert(edge.b) }
+        }
+        let related = neighbors
+        let searching = !search.trimmingCharacters(in: .whitespaces).isEmpty
+        let highlighted = Set(nodes.indices.filter { matches(nodes[$0]) })
+        let focusing = selectedIndex != nil || searching
+        let showAllLabels = nodes.count <= 14 || zoom >= 1.6
+        // Worked out here so the drawing closure only reads plain values.
+        let fills = nodes.map { $0.depth == 0 ? ReleaseAppearance.accent : notebookColor($0.notebook, in: notebooks) }
+        let radii = nodes.map { nodeRadius($0) }
+        return Canvas { context, _ in
+            for edge in hood.edges where edge.a < points.count && edge.b < points.count {
+                var line = Path(); line.move(to: points[edge.a]); line.addLine(to: points[edge.b])
+                let strong = related.contains(edge.a) && related.contains(edge.b) && selectedIndex != nil
+                let dim = focusing && !strong
+                context.stroke(line, with: .color(strong ? ReleaseAppearance.accent : Color.secondary.opacity(dim ? 0.15 : 0.45)),
+                               lineWidth: strong ? 1.8 : 1)
+            }
+            for (index, node) in nodes.enumerated() {
+                let radius = radii[index]
+                let point = points[index]
+                let rect = CGRect(x: point.x - radius, y: point.y - radius, width: radius * 2, height: radius * 2)
+                let emphasized = related.contains(index) || highlighted.contains(index) || node.depth == 0
+                let dim = focusing && !emphasized
+                context.fill(Path(ellipseIn: rect), with: .color(fills[index].opacity(dim ? 0.25 : 1)))
+                if index == selectedIndex || highlighted.contains(index) {
+                    context.stroke(Path(ellipseIn: rect.insetBy(dx: -3, dy: -3)), with: .color(ReleaseAppearance.accent), lineWidth: 2)
+                }
+                if showAllLabels || emphasized {
+                    let label = Text(node.title).font(node.depth == 0 ? .caption.bold() : .caption2)
+                        .foregroundColor(dim ? .secondary : .primary)
+                    context.draw(label, at: CGPoint(x: point.x, y: point.y + radius + 8), anchor: .top)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .gesture(
+            MagnificationGesture()
+                .onChanged { value in zoom = min(4, max(0.5, settledZoom * value)) }
+                .onEnded { _ in settledZoom = zoom }
+                .simultaneously(with: DragGesture(minimumDistance: 6)
+                    .onChanged { value in
+                        offset = CGSize(width: settledOffset.width + value.translation.width,
+                                        height: settledOffset.height + value.translation.height)
+                    }
+                    .onEnded { _ in settledOffset = offset })
+        )
+        .onTapGesture { location in
+            let hit = points.indices.min { lhs, rhs in
+                hypot(points[lhs].x - location.x, points[lhs].y - location.y) < hypot(points[rhs].x - location.x, points[rhs].y - location.y)
+            }
+            if let hit, hypot(points[hit].x - location.x, points[hit].y - location.y) <= max(22, nodeRadius(nodes[hit]) + 8) {
+                selected = nodes[hit].address == selected ? nil : nodes[hit].address
+                Haptics.selection()
+            } else {
+                selected = nil
+            }
+        }
+        .overlay {
+            if !ready {
+                ProgressView()
+            } else if hood.nodes.count <= 1 {
+                VStack(spacing: 6) {
+                    Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).foregroundStyle(.secondary)
+                    Text(scope == 0 ? "No linked pages yet" : "This page has no links yet").font(.subheadline.weight(.semibold))
+                    Text("Add a link from the Links tab, or link a page that mentions this one.")
+                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .padding(24).allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func selection(_ node: GraphNeighborhood.Node) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(node.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(node.notebook) · \(linkCount(node.degree))").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if node.address != origin {
+                Button("Center") { focus = node.address == center ? nil : node.address; resetView() }
+                    .buttonStyle(.bordered).grimoireTip("Show the links around this page")
+            }
+            if node.address != center {
+                Button("Open") { onOpen(node.address) }.grimoirePrimaryButton()
+            }
+        }
+        .padding(10)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func legend(_ notebooks: [String], hood: GraphNeighborhood) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if notebooks.count > 1 {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 12) {
+                        ForEach(notebooks, id: \.self) { notebook in
+                            HStack(spacing: 5) {
+                                Circle().fill(notebookColor(notebook, in: notebooks)).frame(width: 8, height: 8)
+                                Text(notebook).font(.caption).lineLimit(1)
+                            }
+                        }
+                    }
+                }
+            }
+            Text(footer(hood)).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func footer(_ hood: GraphNeighborhood) -> String {
+        let pages = hood.nodes.count == 1 ? "1 page" : "\(hood.nodes.count) pages"
+        let links = hood.edges.count == 1 ? "1 link" : "\(hood.edges.count) links"
+        let hidden = hood.hidden > 0 ? " · \(hood.hidden) more not shown" : ""
+        return "\(pages), \(links)\(hidden). Tap a page to see it; pinch and drag to move around."
     }
 }
 

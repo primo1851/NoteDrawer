@@ -89,6 +89,9 @@ struct DomainPackage {
         try data.write(to: destination, options: .atomic)
         guard try readRevision(document.revision) == document else { throw DomainError.invalid }
         try JSONEncoder().encode(Pointer(id: document.id, revision: document.revision)).write(to: manifest, options: .atomic)
+        if let stamp = PackageCache.stamp(manifest: manifest, revision: document.revision) {
+            PackageCache.shared.store(document, root: root, stamp: stamp)
+        }
     }
     func readRevision(_ revision: Int) throws -> DomainDocument {
         let bytes=try Data(contentsOf:revisions.appendingPathComponent("\(revision).json"))
@@ -105,10 +108,95 @@ struct DomainPackage {
         try doc.validate(); guard doc.revision == revision else { throw DomainError.invalid }; return doc
     }
     func load() throws -> DomainDocument {
+        let pointer = try currentPointer()
+        let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision)
+        if let stamp, let cached = PackageCache.shared.document(root, stamp: stamp), cached.id == pointer.id { return cached }
+        let doc = try readRevision(pointer.revision)
+        guard doc.id == pointer.id else { throw DomainError.invalid }
+        if let stamp { PackageCache.shared.store(doc, root: root, stamp: stamp) }
+        return doc
+    }
+    private func currentPointer() throws -> Pointer {
         let pointer = try JSONDecoder().decode(Pointer.self, from: Data(contentsOf: manifest))
         guard pointer.schemaVersion == 2 else { throw DomainError.invalid }
-        let doc = try readRevision(pointer.revision)
-        guard doc.id == pointer.id else { throw DomainError.invalid }; return doc
+        return pointer
+    }
+    private struct PageTags: Decodable { var tags: [String]? }
+
+    /// Title, page count, tags and cover state, reading page files only for their tags.
+    func summary() throws -> NotebookSummary {
+        let pointer = try currentPointer()
+        let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision)
+        if let stamp {
+            if let cached = PackageCache.shared.summary(root, stamp: stamp), cached.id == pointer.id { return cached }
+            if let document = PackageCache.shared.document(root, stamp: stamp), document.id == pointer.id {
+                let summary = NotebookSummary(document)
+                PackageCache.shared.store(summary, root: root, stamp: stamp)
+                return summary
+            }
+        }
+        let summary: NotebookSummary
+        if let entry = index(pointer.revision) {
+            guard entry.metadata.id == pointer.id, entry.metadata.revision == pointer.revision else { throw DomainError.invalid }
+            let tags = try entry.pageReferences.flatMap { ref in
+                try JSONDecoder().decode(PageTags.self, from: Data(contentsOf: pageURL(ref.file))).tags ?? []
+            }
+            summary = NotebookSummary(id: pointer.id, revision: pointer.revision, title: entry.metadata.title,
+                                      pageCount: entry.pageReferences.count, tags: tags,
+                                      hasCustomCover: entry.metadata.coverAssetID != nil || entry.metadata.coverImage != nil)
+        } else {
+            summary = NotebookSummary(try load())
+        }
+        if let stamp { PackageCache.shared.store(summary, root: root, stamp: stamp) }
+        return summary
+    }
+
+    /// The first page alone, with its PDF background, for covers and previews.
+    func firstPage() throws -> DomainPage? {
+        let pointer = try currentPointer()
+        if let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision),
+           let document = PackageCache.shared.document(root, stamp: stamp), document.id == pointer.id {
+            return document.pages.first
+        }
+        guard let entry = index(pointer.revision) else { return try load().pages.first }
+        guard let ref = entry.pageReferences.first else { return nil }
+        var page = try JSONDecoder().decode(DomainPage.self, from: Data(contentsOf: pageURL(ref.file)))
+        guard page.id == ref.id else { throw DomainError.invalid }
+        if let id = page.pdfAssetID {
+            page.pdfBackground = try Data(contentsOf: asset(id), options: .mappedIfSafe)
+            page.pdfAssetID = nil
+        }
+        return page
+    }
+
+    private struct PageOutline: Decodable {
+        var id: UUID; var name: String?; var tags: [String]?
+        var links: [PageAddress]?; var objectLinks: [NotebookObjectLink]?
+    }
+    /// Titles, tags and links of every page for search and the graph, without artwork.
+    func knowledgePages() throws -> [KnowledgePage] {
+        let pointer = try currentPointer()
+        if let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision),
+           let document = PackageCache.shared.document(root, stamp: stamp), document.id == pointer.id {
+            return KnowledgeGraph([document]).pages
+        }
+        guard let entry = index(pointer.revision) else { return KnowledgeGraph([try load()]).pages }
+        guard entry.metadata.id == pointer.id else { throw DomainError.invalid }
+        return try entry.pageReferences.map { ref in
+            let page = try JSONDecoder().decode(PageOutline.self, from: Data(contentsOf: pageURL(ref.file)))
+            guard page.id == ref.id else { throw DomainError.invalid }
+            return KnowledgePage(address: PageAddress(notebookID: pointer.id, pageID: page.id), notebook: entry.metadata.title,
+                                 title: page.name ?? "Page", tags: page.tags ?? [], links: page.links ?? [],
+                                 objectLinks: page.objectLinks ?? [])
+        }
+    }
+
+    /// The chosen cover image, if any, without reading the pages.
+    func coverImage() throws -> Data? {
+        let pointer = try currentPointer()
+        guard let entry = index(pointer.revision) else { return try load().coverImage }
+        if let data = entry.metadata.coverImage { return data }
+        return try entry.metadata.coverAssetID.map { try Data(contentsOf: cover($0), options: .mappedIfSafe) }
     }
     // Explicit recovery only: an unpublished snapshot must never silently become committed.
     func recover(id: UUID) throws -> DomainDocument {

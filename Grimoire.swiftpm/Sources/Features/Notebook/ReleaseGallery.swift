@@ -162,7 +162,7 @@ import UIKit
             }.background(ReleaseAppearance.panel)
         }
         .grimoireToast($toast)
-        .task(id:model.books){reload()}.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
+        .task(id:model.books){await reload()}.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
             Button("Cancel",role:.cancel){assigning=nil}
@@ -170,7 +170,7 @@ import UIKit
         .alert("Rename notebook", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Notebook name", text: $nameDraft)
             Button("Rename") {
-                if let id = renaming { model.renameNotebook(id, to: nameDraft); reload() }
+                if let id = renaming { model.renameNotebook(id, to: nameDraft); Task { await reload() } }
                 renaming = nil
             }
             Button("Cancel", role: .cancel) { renaming = nil }
@@ -520,7 +520,25 @@ import UIKit
     }
     static func notebookCount(_ count: Int) -> String { count == 1 ? "1 notebook" : "\(count) notebooks" }
     func toggleFavorite(_ id:UUID){var set=favorites;if !set.insert(id.uuidString).inserted{set.remove(id.uuidString)};favoriteStorage=set.sorted().joined(separator:",")}
-    func reload(){entries=model.books.map{id in let doc=model.snapshot(id);return GalleryEntry(id:id,title:doc?.title ?? model.title(id),count:doc?.pages.count ?? 0,tags:Array(Set(doc?.pages.flatMap{$0.tags ?? []} ?? [])).sorted(),hasCustomCover:doc?.coverImage != nil)}}
+    /// Reads each notebook's title, page count and tags off the main thread, from the
+    /// package summary rather than every page's artwork. Open notebooks use memory.
+    func reload() async {
+        let ids = model.books
+        let open = Dictionary(ids.compactMap { id in model.openDocument(id).map { (id, NotebookSummary($0)) } },
+                              uniquingKeysWith: { first, _ in first })
+        let packages = ids.filter { open[$0] == nil }.map { ($0, model.package($0)) }
+        let read = await Task.detached(priority: .userInitiated) { () -> [UUID: NotebookSummary] in
+            var result: [UUID: NotebookSummary] = [:]
+            for (id, package) in packages { result[id] = try? package.summary() }
+            return result
+        }.value
+        guard ids == model.books else { return }
+        entries = ids.map { id in
+            let summary = open[id] ?? read[id]
+            return GalleryEntry(id: id, title: summary?.title ?? model.title(id), count: summary?.pageCount ?? 0,
+                                tags: summary?.tags ?? [], hasCustomCover: summary?.hasCustomCover ?? false)
+        }
+    }
 }
 struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool}
 
@@ -540,11 +558,27 @@ struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let
             }
             else {Image(systemName:"book.closed").font(.largeTitle).foregroundStyle(ReleaseAppearance.accent).frame(maxWidth:.infinity,maxHeight:.infinity)}
         }.task(id:id){
-            let doc = model.snapshot(id)
-            if let data = doc?.coverImage, let cover = UIImage(data: data) {
+            if let doc = model.openDocument(id) {
+                if let data = doc.coverImage, let cover = UIImage(data: data) {
+                    image = cover
+                } else if let page = doc.pages.first {
+                    image = PageThumbnailCache.image(page, maxDimension: 200)
+                }
+                return
+            }
+            // Closed notebooks: read only the cover or the first page, off the main thread.
+            let package = model.package(id)
+            let stored = await Task.detached(priority: .utility) { () -> (Data?, DomainPage?) in
+                let cover: Data? = try? package.coverImage()
+                if cover != nil { return (cover, nil) }
+                let first: DomainPage? = try? package.firstPage()
+                return (nil, first)
+            }.value
+            guard !Task.isCancelled else { return }
+            if let data = stored.0, let cover = UIImage(data: data) {
                 image = cover
-            } else if let page = doc?.pages.first {
-                image = ProofExport.thumbnail(page, maxDimension: 200)
+            } else if let page = stored.1 {
+                image = PageThumbnailCache.image(page, maxDimension: 200)
             }
         }.onDisappear{image=nil}
     }

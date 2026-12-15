@@ -8,6 +8,10 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - 600 DPI: Page settings > Resolution and the PNG export sheet now offer 600 DPI. An A4 page at 600 DPI is 4961 × 7016 pixels and US Letter is 5100 × 6600, for print-quality exports and painting. Pages can be up to 16384 pixels on a side and 36 megapixels in all (an A3 page fits at 300 DPI, which it did not before).
 - Sharper canvas: on iPads with 8 GB of memory or more (including iPad Air with M4) the page on screen can use almost three times as many pixels as before, so it stays sharp with many layers and when zoomed in. iPads with 6 GB use twice as many; others are unchanged. What you export is always full resolution.
 
+- Graph (Connections > Graph): pages are dots and links are lines, arranged so linked pages sit together, coloured by notebook, with the current page in the middle. Show this page's links, two steps out, or every linked page in the library. Tap a page to highlight its links and Open it or Center on it; type to highlight matching pages; pinch and drag to move around, and Fit graph to return.
+- Faster Library: it reads each notebook's title, page count and tags without decoding its drawings, and does so in the background, so it opens and scrolls without pausing; covers read only the cover or first page.
+- Faster panels: page, layer and link thumbnails are remembered while the page is unchanged, so the Pages and Layers panels reopen at once. Recently used notebooks stay in memory, so saving no longer re-reads the whole notebook, and Connections reads other notebooks' links without their artwork.
+
 **Please check:** set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.
 
 ## 0.2.0 (97) · December 15 update
