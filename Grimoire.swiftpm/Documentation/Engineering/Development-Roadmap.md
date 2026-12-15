@@ -52,6 +52,22 @@ barrel roll turns flat nibs. Candidates:
 - Hover to preview a link, a quote's passage or an index row before tapping.
 - Haptic confirmation on Apple Pencil Pro.
 
+Less conventional, all within what iPadOS lets apps read from Apple Pencil Pro (hover position
+and height up to about 12 mm, tilt, roll, squeeze start and end, double-tap, two haptic patterns):
+
+- Squeeze and hold as a modifier key: while held, roll is a dial (scrub undo history, brush
+  size, rotate the page or a ruler) and a flick turns pages, like riffling a notebook.
+- Hover height as a third axis: lift the Pencil to grow a magnifier or the eraser, lower it to
+  narrow; hold it flat over the page to show guides.
+- Air gestures over the page without touching: a sideways flick turns the page, a small circle
+  opens the radial menu.
+- Sigils as commands for the grimoire: draw a chosen symbol to place a component, start a
+  ritual page or open an index, with a haptic when it is recognised.
+- Haptics as feel: a tick when ink snaps to ruling, a ruler, a page edge or a guide.
+
+Not available to apps: the Pencil's motion away from the screen (it cannot act as a pointer in
+the air), Find My, and custom haptic patterns.
+
 ## Decided
 
 1. 1.0 is for the owner's own use through TestFlight.
