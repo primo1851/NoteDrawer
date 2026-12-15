@@ -17,6 +17,8 @@ struct DomainDocument: Codable, Equatable {
     var ribbonPageID: UUID? = nil
     /// PaperFinish raw value given to new pages; nil is Smooth.
     var paperFinish: String? = nil
+    /// The reflowable book this notebook holds notes on (E6).
+    var bookID: UUID? = nil
     func validate() throws {
         guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
               (coverImage?.count ?? 0) <= 2_000_000,
@@ -109,6 +111,8 @@ struct DomainLayer: Codable, Equatable, Identifiable {
     var templateText: String? = nil
     /// The template layer this one was made from, so the page can follow later template changes.
     var templateLayerID: UUID? = nil
+    /// A quote's place in a reflowable book, so it opens there.
+    var bookLink: BookLink? = nil
 }
 enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)

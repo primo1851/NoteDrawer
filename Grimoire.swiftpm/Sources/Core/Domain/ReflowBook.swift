@@ -1,0 +1,719 @@
+import Foundation
+
+/// A book converted to reflowable text (from EPUB or PDF), so the reader chooses the typography.
+/// Highlights and underlines point into the text, so they survive any change of font or size.
+
+struct BookRun: Codable, Equatable {
+    var text: String
+    var italic: Bool? = nil
+    var bold: Bool? = nil
+}
+
+struct BookBlock: Codable, Equatable {
+    enum Kind: String, Codable { case heading, paragraph, quote, image, separator }
+    var kind: Kind
+    /// 1 to 3 for headings.
+    var level: Int? = nil
+    var runs: [BookRun] = []
+    /// File name of an image in the book's images folder.
+    var image: String? = nil
+    /// The page of the original PDF this block starts on, counted from 1.
+    var sourcePage: Int? = nil
+
+    var text: String { runs.map(\.text).joined() }
+}
+
+struct BookChapter: Codable, Equatable {
+    var title: String
+    var blocks: [BookBlock]
+}
+
+/// A place in the text: chapter, block and character offset within the block's text.
+struct BookPosition: Codable, Equatable, Hashable, Comparable {
+    var chapter: Int
+    var block: Int
+    var offset: Int
+    static func < (a: BookPosition, b: BookPosition) -> Bool {
+        (a.chapter, a.block, a.offset) < (b.chapter, b.block, b.offset)
+    }
+}
+
+struct BookAnnotation: Codable, Equatable, Identifiable {
+    enum Style: String, Codable, CaseIterable { case highlight, underline }
+    var id = UUID()
+    var style: Style
+    var colorHex: String
+    var start: BookPosition
+    var end: BookPosition
+    var excerpt: String
+    var created: Date
+}
+
+/// A passage of a book, held by a quote on a notes page.
+struct BookLink: Codable, Equatable {
+    var bookID: UUID
+    var start: BookPosition
+    var end: BookPosition
+}
+
+struct BookTypography: Codable, Equatable {
+    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night }
+    var family = "New York"
+    var size = 19.0
+    var lineSpacing = 1.45
+    var margin = 48.0
+    var justified = true
+    var theme = Theme.paper
+
+    var valid: Bool {
+        !family.trimmingCharacters(in: .whitespaces).isEmpty && family.count <= 100
+            && (10...48).contains(size) && (1...2.5).contains(lineSpacing) && (0...160).contains(margin)
+    }
+}
+
+/// What changes while reading: typography, marks and where the reader stopped.
+struct BookState: Codable, Equatable {
+    static let maxAnnotations = 5000
+    var typography: BookTypography? = nil
+    var annotations: [BookAnnotation] = []
+    var position: BookPosition? = nil
+    /// Reflowed or Original layout, for books from PDF.
+    var showsOriginal: Bool? = nil
+}
+
+struct ReflowBook: Codable, Equatable, Identifiable {
+    enum Source: String, Codable { case epub, pdf }
+    static let maxBlocks = 200_000
+    var version = 1
+    var id = UUID()
+    var title: String
+    var author: String? = nil
+    var source: Source
+    var chapters: [BookChapter]
+
+    var valid: Bool {
+        version == 1 && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 300
+            && !chapters.isEmpty && chapters.reduce(0) { $0 + $1.blocks.count } <= Self.maxBlocks
+            && chapters.allSatisfy { $0.blocks.allSatisfy { ($0.level ?? 1) >= 1 && ($0.level ?? 1) <= 3 } }
+    }
+
+    func block(at p: BookPosition) -> BookBlock? {
+        guard chapters.indices.contains(p.chapter), chapters[p.chapter].blocks.indices.contains(p.block) else { return nil }
+        return chapters[p.chapter].blocks[p.block]
+    }
+
+    /// A position moved inside the book: an offset past the block's end is clamped.
+    func clamped(_ p: BookPosition) -> BookPosition? {
+        guard let block = block(at: p) else { return nil }
+        return BookPosition(chapter: p.chapter, block: p.block, offset: max(0, min(p.offset, block.text.count)))
+    }
+
+    /// The text between two positions, blocks joined by line breaks.
+    func excerpt(from start: BookPosition, to end: BookPosition) -> String {
+        guard let a = clamped(min(start, end)), let b = clamped(max(start, end)) else { return "" }
+        var parts: [String] = []
+        var p = BookPosition(chapter: a.chapter, block: a.block, offset: 0)
+        while p.chapter < chapters.count {
+            let blocks = chapters[p.chapter].blocks
+            while p.block < blocks.count {
+                let text = blocks[p.block].text
+                let from = (p.chapter == a.chapter && p.block == a.block) ? a.offset : 0
+                let to = (p.chapter == b.chapter && p.block == b.block) ? b.offset : text.count
+                if to > from {
+                    let s = text.index(text.startIndex, offsetBy: from), e = text.index(text.startIndex, offsetBy: to)
+                    parts.append(String(text[s..<e]))
+                }
+                if p.chapter == b.chapter && p.block == b.block { return parts.joined(separator: "\n") }
+                p.block += 1
+            }
+            p = BookPosition(chapter: p.chapter + 1, block: 0, offset: 0)
+        }
+        return parts.joined(separator: "\n")
+    }
+
+    /// The source page nearest before a position, for opening the original PDF there.
+    func sourcePage(at p: BookPosition) -> Int? {
+        guard chapters.indices.contains(p.chapter) else { return nil }
+        for c in stride(from: p.chapter, through: 0, by: -1) {
+            let blocks = chapters[c].blocks
+            let last = c == p.chapter ? min(p.block, blocks.count - 1) : blocks.count - 1
+            if last >= 0 { for b in stride(from: last, through: 0, by: -1) { if let page = blocks[b].sourcePage { return page } } }
+        }
+        return nil
+    }
+
+    /// The first position on or after a source page.
+    func position(forSourcePage page: Int) -> BookPosition? {
+        for (c, chapter) in chapters.enumerated() {
+            for (b, block) in chapter.blocks.enumerated() where (block.sourcePage ?? 0) >= page {
+                return BookPosition(chapter: c, block: b, offset: 0)
+            }
+        }
+        return nil
+    }
+}
+
+/// Books are stored app-wide: books/<id>/book.json, state.json, images/ and original.pdf.
+struct BookLibrary {
+    static let maxBookBytes = 80_000_000
+    static let maxImages = 3000
+    let folder: URL
+    init(folder: URL) { self.folder = folder }
+    init(notebooks: URL) { self.init(folder: notebooks.appendingPathComponent("books", isDirectory: true)) }
+
+    func directory(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString, isDirectory: true) }
+    func imageURL(_ id: UUID, _ name: String) -> URL? {
+        guard ReflowBookImages.validName(name) else { return nil }
+        return directory(id).appendingPathComponent("images", isDirectory: true).appendingPathComponent(name)
+    }
+    func originalURL(_ id: UUID) -> URL { directory(id).appendingPathComponent("original.pdf") }
+
+    func save(_ book: ReflowBook, images: [String: Data], original: Data? = nil) throws {
+        guard book.valid, images.count <= Self.maxImages, images.keys.allSatisfy(ReflowBookImages.validName) else { throw DomainError.invalid }
+        let data = try JSONEncoder().encode(book)
+        guard data.count <= Self.maxBookBytes else { throw DomainError.invalid }
+        let dir = directory(book.id)
+        let imageDir = dir.appendingPathComponent("images", isDirectory: true)
+        try FileManager.default.createDirectory(at: imageDir, withIntermediateDirectories: true)
+        for (name, bytes) in images { try bytes.write(to: imageDir.appendingPathComponent(name), options: .atomic) }
+        if let original { try original.write(to: originalURL(book.id), options: .atomic) }
+        try data.write(to: dir.appendingPathComponent("book.json"), options: .atomic)
+    }
+
+    func load(_ id: UUID) -> ReflowBook? {
+        let url = directory(id).appendingPathComponent("book.json")
+        guard let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size <= Self.maxBookBytes,
+              let data = try? Data(contentsOf: url), let book = try? JSONDecoder().decode(ReflowBook.self, from: data),
+              book.valid, book.id == id else { return nil }
+        return book
+    }
+
+    func state(_ id: UUID) -> BookState {
+        guard let data = try? Data(contentsOf: directory(id).appendingPathComponent("state.json")),
+              let state = try? JSONDecoder().decode(BookState.self, from: data) else { return BookState() }
+        return state
+    }
+
+    func saveState(_ state: BookState, for id: UUID) throws {
+        guard state.annotations.count <= BookState.maxAnnotations, state.typography?.valid != false else { throw DomainError.invalid }
+        try FileManager.default.createDirectory(at: directory(id), withIntermediateDirectories: true)
+        try JSONEncoder().encode(state).write(to: directory(id).appendingPathComponent("state.json"), options: .atomic)
+    }
+
+    func delete(_ id: UUID) throws {
+        if FileManager.default.fileExists(atPath: directory(id).path) { try FileManager.default.removeItem(at: directory(id)) }
+    }
+}
+
+enum ReflowBookImages {
+    static let extensions = ["jpg", "jpeg", "png", "gif", "webp", "heic"]
+    static func validName(_ name: String) -> Bool {
+        !name.isEmpty && name.count <= 80 && !name.contains("/") && !name.hasPrefix(".")
+            && extensions.contains((name as NSString).pathExtension.lowercased())
+    }
+}
+
+// MARK: - HTML
+
+/// A forgiving scanner for the XHTML inside EPUBs: tags, text and character references.
+enum HTMLToken: Equatable {
+    case start(String, [String: String], selfClosing: Bool)
+    case end(String)
+    case text(String)
+}
+
+enum HTMLScanner {
+    static let entities: [String: String] = [
+        "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": "\u{00A0}", "shy": "",
+        "mdash": "—", "ndash": "–", "hellip": "…", "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”",
+        "laquo": "«", "raquo": "»", "copy": "©", "reg": "®", "trade": "™", "deg": "°", "middot": "·",
+        "bull": "•", "para": "¶", "sect": "§", "times": "×", "eacute": "é", "egrave": "è", "aacute": "á",
+        "agrave": "à", "iacute": "í", "oacute": "ó", "uacute": "ú", "ccedil": "ç", "atilde": "ã", "otilde": "õ",
+        "ecirc": "ê", "ocirc": "ô", "acirc": "â", "uuml": "ü", "ouml": "ö", "auml": "ä", "ntilde": "ñ",
+        "Eacute": "É", "Aacute": "Á", "Ccedil": "Ç", "thinsp": "\u{2009}", "ensp": "\u{2002}", "emsp": "\u{2003}",
+        "zwnj": "", "zwj": ""
+    ]
+
+    static func decode(_ text: Substring) -> String {
+        guard text.contains("&") else { return String(text) }
+        var out = ""
+        var rest = text
+        while let amp = rest.firstIndex(of: "&") {
+            out += rest[..<amp]
+            let after = rest[rest.index(after: amp)...]
+            if let semi = after.prefix(12).firstIndex(of: ";") {
+                let name = after[..<semi]
+                var replacement: String?
+                if name.hasPrefix("#x") || name.hasPrefix("#X") {
+                    replacement = UInt32(name.dropFirst(2), radix: 16).flatMap { Unicode.Scalar($0) }.map { String(Character($0)) }
+                } else if name.hasPrefix("#") {
+                    replacement = UInt32(name.dropFirst()).flatMap { Unicode.Scalar($0) }.map { String(Character($0)) }
+                } else {
+                    replacement = entities[String(name)]
+                }
+                if let replacement { out += replacement; rest = after[after.index(after: semi)...]; continue }
+            }
+            out += "&"
+            rest = after
+        }
+        out += rest
+        return out
+    }
+
+    static func tokens(_ html: String) -> [HTMLToken] {
+        var out: [HTMLToken] = []
+        var rest = html[...]
+        while !rest.isEmpty {
+            guard let lt = rest.firstIndex(of: "<") else { out.append(.text(decode(rest))); break }
+            if lt > rest.startIndex { out.append(.text(decode(rest[..<lt]))) }
+            let tag = rest[lt...]
+            if tag.hasPrefix("<!--") {
+                guard let close = tag.range(of: "-->") else { break }
+                rest = tag[close.upperBound...]; continue
+            }
+            if tag.hasPrefix("<![CDATA[") {
+                guard let close = tag.range(of: "]]>") else { break }
+                out.append(.text(String(tag[tag.index(lt, offsetBy: 9)..<close.lowerBound]))); rest = tag[close.upperBound...]; continue
+            }
+            guard let gt = tag.firstIndex(of: ">") else { out.append(.text(decode(tag))); break }
+            let inner = tag[tag.index(after: lt)..<gt]
+            rest = tag[tag.index(after: gt)...]
+            if inner.hasPrefix("!") || inner.hasPrefix("?") { continue }
+            if inner.hasPrefix("/") {
+                out.append(.end(localName(inner.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines))))
+                continue
+            }
+            let selfClosing = inner.hasSuffix("/")
+            let body = selfClosing ? inner.dropLast() : inner
+            let nameEnd = body.firstIndex { $0.isWhitespace } ?? body.endIndex
+            let name = localName(String(body[..<nameEnd]))
+            out.append(.start(name, attributes(body[nameEnd...]), selfClosing: selfClosing))
+            // Script and style bodies are not text.
+            if (name == "script" || name == "style") && !selfClosing {
+                if let close = rest.range(of: "</\(name)", options: .caseInsensitive) {
+                    rest = rest[close.lowerBound...]
+                }
+            }
+        }
+        return out
+    }
+
+    private static func localName(_ name: String) -> String {
+        let lower = name.lowercased()
+        return lower.split(separator: ":").last.map(String.init) ?? lower
+    }
+
+    static func attributes(_ text: Substring) -> [String: String] {
+        var out: [String: String] = [:]
+        var rest = text
+        while true {
+            rest = rest.drop { $0.isWhitespace }
+            guard !rest.isEmpty else { break }
+            let nameEnd = rest.firstIndex { $0 == "=" || $0.isWhitespace } ?? rest.endIndex
+            let name = localName(String(rest[..<nameEnd]))
+            rest = rest[nameEnd...].drop { $0.isWhitespace }
+            guard rest.first == "=" else { if !name.isEmpty { out[name] = "" }; continue }
+            rest = rest.dropFirst().drop { $0.isWhitespace }
+            var value: Substring
+            if let quote = rest.first, quote == "\"" || quote == "'" {
+                let body = rest.dropFirst()
+                let close = body.firstIndex(of: quote) ?? body.endIndex
+                value = body[..<close]
+                rest = close < body.endIndex ? body[body.index(after: close)...] : body[close...]
+            } else {
+                let close = rest.firstIndex { $0.isWhitespace } ?? rest.endIndex
+                value = rest[..<close]; rest = rest[close...]
+            }
+            if !name.isEmpty { out[name] = decode(value) }
+        }
+        return out
+    }
+}
+
+/// Turns XHTML into book blocks. Images are reported by their source path for the caller to resolve.
+struct HTMLBlockBuilder {
+    private(set) var blocks: [BookBlock] = []
+    private var runs: [BookRun] = []
+    private var kind = BookBlock.Kind.paragraph
+    private var level: Int?
+    private var italic = 0, bold = 0, quote = 0, skip = 0, pre = 0
+    private var listPrefix: String?
+    var resolveImage: (String) -> String? = { _ in nil }
+
+    static let blockTags: Set<String> = ["p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "blockquote", "pre", "dd", "dt",
+                                         "figcaption", "section", "article", "header", "footer", "aside", "tr", "caption", "body", "ul", "ol", "table", "figure", "nav"]
+
+    mutating func add(_ tokens: [HTMLToken]) {
+        for token in tokens {
+            switch token {
+            case let .start(name, attributes, selfClosing):
+                if ["head", "script", "style", "title"].contains(name) { if !selfClosing { skip += 1 }; continue }
+                if skip > 0 { continue }
+                switch name {
+                case "br": append("\n")
+                case "hr": flush(); blocks.append(BookBlock(kind: .separator))
+                case "img", "image":
+                    let source = attributes["src"] ?? attributes["href"] ?? ""
+                    if let name = resolveImage(source) {
+                        flush()
+                        var block = BookBlock(kind: .image)
+                        block.image = name
+                        if let alt = attributes["alt"], !alt.trimmingCharacters(in: .whitespaces).isEmpty { block.runs = [BookRun(text: alt)] }
+                        blocks.append(block)
+                    }
+                case "i", "em", "cite", "var", "dfn": if !selfClosing { italic += 1 }
+                case "b", "strong": if !selfClosing { bold += 1 }
+                default:
+                    guard Self.blockTags.contains(name) else { continue }
+                    flush()
+                    if name.count == 2, name.hasPrefix("h"), let n = Int(name.dropFirst()) {
+                        kind = .heading; level = min(3, n)
+                    } else if name == "blockquote" {
+                        if !selfClosing { quote += 1 }
+                    } else if name == "pre" {
+                        if !selfClosing { pre += 1 }
+                    } else if name == "li" {
+                        listPrefix = "• "
+                    }
+                }
+            case let .end(name):
+                if ["head", "script", "style", "title"].contains(name) { skip = max(0, skip - 1); continue }
+                if skip > 0 { continue }
+                switch name {
+                case "i", "em", "cite", "var", "dfn": italic = max(0, italic - 1)
+                case "b", "strong": bold = max(0, bold - 1)
+                default:
+                    guard Self.blockTags.contains(name) else { continue }
+                    flush()
+                    if name == "blockquote" { quote = max(0, quote - 1) }
+                    if name == "pre" { pre = max(0, pre - 1) }
+                }
+            case let .text(text):
+                if skip > 0 { continue }
+                append(text)
+            }
+        }
+    }
+
+    private mutating func append(_ text: String) {
+        var t = text
+        if pre == 0 && text != "\n" {
+            // Whitespace in HTML collapses to one space.
+            var collapsed = ""
+            var space = false
+            for c in text {
+                // "\r\n" is one Character; non-breaking spaces are kept.
+                if c.unicodeScalars.allSatisfy({ $0 == " " || $0 == "\n" || $0 == "\r" || $0 == "\t" }) {
+                    if !space { collapsed.append(" ") }
+                    space = true
+                } else { collapsed.append(c); space = false }
+            }
+            t = collapsed
+        }
+        guard !t.isEmpty else { return }
+        if runs.isEmpty, let prefix = listPrefix { runs.append(BookRun(text: prefix)); listPrefix = nil }
+        let previous = runs.last?.text.last
+        if t.first == " ", previous == nil || previous == " " || previous == "\n" { t.removeFirst() }
+        guard !t.isEmpty else { return }
+        let run = BookRun(text: t, italic: italic > 0 ? true : nil, bold: bold > 0 ? true : nil)
+        if let last = runs.last, last.italic == run.italic, last.bold == run.bold {
+            runs[runs.count - 1].text += t
+        } else {
+            runs.append(run)
+        }
+    }
+
+    mutating func flush() {
+        defer { runs = []; kind = .paragraph; level = nil; listPrefix = nil }
+        // Trim the block's outer whitespace, keeping line breaks inside.
+        while let first = runs.first, first.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { runs.removeFirst() }
+        while let last = runs.last, last.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { runs.removeLast() }
+        guard !runs.isEmpty else { return }
+        runs[0].text = String(runs[0].text.drop { $0 == " " || $0 == "\u{00A0}" })
+        runs[runs.count - 1].text = String(runs[runs.count - 1].text.reversed().drop { $0 == " " || $0 == "\n" }.reversed())
+        var block = BookBlock(kind: kind == .heading ? .heading : (quote > 0 ? .quote : .paragraph), runs: runs)
+        block.level = kind == .heading ? (level ?? 1) : nil
+        blocks.append(block)
+    }
+
+    mutating func finish() -> [BookBlock] { flush(); return blocks }
+}
+
+// MARK: - EPUB
+
+enum EPUBImport {
+    enum Failure: LocalizedError {
+        case notEPUB, protected, empty
+        var errorDescription: String? {
+            switch self {
+            case .notEPUB: return "The file is not a readable EPUB."
+            case .protected: return "This EPUB is protected by DRM and cannot be opened. Import a DRM-free copy."
+            case .empty: return "The EPUB has no readable text."
+            }
+        }
+    }
+    static let maxImageBytes = 60_000_000
+
+    /// Reads an EPUB through `read`, which returns a file inside the archive by its path.
+    static func book(title fallback: String, read: @escaping (String) throws -> Data?) throws -> (book: ReflowBook, images: [String: Data]) {
+        func text(_ path: String) throws -> String? {
+            guard let data = try read(path) else { return nil }
+            return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+        }
+        guard let container = try text("META-INF/container.xml") else { throw Failure.notEPUB }
+        if let encryption = try text("META-INF/encryption.xml") {
+            // Font obfuscation is allowed; anything else means DRM.
+            let uris = HTMLScanner.tokens(encryption).compactMap { token -> String? in
+                if case let .start("cipherreference", attributes, _) = token { return attributes["uri"] }
+                return nil
+            }
+            if uris.contains(where: { uri in !["ttf", "otf", "woff", "woff2"].contains((uri as NSString).pathExtension.lowercased()) }) {
+                throw Failure.protected
+            }
+        }
+        guard let opfPath = HTMLScanner.tokens(container).lazy.compactMap({ token -> String? in
+            if case let .start("rootfile", attributes, _) = token { return attributes["full-path"] }
+            return nil
+        }).first, let opf = try text(opfPath) else { throw Failure.notEPUB }
+        let base = (opfPath as NSString).deletingLastPathComponent
+
+        var manifest: [String: (href: String, type: String)] = [:]
+        var spine: [String] = []
+        var title: String?, author: String?
+        var capture: String?
+        var captured = ""
+        for token in HTMLScanner.tokens(opf) {
+            switch token {
+            case let .start(name, attributes, selfClosing):
+                if name == "item", let id = attributes["id"], let href = attributes["href"] {
+                    manifest[id] = (resolve(href, against: base), attributes["media-type"] ?? "")
+                } else if name == "itemref", let id = attributes["idref"] {
+                    spine.append(id)
+                } else if (name == "title" && title == nil) || (name == "creator" && author == nil), !selfClosing {
+                    capture = name; captured = ""
+                }
+            case let .text(t): if capture != nil { captured += t }
+            case let .end(name):
+                if name == capture {
+                    let value = captured.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !value.isEmpty { if name == "title" { title = value } else { author = value } }
+                    capture = nil
+                }
+            }
+        }
+
+        var images: [String: Data] = [:]
+        var imageNames: [String: String] = [:]
+        var imageBytes = 0
+        var chapters: [BookChapter] = []
+        for id in spine {
+            guard let item = manifest[id], item.type.contains("html") || item.href.hasSuffix("html") || item.href.hasSuffix("htm"),
+                  let html = try text(item.href) else { continue }
+            let folder = (item.href as NSString).deletingLastPathComponent
+            var builder = HTMLBlockBuilder()
+            builder.resolveImage = { source in
+                let path = resolve(source, against: folder)
+                if let known = imageNames[path] { return known }
+                let ext = (path as NSString).pathExtension.lowercased()
+                guard ReflowBookImages.extensions.contains(ext), images.count < BookLibrary.maxImages,
+                      let data = try? read(path), imageBytes + data.count <= maxImageBytes else { return nil }
+                let name = "image\(images.count + 1).\(ext)"
+                images[name] = data; imageNames[path] = name; imageBytes += data.count
+                return name
+            }
+            builder.add(HTMLScanner.tokens(html))
+            let blocks = builder.finish()
+            guard blocks.contains(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || $0.kind == .image }) else { continue }
+            let heading = blocks.first { $0.kind == .heading }?.text
+            chapters.append(BookChapter(title: String((heading ?? "Part \(chapters.count + 1)").prefix(200)), blocks: blocks))
+        }
+        guard !chapters.isEmpty else { throw Failure.empty }
+        let book = ReflowBook(title: String((title ?? fallback).prefix(300)), author: author.map { String($0.prefix(200)) }, source: .epub, chapters: chapters)
+        guard book.valid else { throw Failure.empty }
+        return (book, images)
+    }
+
+    /// A path inside the archive from a link relative to a folder; fragments and queries dropped.
+    static func resolve(_ href: String, against folder: String) -> String {
+        var link = href
+        if let cut = link.firstIndex(where: { $0 == "#" || $0 == "?" }) { link = String(link[..<cut]) }
+        link = link.removingPercentEncoding ?? link
+        var parts = link.hasPrefix("/") ? [] : folder.split(separator: "/").map(String.init)
+        for piece in link.split(separator: "/") {
+            if piece == ".." { if !parts.isEmpty { parts.removeLast() } } else if piece != "." { parts.append(String(piece)) }
+        }
+        return parts.joined(separator: "/")
+    }
+}
+
+// MARK: - PDF reflow
+
+/// One line of text taken from a PDF page, with its look and place (points from the page's top-left).
+struct PDFTextLine: Equatable {
+    var text: String
+    var size: Double
+    var bold = false
+    var italic = false
+    var x: Double
+    var y: Double
+    var width: Double
+    var page: Int
+    var pageWidth: Double
+    var pageHeight: Double
+}
+
+/// Rebuilds paragraphs and headings from a PDF's lines, as Calibre does: running headers, footers
+/// and page numbers are dropped, lines are rejoined and words split at line ends are mended.
+enum PDFReflow {
+    static func chapters(from input: [PDFTextLine], title: String) -> [BookChapter] {
+        var lines = input.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty && $0.size > 0 }
+        guard !lines.isEmpty else { return [] }
+        let pageCount = Set(lines.map(\.page)).count
+
+        // Running heads and feet: text near the top or bottom repeated on many pages, or a bare page number.
+        func edge(_ l: PDFTextLine) -> Bool { l.y < l.pageHeight * 0.09 || l.y > l.pageHeight * 0.91 }
+        func key(_ text: String) -> String { text.lowercased().filter { !$0.isNumber && !$0.isWhitespace } }
+        var seen: [String: Set<Int>] = [:]
+        for l in lines where edge(l) { seen[key(l.text), default: []].insert(l.page) }
+        let repeatAt = max(3, Int(Double(pageCount) * 0.3))
+        lines.removeAll { l in
+            guard edge(l) else { return false }
+            let k = key(l.text)
+            return isPageNumber(l.text) || (!k.isEmpty && (seen[k]?.count ?? 0) >= repeatAt)
+        }
+        guard !lines.isEmpty else { return [] }
+
+        // Body size: the size most characters are set in.
+        var weight: [Double: Int] = [:]
+        for l in lines { weight[(l.size * 2).rounded() / 2, default: 0] += l.text.count }
+        let body = weight.max { $0.value < $1.value }?.key ?? 11
+        // Heading sizes, largest first, at most three levels.
+        let headingSizes = Array(Set(lines.filter { isHeading($0, body: body) }.map { ($0.size * 2).rounded() / 2 })).sorted(by: >).prefix(3)
+        func level(_ l: PDFTextLine) -> Int { (headingSizes.firstIndex(of: (l.size * 2).rounded() / 2) ?? 2) + 1 }
+
+        // Usual distance between body lines, and each page's left edge and line width.
+        var gaps: [Double] = []
+        for (a, b) in zip(lines, lines.dropFirst()) where a.page == b.page && abs(a.size - body) < 0.6 && abs(b.size - body) < 0.6 {
+            let gap = b.y - a.y
+            if gap > 0 && gap < body * 3 { gaps.append(gap) }
+        }
+        let lineGap = gaps.isEmpty ? body * 1.3 : gaps.sorted()[gaps.count / 2]
+        var left: [Int: Double] = [:], measure: [Int: Double] = [:]
+        for page in Set(lines.map(\.page)) {
+            let bodyLines = lines.filter { $0.page == page && abs($0.size - body) < 0.6 }
+            let xs = bodyLines.map(\.x).sorted()
+            left[page] = xs.isEmpty ? 0 : xs[xs.count / 4]
+            let widths = bodyLines.map(\.width).sorted()
+            measure[page] = widths.isEmpty ? 0 : widths[widths.count * 3 / 4]
+        }
+
+        var blocks: [BookBlock] = []
+        var current: BookBlock?
+        var previous: PDFTextLine?
+        func close() { if let c = current, !c.text.trimmingCharacters(in: .whitespaces).isEmpty { blocks.append(c) }; current = nil }
+        for line in lines {
+            let text = line.text.trimmingCharacters(in: .whitespaces)
+            let heading = isHeading(line, body: body)
+            var startsNew = current == nil
+            if let p = previous, let c = current {
+                let wasHeading = c.kind == .heading
+                if heading != wasHeading { startsNew = true }
+                else if heading { startsNew = line.page != p.page || line.y - p.y > line.size * 2 || level(line) != (c.level ?? 1) }
+                else if line.page == p.page {
+                    let gap = line.y - p.y
+                    let indented = line.x - (left[line.page] ?? 0) > body * 0.9
+                    let shortBefore = p.width < (measure[p.page] ?? 0) * 0.8 && endsSentence(p.text)
+                    startsNew = gap > lineGap * 1.6 || gap < 0 || indented || shortBefore
+                } else {
+                    // A paragraph carries over the page break unless it had ended.
+                    startsNew = endsSentence(p.text) && (p.width < (measure[p.page] ?? 0) * 0.8 || line.x - (left[line.page] ?? 0) > body * 0.9)
+                }
+            }
+            if startsNew {
+                close()
+                var block = BookBlock(kind: heading ? .heading : .paragraph)
+                block.level = heading ? level(line) : nil
+                block.sourcePage = line.page + 1
+                current = block
+            }
+            append(text, style: line, to: &current!)
+            previous = line
+        }
+        close()
+
+        // Chapters at top-level headings when there are several; otherwise every 25 pages.
+        let tops = blocks.indices.filter { blocks[$0].kind == .heading && blocks[$0].level == 1 }
+        var chapters: [BookChapter] = []
+        if tops.count >= 2 {
+            if tops[0] > 0 { chapters.append(BookChapter(title: title, blocks: Array(blocks[..<tops[0]]))) }
+            for (i, start) in tops.enumerated() {
+                let end = i + 1 < tops.count ? tops[i + 1] : blocks.count
+                chapters.append(BookChapter(title: String(blocks[start].text.prefix(200)), blocks: Array(blocks[start..<end])))
+            }
+        } else {
+            var chunk: [BookBlock] = []
+            var firstPage = blocks.first?.sourcePage ?? 1
+            for block in blocks {
+                if let page = block.sourcePage, page - firstPage >= 25, !chunk.isEmpty {
+                    chapters.append(BookChapter(title: "Pages \(firstPage)–\(page - 1)", blocks: chunk))
+                    chunk = []; firstPage = page
+                }
+                chunk.append(block)
+            }
+            if !chunk.isEmpty {
+                let last = chunk.last?.sourcePage ?? firstPage
+                chapters.append(BookChapter(title: chapters.isEmpty ? title : "Pages \(firstPage)–\(last)", blocks: chunk))
+            }
+        }
+        return chapters
+    }
+
+    static func isHeading(_ l: PDFTextLine, body: Double) -> Bool {
+        let text = l.text.trimmingCharacters(in: .whitespaces)
+        guard text.count <= 120, text.contains(where: \.isLetter) else { return false }
+        return l.size >= body * 1.18 || (l.bold && l.size >= body * 1.05)
+    }
+
+    static func isPageNumber(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        if !t.isEmpty, t.count <= 6, t.allSatisfy(\.isNumber) { return true }
+        if !t.isEmpty, t.count <= 7, t.allSatisfy({ "ivxlc".contains($0) }) { return true }
+        return t.hasPrefix("page ") && t.dropFirst(5).allSatisfy { $0.isNumber || $0 == " " || $0 == "o" || $0 == "f" }
+    }
+
+    static func endsSentence(_ text: String) -> Bool {
+        guard let last = text.trimmingCharacters(in: .whitespaces).last else { return true }
+        return ".?!:;\"”’)]…".contains(last)
+    }
+
+    private static func append(_ text: String, style: PDFTextLine, to block: inout BookBlock) {
+        var addition = text
+        var joined = block.text
+        if !joined.isEmpty {
+            // A word split at the line's end: "reflow-" + "able" is "reflowable".
+            let chars = Array(joined)
+            if chars.count >= 2, chars.last == "-", chars[chars.count - 2].isLetter, addition.first?.isLowercase == true {
+                removeLastCharacter(&block)
+                joined.removeLast()
+            } else if !joined.hasSuffix(" ") && !joined.hasSuffix("\u{2014}") {
+                addition = " " + addition
+            }
+        }
+        let run = BookRun(text: addition, italic: style.italic ? true : nil, bold: style.bold && block.kind != .heading ? true : nil)
+        if var last = block.runs.last, last.italic == run.italic, last.bold == run.bold {
+            last.text += run.text
+            block.runs[block.runs.count - 1] = last
+        } else {
+            block.runs.append(run)
+        }
+    }
+
+    private static func removeLastCharacter(_ block: inout BookBlock) {
+        while let last = block.runs.last {
+            if last.text.isEmpty { block.runs.removeLast(); continue }
+            block.runs[block.runs.count - 1].text.removeLast()
+            if block.runs[block.runs.count - 1].text.isEmpty { block.runs.removeLast() }
+            return
+        }
+    }
+}

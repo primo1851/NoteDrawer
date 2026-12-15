@@ -3254,3 +3254,119 @@ func templateUpdateTest() throws {
     print("PASS: pages follow template changes to paper, boxes and components, keeping what was written")
 }
 try templateUpdateTest()
+
+func reflowBookTest() throws {
+    // HTML: entities, attributes, comments and script bodies.
+    let tokens = HTMLScanner.tokens("<!-- c --><p class=\"a\" id=x>Caf&eacute; &amp; tea&#8212;<i>now</i><br/></p><script>if (a<b) {}</script>")
+    precondition(tokens.first == .start("p", ["class": "a", "id": "x"], selfClosing: false))
+    precondition(tokens.contains(.text("Café & tea—")) && tokens.contains(.start("br", [:], selfClosing: true)))
+    precondition(!tokens.contains { if case let .text(t) = $0 { return t.contains("a<b") }; return false }, "script is not text")
+    precondition(HTMLScanner.decode("&unknown; &#x41;") == "&unknown; A")
+
+    // EPUB: container, package, spine order, headings, emphasis, quotes, lists and images.
+    let files: [String: String] = [
+        "META-INF/container.xml": "<?xml version=\"1.0\"?><container><rootfiles><rootfile full-path=\"OEBPS/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles></container>",
+        "OEBPS/content.opf": """
+        <package><metadata><dc:title>The Silent Hours</dc:title><dc:creator>A. Writer</dc:creator></metadata>
+        <manifest><item id="c2" href="text/two.xhtml" media-type="application/xhtml+xml"/>
+        <item id="c1" href="text/one%20a.xhtml" media-type="application/xhtml+xml"/>
+        <item id="css" href="style.css" media-type="text/css"/></manifest>
+        <spine><itemref idref="c1"/><itemref idref="css"/><itemref idref="c2"/></spine></package>
+        """,
+        "OEBPS/text/one a.xhtml": """
+        <html><head><title>Skip me</title><style>p{}</style></head><body>
+        <h1>IV · The   Silent
+        Hours</h1>
+        <p>The old practitioners kept <em>two</em> hands.</p>
+        <blockquote><p>Nothing is learned in the hour of the rite.</p></blockquote>
+        <ul><li>First</li><li><b>Second</b></li></ul>
+        <p><img src="../images/moon.png" alt="Moon"/></p><hr/>
+        <p>Line one<br/>line two&nbsp;end</p></body></html>
+        """,
+        "OEBPS/text/two.xhtml": "<html><body><p>Second chapter text.</p></body></html>",
+    ]
+    var archive = files.mapValues { Data($0.utf8) }
+    archive["OEBPS/images/moon.png"] = Data([0x89, 0x50, 0x4E, 0x47])
+    let (book, images) = try EPUBImport.book(title: "file") { archive[$0] }
+    precondition(book.title == "The Silent Hours" && book.author == "A. Writer" && book.source == .epub)
+    precondition(book.chapters.count == 2 && book.chapters[0].title == "IV · The Silent Hours" && book.chapters[1].blocks.map(\.text) == ["Second chapter text."])
+    let blocks = book.chapters[0].blocks
+    precondition(blocks[0].kind == .heading && blocks[0].level == 1)
+    precondition(blocks[1].text == "The old practitioners kept two hands." && blocks[1].runs.contains { $0.text == "two" && $0.italic == true })
+    precondition(blocks[2].kind == .quote && blocks[2].text == "Nothing is learned in the hour of the rite.")
+    precondition(blocks[3].text == "• First" && blocks[4].text == "• Second" && blocks[4].runs.last?.bold == true)
+    precondition(blocks[5].kind == .image && blocks[5].image == "image1.png" && images["image1.png"]?.count == 4)
+    precondition(blocks[6].kind == .separator && blocks[7].text == "Line one\nline two\u{00A0}end")
+    precondition(!blocks.contains { $0.text.contains("Skip me") })
+    var locked = archive
+    locked["META-INF/encryption.xml"] = Data("<encryption><EncryptedData><CipherData><CipherReference URI=\"OEBPS/text/two.xhtml\"/></CipherData></EncryptedData></encryption>".utf8)
+    do { _ = try EPUBImport.book(title: "x") { locked[$0] }; fatalError("DRM book accepted") } catch EPUBImport.Failure.protected {}
+    var fonts = archive
+    fonts["META-INF/encryption.xml"] = Data("<encryption><CipherReference URI=\"fonts/a.otf\"/></encryption>".utf8)
+    _ = try EPUBImport.book(title: "x") { fonts[$0] }
+    do { _ = try EPUBImport.book(title: "x") { _ in nil }; fatalError("non-EPUB accepted") } catch EPUBImport.Failure.notEPUB {}
+    precondition(EPUBImport.resolve("../a/./b.png#x", against: "OEBPS/text") == "OEBPS/a/b.png")
+
+    // Positions and excerpts survive any typography: they point into the text.
+    let start = BookPosition(chapter: 0, block: 1, offset: 4), end = BookPosition(chapter: 0, block: 2, offset: 7)
+    precondition(book.excerpt(from: end, to: start) == "old practitioners kept two hands.\nNothing")
+    precondition(book.clamped(BookPosition(chapter: 0, block: 1, offset: 999))?.offset == blocks[1].text.count && book.clamped(BookPosition(chapter: 9, block: 0, offset: 0)) == nil)
+
+    // PDF: running heads, page numbers, headings, mended words and paragraphs over page breaks.
+    func line(_ text: String, _ page: Int, _ y: Double, size: Double = 11, x: Double = 72, width: Double = 450, bold: Bool = false) -> PDFTextLine {
+        PDFTextLine(text: text, size: size, bold: bold, x: x, y: y, width: width, page: page, pageWidth: 612, pageHeight: 792)
+    }
+    var lines: [PDFTextLine] = []
+    for page in 0..<4 {
+        lines.append(line("THE SILENT HOURS", page, 40, size: 9))
+        lines.append(line("\(page + 10)", page, 760, size: 9, x: 300, width: 12))
+    }
+    lines += [
+        line("Chapter One", 0, 100, size: 20, width: 200),
+        line("The old practitioners kept their books in two hands, one for what was re-", 0, 140),
+        line("ceived and one for what was tried.", 0, 154, width: 220),
+        line("A working became knowledge once written twice, first as instruction and", 0, 180, x: 90, width: 432),
+        line("then as account, which is why the account was kept on the", 0, 194),
+        line("facing page and never merged.", 1, 100, width: 180),
+        line("Chapter Two", 2, 100, size: 20, width: 200),
+        line("Later copyists merged the two.", 2, 140, width: 200),
+        line("Section", 3, 100, size: 14, width: 100, bold: true),
+        line("End.", 3, 130, width: 40),
+    ]
+    let chapters = PDFReflow.chapters(from: lines, title: "Book")
+    precondition(chapters.count == 2 && chapters[0].title == "Chapter One" && chapters[1].title == "Chapter Two")
+    let first = chapters[0].blocks
+    precondition(first.map(\.kind) == [.heading, .paragraph, .paragraph] && first[0].level == 1)
+    precondition(first[1].text == "The old practitioners kept their books in two hands, one for what was received and one for what was tried.")
+    precondition(first[2].text.hasSuffix("kept on the facing page and never merged.") && first[2].sourcePage == 1)
+    precondition(!chapters.flatMap(\.blocks).contains { $0.text.contains("SILENT") || $0.text.contains("10") })
+    precondition(chapters[1].blocks.contains { $0.kind == .heading && $0.level == 2 && $0.text == "Section" })
+    let reflowed = ReflowBook(title: "Book", source: .pdf, chapters: chapters)
+    precondition(reflowed.valid && reflowed.sourcePage(at: BookPosition(chapter: 1, block: 2, offset: 0)) == 4)
+    precondition(reflowed.position(forSourcePage: 3) == BookPosition(chapter: 1, block: 0, offset: 0))
+    precondition(PDFReflow.isPageNumber("xiv") && PDFReflow.isPageNumber("Page 3 of 10") && !PDFReflow.isPageNumber("Chapter 3"))
+
+    // The library keeps the book, its images and what changes while reading.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("books-\(UUID().uuidString)")
+    let library = BookLibrary(folder: folder)
+    try library.save(book, images: images, original: Data("%PDF".utf8))
+    precondition(library.load(book.id) == book && library.load(UUID()) == nil)
+    precondition(library.imageURL(book.id, "image1.png").map { FileManager.default.fileExists(atPath: $0.path) } == true)
+    precondition(library.imageURL(book.id, "../book.json") == nil)
+    var state = library.state(book.id)
+    precondition(state == BookState())
+    state.typography = BookTypography(family: "Georgia", size: 22)
+    state.annotations = [BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: start, end: end, excerpt: book.excerpt(from: start, to: end), created: Date(timeIntervalSince1970: 1_700_000_000))]
+    state.position = end
+    try library.saveState(state, for: book.id)
+    precondition(library.state(book.id) == state)
+    var bad = state; bad.typography?.size = 200
+    do { try library.saveState(bad, for: book.id); fatalError("invalid typography saved") } catch {}
+    var unnamed = book; unnamed.title = " "
+    do { try library.save(unnamed, images: [:]); fatalError("untitled book saved") } catch {}
+    try library.delete(book.id)
+    precondition(library.load(book.id) == nil)
+    try? FileManager.default.removeItem(at: folder)
+    print("PASS: EPUB and PDF become reflowable books whose marks point into the text")
+}
+try reflowBookTest()

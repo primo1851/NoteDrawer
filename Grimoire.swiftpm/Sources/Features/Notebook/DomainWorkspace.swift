@@ -188,6 +188,17 @@ import UniformTypeIdentifiers
         catch { status = "Could not create the test notebook. \(error.localizedDescription)"; return false }
     }
 
+    /// A notebook for notes on a reflowable book, opening on its book card.
+    @discardableResult func newReadingNotebook(title: String, bookID: UUID, firstPage: DomainPage) -> Bool {
+        willSwitchNotebook?()
+        var doc = DomainDocument()
+        doc.title = String(title.prefix(200))
+        doc.bookID = bookID
+        doc.pages = [firstPage]
+        doc.selectedPageID = firstPage.id
+        return insert(doc)
+    }
+
     @discardableResult func newBook(title: String = "", paper: String? = nil, cover: Data? = nil) -> Bool {
         willSwitchNotebook?()
         var doc = DomainDocument()
@@ -526,6 +537,9 @@ struct DomainWorkspace: View {
     @State private var choosingImport = false
     @State private var backupConflict: BackupNotebookConflict = .skip
     @State private var importFormat: NotebookImportFormat?
+    /// The book open beside the page, and a passage to open it at.
+    @State private var readingBookID: UUID?
+    @State private var bookJump: BookLink?
     @State private var choosingExport = false
     @State private var pendingExport: NotebookExportRequest?
     @State private var pendingRevision: Int?
@@ -1423,6 +1437,92 @@ struct DomainWorkspace: View {
         Haptics.tap()
     }
 
+    // MARK: Books
+
+    private func bookPane(_ id: UUID) -> some View {
+        BookReaderView(library: BookLibrary(notebooks: model.root), fontsRoot: model.root, bookID: id, jump: $bookJump,
+                       onQuote: { addQuote($0) }, onClose: { readingBookID = nil })
+            .id(id)
+    }
+
+    private func toggleBook() {
+        readingBookID = readingBookID == nil ? model.document.bookID : nil
+    }
+
+    /// Converts an EPUB or PDF to a reflowable book away from the main thread, then opens a notes notebook beside it.
+    private func importBook(_ data: Data, name: String, isPDF: Bool) {
+        showToast("Converting “\(name)”…", symbol: "book")
+        let books = BookLibrary(notebooks: model.root)
+        Task {
+            do {
+                let converted: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
+                    if isPDF { return (try BookImport.pdf(data, title: name), [:]) }
+                    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("epub")
+                    try data.write(to: temporary)
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    return try BookImport.epub(temporary, fallback: name)
+                }.value
+                try books.save(converted.book, images: converted.images, original: isPDF ? data : nil)
+                openReadingNotebook(for: converted.book)
+            } catch {
+                model.status = "The book could not be imported. \(error.localizedDescription)"
+                statusAlert = true
+            }
+        }
+    }
+
+    private func openReadingNotebook(for book: ReflowBook) {
+        let cardID = StarterTemplates.all.first { $0.name == "Book card" }?.id
+        let card = templateLibrary.load().first { $0.id == cardID } ?? StarterTemplates.all.first { $0.id == cardID }
+        var first = card?.instantiate(context: TemplateClock.context(pageNumber: 1, notebook: book.title),
+                                      values: ["Book": book.title, "Author": book.author ?? ""]) ?? DomainPage()
+        if card == nil { first.properties = ["Book": String(book.title.prefix(PageProperties.maxValueLength))] }
+        let drawable = LayerTree.rows(first.layers).contains { row in
+            [.ink, .vectorInk, .raster].contains(row.layer.kind) && row.layer.assetID == nil
+        }
+        if !drawable { first.layers.append(.vectorInk()) }
+        guard model.newReadingNotebook(title: book.title, bookID: book.id, firstPage: first) else {
+            statusAlert = true
+            return
+        }
+        model.synchronizeAssets()
+        readingBookID = book.id
+        showToast("“\(book.title)” is ready", symbol: "book")
+    }
+
+    /// Puts a quoted passage on the current page below what is already written, linked to its place in the book.
+    private func addQuote(_ quote: BookQuote) {
+        guard var updated = model.document.pages.first(where: { $0.id == page.id }) else { return }
+        var bottom = 0.0
+        for row in LayerTree.rows(updated.layers) where row.layer.kind == .text {
+            guard let box = row.layer.textBox else { continue }
+            let text = row.layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let perLine = max(1, box.width / (box.size * 0.5))
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+                .reduce(0.0) { $0 + max(1, (Double($1.count) / perLine).rounded(.up)) }
+            bottom = max(bottom, box.y + lines * box.size * 1.45)
+        }
+        var box = TextBoxStyle.standard(on: updated)
+        box.size = 15
+        box.face = .serif
+        box.y = min(bottom > 0 ? bottom + 24 : box.y, max(box.y, updated.height - 160))
+        let place = [quote.book.title, quote.chapter == quote.book.title ? nil : quote.chapter, quote.sourcePage.map { "p. \($0)" }]
+            .compactMap { $0 }.joined(separator: ", ")
+        let passage = quote.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        var layer = DomainLayer(name: "Quote", kind: .text, payload: Data("“\(passage)”\n*— \(place)*".utf8))
+        layer.textBox = box
+        layer.bookLink = quote.link
+        updated.layers.append(layer)
+        if updated.properties?["Book"] == nil {
+            var properties = updated.properties ?? [:]
+            properties["Book"] = String(quote.book.title.prefix(PageProperties.maxValueLength))
+            if properties.count <= PageProperties.maxCount { updated.properties = properties }
+        }
+        model.execute([.replacePage(updated)])
+        showToast("Quote added to the page", symbol: "text.quote")
+        Haptics.tap()
+    }
+
     private func pagesMade(from template: PageTemplate) -> Int {
         model.document.pages.filter { $0.templateID == template.id }.count
     }
@@ -2136,6 +2236,9 @@ struct DomainWorkspace: View {
             }.fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: 0) {
+                if model.document.bookID != nil {
+                    tool("book", readingBookID == nil ? "Read" : "Close book", active: readingBookID != nil) { toggleBook() }
+                }
                 if showsPageArrows {
                     tool("chevron.left", "Previous page") { navigate(-1) }.disabled(pageIndex == 0)
                 }
@@ -2353,6 +2456,10 @@ struct DomainWorkspace: View {
             .sheet(isPresented: $settingsOpen) { releaseSettings.grimoireHoverHost() }
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
             .onChange(of: page.id) { _, _ in pendingRecognition = nil }
+            .onChange(of: model.document.id) { _, _ in
+                // A book stays open only beside its own notes.
+                if readingBookID != model.document.bookID { readingBookID = nil; bookJump = nil }
+            }
             .onAppear {
                 restoreNotebookLayout()
                 restoreInkAndTool()
@@ -2946,6 +3053,10 @@ struct DomainWorkspace: View {
             HStack(spacing: 0) {
                 let hasRailSpace = toolMode != .write || geometry.size.width >= 980
                 let showsPages = showPageRail && !focus && horizontalSizeClass == .regular && hasRailSpace
+                if let bookID = readingBookID, !focus {
+                    AnyView(bookPane(bookID)).frame(width: max(360, geometry.size.width * 0.48))
+                    Divider()
+                }
                 if showsPages && docked { AnyView(pageRail) }
                 AnyView(workspaceCanvas)
                 if showsPages && !docked { AnyView(pageRail) }
@@ -3286,7 +3397,13 @@ struct DomainWorkspace: View {
             } else {
                 let data = try Data(contentsOf: url)
                 let name = url.deletingPathExtension().lastPathComponent
-                switch url.pathExtension.lowercased() {
+                let ext = url.pathExtension.lowercased()
+                if ext == "epub" || (importFormat == .book && ext == "pdf") {
+                    importBook(data, name: name, isPDF: ext == "pdf")
+                    library = false
+                    return
+                }
+                switch ext {
                 case "svg": try importSVG(data, name: name)
                 case "pdf": model.importPDF(data, title: name)
                 default: model.importData(data)
@@ -3367,6 +3484,15 @@ struct DomainWorkspace: View {
         list.append(PaletteCommand("page.template", "Add page from template", section: "Page", symbol: "doc.richtext", keywords: ["template", "new page", "fields"]) { choosingPageTemplate = true })
         list.append(PaletteCommand("page.paper", "Add page with paper", section: "Page", symbol: "doc.on.doc", keywords: ["paper", "new page"]) { refreshPaperPresets(); choosingPaper = true })
         list.append(PaletteCommand("page.save-template", "Save page as template", section: "Page", symbol: "doc.badge.plus", keywords: ["template", "component"]) { savingTemplatePage = page })
+        if model.document.bookID != nil {
+            list.append(PaletteCommand("book.read", readingBookID == nil ? "Read the book" : "Close the book", section: "Book", symbol: "book", keywords: ["read", "epub", "pdf", "reader"]) { toggleBook() })
+        }
+        if let link = currentLayer?.bookLink {
+            list.append(PaletteCommand("book.open-quote", "Open quote in the book", section: "Book", symbol: "text.quote", keywords: ["quote", "source", "passage"]) {
+                bookJump = link
+                readingBookID = link.bookID
+            })
+        }
         list.append(PaletteCommand("page.properties", "Page properties", section: "Page", symbol: "list.bullet.rectangle", keywords: ["fields", "book", "tags"]) { editingProperties = page })
         let ribbonPage = model.document.ribbonPageID.flatMap { id in model.document.pages.contains { $0.id == id } ? id : nil }
         list.append(PaletteCommand("ribbon.go", "Go to the ribbon", section: "Page", symbol: "bookmark",

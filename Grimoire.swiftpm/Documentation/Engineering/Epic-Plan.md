@@ -83,3 +83,19 @@ an index page. Owner's decisions:
 - Pages made from a template can be updated when it changes: paper, text box placement and
   style, parts new to the template and linked components follow; writing, drawing and field
   values stay. A part the person removed from a page is not brought back. Done in E6.
+
+### E6 reading design (15 December 2026)
+
+Books are converted, as Calibre does, into reflowable text so the reader chooses the font,
+size, line spacing, margins and page colour. EPUB chapters are read directly; PDFs are rebuilt
+from their lines (running heads, footers and page numbers dropped, headings found by size,
+paragraphs rejoined, split words mended). Owner's decisions:
+
+- Books from PDF keep the original layout, one switch away (Reflowed / Original).
+- Scanned PDFs (no text) wait for text recognition, after E6.
+- Marks in the book are highlights and underlines, anchored to the text so they survive any
+  change of typography; handwriting goes on the notes page beside the book.
+- Fonts: a built-in set plus the owner's own .ttf and .otf files.
+
+Importing a book creates its notes notebook, opening on a book card, with the book beside it.
+"Quote to notes" places the passage on the current page with a link back to it.

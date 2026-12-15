@@ -191,13 +191,14 @@ private struct NotebookExportOptions: View {
 }
 
 enum NotebookImportFormat: CaseIterable, Identifiable {
-    case notebook, pdf, svg, backup
+    case notebook, book, pdf, svg, backup
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .notebook: "Editable notebook"
+        case .book: "Book to read"
         case .pdf: "PDF"
         case .svg: "SVG"
         case .backup: "Portable backup"
@@ -207,6 +208,7 @@ enum NotebookImportFormat: CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .notebook: "Open a Grimoire notebook or legacy export"
+        case .book: "EPUB or PDF in your own font and size, with notes beside it"
         case .pdf: "Create notebook pages for annotation"
         case .svg: "Insert editable paths into the current notebook"
         case .backup: "Restore notebooks, brushes, and preferences"
@@ -216,6 +218,7 @@ enum NotebookImportFormat: CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .notebook: "book.closed"
+        case .book: "book"
         case .pdf: "doc.richtext"
         case .svg: "scribble.variable"
         case .backup: "externaldrive.badge.checkmark"
@@ -225,6 +228,7 @@ enum NotebookImportFormat: CaseIterable, Identifiable {
     var allowedTypes: [UTType] {
         switch self {
         case .notebook: [.json, .data]
+        case .book: [.epub, .pdf]
         case .pdf: [.pdf]
         case .svg: [.svg]
         case .backup: [.folder]
