@@ -23,6 +23,8 @@ enum TemplateClock {
     /// Pages in this notebook made from a template, and bringing them up to date with it.
     var madeCount: (PageTemplate) -> Int = { _ in 0 }
     var updatePages: (PageTemplate) -> Void = { _ in }
+    /// Opens the template's own page to edit in the notebook.
+    var edit: ((PageTemplate) -> Void)? = nil
     @State private var templates: [PageTemplate] = []
     @State private var query = ""
     @State private var chosen: PageTemplate?
@@ -121,6 +123,9 @@ enum TemplateClock {
         .accessibilityLabel(template.name)
         .accessibilityHint(template.fields.isEmpty ? "Inserts a page" : "Asks for " + template.fields.joined(separator: ", "))
         .contextMenu {
+            if let edit {
+                Button("Edit template", systemImage: "square.and.pencil") { edit(template); dismiss() }
+            }
             Button("Rename or move", systemImage: "pencil") {
                 newName = template.name; newCollection = template.collection; renaming = template
             }

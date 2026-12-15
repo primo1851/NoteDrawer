@@ -174,6 +174,27 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         return out.isEmpty ? nil : out
     }
 
+    /// The template's own page to edit in a notebook (E8): placeholders as typed, and its layers'
+    /// identities kept so pages already made from it still match their parts.
+    func editingPage() -> DomainPage {
+        var copy = page
+        copy.id = UUID()
+        copy.templateID = nil
+        copy.templateParts = nil
+        copy.properties = nil
+        return copy
+    }
+
+    /// The template with its page replaced by an edited one. Layers added only so the page could
+    /// be written on are left out while they are still exactly as they were added.
+    func edited(from source: DomainPage, dropping scaffolding: [DomainLayer] = []) -> PageTemplate {
+        var trimmed = source
+        trimmed.layers.removeAll { layer in scaffolding.contains(layer) }
+        var next = PageTemplate(id: id, name: name, collection: collection, from: trimmed, created: created, fieldTypes: fieldTypes)
+        next.page.id = page.id
+        return next
+    }
+
     /// How a field is asked for.
     func field(_ name: String) -> TemplateField {
         fieldTypes?.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value ?? TemplateField()

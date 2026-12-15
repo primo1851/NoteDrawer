@@ -3744,3 +3744,44 @@ func templateFieldTypesTest() throws {
     print("PASS: template fields can be a line, a longer text or a choice")
 }
 try templateFieldTypesTest()
+
+func templateEditingTest() throws {
+    var source = DomainPage()
+    source.name = "{{Working}}"
+    var heading = DomainLayer(name: "Heading", kind: .text, payload: Data("# {{Working}}\n{{Method}}".utf8))
+    heading.textBox = TextBoxStyle(x: 40, y: 40, width: 400, size: 20, face: .serif)
+    source.layers = [heading]
+    let template = PageTemplate(name: "Ritual", collection: "Grimoire", from: source,
+                                fieldTypes: ["Method": TemplateField(kind: .choice, choices: ["Candle", "Cord"])])
+    let made = template.instantiate(context: TemplateContext(date: Date(), dateText: "", timeText: "", weekdayText: "", pageNumber: 1, notebook: ""),
+                                    values: ["Working": "Protection"])
+    // The page to edit keeps the template's placeholders and layer identities.
+    var editing = template.editingPage()
+    precondition(editing.id != template.page.id && editing.name == "{{Working}}" && editing.templateID == nil)
+    precondition(editing.layers.map(\.id) == template.page.layers.map(\.id))
+    let scaffold = DomainLayer.vectorInk()
+    editing.layers.append(scaffold)
+    // The person moves the heading and adds a box; the untouched writing layer is dropped on save.
+    editing.layers[0].textBox?.y = 90
+    var added = DomainLayer(name: "Moon", kind: .text, payload: Data("{{moon}}".utf8))
+    added.textBox = TextBoxStyle(x: 40, y: 200, width: 300, size: 14, face: .serif)
+    editing.layers.insert(added, at: 1)
+    let saved = template.edited(from: editing, dropping: [scaffold])
+    precondition(saved.id == template.id && saved.page.id == template.page.id && saved.name == "Ritual" && saved.valid)
+    precondition(saved.page.layers.count == 2 && saved.page.layers[0].textBox?.y == 90)
+    precondition(saved.field("Method").kind == .choice)
+    // A writing layer written on is kept.
+    var written = scaffold
+    written.name = "Ink used"
+    editing.layers[2] = written
+    precondition(template.edited(from: editing, dropping: [scaffold]).page.layers.count == 3)
+    // Pages made before follow the edit: the heading moves, the new box arrives filled in.
+    let updated = saved.updating(made, context: TemplateContext(date: Date(), dateText: "", timeText: "", weekdayText: "", pageNumber: 1, notebook: ""))
+    precondition(updated.layers.first { $0.templateLayerID == heading.id }?.textBox?.y == 90)
+    precondition(updated.layers.contains { $0.templateLayerID == added.id })
+    // Removing a field drops its type.
+    editing.layers[0].payload = Data("# {{Working}}".utf8)
+    precondition(template.edited(from: editing).fieldTypes == nil)
+    print("PASS: a template's own page can be edited and saved back over it")
+}
+try templateEditingTest()

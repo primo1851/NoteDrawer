@@ -404,6 +404,9 @@ struct DomainWorkspace: View {
     @State var adjustmentOriginal: DomainLayer?
     @State var choosingPageTemplate = false
     @State var savingTemplatePage: DomainPage?
+    @State var editingTemplate: PageTemplate?
+    @State var editingTemplatePageID: UUID?
+    @State var editingTemplateScaffold: [DomainLayer] = []
     /// A replaced template whose pages in this notebook can be brought up to date.
     @State var replacedTemplate: PageTemplate?
     @State var offeringTemplateUpdate: PageTemplate?

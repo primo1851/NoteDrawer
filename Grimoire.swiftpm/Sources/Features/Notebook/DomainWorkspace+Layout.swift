@@ -215,7 +215,8 @@ extension DomainWorkspace {
                                                                  notebook: model.document.title),
                                   insert: { template, values in insertTemplatePage(template, values: values) },
                                   madeCount: { template in pagesMade(from: template) },
-                                  updatePages: { template in updatePages(from: template) })
+                                  updatePages: { template in updatePages(from: template) },
+                                  edit: { template in editTemplate(template) })
                     .grimoireHoverHost()
             }
             .sheet(item: $savingTemplatePage, onDismiss: {
@@ -633,6 +634,7 @@ extension DomainWorkspace {
             if !focus && pickingColor { AnyView(workspaceColorPrompt) }
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
+            else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
             if !focus && floatingTools && !precisionMode {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
             }

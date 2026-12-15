@@ -1,0 +1,72 @@
+import SwiftUI
+
+// Editing a template's own page in place (E8), split from DomainWorkspace.swift.
+extension DomainWorkspace {
+    /// Opens the template's page after the current one, placeholders as typed, to edit like any page.
+    func editTemplate(_ template: PageTemplate) {
+        if editingTemplate != nil { finishTemplateEdit(save: false) }
+        var made = template.editingPage()
+        made.sectionID = page.sectionID
+        var scaffold: [DomainLayer] = []
+        let drawable = LayerTree.rows(made.layers).contains { row in
+            [.ink, .vectorInk, .raster].contains(row.layer.kind) && row.layer.assetID == nil
+        }
+        if !drawable {
+            scaffold = writingLayersForNewPage()
+            made.layers.append(contentsOf: scaffold)
+        }
+        model.execute([.insertPage(made, after: page.id), .selectPage(made.id)])
+        model.synchronizeAssets()
+        editingTemplate = template
+        editingTemplatePageID = made.id
+        editingTemplateScaffold = scaffold
+        closePanels()
+        Haptics.tap()
+    }
+
+    /// Saves the edited page over the template, or drops the changes; the page leaves the notebook either way.
+    func finishTemplateEdit(save: Bool) {
+        guard let template = editingTemplate, let id = editingTemplatePageID else { return }
+        let edited = model.document.pages.first { $0.id == id }
+        var saved: PageTemplate?
+        if save, let edited {
+            let updated = template.edited(from: edited, dropping: editingTemplateScaffold)
+            do { try templateLibrary.save(updated); saved = updated }
+            catch {
+                model.status = "The template could not be saved. A page over 40 MB or with a PDF cannot be a template."
+                statusAlert = true
+                return
+            }
+        }
+        if edited != nil, model.document.pages.count > 1 { model.execute([.removePage(id)]) }
+        editingTemplate = nil
+        editingTemplatePageID = nil
+        editingTemplateScaffold = []
+        if let saved {
+            showToast("“\(saved.name)” saved", symbol: "doc.on.doc")
+            if pagesMade(from: saved) > 0 { offeringTemplateUpdate = saved }
+        }
+    }
+
+    var templateEditBanner: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "doc.badge.gearshape").foregroundStyle(ReleaseAppearance.accent)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Editing “\(editingTemplate?.name ?? "")”").font(.headline).lineLimit(1)
+                Text("Write {{Name}} for a field. Changes apply to new pages.").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let id = editingTemplatePageID, page.id != id, model.document.pages.contains(where: { $0.id == id }) {
+                Button("Show page") { model.execute([.selectPage(id)]) }.font(.callout)
+            }
+            Button("Cancel") { finishTemplateEdit(save: false) }.font(.callout)
+            Button("Save template") { finishTemplateEdit(save: true) }.font(.callout.weight(.semibold))
+                .disabled(!model.document.pages.contains { $0.id == editingTemplatePageID })
+        }
+        .padding(12)
+        .frame(maxWidth: 620)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .shadow(color: .black.opacity(0.14), radius: 14, y: 4)
+        .padding(.horizontal, 16).padding(.top, 10)
+    }
+}
