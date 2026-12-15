@@ -717,3 +717,50 @@ enum PDFReflow {
         }
     }
 }
+
+/// A place where the search text was found (E8).
+struct BookSearchHit: Equatable, Identifiable {
+    var start: BookPosition
+    var end: BookPosition
+    var chapterTitle: String
+    var before: String
+    var match: String
+    var after: String
+    var id: String { "\(start.chapter).\(start.block).\(start.offset)" }
+}
+
+/// Search inside a book, ignoring case and accents (E8).
+enum BookSearch {
+    static let maxHits = 500
+    static let context = 48
+
+    static func hits(in book: ReflowBook, for raw: String, limit: Int = maxHits) -> [BookSearchHit] {
+        let query = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard query.count >= 2, limit > 0 else { return [] }
+        var hits: [BookSearchHit] = []
+        for (c, chapter) in book.chapters.enumerated() {
+            for (b, block) in chapter.blocks.enumerated() {
+                let text = block.text
+                guard !text.isEmpty else { continue }
+                var from = text.startIndex
+                while from < text.endIndex,
+                      let found = text.range(of: query, options: [.caseInsensitive, .diacriticInsensitive], range: from..<text.endIndex) {
+                    let start = text.distance(from: text.startIndex, to: found.lowerBound)
+                    let end = text.distance(from: text.startIndex, to: found.upperBound)
+                    let lead = text.index(found.lowerBound, offsetBy: -context, limitedBy: text.startIndex) ?? text.startIndex
+                    let tail = text.index(found.upperBound, offsetBy: context, limitedBy: text.endIndex) ?? text.endIndex
+                    hits.append(BookSearchHit(
+                        start: BookPosition(chapter: c, block: b, offset: start),
+                        end: BookPosition(chapter: c, block: b, offset: end),
+                        chapterTitle: chapter.title,
+                        before: (lead > text.startIndex ? "…" : "") + String(text[lead..<found.lowerBound]),
+                        match: String(text[found]),
+                        after: String(text[found.upperBound..<tail]) + (tail < text.endIndex ? "…" : "")))
+                    if hits.count >= limit { return hits }
+                    from = found.upperBound > found.lowerBound ? found.upperBound : text.index(after: found.lowerBound)
+                }
+            }
+        }
+        return hits
+    }
+}

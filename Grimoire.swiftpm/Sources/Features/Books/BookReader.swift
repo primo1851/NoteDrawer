@@ -314,7 +314,7 @@ struct BookTextView: UIViewRepresentable {
     let key: String
     let typography: BookTypography
     /// A UTF-16 location to bring into view, with a token so the same place can be asked for again.
-    let target: (location: Int, token: UUID)?
+    let target: (location: Int, length: Int, token: UUID)?
     let hasMark: (NSRange) -> Bool
     let onMark: (NSRange, BookMarkAction) -> Void
     let onScroll: (Int) -> Void
@@ -364,6 +364,11 @@ struct BookTextView: UIViewRepresentable {
                 let rect = view.layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphs.location, length: 1), in: view.textContainer)
                 let y = max(0, min(rect.minY, view.contentSize.height - view.bounds.height + view.textContainerInset.bottom))
                 view.setContentOffset(CGPoint(x: 0, y: location == 0 ? 0 : y), animated: false)
+                if target.length > 0 {
+                    // A search result: select the match so it stands out and can be marked at once.
+                    let length = min(target.length, view.attributedText.length - location)
+                    if length > 0 { view.selectedRange = NSRange(location: location, length: length) }
+                }
             }
         }
     }
@@ -452,10 +457,14 @@ struct BookReaderView: View {
     @State private var layout: BookTextLayout?
     @State private var layoutKey = ""
     @State private var width: CGFloat = 600
-    @State private var target: (location: Int, token: UUID)?
+    @State private var target: (location: Int, length: Int, token: UUID)?
     @State private var originalPage = 1
     @State private var showingType = false
     @State private var showingMarks = false
+    @State private var showingSearch = false
+    @State private var searchText = ""
+    @State private var searchHits: [BookSearchHit] = []
+    @State private var searching = false
     @State private var message = ""
 
     static let highlightColors = ["#F3E2A6", "#CDE7C4", "#F2C9C9", "#C9DDF2"]
@@ -506,6 +515,7 @@ struct BookReaderView: View {
             }
         }
         .sheet(isPresented: $showingMarks) { marksSheet }
+        .sheet(isPresented: $showingSearch) { searchSheet }
     }
 
     private var header: some View {
@@ -520,6 +530,11 @@ struct BookReaderView: View {
                     Text("Reflowed").tag(false)
                     Text("Original").tag(true)
                 }.pickerStyle(.segmented).frame(width: 190)
+            }
+            if book != nil {
+                Button { showingSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 40, height: 40) }
+                    .accessibilityLabel("Search in book")
+                    .keyboardShortcut("f", modifiers: .command)
             }
             if let book, !showsOriginal {
                 Menu {
@@ -598,6 +613,89 @@ struct BookReaderView: View {
         }
     }
 
+    private var searchSheet: some View {
+        NavigationStack {
+            List {
+                if searchText.trimmingCharacters(in: .whitespaces).count < 2 {
+                    Text("Type at least two letters. Case and accents are ignored.").foregroundStyle(.secondary)
+                } else if searching && searchHits.isEmpty {
+                    HStack { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }
+                } else if searchHits.isEmpty {
+                    Text("Nothing found for “\(searchText)”.").foregroundStyle(.secondary)
+                } else {
+                    let groups = searchGroups
+                    ForEach(groups, id: \.chapter) { group in
+                        Section("\(group.title) · \(group.hits.count)") {
+                            ForEach(group.hits) { hit in
+                                Button { openSearchHit(hit) } label: { searchRow(hit) }.buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    if searchHits.count >= BookSearch.maxHits {
+                        Text("Showing the first \(BookSearch.maxHits) places. Search for more words to narrow it down.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this book")
+            .task(id: searchText) { await runSearch() }
+            .navigationTitle(searchHits.isEmpty ? "Search" : "\(searchHits.count) found")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { showingSearch = false } }
+        }
+    }
+
+    private struct SearchGroup {
+        var chapter: Int
+        var title: String
+        var hits: [BookSearchHit]
+    }
+
+    private var searchGroups: [SearchGroup] {
+        var groups: [SearchGroup] = []
+        for hit in searchHits {
+            if groups.last?.chapter == hit.start.chapter { groups[groups.count - 1].hits.append(hit) }
+            else { groups.append(SearchGroup(chapter: hit.start.chapter, title: hit.chapterTitle, hits: [hit])) }
+        }
+        return groups
+    }
+
+    private func searchRow(_ hit: BookSearchHit) -> some View {
+        var line = AttributedString(hit.before)
+        var match = AttributedString(hit.match)
+        match.font = .callout.weight(.bold)
+        match.backgroundColor = Color(uiColor: BookTheme.color(hex: markColor)).opacity(0.6)
+        line += match
+        line += AttributedString(hit.after)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(line).font(.callout).lineLimit(3)
+            if let book, book.source == .pdf, let page = book.sourcePage(at: hit.start) {
+                Text("Page \(page)").font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func runSearch() async {
+        let query = searchText
+        guard let book, query.trimmingCharacters(in: .whitespaces).count >= 2 else { searchHits = []; searching = false; return }
+        searching = true
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        guard !Task.isCancelled else { return }
+        let found = await Task.detached(priority: .userInitiated) { BookSearch.hits(in: book, for: query) }.value
+        guard !Task.isCancelled else { return }
+        searchHits = found
+        searching = false
+    }
+
+    private func openSearchHit(_ hit: BookSearchHit) {
+        showingSearch = false
+        go(to: hit.start)
+        guard !showsOriginal, let layout, let range = layout.range(from: hit.start, to: hit.end) else { return }
+        target = (range.location, range.length, UUID())
+    }
+
     // MARK: Actions
 
     private func load() {
@@ -613,7 +711,7 @@ struct BookReaderView: View {
         if let page = loaded.sourcePage(at: start) { originalPage = page }
         rebuild()
         if let link = jump { go(to: link.start); jump = nil }
-        else if let location = layout?.location(of: start) { target = (location, UUID()) }
+        else if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
     }
 
     private func rebuild() {
@@ -634,7 +732,7 @@ struct BookReaderView: View {
             return
         }
         if p.chapter != chapter { chapter = p.chapter; rebuild() }
-        if let location = layout?.location(of: p) { target = (location, UUID()) }
+        if let location = layout?.location(of: p) { target = (location, 0, UUID()) }
         state.position = p
         persist()
     }
@@ -648,7 +746,7 @@ struct BookReaderView: View {
             state.showsOriginal = nil
             if let p = book.position(forSourcePage: originalPage) {
                 chapter = p.chapter; rebuild()
-                if let location = layout?.location(of: p) { target = (location, UUID()) }
+                if let location = layout?.location(of: p) { target = (location, 0, UUID()) }
                 state.position = p
             }
         }

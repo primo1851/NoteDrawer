@@ -3601,3 +3601,22 @@ func airGestureTest() {
     print("PASS: hover dwell previews, air flicks and loops held high, and index rows under the tip")
 }
 airGestureTest()
+
+func bookSearchTest() {
+    func paragraph(_ text: String) -> BookBlock { BookBlock(kind: .paragraph, runs: [BookRun(text: text)]) }
+    let book = ReflowBook(title: "Herbal", source: .epub, chapters: [
+        BookChapter(title: "Mugwort", blocks: [paragraph("Mugwort is gathered at the full moon. The Moon governs it."), paragraph("Dreams follow.")]),
+        BookChapter(title: "Rosemary", blocks: [paragraph("Rosemary for remembrance; no moons here, only the moön of old spelling.")]),
+    ])
+    let hits = BookSearch.hits(in: book, for: " moon ")
+    precondition(hits.count == 4, "\(hits.count)")
+    precondition(hits[0].start == BookPosition(chapter: 0, block: 0, offset: 32) && hits[0].end.offset == 36)
+    precondition(hits[0].match == "moon" && hits[1].match == "Moon" && hits[3].match == "moön")
+    precondition(hits[2].chapterTitle == "Rosemary" && !hits[2].before.hasPrefix("…") && hits[3].before.hasPrefix("…"))
+    precondition(book.excerpt(from: hits[1].start, to: hits[1].end) == "Moon")
+    precondition(BookSearch.hits(in: book, for: "m").isEmpty)
+    precondition(BookSearch.hits(in: book, for: "moon", limit: 2).count == 2)
+    precondition(BookSearch.hits(in: book, for: "thyme").isEmpty)
+    print("PASS: search inside a book ignores case and accents and gives positions the reader opens at")
+}
+bookSearchTest()
