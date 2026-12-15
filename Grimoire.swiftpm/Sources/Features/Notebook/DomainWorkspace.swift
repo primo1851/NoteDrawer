@@ -2015,6 +2015,41 @@ struct DomainWorkspace: View {
             }
     }
 
+    /// Hardware keyboard shortcuts (GRI-1104). They are listed when ⌘ is held. No single-letter
+    /// keys, so typing in a field never triggers them; undo and redo pause while a panel is open.
+    private var workspaceKeyboardShortcuts: some View {
+        Group {
+            Button("Undo") { model.undo() }
+                .keyboardShortcut("z", modifiers: .command)
+                .disabled(!model.history.canUndo || hasWorkspacePanel)
+            Button("Redo") { model.redo() }
+                .keyboardShortcut("z", modifiers: [.command, .shift])
+                .disabled(!model.history.canRedo || hasWorkspacePanel)
+            Button("Previous page") { navigate(-1) }
+                .keyboardShortcut("[", modifiers: .command)
+                .disabled(pageIndex == 0)
+            Button("Next page") { navigate(1) }
+                .keyboardShortcut("]", modifiers: .command)
+                .disabled(pageIndex + 1 >= model.document.pages.count)
+            Button("Add page") { newPage() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Search notebooks") { closePanels(); searching = true }
+                .keyboardShortcut("f", modifiers: .command)
+            Button("Export") { closePanels(); choosingExport = true }
+                .keyboardShortcut("e", modifiers: .command)
+            Button("Library") { openLibrary() }
+                .keyboardShortcut("l", modifiers: [.command, .shift])
+            Button("Settings") { closePanels(); settingsOpen = true }
+                .keyboardShortcut(",", modifiers: .command)
+            Button(focus ? "Show toolbar" : "Page only") { focus.toggle() }
+                .keyboardShortcut("f", modifiers: [.command, .control])
+        }
+        .frame(width: 0, height: 0)
+        .opacity(0)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
     private var workspaceLayout: some View {
         VStack(spacing: 0) {
             if !focus { AnyView(workspaceHeader) }
@@ -2023,6 +2058,7 @@ struct DomainWorkspace: View {
                     if !welcomeSeen && !focus { AnyView(WelcomeCard { welcomeSeen = true }.padding(16)) }
                 }
         }
+        .background(AnyView(workspaceKeyboardShortcuts))
         .ignoresSafeArea(.container, edges: focus ? .all : [])
         // Fill the home-indicator inset with the desk color; content stays in the safe area.
         .background(Color(uiColor: ReleaseAppearance.desk).ignoresSafeArea())
@@ -3223,6 +3259,10 @@ struct DomainWorkspace: View {
                 .grimoireTip(layer.visible ? "Hide layer" : "Show layer", detail: layer.name)
                 .accessibilityValue(layer.visible ? "Visible" : "Hidden")
                 .onLongPressGesture { soloLayer = soloLayer == layer.id ? nil : layer.id }
+                // The long press has a named VoiceOver and Switch Control equivalent.
+                .accessibilityAction(named: soloLayer == layer.id ? "Show all layers" : "Show only this layer") {
+                    soloLayer = soloLayer == layer.id ? nil : layer.id
+                }
             Button {
                 if selectingLayers {
                     toggleLayerSelection(layer.id)

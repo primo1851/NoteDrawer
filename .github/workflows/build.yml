@@ -14,9 +14,10 @@ on:
         default: false
 
 concurrency:
-  # A new push replaces an older push run; manual runs are kept.
+  # A running build always finishes, so a TestFlight upload is never cut off; of the
+  # pushes made meanwhile only the newest waits, and it includes the others' changes.
   group: build-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   domain-tests:

@@ -223,6 +223,8 @@ Audit VoiceOver focus and selected state, large text, contrast, reduced motion, 
 
 **Accept when** the primary writing, color, page, search, export, and recovery flows can be completed with VoiceOver and large text. Split View and both orientations keep the page usable. Visual and interaction evidence is attached for each supported configuration tested.
 
+**Source audit, 15 December 2026.** Icon-only buttons all carry a spoken name and hint through `grimoireTip`, which sets the accessibility label and hint as well as the hover tooltip. A scan found no unlabeled icon button. Spread page turns honour Reduce Motion, and there are no other animations. Panels, the Brush Library and the tool sidebar switch to stacked layouts at accessibility text sizes. Gaps fixed: there were no hardware keyboard shortcuts. The workspace now offers undo ⌘Z, redo ⇧⌘Z, previous and next page ⌘[ and ⌘], add page ⇧⌘N, search ⌘F, export ⌘E, Library ⇧⌘L, Settings ⌘, and Page only ⌃⌘F, all listed when ⌘ is held. None uses a single letter, and undo and redo pause while a panel with text fields is open. Showing only one layer was a long press on its eye button with no alternative; it now has a named VoiceOver and Switch Control action. The spread page-turn swipe already has Previous and Next spread buttons. VoiceOver walkthroughs of the primary flows, large-text screenshots, Split View and both orientations need the iPad.
+
 ### GRI-1105 · Make regression and release builds repeatable
 **Task · P0 · Depends on GRI-502 and GRI-1101 · In progress**
 
