@@ -132,6 +132,43 @@ jobs:
             | tee "$RUNNER_TEMP/archive.log" \
             | grep -E 'error:|ARCHIVE (SUCCEEDED|FAILED)|\*\* ' || true
           grep -q 'ARCHIVE SUCCEEDED' "$RUNNER_TEMP/archive.log"
+      - name: Record build provenance
+        # Ties each TestFlight build to its source, toolchain and binary (GRI-1105). The
+        # dSYM UUIDs match the "Binary Images" section of a crash report from this build.
+        if: steps.changes.outputs.upload == 'true'
+        run: |
+          set -o pipefail
+          archive="$RUNNER_TEMP/Grimoire.xcarchive"
+          app="$archive/Products/Applications/Grimoire.app"
+          out="$RUNNER_TEMP/provenance"
+          mkdir -p "$out"
+          {
+            echo "Grimoire $MARKETING_VERSION ($UPLOAD_BUILD)"
+            echo "Bundle: $BUNDLE_ID"
+            echo "Commit: $GITHUB_SHA"
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            echo "Xcode: $(xcodebuild -version | tr '\n' ' ')"
+            echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version) ($(xcrun --sdk iphoneos --show-sdk-build-version))"
+            echo "Swift: $(xcrun swift --version 2>&1 | head -1)"
+            echo "Runner: $(sw_vers -productName) $(sw_vers -productVersion) ($(uname -m))"
+            echo "Executable SHA-256: $(shasum -a 256 "$app/Grimoire" | cut -d' ' -f1)"
+            echo "Binary UUIDs:"
+            xcrun dwarfdump --uuid "$app/Grimoire" | sed 's/^/  /'
+          } | tee "$out/provenance.txt"
+          { echo "### Build provenance"; echo '```'; cat "$out/provenance.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ -d "$archive/dSYMs" ]; then
+            (cd "$archive" && zip -qr "$out/Grimoire-$UPLOAD_BUILD-dSYMs.zip" dSYMs)
+          else
+            echo "::warning::The archive has no dSYMs; crash reports from this build cannot be symbolicated."
+          fi
+      - name: Keep provenance and symbols
+        if: steps.changes.outputs.upload == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: grimoire-${{ env.UPLOAD_BUILD }}-provenance
+          path: ${{ runner.temp }}/provenance
+          retention-days: 90
+          if-no-files-found: warn
       - name: Sign and upload
         if: steps.changes.outputs.upload == 'true'
         run: |
@@ -167,6 +204,27 @@ jobs:
             grep -E 'error|Error|No profiles|No Account|not found|denied' "$RUNNER_TEMP/export.log" | sort -u | head -30 >> "$GITHUB_STEP_SUMMARY" || true
             exit 1
           fi
+      - name: Redact build logs
+        # The repository is public, so artifacts are too: no account identifiers in them.
+        if: failure() && steps.changes.outputs.upload == 'true'
+        run: |
+          for log in "$RUNNER_TEMP/archive.log" "$RUNNER_TEMP/export.log"; do
+            [ -f "$log" ] || continue
+            for name in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID; do
+              value="${!name}"
+              if [ -n "$value" ]; then LC_ALL=C sed -i '' "s|$value|<$name>|g" "$log"; fi
+            done
+          done
+      - name: Keep build logs on failure
+        if: failure() && steps.changes.outputs.upload == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: testflight-logs-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/archive.log
+            ${{ runner.temp }}/export.log
+          retention-days: 30
+          if-no-files-found: ignore
       - name: Remove signing key
         if: always()
         run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
