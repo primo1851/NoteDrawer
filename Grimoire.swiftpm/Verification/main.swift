@@ -4622,3 +4622,29 @@ func systemTest() {
     print("PASS: today's moon and the links from widgets and Shortcuts")
 }
 systemTest()
+
+func speedFixturesTest() {
+    // The reader's benchmark book (E15): the same book every run, valid and like a long novel.
+    let book = BookBenchmarkFixture.book()
+    precondition(book.chapters == BookBenchmarkFixture.book().chapters && book.chapters != BookBenchmarkFixture.book(seed: 7).chapters && book.valid)
+    precondition(book.chapters.count == BookBenchmarkFixture.chapters && book.chapters.allSatisfy { $0.blocks.count == BookBenchmarkFixture.blocksPerChapter })
+    let characters = BookProgress(book).total
+    precondition(characters > 2_000_000 && characters < 8_000_000)
+    precondition(BookContents.entries(book).count == BookBenchmarkFixture.chapters * 7)
+    let blocks = book.chapters.flatMap(\.blocks)
+    precondition(blocks.contains { $0.kind == .listItem } && blocks.contains { $0.kind == .tableRow && $0.header == true } && blocks.contains { $0.kind == .quote })
+    let targets = blocks.flatMap(\.runs).compactMap(\.target)
+    precondition(!targets.isEmpty && targets.allSatisfy { book.clamped($0) != nil })
+    let hits = BookSearch.hits(in: book, for: BookBenchmarkFixture.searchWord)
+    precondition(hits.count == BookSearch.maxHits)
+
+    // Frame statistics for the smoothness check: a 10 ms budget with one late and one very late frame.
+    let stats = FrameStats(intervals: [10, 10, 10, 10, 20, 30, 10, 10], budget: 10)
+    precondition(stats.frames == 8 && stats.median == 10 && stats.p95 == 30 && stats.worst == 30)
+    precondition(stats.hitches == 2 && stats.dropped == 3)
+    precondition(abs(stats.seconds - 0.11) < 1e-9 && abs(stats.hitchRatio - 30 / 0.11) < 1e-6)
+    precondition(stats.report.count == 3 && stats.report[0].hasPrefix("8 frames in 0.1 s at 100 Hz"))
+    precondition(FrameStats(intervals: [], budget: 8.33).report == ["No frames were recorded."] && FrameStats(intervals: [], budget: 8.33).hitchRatio == 0)
+    print("PASS: the reader's benchmark book and the smoothness check's frame statistics")
+}
+speedFixturesTest()

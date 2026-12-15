@@ -572,6 +572,7 @@ struct DomainWorkspace: View {
         AnyView(workspaceBody)
             .overlay { if let openingCover { CoverOpeningView(cover: openingCover) { self.openingCover = nil } } }
             .overlay { if library { releaseGallery } }
+            .overlay(alignment: .top) { SmoothnessPill() }
             .grimoireHoverHost()
             .tint(ReleaseAppearance.accent)
             .preferredColorScheme(ReleaseAppearance.scheme(appearance))

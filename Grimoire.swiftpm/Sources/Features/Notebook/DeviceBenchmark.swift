@@ -53,7 +53,7 @@ import UIKit
         let startThermal = Self.thermal
         let startMemory = Self.footprint
         var peakMemory = startMemory
-        let steps = Self.sizes.count * (1 + Self.runs * 4)
+        let steps = Self.sizes.count * (1 + Self.runs * 4) + 1 + Self.runs * 4
         var done = 0
         var lines = [header,
                      "Started: thermal \(startThermal), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off"), memory \(Self.megabytes(startMemory))",
@@ -124,10 +124,74 @@ import UIKit
             }
             try? fm.removeItem(at: root)
         }
+        lines += try await measureReader(done: &done, of: steps, peak: &peakMemory)
         lines.append("")
         lines.append("Finished: thermal \(Self.thermal), peak memory \(Self.megabytes(peakMemory)), memory now \(Self.megabytes(Self.footprint))")
         fraction = 1
         return lines.joined(separator: "\n")
+    }
+
+    /// The reader (E15): a long novel with notes, set and laid out as the reader opens a place,
+    /// searched, and summarised for its contents and progress line.
+    private func measureReader(done: inout Int, of steps: Int, peak: inout UInt64) async throws -> [String] {
+        try await step("Building the benchmark book", done, of: steps)
+        var started = Date()
+        let book = BookBenchmarkFixture.book()
+        let build = Date().timeIntervalSince(started) * 1_000
+        done += 1
+        let typography = BookTypography()
+        let width: CGFloat = 640
+        var set: [Double] = [], lay: [Double] = [], search: [Double] = [], summary: [Double] = []
+        var hits = 0
+        for run in 0..<Self.runs {
+            // Open a different place each run, so no chapter is measured twice in a row.
+            let center = 1 + (run * 7) % (book.chapters.count - 2)
+            try await step("Book: setting three chapters, run \(run + 1)", done, of: steps)
+            started = Date()
+            let layout = BookTextLayout.make(book: book, chapters: (center - 1)...(center + 1), center: center, typography: typography,
+                                             annotations: [], image: { _ in nil }, width: width)
+            set.append(Date().timeIntervalSince(started) * 1_000)
+            guard layout.contains(chapter: center), layout.string.length > 0 else { throw DomainError.invalid }
+            done += 1
+
+            try await step("Book: laying out lines, run \(run + 1)", done, of: steps)
+            started = Date()
+            let storage = NSTextStorage(attributedString: layout.string)
+            let manager = NSLayoutManager()
+            let container = NSTextContainer(size: CGSize(width: width - 2 * typography.margin, height: .greatestFiniteMagnitude))
+            container.lineFragmentPadding = 0
+            manager.addTextContainer(container)
+            storage.addLayoutManager(manager)
+            manager.ensureLayout(for: container)
+            lay.append(Date().timeIntervalSince(started) * 1_000)
+            guard manager.numberOfGlyphs > 0 else { throw DomainError.invalid }
+            peak = max(peak, Self.footprint)
+            done += 1
+
+            try await step("Book: searching, run \(run + 1)", done, of: steps)
+            started = Date()
+            hits = BookSearch.hits(in: book, for: BookBenchmarkFixture.searchWord).count
+            search.append(Date().timeIntervalSince(started) * 1_000)
+            done += 1
+
+            try await step("Book: contents and progress, run \(run + 1)", done, of: steps)
+            started = Date()
+            let progress = BookProgress(book)
+            let entries = BookContents.entries(book)
+            summary.append(Date().timeIntervalSince(started) * 1_000)
+            guard progress.total > 0, !entries.isEmpty else { throw DomainError.invalid }
+            done += 1
+        }
+        let blocks = book.chapters.reduce(0) { $0 + $1.blocks.count }
+        var lines = ["", "Book · \(book.chapters.count) chapters · \(blocks) blocks · \(BookProgress(book).total) characters · \(hits) search hits · built in \(BenchmarkMeasure.format(build))"]
+        for measure in [BenchmarkMeasure(name: "Set three chapters as text", milliseconds: set),
+                        BenchmarkMeasure(name: "Lay out three chapters", milliseconds: lay),
+                        BenchmarkMeasure(name: "Search the book", milliseconds: search),
+                        BenchmarkMeasure(name: "Contents and progress", milliseconds: summary)] {
+            lines.append("  " + measure.line)
+            lines.append("    raw: " + measure.milliseconds.map { String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), $0) }.joined(separator: ", "))
+        }
+        return lines
     }
 
     static var thermal: String {
@@ -175,7 +239,7 @@ struct DeviceBenchmarkView: View {
                     }
                 }
             } footer: {
-                Text("Builds test notebooks of \(DeviceBenchmark.sizes.map(String.init).joined(separator: ", ")) pages in a temporary folder, then times saving, opening and drawing pages \(DeviceBenchmark.runs) times each. Your notebooks are not touched. It takes a few minutes; keep Grimoire open and the iPad unplugged for a typical result.")
+                Text("Builds test notebooks of \(DeviceBenchmark.sizes.map(String.init).joined(separator: ", ")) pages in a temporary folder, then times saving, opening and drawing pages \(DeviceBenchmark.runs) times each. A long test book is then set, laid out and searched as the reader does. Your notebooks are not touched. It takes a few minutes; keep Grimoire open and the iPad unplugged for a typical result.")
             }
             if !benchmark.report.isEmpty {
                 Section("Results") {

@@ -268,6 +268,11 @@ extension DomainWorkspace {
                     Label("Performance benchmark", systemImage: "stopwatch")
                 }
                 NavigationLink {
+                    SmoothnessCheckView(header: summary.text) { settingsOpen = false }
+                } label: {
+                    Label("Smoothness check", systemImage: "waveform.path.ecg")
+                }
+                NavigationLink {
                     PencilCheckView(header: summary.text)
                 } label: {
                     Label("Apple Pencil check", systemImage: "applepencil")
@@ -280,7 +285,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Performance")
             } footer: {
-                Text("The benchmark times saving, opening and drawing test notebooks, so speed can be compared across builds. The Pencil check lists what this iPad's Pencil reports: pressure, tilt, roll, hover, double-tap and squeeze.")
+                Text("The benchmark times saving, opening and drawing test notebooks and a long test book, so speed can be compared across builds. The smoothness check notes how evenly the screen updates while you write, draw or read. The Pencil check lists what this iPad's Pencil reports: pressure, tilt, roll, hover, double-tap and squeeze.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Copy diagnostic summary", systemImage: "doc.on.doc") {

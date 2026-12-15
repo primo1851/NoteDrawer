@@ -2,6 +2,20 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E15 speed measurements
+
+**New in this build**
+- Settings › About › Performance benchmark now also times the book reader on a long test book: setting and laying out three chapters, searching the book, and building its contents and progress.
+- Settings › About › Smoothness check: choose what you'll do (writing, drawing, reading, turning pages, scrolling the Library) and for how long. Settings closes, a pill at the top counts down, and Grimoire notes how evenly the screen updates. The pill then shows a verdict; tap it for the full result and Copy.
+
+**Known limits**
+- The smoothness check measures when frames arrive, not how long ink takes to appear under the Pencil.
+- Leaving the app ends a check early; results are kept until Grimoire quits.
+
+**Please check on iPad**
+- Run the Performance benchmark once, plugged out, and copy the results.
+- Run a 30-second smoothness check for each of writing, drawing, reading a book and turning pages, then Copy all results.
+
 ## 0.2.0 · E14 widgets and Shortcuts
 
 **New in this build**
