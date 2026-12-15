@@ -1,0 +1,305 @@
+import SwiftUI
+import UIKit
+
+/// Locale text for a template's built-in placeholders.
+enum TemplateClock {
+    static func context(pageNumber: Int, notebook: String, at date: Date = Date()) -> TemplateContext {
+        let day = DateFormatter(); day.dateStyle = .long; day.timeStyle = .none
+        let time = DateFormatter(); time.dateStyle = .none; time.timeStyle = .short
+        let weekday = DateFormatter(); weekday.setLocalizedDateFormatFromTemplate("EEEE")
+        return TemplateContext(date: date, dateText: day.string(from: date), timeText: time.string(from: date),
+                               weekdayText: weekday.string(from: date), pageNumber: pageNumber, notebook: notebook)
+    }
+}
+
+/// Choose a page template, fill in its fields, insert one page.
+@MainActor struct PageTemplateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let library: TemplateLibrary
+    /// The page the new one follows, for prefilled fields.
+    let previous: DomainPage?
+    let context: TemplateContext
+    let insert: (PageTemplate, [String: String]) -> Void
+    @State private var templates: [PageTemplate] = []
+    @State private var query = ""
+    @State private var chosen: PageTemplate?
+    @State private var values: [String: String] = [:]
+    @State private var renaming: PageTemplate?
+    @State private var newName = ""
+    @State private var newCollection = ""
+    @State private var message = ""
+
+    private var collections: [String] {
+        var seen: [String] = []
+        for t in shown where !seen.contains(t.collection) { seen.append(t.collection) }
+        return seen
+    }
+    private var shown: [PageTemplate] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        return templates.filter { q.isEmpty || $0.name.localizedCaseInsensitiveContains(q) || $0.collection.localizedCaseInsensitiveContains(q) }
+    }
+    private var hasStarters: Bool { StarterTemplates.all.allSatisfy { s in templates.contains { $0.id == s.id } } }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if let chosen { fieldsForm(chosen) } else { list }
+            }
+            .grimoireSheetSurface()
+            .tint(ReleaseAppearance.accent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    if chosen != nil { Button("Back") { chosen = nil } } else { Button("Cancel") { dismiss() } }
+                }
+                if let chosen {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Insert page") { insert(chosen, values); dismiss() }.grimoirePrimaryButton()
+                    }
+                }
+            }
+        }
+        .onAppear(perform: reload)
+        .alert("Template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            TextField("Collection", text: $newCollection)
+            Button("Save") { saveRename() }
+            Button("Cancel", role: .cancel) { renaming = nil }
+        }
+    }
+
+    private var list: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                TextField("Search templates", text: $query).textFieldStyle(.roundedBorder)
+                if templates.isEmpty {
+                    ContentUnavailableView {
+                        Label("No page templates yet", systemImage: "doc.on.doc")
+                    } description: {
+                        Text("Design a page, then choose Save as template in its menu in the Pages panel. Or start from the starter set for work, reading and a book of shadows.")
+                    }
+                }
+                ForEach(collections, id: \.self) { collection in
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(collection).font(.headline).accessibilityAddTraits(.isHeader)
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 14) {
+                            ForEach(shown.filter { $0.collection == collection }) { card($0) }
+                        }
+                    }
+                }
+                if !hasStarters {
+                    Button("Add starter templates", systemImage: "sparkles") {
+                        do { for t in StarterTemplates.all { try library.save(t) }; reload() }
+                        catch { message = "The starter templates could not be saved." }
+                    }.buttonStyle(.bordered)
+                    Text("Meeting, daily log, book card, chapter notes, quote, spell or ritual, correspondence, divination and moon journal. Restyle them, then save over them.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.red) }
+            }.padding(16)
+        }.navigationTitle("Page templates")
+    }
+
+    private func card(_ template: PageTemplate) -> some View {
+        Button {
+            values = template.prefill(from: previous)
+            chosen = template
+            if template.fields.isEmpty { insert(template, [:]); dismiss() }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                TemplateThumbnail(template: template).frame(height: 150)
+                Text(template.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                if !template.fields.isEmpty {
+                    Text(template.fields.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(template.name)
+        .accessibilityHint(template.fields.isEmpty ? "Inserts a page" : "Asks for " + template.fields.joined(separator: ", "))
+        .contextMenu {
+            Button("Rename or move", systemImage: "pencil") {
+                newName = template.name; newCollection = template.collection; renaming = template
+            }
+            Button("Delete template", systemImage: "trash", role: .destructive) {
+                try? library.delete(template.id); reload()
+            }
+        }
+    }
+
+    private func fieldsForm(_ template: PageTemplate) -> some View {
+        Form {
+            Section {
+                ForEach(template.fields, id: \.self) { field in
+                    TextField(field, text: Binding(get: { values[field] ?? "" }, set: { values[field] = $0 }), axis: .vertical)
+                        .accessibilityLabel(field)
+                }
+            } header: {
+                Text(template.name)
+            } footer: {
+                Text("Filled in automatically: date \(context.dateText), \(context.weekdayText), \(MoonPhase.name(at: context.date).lowercased()), page \(context.pageNumber). Values from the page before are offered again; each is saved on the new page and can be searched.")
+            }
+        }.navigationTitle("New page")
+    }
+
+    private func reload() { templates = library.load() }
+
+    private func saveRename() {
+        guard var t = renaming else { return }
+        t.name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        t.collection = newCollection.trimmingCharacters(in: .whitespacesAndNewlines)
+        do { try library.save(t); reload() } catch { message = "Give the template a name and a collection." }
+        renaming = nil
+    }
+}
+
+/// A miniature of the template's page: paper, then its text boxes.
+struct TemplateThumbnail: View {
+    let template: PageTemplate
+    var body: some View {
+        GeometryReader { geometry in
+            let page = template.page
+            let scale = min(geometry.size.width / CGFloat(page.width), geometry.size.height / CGFloat(page.height))
+            ZStack(alignment: .topLeading) {
+                Rectangle().fill(Color.white)
+                if let data = page.paperBackground, let image = UIImage(data: data) {
+                    Image(uiImage: image).resizable().scaledToFill()
+                }
+                ForEach(page.layers.filter { $0.kind == .text && $0.textBox != nil }) { layer in
+                    let box = layer.textBox!
+                    let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    Text(text.split(separator: "\n").first.map(String.init)?.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespaces) ?? "")
+                        .font(.system(size: max(4, CGFloat(box.size) * scale), design: .serif))
+                        .foregroundStyle(.black.opacity(0.75))
+                        .lineLimit(1)
+                        .frame(width: CGFloat(box.width) * scale, alignment: .leading)
+                        .offset(x: CGFloat(box.x) * scale, y: CGFloat(box.y) * scale)
+                }
+            }
+            .frame(width: CGFloat(page.width) * scale, height: CGFloat(page.height) * scale)
+            .clipShape(RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(ReleaseAppearance.border))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }.accessibilityHidden(true)
+    }
+}
+
+/// Save a page as a template, or update the template it came from.
+@MainActor struct SaveTemplateSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let library: TemplateLibrary
+    let page: DomainPage
+    @State private var name = ""
+    @State private var collection = "Work"
+    @State private var replacing: UUID?
+    @State private var message = ""
+    @State private var existing: [PageTemplate] = []
+
+    private var collections: [String] {
+        var all = StarterTemplates.collections
+        for t in existing where !all.contains(t.collection) { all.append(t.collection) }
+        return all
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Template name", text: $name)
+                    Picker("Collection", selection: $collection) {
+                        ForEach(collections, id: \.self) { Text($0).tag($0) }
+                    }
+                    TextField("Or a new collection", text: $collection)
+                } footer: {
+                    Text("Text written as {{Name}} becomes a field asked for each time; {{date}}, {{time}}, {{weekday}}, {{moon}}, {{page}} and {{notebook}} fill themselves in. Linked components stay linked.")
+                }
+                let fields = PageTemplate(name: "Template", collection: "Template", from: PageTemplate.restoringFields(in: page, from: existing.first { $0.id == page.templateID })).fields
+                if !fields.isEmpty {
+                    Section("Fields") { Text(fields.joined(separator: ", ")) }
+                }
+                if let source = existing.first(where: { $0.id == page.templateID }) {
+                    Section {
+                        Toggle("Replace “\(source.name)”", isOn: Binding(get: { replacing == source.id }, set: { replacing = $0 ? source.id : nil }))
+                    } footer: {
+                        Text("This page was made from that template. Replacing it changes pages made from now on; pages already made stay as they are.")
+                    }
+                }
+                if !message.isEmpty { Text(message).foregroundStyle(.red) }
+            }
+            .navigationTitle("Save as template")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { save() }.disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            }
+        }
+        .onAppear {
+            existing = library.load()
+            name = page.name
+            if let source = existing.first(where: { $0.id == page.templateID }) {
+                name = source.name; collection = source.collection; replacing = source.id
+            }
+        }
+    }
+
+    private func save() {
+        // A page made from a template shows filled-in text; put the fields back.
+        let source = PageTemplate.restoringFields(in: page, from: existing.first { $0.id == page.templateID })
+        let template = PageTemplate(id: replacing ?? UUID(), name: name.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    collection: collection.trimmingCharacters(in: .whitespacesAndNewlines), from: source, created: Date())
+        do { try library.save(template); dismiss() }
+        catch { message = "The template could not be saved. Give it a name and a collection; a page over 40 MB or a PDF page cannot be a template." }
+    }
+}
+
+/// A page's field values, editable.
+@MainActor struct PagePropertiesSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let page: DomainPage
+    let save: ([String: String]?) -> Void
+    @State private var rows: [(key: String, value: String)] = []
+    @State private var newKey = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(rows.indices, id: \.self) { i in
+                        HStack {
+                            Text(rows[i].key).frame(width: 120, alignment: .leading).foregroundStyle(.secondary)
+                            TextField(rows[i].key, text: Binding(get: { rows[i].value }, set: { rows[i].value = $0 }), axis: .vertical)
+                        }
+                    }.onDelete { rows.remove(atOffsets: $0) }
+                    HStack {
+                        TextField("New property", text: $newKey)
+                        Button("Add") {
+                            let key = newKey.trimmingCharacters(in: .whitespaces)
+                            guard TemplatePlaceholders.validName(key), !rows.contains(where: { $0.key == key }) else { return }
+                            rows.append((key: key, value: "")); newKey = ""
+                        }.disabled(!TemplatePlaceholders.validName(newKey.trimmingCharacters(in: .whitespaces)))
+                    }
+                } footer: {
+                    Text("Properties such as Book, Chapter or Intent are found by search and carried to the next page made from a template with the same fields.")
+                }
+            }
+            .navigationTitle("Properties")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        var out: [String: String] = [:]
+                        for row in rows where !row.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            out[row.key] = String(row.value.prefix(PageProperties.maxValueLength))
+                        }
+                        save(out.isEmpty ? nil : out)
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .onAppear { rows = (page.properties ?? [:]).sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { (key: $0.key, value: $0.value) } }
+    }
+}

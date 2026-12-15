@@ -2,6 +2,26 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E5 templates and components
+
+**New in this build**
+- Page templates: in the Pages panel, From template > Page template… (or Add page from template in the command palette) lists templates by collection: Work, Books, Grimoire or your own. A template makes one page, after the one you are on; the notebook's other pages are untouched.
+- Save as template…: in a page's menu in the Pages panel (or Save page as template in the command palette). Choose a name and a collection. Build templates from your components: insert components from the asset library (linked copies stay linked, so changing the component changes it everywhere), add text boxes and paper, then save the page.
+- Fields: text written as {{Book}}, {{Intent}} or any name becomes a field you fill in when the page is made; the page before offers its values again, so chapter notes keep their book. {{date}}, {{time}}, {{weekday}}, {{moon}} (the moon phase), {{page}} and {{notebook}} fill themselves in.
+- Properties: a page's fields are saved on it. Search finds them (search for Dune or Book: Dune), and Properties… in the page's menu shows and edits them, or adds your own.
+- Starter templates: Add starter templates in the template list adds Meeting, Daily log, Book card, Chapter notes, Quote, Spell or ritual, Correspondence, Divination and Moon journal. Restyle one, then Save as template with Replace turned on.
+- Rename, move to another collection or delete a template by touching and holding it.
+
+**Known limits**
+- Saving a page made from a template puts its fields back in the boxes that had them; text typed into those boxes is not kept in the template.
+- The moon phase uses the average lunar cycle and can be a day out.
+- Index pages that collect pages by property (for example every page for one book) come with E6.
+
+**Please check on iPad**
+- Add the starter templates, make a Chapter notes page, then another: the second should offer the same book.
+- Make a component, place it on a page with a {{Intent}} text box, save the page as a template in a new collection, and insert it.
+- Search for a value you typed into a field.
+
 ## 0.2.0 · E4 brushes and painting
 
 **New in this build**

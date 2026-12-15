@@ -23,19 +23,22 @@ ink, writing sounds, Procreate palettes and better Procreate brush import.
 | E2 | Pages and paper | Custom paper: one image per notebook used by every page and export (for scanned or photographed paper); handwriting on sticky notes; text boxes with bold, italic, lists and headings; a table of contents from pages marked as headings | GRI-602, new |
 | E3 | Layouts and windows | Audit and finish continuous, spread and infinite pages (cross-gutter marks, hit testing, sparse pages, layout restored on reopen, Page only escape); two windows side by side with drag and drop between them | GRI-603, GRI-1104 |
 | E4 | Brushes and painting | An import report listing settings that did not carry over; brush fidelity checks against your sets (ballpoint, Perfect Combo, renasketch, parallel pens); fill on ordinary layers; layer colour adjustments (hue, saturation, brightness, curves, gradient map) | GRI-801, GRI-802, GRI-803 |
-| E5 | Precision | Editable Bézier curves and a grid tool, completing the measured-drawing set | GRI-704 |
-| E6 | Speed | Budgets agreed from your benchmark runs; fixes for whatever the runs show is slowest (page turn, open, memory, dense pages) | GRI-1101, GRI-1102 |
-| E7 | Reliability and accessibility | Low storage behaviour, moving notebooks from Swift Playgrounds, storage clean-up; VoiceOver, large text, Split View and both orientations across the new features | GRI-1103, GRI-1104 |
-| E8 | Release candidate | Onboarding refresh, store or TestFlight listing, screenshots, privacy review, the full acceptance run on one exact build | GRI-1201 to GRI-1203 |
+| E5 | Templates and components | Page templates built from your own pages and components: save a page as a template in a collection (Work, Books, Grimoire or your own), insert it on one page only; placeholders filled on insert ({{date}}, {{moon}}, {{page}}, {{notebook}} and your own fields such as {{Book}} or {{Intent}}); fields stored on the page as properties, carried to the next page and searchable; starter templates for work, reading and a book of shadows | new |
+| E6 | Books | EPUB import as annotatable pages, alongside PDF; a book card and book notes that link quotes and chapter notes to the book and page; an index page per property (for example every page for one book) | new |
+| E7 | Precision | Editable Bézier curves and a grid tool, completing the measured-drawing set | GRI-704 |
+| E8 | Speed | Budgets agreed from your benchmark runs; fixes for whatever the runs show is slowest (page turn, open, memory, dense pages) | GRI-1101, GRI-1102 |
+| E9 | Reliability and accessibility | Low storage behaviour, moving notebooks from Swift Playgrounds, storage clean-up; VoiceOver, large text, Split View and both orientations across the new features | GRI-1103, GRI-1104 |
+| E10 | Release candidate | Onboarding refresh, store or TestFlight listing, screenshots, privacy review, the full acceptance run on one exact build | GRI-1201 to GRI-1203 |
 
 Status: E1 finished on 15 December 2026 (copy, cut, paste, duplicate and delete; paste from other apps; resize and rotate handles; highlighter erasing).
 Status: E2 finished on 15 December 2026 (notebook-wide custom paper stored once; handwriting on sticky notes; formatted text boxes; table of contents from chapter and section pages).
 Status: E3 finished on 15 December 2026 (endless pages and Add space below; several windows, one editing each notebook at a time with live following; dragging pages, layers, images and text between windows). Existing layouts audited: layout per notebook restored on reopen, cross-gutter ink editable and undoable, Page only escape by touch hold and the VoiceOver escape gesture.
 Status: E4 finished on 15 December 2026 (Procreate flow, grain depth, opacity range and shape count fixed; flat nib angle no longer doubled; import report; hover tip preview; flat-nib vector ink; live vector erasing; fill on any layer; colour adjustments with curves and gradient map).
+Status: E5 finished on 15 December 2026 (page templates by collection, Save as template with Replace, fields and built-in placeholders including the moon phase, page properties in search and Properties…, nine starter templates).
 
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before
-performance tuning in E6, which needs the layouts settled and your benchmark numbers. E7 and E8
+performance tuning in E8, which needs the layouts settled and your benchmark numbers. E9 and E10
 close out 1.0.
 
 ## Out of 1.0 (owner decision, 15 December 2026)
@@ -48,3 +51,21 @@ presenting mode stay out of 1.0, as the backlog already scoped them.
 Each epic's build lists its own checks. Standing items: rerun the performance benchmark on the
 current build; Apple Pencil check (Settings › About); try the notebook feel set (curl, riffle,
 cover, ribbon, palm rest, notes and clips, sounds); import the Procreate sets and the palette.
+
+## Owner's uses (15 December 2026)
+
+Grimoire serves three uses: work notes, reading notes on PDF and EPUB books, and a grimoire or
+book of shadows. Templates must work per page, not per notebook, and be composed from reusable
+components the owner designs. E5 and E6 were added before precision and speed for this reason.
+
+### E5 design
+
+- Components are the existing asset library (app-wide, linked or independent copies).
+- A template is a saved page: paper, size, layers (including linked components), tags and
+  heading, in a named collection. Templates are stored app-wide, one file each.
+- Text layers may contain placeholders. Built in: {{date}}, {{time}}, {{weekday}}, {{moon}},
+  {{page}}, {{notebook}}. Any other name is a field asked for when the page is inserted,
+  prefilled from the page before it, and stored on the new page as a property.
+- Page properties are shown and edited in the page's Properties, included in search, and used
+  by E6 index pages.
+- "Update template from this page" replaces a template with an edited page.

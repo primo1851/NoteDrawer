@@ -745,6 +745,9 @@ struct DomainWorkspace: View {
     @State private var pixelSource:UIImage?
     @State private var adjustmentLayer: DomainLayer?
     @State private var adjustmentOriginal: DomainLayer?
+    @State private var choosingPageTemplate = false
+    @State private var savingTemplatePage: DomainPage?
+    @State private var editingProperties: DomainPage?
     @State private var fillReference: DomainLayer?
     @State private var maskEditor:DomainLayer?
     @State private var lassoRegion:LassoRegion?
@@ -1399,8 +1402,26 @@ struct DomainWorkspace: View {
     func navigate(_ delta:Int){let i=pageIndex+delta;guard model.document.pages.indices.contains(i) else{return};closePanels();model.execute([.selectPage(model.document.pages[i].id)])}
     func newPage() { appendPage() }
 
-    private func appendPage(template: PaperPreset? = nil, image: Data? = nil) {
-        // Layers for the active tool; paper, section and setup come from DomainDocument.newPage.
+    private var templateLibrary: TemplateLibrary { TemplateLibrary(notebooks: model.root) }
+
+    /// A page from a template, after the current one. The template's own layers come first; the
+    /// pen in use gets a writing layer on top unless the template brings one.
+    private func insertTemplatePage(_ template: PageTemplate, values: [String: String]) {
+        let index = model.document.pages.firstIndex { $0.id == page.id } ?? (model.document.pages.count - 1)
+        var made = template.instantiate(context: TemplateClock.context(pageNumber: index + 2, notebook: model.document.title), values: values)
+        made.sectionID = page.sectionID
+        let drawable = LayerTree.rows(made.layers).contains { row in
+            [.ink, .vectorInk, .raster].contains(row.layer.kind) && row.layer.assetID == nil
+        }
+        if !drawable { made.layers.append(contentsOf: writingLayersForNewPage()) }
+        model.execute([.insertPage(made, after: page.id), .selectPage(made.id)])
+        model.synchronizeAssets()
+        closePanels()
+        Haptics.tap()
+    }
+
+    /// Layers for the active tool on a new page.
+    private func writingLayersForNewPage() -> [DomainLayer] {
         var next = DomainPage()
         if toolMode == .write {
             if let layer = currentLayer, activeWritingLayer != nil, layer.isWritingBrushLayer,
@@ -1425,7 +1446,13 @@ struct DomainWorkspace: View {
             next.layers[0].vectorBrushProfile = currentLayer?.vectorBrushProfile
             next.layers[0].brushSize = currentLayer?.kind == .vectorInk ? sizeDraft : 3
         }
-        let created = model.document.newPage(following: page, layers: next.layers, template: template, image: image)
+        return next.layers
+    }
+
+    private func appendPage(template: PaperPreset? = nil, image: Data? = nil) {
+        // Layers for the active tool; paper, section and setup come from DomainDocument.newPage.
+        let layers = writingLayersForNewPage()
+        let created = model.document.newPage(following: page, layers: layers, template: template, image: image)
         if let nib = created.setupNib { writingLayers[created.page.id] = nib }
         model.execute([.addPage(created.page), .selectPage(created.page.id)])
         closePanels()
@@ -2532,6 +2559,23 @@ struct DomainWorkspace: View {
                     choosingExport = false
                 }
             }
+            .sheet(isPresented: $choosingPageTemplate) {
+                PageTemplateSheet(library: templateLibrary, previous: page,
+                                  context: TemplateClock.context(pageNumber: (model.document.pages.firstIndex { $0.id == page.id } ?? 0) + 2,
+                                                                 notebook: model.document.title)) { template, values in
+                    insertTemplatePage(template, values: values)
+                }.grimoireHoverHost()
+            }
+            .sheet(item: $savingTemplatePage) { source in
+                SaveTemplateSheet(library: templateLibrary, page: source)
+            }
+            .sheet(item: $editingProperties) { source in
+                PagePropertiesSheet(page: source) { properties in
+                    guard var updated = model.document.pages.first(where: { $0.id == source.id }) else { return }
+                    updated.properties = properties
+                    model.execute([.replacePage(updated)])
+                }
+            }
             .sheet(isPresented: $choosingPaper) {
                 AddPaperTemplateSheet(presets: paperPresets,
                                       current: PaperPreset(style: page.paperStyle, spacing: page.paperSpacing),
@@ -3283,7 +3327,10 @@ struct DomainWorkspace: View {
         var list: [PaletteCommand] = []
         // Page
         list.append(PaletteCommand("page.add", "Add page", section: "Page", symbol: "plus", shortcut: "⇧⌘N", keywords: ["new page"]) { newPage() })
-        list.append(PaletteCommand("page.template", "Add page from template", section: "Page", symbol: "doc.on.doc", keywords: ["paper", "new page"]) { refreshPaperPresets(); choosingPaper = true })
+        list.append(PaletteCommand("page.template", "Add page from template", section: "Page", symbol: "doc.richtext", keywords: ["template", "new page", "fields"]) { choosingPageTemplate = true })
+        list.append(PaletteCommand("page.paper", "Add page with paper", section: "Page", symbol: "doc.on.doc", keywords: ["paper", "new page"]) { refreshPaperPresets(); choosingPaper = true })
+        list.append(PaletteCommand("page.save-template", "Save page as template", section: "Page", symbol: "doc.badge.plus", keywords: ["template", "component"]) { savingTemplatePage = page })
+        list.append(PaletteCommand("page.properties", "Page properties", section: "Page", symbol: "list.bullet.rectangle", keywords: ["fields", "book", "tags"]) { editingProperties = page })
         let ribbonPage = model.document.ribbonPageID.flatMap { id in model.document.pages.contains { $0.id == id } ? id : nil }
         list.append(PaletteCommand("ribbon.go", "Go to the ribbon", section: "Page", symbol: "bookmark",
                                    keywords: ["bookmark", "marker", "ribbon"], enabled: ribbonPage != nil && ribbonPage != page.id) {
@@ -4242,10 +4289,15 @@ struct DomainWorkspace: View {
     }
 
     private var addPageTemplateMenu: some View {
-        Button("From template", systemImage: "doc.on.doc") {
-            refreshPaperPresets()
-            closePanels()
-            choosingPaper = true
+        Menu {
+            Button("Page template…", systemImage: "doc.richtext") { closePanels(); choosingPageTemplate = true }
+            Button("Paper…", systemImage: "doc.on.doc") {
+                refreshPaperPresets()
+                closePanels()
+                choosingPaper = true
+            }
+        } label: {
+            Label("From template", systemImage: "doc.on.doc")
         }.buttonStyle(.bordered).frame(minHeight: 44)
     }
 
@@ -4316,6 +4368,9 @@ struct DomainWorkspace: View {
                 Spacer(minLength: 2)
                 Menu {
                     Button("Add space below", systemImage: "arrow.down.to.line") { extendPage(entry.id) }
+                        .disabled(entry.pdfBackground != nil)
+                    Button("Properties…", systemImage: "list.bullet.rectangle") { editingProperties = entry }
+                    Button("Save as template…", systemImage: "doc.badge.plus") { savingTemplatePage = entry }
                         .disabled(entry.pdfBackground != nil)
                     Menu("In contents", systemImage: "list.bullet.indent") {
                         Picker("In contents", selection: Binding(get: { entry.headingLevel ?? 0 }, set: { level in

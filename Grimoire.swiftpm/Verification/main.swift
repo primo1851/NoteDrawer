@@ -3136,3 +3136,71 @@ func colorAdjustmentTest() {
     print("PASS: colour adjustments are neutral by default and curves keep tones in order")
 }
 colorAdjustmentTest()
+
+func pageTemplateTest() throws {
+    // Placeholders: names in order, no repeats, unknown ones left alone.
+    precondition(TemplatePlaceholders.names(in: "{{Book}} – {{date}} {{book}} {{ bad! }} {{Chapter") == ["Book", "date"])
+    precondition(TemplatePlaceholders.fill("{{Book}} · {{x}} · {{missing}}", { $0 == "Book" ? "Dune" : ($0 == "x" ? "1" : nil) }) == "Dune · 1 · {{missing}}")
+    precondition(TemplatePlaceholders.validName("Page in book") && !TemplatePlaceholders.validName(" Book") && !TemplatePlaceholders.validName("a{b"))
+    // Moon: the reference instant is new; half a cycle later is full.
+    precondition(MoonPhase.name(at: MoonPhase.reference) == "New moon")
+    let full = MoonPhase.reference.addingTimeInterval(MoonPhase.synodicDays / 2 * 86_400)
+    precondition(MoonPhase.name(at: full) == "Full moon" && MoonPhase.illumination(at: full) > 0.999)
+    precondition(MoonPhase.name(at: MoonPhase.reference.addingTimeInterval(MoonPhase.synodicDays / 4 * 86_400)) == "First quarter")
+    // A page with fields becomes a template, then a filled-in page with fresh identities.
+    var source = DomainPage()
+    source.name = "{{Book}} · {{Chapter}}"
+    source.links = [PageAddress(notebookID: UUID(), pageID: UUID())]
+    source.bookmarked = true
+    source.properties = ["Old": "value"]
+    var text = DomainLayer(name: "Heading", kind: .text, payload: Data("# {{Chapter}}\n*{{Book}}* · {{moon}} · page {{page}} of {{notebook}}".utf8))
+    text.textBox = TextBoxStyle(x: 40, y: 40, width: 400)
+    var linked = DomainLayer(name: "Border", kind: .raster)
+    linked.assetID = UUID()
+    source.layers.append(text)
+    source.layers.append(linked)
+    source.attachments = [PageAttachment(kind: .note, x: 10, y: 10, width: 100, height: 100, text: "Ask about {{Chapter}}")]
+    let template = PageTemplate(name: "Chapter notes", collection: "Books", from: source)
+    precondition(template.valid && template.page.links == nil && template.page.bookmarked == nil && template.page.properties == nil)
+    precondition(template.fields == ["Book", "Chapter"])
+    var previous = DomainPage(); previous.properties = ["book": "Dune", "Mood": "calm"]
+    precondition(template.prefill(from: previous) == ["Book": "Dune"])
+    let context = TemplateContext(date: full, dateText: "1 Jan", timeText: "9:00", weekdayText: "Monday", pageNumber: 7, notebook: "Reading")
+    let page = template.instantiate(context: context, values: ["Book": "Dune", "Chapter": "Arrakis"])
+    precondition(page.id != source.id && page.name == "Dune · Arrakis" && page.templateID == template.id)
+    precondition(page.properties == ["Book": "Dune", "Chapter": "Arrakis"])
+    let filled = String(data: page.layers[1].payload!, encoding: .utf8)!
+    precondition(filled == "# Arrakis\n*Dune* · Full moon · page 7 of Reading")
+    precondition(page.layers.map(\.id) != source.layers.map(\.id) && page.layers[2].assetID == linked.assetID)
+    precondition(page.attachments?.first?.text == "Ask about Arrakis" && page.attachments?.first?.id != source.attachments?.first?.id)
+    // The page can become a template again with its fields back.
+    let again = PageTemplate.restoringFields(in: page, from: template)
+    precondition(again.name == source.name && String(data: again.layers[1].payload!, encoding: .utf8) == String(data: text.payload!, encoding: .utf8))
+    precondition(again.layers[1].templateText == nil && PageTemplate(name: "Again", collection: "Books", from: again).fields == ["Book", "Chapter"])
+    // Empty fields are not stored; properties are validated and searchable.
+    let blank = template.instantiate(context: context, values: [:])
+    precondition(blank.properties == nil)
+    var document = DomainDocument(title: "Reading", pages: [page])
+    try document.validate()
+    precondition(document.indexEntries().contains { $0.kind == "Page" && $0.content.contains("Book: Dune") })
+    document.pages[0].properties = ["bad{key": "x"]
+    do { try document.validate(); fatalError("invalid property key accepted") } catch {}
+    // The library keeps one file per template and refuses invalid ones.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("templates-\(UUID().uuidString)")
+    let library = TemplateLibrary(folder: folder)
+    try library.save(template)
+    for starter in StarterTemplates.all { try library.save(starter) }
+    precondition(library.load().count == 1 + StarterTemplates.all.count)
+    for starter in StarterTemplates.all { try library.save(starter) }
+    precondition(library.load().count == 1 + StarterTemplates.all.count, "starters replace themselves")
+    precondition(Set(StarterTemplates.all.map(\.collection)) == Set(StarterTemplates.collections))
+    precondition(StarterTemplates.all.allSatisfy { $0.valid && $0.page.layers.allSatisfy { $0.textBox?.valid ?? true } })
+    precondition(StarterTemplates.all.first { $0.name == "Spell or ritual" }!.fields == ["Working", "Intent"])
+    var unnamed = template; unnamed.name = "  "
+    do { try library.save(unnamed); fatalError("unnamed template saved") } catch {}
+    try library.delete(template.id)
+    precondition(library.load().count == StarterTemplates.all.count)
+    try? FileManager.default.removeItem(at: folder)
+    print("PASS: page templates fill placeholders, store fields as searchable properties, and keep components linked")
+}
+try pageTemplateTest()
