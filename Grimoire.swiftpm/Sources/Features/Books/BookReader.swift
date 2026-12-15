@@ -380,16 +380,8 @@ struct BookTextView: UIViewRepresentable {
         var target: UUID?
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard range.length > 0, let parent else { return UIMenu(children: suggestedActions) }
-            var actions: [UIMenuElement] = [
-                UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) { _ in parent.onMark(range, .highlight) },
-                UIAction(title: "Underline", image: UIImage(systemName: "underline")) { _ in parent.onMark(range, .underline) },
-                UIAction(title: "Quote to notes", image: UIImage(systemName: "text.quote")) { _ in parent.onMark(range, .quote) },
-            ]
-            if parent.hasMark(range) {
-                actions.append(UIAction(title: "Remove mark", image: UIImage(systemName: "eraser"), attributes: .destructive) { _ in parent.onMark(range, .remove) })
-            }
-            return UIMenu(children: actions + suggestedActions)
+            guard let parent else { return UIMenu(children: suggestedActions) }
+            return BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: parent.hasMark, onMark: parent.onMark)
         }
 
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { report(scrollView) }
@@ -526,6 +518,9 @@ struct BookReaderView: View {
     @State private var originalPage = 1
     @State private var showingType = false
     @State private var showingMarks = false
+    @AppStorage("grimoire.book.paged") private var paged = false
+    @State private var pageNumber = 1
+    @State private var pageCount = 1
     @State private var showingSearch = false
     @State private var searchText = ""
     @State private var searchHits: [BookSearchHit] = []
@@ -556,6 +551,10 @@ struct BookReaderView: View {
                         }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if showsOriginal {
                         BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks) { originalPage = $0 }
+                    } else if let layout, paged {
+                        BookPagedView(layout: layout, key: layoutKey, typography: typography, target: target,
+                                      hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
+                                      onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter)
                     } else if let layout {
                         BookTextView(layout: layout, key: layoutKey, typography: typography, target: target,
                                      hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled)
@@ -611,6 +610,12 @@ struct BookReaderView: View {
                 Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
                     .accessibilityLabel("Highlights")
                 if !showsOriginal {
+                    Button {
+                        paged.toggle()
+                        // Open the other view where the reader is now.
+                        if let p = state.position, let location = layout?.location(of: p) { target = (location, 0, UUID()) }
+                    } label: { Image(systemName: paged ? "scroll" : "book.pages").frame(width: 40, height: 40) }
+                        .accessibilityLabel(paged ? "Scroll the text" : "Read page by page")
                     Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 40, height: 40) }
                         .accessibilityLabel("Text and font")
                 }
@@ -646,6 +651,10 @@ struct BookReaderView: View {
                 Label("Previous chapter", systemImage: "chevron.left")
             }.disabled(chapter == 0)
             Spacer()
+            if paged {
+                Text("Page \(pageNumber) of \(pageCount)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Spacer()
+            }
             Button { go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0)) } label: {
                 Label("Next chapter", systemImage: "chevron.right").labelStyle(TrailingIconLabel())
             }.disabled(chapter + 1 >= (book?.chapters.count ?? 0))
@@ -812,6 +821,19 @@ struct BookReaderView: View {
         if let location = layout?.location(of: p) { target = (location, 0, UUID()) }
         state.position = p
         persist()
+    }
+
+    /// Turning past the first or last page goes on to the chapter before, at its end, or the next.
+    private func turnChapter(_ direction: Int) {
+        guard let book else { return }
+        if direction > 0 {
+            guard chapter + 1 < book.chapters.count else { return }
+            go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0))
+        } else {
+            guard chapter > 0 else { return }
+            let blocks = book.chapters[chapter - 1].blocks.count
+            go(to: BookPosition(chapter: chapter - 1, block: max(0, blocks - 1), offset: blocks > 0 ? Int.max / 2 : 0))
+        }
     }
 
     private func switchLayout(_ original: Bool) {
