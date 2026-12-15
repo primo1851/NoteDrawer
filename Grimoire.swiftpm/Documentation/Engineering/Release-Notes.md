@@ -2,6 +2,23 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E1 everyday editing
+
+**New in this build**
+- Copy, cut and paste: lasso some writing or drawing (Transform > Lasso) and use Copy, Cut, Duplicate or Delete under the selection, or ⌘C, ⌘X, ⌘D. With nothing lassoed, Copy takes the whole current layer. Paste (⌘V, More > Paste, the Lasso panel or the command palette) puts it on a new layer above the current one, on any page of any notebook; pasting again on the same page steps each copy a little down and right.
+- Paste from other apps: a copied photo becomes an image layer (up to 2048 pixels on a side) and copied text becomes a text layer. Copying in Grimoire also puts a picture of the selection on the clipboard for other apps.
+- Selection handles: a lassoed selection has a square corner handle to resize it and a round handle above it to rotate it, with Apple Pencil or a finger. Rotation settles on right angles. Apply keeps the change, as before.
+- Highlighter erasing: the eraser also lifts highlighter marks from the page while you erase your writing on any layer, and both undo together.
+
+**Known limits**
+- Copy and the selection actions work with ordinary lasso selection, not Pixel selection.
+- Highlights on a highlighter layer that has been moved or scaled as a whole are erased where they were originally drawn.
+
+**Please check on iPad**
+- Copy part of a page, paste it into another notebook, then paste a photo copied from Photos and text copied from Notes.
+- Resize and rotate a selection with a finger on the handles, then Apply and Undo.
+- Highlight a line, erase the writing beneath it, and check one Undo brings both back.
+
 ## 0.2.0 (97) · resolution update
 
 **New in this build**

@@ -28,20 +28,17 @@ ink, writing sounds, Procreate palettes and better Procreate brush import.
 | E7 | Reliability and accessibility | Low storage behaviour, moving notebooks from Swift Playgrounds, storage clean-up; VoiceOver, large text, Split View and both orientations across the new features | GRI-1103, GRI-1104 |
 | E8 | Release candidate | Onboarding refresh, store or TestFlight listing, screenshots, privacy review, the full acceptance run on one exact build | GRI-1201 to GRI-1203 |
 
+Status: E1 finished on 15 December 2026 (copy, cut, paste, duplicate and delete; paste from other apps; resize and rotate handles; highlighter erasing).
+
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before
 performance tuning in E6, which needs the layouts settled and your benchmark numbers. E7 and E8
 close out 1.0.
 
-## Decisions needed from the owner
+## Out of 1.0 (owner decision, 15 December 2026)
 
-These were suggested but sit outside the agreed 1.0 scope in the backlog; each would be its own
-epic if approved:
-
-- **Audio recording tied to the page** (tap a word to hear what was said). Backlog: out of scope.
-- **Time-lapse replay and video export.** Backlog: deferred.
-- **iCloud sync between devices.** Backlog: deferred; large, and changes the offline-only promise.
-- **Presenting** (laser pointer, full-screen page for screen sharing). Not yet in the backlog.
+Audio recording tied to the page, time-lapse replay and video export, iCloud sync, and a
+presenting mode stay out of 1.0, as the backlog already scoped them.
 
 ## Checks only the iPad can do
 

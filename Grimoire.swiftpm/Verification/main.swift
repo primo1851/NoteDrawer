@@ -812,6 +812,61 @@ do {
     print("PASS: Procreate swatches import as palettes")
 }
 do {
+    // Copy and paste: fresh IDs every time, nudged on the source page, placed above a layer.
+    var page = DomainPage()
+    let strokes = (0..<3).map { row in
+        VectorInkStroke(samples: (0..<10).map { VectorInkSample(x: Double($0) * 10, y: 50 + Double(row) * 40, radius: 2) }, rgba: [0, 0, 0, 1])
+    }
+    var ink = DomainLayer.vectorInk()
+    ink.payload = try JSONEncoder().encode(VectorInkArtwork(strokes: strokes))
+    page.layers = [ink]
+    let clip = PageClip(layers: [ink], sourcePageID: page.id, sourceWidth: page.width, sourceHeight: page.height)
+    let restored = try PageClip.decode(clip.encoded())
+    precondition(restored == clip)
+    var target = page
+    let first = clip.paste(onto: &target, above: ink.id)
+    let second = clip.paste(onto: &target, above: first.last, repeatCount: 1)
+    precondition(target.layers.map(\.id) == [ink.id] + first + second)
+    precondition(target.layers[1].transform?.x == PageClip.nudge && target.layers[2].transform?.x == PageClip.nudge * 2)
+    let pastedStrokes = try VectorInkArtwork.decode(target.layers[1].payload).strokes
+    precondition(pastedStrokes.count == 3 && Set(pastedStrokes.map(\.id)).isDisjoint(with: strokes.map(\.id)))
+    var other = DomainPage()
+    let elsewhere = clip.paste(onto: &other, above: nil)
+    precondition(other.layers.last?.id == elsewhere.first && other.layers.last?.transform == nil)
+    do { _ = try PageClip.decode(Data(#"{"version":1,"layers":[],"sourceWidth":1,"sourceHeight":1}"#.utf8)); preconditionFailure("empty clip accepted") } catch {}
+    precondition(PageClip.text("  ", on: page) == nil && PageClip.text(" Hello ", on: page)?.layers[0].payload == Data("Hello".utf8))
+    let photo = PageClip.image(Data([1, 2, 3]), pixelWidth: 4000, pixelHeight: 3000, on: page)
+    let scale = photo?.layers[0].transform?.scale ?? 1
+    precondition(scale > 0.1 && scale < 1)
+    precondition(PageClip.image(Data([1]), pixelWidth: 0, pixelHeight: 10, on: page) == nil)
+
+    // An eraser stroke on the writing also clears highlights under it, as one undo step.
+    var highlight = Highlighter.layer()
+    highlight.payload = try JSONEncoder().encode(VectorInkArtwork(strokes: [
+        VectorInkStroke(samples: (0..<20).map { VectorInkSample(x: Double($0) * 10, y: 90, radius: 9) }, rgba: [1, 0.8, 0.2, 1])]))
+    var doc = DomainDocument(); var marked = page; marked.layers = [highlight, ink]; doc.pages = [marked]; doc.selectedPageID = marked.id
+    var history = try DomainHistory(document: doc)
+    var erasedInk = marked
+    LayerTree.edit(&erasedInk.layers, ink.id) { layer in
+        var artwork = (try? VectorInkArtwork.decode(layer.payload)) ?? VectorInkArtwork()
+        artwork.erase(path: [LassoPoint(x: 95, y: 0), LassoPoint(x: 95, y: 200)], radius: 4)
+        layer.payload = try? JSONEncoder().encode(artwork)
+    }
+    try history.execute([.replacePage(erasedInk)])
+    var cleared = history.document.pages[0]
+    precondition(Highlighter.erase(on: &cleared, path: [LassoPoint(x: 95, y: 0), LassoPoint(x: 95, y: 200)], radius: 4))
+    let remainingHighlights = try VectorInkArtwork.decode(cleared.layers[0].payload).strokes.count
+    precondition(remainingHighlights == 2)
+    try history.amend([.replacePage(cleared)])
+    history.undo()
+    precondition(history.document.pages[0] == marked && !history.canUndo)
+    var missed = marked
+    precondition(!Highlighter.erase(on: &missed, path: [LassoPoint(x: 500, y: 500)], radius: 2) && missed == marked)
+    var hidden = marked; hidden.layers[0].visible = false
+    precondition(!Highlighter.erase(on: &hidden, path: [LassoPoint(x: 95, y: 90)], radius: 4))
+    print("PASS: copy and paste with fresh IDs and nudges, pasted images and text, highlights erased with the writing in one undo")
+}
+do {
     // Fewer join discs, same coverage: every point of every sample disc stays filled.
     func covered(_ x: Double, _ y: Double, _ points: [VectorInkSample], discs: [Int]) -> Bool {
         let tolerance = VectorInkStroke.joinTolerance * 2

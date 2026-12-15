@@ -152,6 +152,8 @@ struct DomainHistory {
         if commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) { document = next; return }
         past.append(document); if past.count>60 {past.removeFirst(past.count-60)}; future.removeAll(); document = next
     }
+    /// Forgets the state between the last two steps, so one undo reverts both (see `amend`).
+    mutating func dropPreviousStep() { if !past.isEmpty { past.removeLast() } }
     var canUndo: Bool { !past.isEmpty }
     var canRedo: Bool { !future.isEmpty }
     mutating func undo() { guard var previous = past.popLast() else { return }; future.append(document); if let id=document.selectedPageID, previous.pages.contains(where:{$0.id==id}) {previous.selectedPageID=id}; previous.revision = document.revision + 1; document = previous }

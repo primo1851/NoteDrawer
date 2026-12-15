@@ -58,6 +58,8 @@ import UniformTypeIdentifiers
         }
     }
     func execute(_ commands:[DomainCommand]){do{try history.execute(commands);scheduleSave()}catch{status=error.localizedDescription}}
+    /// Like execute, but folded into the previous undo step.
+    func amend(_ commands:[DomainCommand]){do{try history.amend(commands);scheduleSave()}catch{status=error.localizedDescription}}
     /// Linked assets this notebook uses that the asset library no longer holds (GRI-903).
     @Published private(set) var missingAssets: Set<UUID> = []
     func synchronizeAssets(_ assets: [ReusableAsset]? = nil) {
@@ -622,6 +624,18 @@ struct DomainWorkspace: View {
     }
     @State private var transforming=false
     @State private var lassoMode=false
+    /// When the eraser last changed a layer, so highlighter erasing from the same stroke joins its undo step.
+    private final class EraseJoin { var pageID: UUID?; var time: TimeInterval = 0 }
+    @State private var eraseJoin = EraseJoin()
+    func eraseHighlights(on pid: UUID, path: [LassoPoint], radius: Double) {
+        guard var updated = model.document.pages.first(where: { $0.id == pid }),
+              Highlighter.erase(on: &updated, path: path, radius: radius) else { return }
+        let joins = eraseJoin.pageID == pid && ProcessInfo.processInfo.systemUptime - eraseJoin.time < 0.75
+        eraseJoin.pageID = nil
+        if joins { model.amend([.replacePage(updated)]) } else { model.execute([.replacePage(updated)]) }
+    }
+    private struct PasteRecord { let changeCount: Int; let pageID: UUID; let count: Int }
+    @State private var lastPaste: PasteRecord?
     @State private var pixelMode=false
     @State private var pixelSource:UIImage?
     @State private var adjustmentLayer: DomainLayer?
@@ -671,6 +685,176 @@ struct DomainWorkspace: View {
         do{let artwork=try LassoArtwork(layer:layer,region:region);let data=try artwork.transformed(lassoTransform,region:region);updateLayer(layer.id){$0.payload=data};clearLasso();lassoMessage="Applied. Draw another loop or tap Done."}catch{lassoMessage=error.localizedDescription}
     }
     @AppStorage("grimoire.recent.colors") private var recentColors=""
+
+    // MARK: Copy, cut, paste, duplicate and delete (E1)
+
+    /// The current lasso selection with any unapplied movement already applied, so what is
+    /// copied or removed is what the outline shows.
+    private func liveSelection() throws -> (layer: DomainLayer, artwork: LassoArtwork, region: LassoRegion) {
+        guard !pixelMode, let region = lassoRegion, let original = lassoOriginal, let layer = currentLayer, layer == original else {
+            throw LassoArtwork.Failure.empty
+        }
+        guard lassoTransform != LassoTransform() else { return (layer, try LassoArtwork(layer: layer, region: region), region) }
+        let moved = try LassoArtwork(layer: layer, region: region).transformed(lassoTransform, region: region)
+        var next = layer
+        next.payload = moved
+        let center = region.center
+        guard let outline = LassoRegion(region.points.map { lassoTransform.point($0, around: center) }) else {
+            throw LassoArtwork.Failure.invalid
+        }
+        return (next, try LassoArtwork(layer: next, region: outline), outline)
+    }
+
+    private var canEditSelection: Bool { lassoRegion != nil && !pixelMode && lassoOriginal != nil }
+
+    /// What Copy takes: the lasso selection, or the whole current layer when nothing is lassoed.
+    private func clipForCopy() throws -> (clip: PageClip, bounds: VectorBounds?) {
+        if canEditSelection {
+            let selection = try liveSelection()
+            var layer = selection.layer
+            layer.payload = try selection.artwork.payload(keepingSelection: true)
+            layer.name = selection.layer.name + " selection"
+            return (PageClip(layers: [layer], sourcePageID: page.id, sourceWidth: page.width, sourceHeight: page.height),
+                    selection.region.bounds)
+        }
+        guard lassoRegion == nil, let layer = currentLayer, layer.payload != nil || !layer.children.isEmpty else {
+            throw LassoArtwork.Failure.empty
+        }
+        return (PageClip(layers: [layer], sourcePageID: page.id, sourceWidth: page.width, sourceHeight: page.height), nil)
+    }
+
+    func copySelection(cut: Bool = false) {
+        do {
+            let (clip, bounds) = try clipForCopy()
+            var item: [String: Any] = [PageClip.pasteboardType: try clip.encoded()]
+            if let png = clipPreviewPNG(clip, bounds: bounds) { item[UTType.png.identifier] = png }
+            let whole = !canEditSelection
+            UIPasteboard.general.setItems([item])
+            lastPaste = nil
+            if cut {
+                if whole, let id = currentLayer?.id { deleteLayer(id) } else { deleteSelection(announce: false) }
+                showToast("Cut", symbol: "scissors", undo: { model.undo() })
+            } else {
+                showToast(whole ? "Layer copied" : "Selection copied", symbol: "doc.on.doc")
+            }
+            Haptics.tap()
+        } catch {
+            if pixelMode { lassoMessage = "Copy works with ordinary selection. Turn off Pixel selection." }
+            showToast("Nothing selected to copy", symbol: "exclamationmark.triangle")
+        }
+    }
+
+    /// The clip as a picture, for pasting into other apps: only its artwork, cropped to the selection.
+    private func clipPreviewPNG(_ clip: PageClip, bounds: VectorBounds?) -> Data? {
+        var sheet = page
+        sheet.layers = clip.layers
+        sheet.attachments = nil
+        guard let full = ProofExport.png(sheet, includePaper: false) else { return nil }
+        guard let bounds, let image = UIImage(data: full)?.cgImage, page.width > 0, page.height > 0 else { return full }
+        let sx = Double(image.width) / page.width, sy = Double(image.height) / page.height, margin = 12.0
+        let rect = CGRect(x: (bounds.minX - margin) * sx, y: (bounds.minY - margin) * sy,
+                          width: (bounds.maxX - bounds.minX + margin * 2) * sx,
+                          height: (bounds.maxY - bounds.minY + margin * 2) * sy)
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+        guard rect.width >= 1, rect.height >= 1, let cropped = image.cropping(to: rect) else { return full }
+        return UIImage(cgImage: cropped).pngData() ?? full
+    }
+
+    func pasteClip() {
+        let board = UIPasteboard.general
+        var clip: PageClip?
+        if let data = board.data(forPasteboardType: PageClip.pasteboardType) {
+            clip = try? PageClip.decode(data)
+        }
+        if clip == nil, let image = board.image, let data = Self.pastedImageData(image) {
+            clip = PageClip.image(data, pixelWidth: Double(image.size.width * image.scale),
+                                  pixelHeight: Double(image.size.height * image.scale), on: page)
+        }
+        if clip == nil, let text = board.string { clip = PageClip.text(text, on: page) }
+        guard let clip else {
+            showToast("Nothing to paste", symbol: "doc.on.clipboard")
+            return
+        }
+        let repeats: Int
+        if let last = lastPaste, last.changeCount == board.changeCount, last.pageID == page.id {
+            repeats = last.count + 1
+        } else {
+            repeats = 0
+        }
+        lastPaste = PasteRecord(changeCount: board.changeCount, pageID: page.id, count: repeats)
+        if lassoRegion != nil { clearLasso() }
+        var next = page
+        let ids = clip.paste(onto: &next, above: currentLayer?.id, repeatCount: repeats)
+        guard !ids.isEmpty else { return }
+        model.execute([.replacePage(next)])
+        if let top = ids.last { selected = top }
+        Haptics.tap()
+        showToast("Pasted", symbol: "doc.on.clipboard", undo: { model.undo() })
+    }
+
+    /// Photos from other apps, at most 2048 pixels on the long side: PNG when see-through, else JPEG.
+    private static func pastedImageData(_ image: UIImage) -> Data? {
+        let longest = max(image.size.width, image.size.height) * image.scale
+        guard longest > 0 else { return nil }
+        let factor = min(1, 2048 / longest)
+        let size = CGSize(width: max(1, (image.size.width * image.scale * factor).rounded()),
+                          height: max(1, (image.size.height * image.scale * factor).rounded()))
+        let opaqueKinds: [CGImageAlphaInfo] = [.none, .noneSkipFirst, .noneSkipLast]
+        let alpha = image.cgImage.map { !opaqueKinds.contains($0.alphaInfo) } ?? true
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = !alpha
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        if alpha {
+            return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        return renderer.jpegData(withCompressionQuality: 0.88) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
+    func duplicateSelection() {
+        do {
+            let (clip, _) = try clipForCopy()
+            clearLasso()
+            var next = page
+            let ids = clip.paste(onto: &next, above: currentLayer?.id)
+            guard !ids.isEmpty else { return }
+            model.execute([.replacePage(next)])
+            if let top = ids.last { selected = top }
+            Haptics.tap()
+            showToast("Duplicated", symbol: "plus.square.on.square", undo: { model.undo() })
+        } catch {
+            lassoMessage = error.localizedDescription
+        }
+    }
+
+    func deleteSelection(announce: Bool = true) {
+        do {
+            let selection = try liveSelection()
+            let remainder = try selection.artwork.payload(keepingSelection: false)
+            updateLayer(selection.layer.id) { $0.payload = remainder.isEmpty ? nil : remainder }
+            clearLasso()
+            lassoMessage = "Deleted. Draw another loop or tap Done."
+            if announce {
+                Haptics.tap()
+                showToast("Selection deleted", symbol: "trash", undo: { model.undo() })
+            }
+        } catch {
+            lassoMessage = error.localizedDescription
+        }
+    }
+
+    private var selectionActions: some View {
+        HStack(spacing: 8) {
+            Button { copySelection() } label: { Label("Copy", systemImage: "doc.on.doc") }
+                .accessibilityHint("Copies the selection to paste on any page, in any notebook or in another app.")
+            Button { copySelection(cut: true) } label: { Label("Cut", systemImage: "scissors") }
+            Button { duplicateSelection() } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+            Button(role: .destructive) { deleteSelection() } label: { Label("Delete", systemImage: "trash") }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.bordered)
+        .disabled(!canEditSelection)
+    }
     func useVectorPen(){selectedBrushKey="vector:pen";useVectorProfile(nil)}
     func useVectorProfile(_ profile:VectorBrushProfile?){
         eraseInk=false;smudgeInk=false;liveBrush=nil
@@ -1492,6 +1676,7 @@ struct DomainWorkspace: View {
                     }
                 }
                 Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
+                Button("Paste", systemImage: "doc.on.clipboard") { closePanels(); pasteClip() }
                 PhotosPicker(selection: $clipPhoto, matching: .images) {
                     Label("Clip a photo…", systemImage: "paperclip")
                 }
@@ -1828,6 +2013,7 @@ struct DomainWorkspace: View {
             let previousRevision = model.document.revision
             model.execute([.replacePage(updated)])
             guard model.document.revision != previousRevision else { return }
+            if eraseInk { eraseJoin.pageID = pid; eraseJoin.time = ProcessInfo.processInfo.systemUptime }
             if partner {
                 model.execute([.selectPage(pid)])
                 DispatchQueue.main.async {
@@ -1896,6 +2082,10 @@ struct DomainWorkspace: View {
             onRiffle: { index in
                 guard model.document.id == documentID, model.document.pages.indices.contains(index) else { return }
                 selectPage(model.document.pages[index].id)
+            },
+            onEraseHighlights: { pid, path, radius in
+                guard model.document.id == documentID else { return }
+                eraseHighlights(on: pid, path: path, radius: radius)
             },
             changed: saveArtwork
         ).id(entry.id)
@@ -2370,6 +2560,18 @@ struct DomainWorkspace: View {
                 .disabled(pageIndex + 1 >= model.document.pages.count)
             Button("Add page") { newPage() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
+            Button("Copy") { copySelection() }
+                .keyboardShortcut("c", modifiers: .command)
+                .disabled(hasWorkspacePanel && !transforming)
+            Button("Cut") { copySelection(cut: true) }
+                .keyboardShortcut("x", modifiers: .command)
+                .disabled(hasWorkspacePanel && !transforming)
+            Button("Paste") { pasteClip() }
+                .keyboardShortcut("v", modifiers: .command)
+                .disabled(hasWorkspacePanel && !transforming)
+            Button("Duplicate selection") { duplicateSelection() }
+                .keyboardShortcut("d", modifiers: .command)
+                .disabled(!canEditSelection)
             Button("Search notebooks") { closePanels(); searchSeed = ""; searching = true }
                 .keyboardShortcut("f", modifiers: .command)
             Button("Go to notebook or page") { closePanels(); switching = true }
@@ -2870,6 +3072,10 @@ struct DomainWorkspace: View {
                                    keywords: ["bookmark", "marker", "ribbon"], enabled: ribbonPage != page.id) {
             handleRibbon(.placeHere, on: page.id)
         })
+        list.append(PaletteCommand("edit.paste", "Paste", section: "Page", symbol: "doc.on.clipboard", shortcut: "⌘V",
+                                   keywords: ["clipboard", "image", "text"]) { pasteClip() })
+        list.append(PaletteCommand("edit.copy-layer", "Copy current layer", section: "Page", symbol: "doc.on.doc", shortcut: "⌘C",
+                                   keywords: ["clipboard", "copy"], enabled: currentLayer != nil) { copySelection() })
         list.append(PaletteCommand("note.add", "Add sticky note", section: "Page", symbol: "note.text.badge.plus",
                                    keywords: ["post-it", "memo", "sticky"]) { addStickyNote() })
         list.append(PaletteCommand("page.today", "Today's page", section: "Page", symbol: "calendar", keywords: ["daily note", "journal", "diary", "today"]) { openTodayPage() })
@@ -3244,11 +3450,12 @@ struct DomainWorkspace: View {
             Picker("Selection",selection:$lassoMode){Text("Layer").tag(false);Text("Lasso").tag(true)}.pickerStyle(.segmented).onChange(of:lassoMode){_,_ in clearLasso()}
             if let l=currentLayer{Text(l.name).font(.subheadline)}
             if lassoMode {
+                Button("Paste", systemImage: "doc.on.clipboard") { pasteClip() }.buttonStyle(.bordered)
                 Toggle("Pixel selection",isOn:$pixelMode).disabled(currentLayer?.kind == .vectorInk || currentLayer?.kind == .vector).onChange(of:pixelMode){_,_ in clearLasso()}
                 if pixelMode {Text("Full-resolution pixel copy; original drawing retained as a hidden layer.").font(.caption2)}
                 Text(lassoMessage).font(.caption)
                 if lassoRegion != nil {
-                    if !pixelMode {Text("Selected elements: \(lassoCount)").font(.caption)}
+                    if !pixelMode {Text("Selected elements: \(lassoCount)").font(.caption);selectionActions}
                     Text("Scale: \(Int(lassoTransform.scale*100))%")
                     Slider(value:$lassoTransform.scale,in:0.1...3)
                     Text("Rotation: \(Int(lassoTransform.rotation))°")

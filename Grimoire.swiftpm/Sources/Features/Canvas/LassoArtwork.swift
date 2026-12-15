@@ -83,3 +83,35 @@ struct LassoArtwork {
         }
     }
 }
+
+extension LassoArtwork {
+    /// The layer's payload holding only the selected artwork (`keep: true`), or everything else
+    /// (`keep: false`), for Copy, Cut, Duplicate and Delete.
+    func payload(keepingSelection keep: Bool) throws -> Data {
+        func pick<T>(_ items: [T], _ indices: [Int]) -> [T] {
+            let chosen = Set(indices)
+            return items.indices.filter { chosen.contains($0) == keep }.map { items[$0] }
+        }
+        let encoder = JSONEncoder()
+        switch content {
+        case .basic(let dabs, let indices):
+            return try encoder.encode(pick(dabs, indices))
+        case .legacy(let dabs, let indices):
+            return try encoder.encode(pick(dabs, indices))
+        case .advanced(var artwork, let indices):
+            let ids = Set(indices.compactMap { artwork.dabs[$0].strokeID })
+            artwork.dabs = pick(artwork.dabs, indices)
+            artwork.recordedStrokes = artwork.recordedStrokes?.filter { ids.contains($0.id) == keep }
+            return try encoder.encode(artwork)
+        case .vectorInk(var artwork, let indices):
+            artwork.strokes = pick(artwork.strokes, indices)
+            return try encoder.encode(artwork)
+        case .svg(var artwork, let indices):
+            artwork.shapes = pick(artwork.shapes, indices)
+            // An SVG layer cannot be empty; nothing left means the layer is cleared.
+            return artwork.shapes.isEmpty ? Data() : try encoder.encode(artwork)
+        case .ink(let drawing, let indices):
+            return PKDrawing(strokes: pick(drawing.strokes, indices)).dataRepresentation()
+        }
+    }
+}

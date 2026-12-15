@@ -16,6 +16,10 @@ private final class PencilContactObserver: UIGestureRecognizer {
     var ended: ((CGPoint) -> Void)?
     /// Speed in points per second and pressure 0...1, while the Pencil moves on the glass.
     var motion: ((Double, Double) -> Void)?
+    /// The whole Pencil path, delivered when it lifts, while `collecting` is on.
+    var collecting = false
+    var finishedPath: (([CGPoint]) -> Void)?
+    private var path: [CGPoint] = []
     private var lastMotion: (point: CGPoint, time: TimeInterval)?
     private(set) var pencil: UITouch?
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
@@ -23,10 +27,15 @@ private final class PencilContactObserver: UIGestureRecognizer {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         guard pencil == nil, let t = touches.first(where: { $0.type == .pencil }), let view else { return }
         pencil = t; contact?(t.preciseLocation(in: view))
+        path = collecting ? [t.preciseLocation(in: view)] : []
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let t = pencil, touches.contains(t), let view else { return }
         contact?(t.preciseLocation(in: view))
+        if collecting, path.count < 20_000 {
+            let samples = event.coalescedTouches(for: t) ?? [t]
+            path.append(contentsOf: samples.map { $0.preciseLocation(in: view) })
+        }
         if let motion {
             let point = t.preciseLocation(in: view)
             if let last = lastMotion, t.timestamp > last.time {
@@ -37,13 +46,16 @@ private final class PencilContactObserver: UIGestureRecognizer {
         }
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let t = pencil, touches.contains(t), let view { ended?(t.preciseLocation(in: view)) }
+        if let t = pencil, touches.contains(t), let view {
+            ended?(t.preciseLocation(in: view))
+            if collecting, !path.isEmpty { path.append(t.preciseLocation(in: view)); finishedPath?(path) }
+        }
         finish(touches)
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches) }
     private func finish(_ touches: Set<UITouch>) {
         guard let t = pencil, touches.contains(t) else { return }
-        pencil = nil; lastMotion = nil; contact?(nil); state = .failed
+        pencil = nil; lastMotion = nil; path = []; contact?(nil); state = .failed
     }
     override func reset() { super.reset(); lastMotion = nil; if pencil != nil { pencil = nil; contact?(nil) } }
 }
@@ -202,6 +214,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     /// Every page of the notebook, for riffling along the edge; empty turns riffling off.
     var riffleList: [DomainPage] = []
     var onRiffle: ((Int) -> Void)?
+    /// Erasing also lifts highlighter marks from every highlighter layer on the page:
+    /// page id, eraser path in page points, eraser radius.
+    var onEraseHighlights: ((UUID, [LassoPoint], Double) -> Void)?
     private var riffleOverlay: RiffleOverlay?
     private var riffleIndex: Int?
     private var riffleRender = 0
@@ -363,6 +378,11 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var lassoMoving=false
     private var lassoSelect:(LassoRegion?)->Void = {_ in}
     private var lassoMove:(LassoTransform)->Void = {_ in}
+    /// Corner handle to resize and top handle to rotate a selection, with Pencil or a finger.
+    private enum SelectionHandle { case scale, rotate }
+    private let lassoHandles = CAShapeLayer()
+    private lazy var handleGesture = UIPanGestureRecognizer(target: self, action: #selector(dragHandle(_:)))
+    private var handleDrag: (handle: SelectionHandle, start: CGPoint)?
     private var movingLayer=false
     private var dragStart=LayerTransform()
     private lazy var moveGesture=UIPanGestureRecognizer(target:self,action:#selector(moveLayer(_:)))
@@ -571,6 +591,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         moveGesture.minimumNumberOfTouches=1;moveGesture.maximumNumberOfTouches=1;moveGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue),NSNumber(value:UITouch.TouchType.pencil.rawValue)];moveGesture.isEnabled=false;addGestureRecognizer(moveGesture)
         lassoGesture.maximumNumberOfTouches=1;lassoGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];lassoGesture.isEnabled=false;addGestureRecognizer(lassoGesture)
         lassoOutline.fillColor=UIColor.systemBlue.withAlphaComponent(0.08).cgColor;lassoOutline.strokeColor=UIColor.systemBlue.cgColor;lassoOutline.lineDashPattern=[6,4];lassoOutline.zPosition=10000;paper.layer.addSublayer(lassoOutline)
+        lassoHandles.fillColor = UIColor.white.cgColor; lassoHandles.strokeColor = UIColor.systemBlue.cgColor; lassoHandles.zPosition = 10001; paper.layer.addSublayer(lassoHandles)
+        handleGesture.maximumNumberOfTouches = 1; handleGesture.delegate = self; handleGesture.isEnabled = false; addGestureRecognizer(handleGesture)
     }
     required init?(coder:NSCoder){fatalError()}
     override func layoutSubviews(){
@@ -596,6 +618,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
     func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
         showsNibDirection = !eraseInk && !smudgeInk
+        configureHighlightErasing(page: p, erasing: eraseInk, diameter: liveSize)
         tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
         tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
         tapAction=onTap;squeezeAction=onSqueeze;transformAction=onTransform;moveGesture.isEnabled=transforming;transformID=selected; if !movingLayer {transformValue=LayerTree.find(p.layers,selected)?.transform ?? LayerTransform()};callback=changed; loading=true; defer { loading=false }
@@ -716,12 +739,82 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     func configureLasso(enabled:Bool,layer:UUID?,region:LassoRegion?,transform:LassoTransform,onSelect:@escaping(LassoRegion?)->Void,onMove:@escaping(LassoTransform)->Void){
         lassoLayer=layer;lassoRegion=region;lassoTransform=transform;lassoSelect=onSelect;lassoMove=onMove
         if lassoGesture.isEnabled != enabled {lassoGesture.isEnabled=enabled;lassoPoints=[];lassoMoving=false}
-        if enabled {moveGesture.isEnabled=false;drawLasso(region?.points ?? [],transform:transform,center:region?.center,closed:true)}else{lassoOutline.path=nil}
+        handleGesture.isEnabled = enabled && region != nil
+        if enabled {moveGesture.isEnabled=false;drawLasso(region?.points ?? [],transform:transform,center:region?.center,closed:true)}else{lassoOutline.path=nil;lassoHandles.path=nil}
     }
     private func drawLasso(_ points:[LassoPoint],transform:LassoTransform,center:LassoPoint?,closed:Bool){
-        guard let id=lassoLayer,let v=views[id],!points.isEmpty else{lassoOutline.path=nil;return}
+        guard let id=lassoLayer,let v=views[id],!points.isEmpty else{lassoOutline.path=nil;lassoHandles.path=nil;return}
+        drawHandles(closed ? lassoRegion : nil, transform: transform, in: v)
         let path=UIBezierPath();for (i,p) in points.enumerated(){let q=center.map{transform.point(p,around:$0)} ?? p;let location=v.convert(q.cg,to:paper);if i==0{path.move(to:location)}else{path.addLine(to:location)}}
         if closed{path.close()};CATransaction.begin();CATransaction.setDisableActions(true);lassoOutline.frame=paper.bounds;lassoOutline.lineWidth=2/max(0.08,scale);lassoOutline.path=path.cgPath;CATransaction.commit()
+    }
+    /// Handle positions in the layer view's coordinates.
+    private func handlePoints(_ region: LassoRegion, transform t: LassoTransform) -> (scale: CGPoint, rotate: CGPoint, center: CGPoint) {
+        let c = region.center, b = region.bounds
+        let corner = t.point(LassoPoint(x: b.maxX, y: b.maxY), around: c)
+        let top = t.point(LassoPoint(x: c.x, y: b.minY), around: c)
+        let moved = t.point(c, around: c)
+        let dx = top.x - moved.x, dy = top.y - moved.y, length = max(0.001, hypot(dx, dy))
+        let reach = 28 / Double(max(0.08, scale))
+        return (corner.cg, CGPoint(x: top.x + dx / length * reach, y: top.y + dy / length * reach), moved.cg)
+    }
+    private func drawHandles(_ region: LassoRegion?, transform: LassoTransform, in v: UIView) {
+        guard let region else { lassoHandles.path = nil; return }
+        let points = handlePoints(region, transform: transform)
+        let radius = 7 / max(0.08, scale)
+        let corner = v.convert(points.scale, to: paper), knob = v.convert(points.rotate, to: paper)
+        let top = v.convert(transform.point(LassoPoint(x: region.center.x, y: region.bounds.minY), around: region.center).cg, to: paper)
+        let path = UIBezierPath()
+        path.move(to: top); path.addLine(to: knob)
+        path.append(UIBezierPath(rect: CGRect(x: corner.x - radius, y: corner.y - radius, width: radius * 2, height: radius * 2)))
+        path.append(UIBezierPath(ovalIn: CGRect(x: knob.x - radius, y: knob.y - radius, width: radius * 2, height: radius * 2)))
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        lassoHandles.frame = paper.bounds; lassoHandles.lineWidth = 1.5 / max(0.08, scale); lassoHandles.path = path.cgPath
+        CATransaction.commit()
+    }
+    /// Which handle a touch at this surface point lands on, if any.
+    private func selectionHandle(at point: CGPoint) -> SelectionHandle? {
+        guard lassoGesture.isEnabled, let region = lassoRegion, let id = lassoLayer, let v = views[id], !v.isHidden else { return nil }
+        let points = handlePoints(region, transform: lassoTransform)
+        let local = v.convert(point, from: self)
+        let reach = 24 / max(0.08, scale)
+        if hypot(local.x - points.rotate.x, local.y - points.rotate.y) <= reach { return .rotate }
+        if hypot(local.x - points.scale.x, local.y - points.scale.y) <= reach { return .scale }
+        return nil
+    }
+    @objc private func dragHandle(_ g: UIPanGestureRecognizer) {
+        guard let region = lassoRegion, let id = lassoLayer, let v = views[id] else { return }
+        let point = g.location(in: v)
+        switch g.state {
+        case .began:
+            guard let handle = selectionHandle(at: g.location(in: self)) else { return }
+            handleDrag = (handle, point); lassoStart = lassoTransform
+            UISelectionFeedbackGenerator().selectionChanged()
+        case .changed, .ended:
+            guard let drag = handleDrag else { return }
+            let center = handlePoints(region, transform: lassoStart).center
+            var t = lassoStart
+            switch drag.handle {
+            case .scale:
+                let before = hypot(drag.start.x - center.x, drag.start.y - center.y)
+                let now = hypot(point.x - center.x, point.y - center.y)
+                if before > 1 { t.scale = min(3, max(0.1, lassoStart.scale * Double(now / before))) }
+            case .rotate:
+                let before = atan2(drag.start.y - center.y, drag.start.x - center.x)
+                let now = atan2(point.y - center.y, point.x - center.x)
+                var degrees = lassoStart.rotation + Double(now - before) * 180 / .pi
+                degrees = (degrees + 540).truncatingRemainder(dividingBy: 360) - 180
+                // Settle on right angles when close.
+                if let snap = [-180.0, -90, 0, 90, 180].first(where: { abs($0 - degrees) < 3 }) { degrees = snap }
+                t.rotation = degrees
+            }
+            lassoTransform = t
+            drawLasso(region.points, transform: t, center: region.center, closed: true)
+            if g.state == .ended { handleDrag = nil; lassoMove(t) }
+        default:
+            handleDrag = nil; lassoTransform = lassoStart
+            drawLasso(region.points, transform: lassoStart, center: region.center, closed: true)
+        }
     }
     @objc private func handleLasso(_ g:UIPanGestureRecognizer){
         guard let id=lassoLayer,let v=views[id],!v.isHidden else{return}
@@ -759,11 +852,33 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func emit(_ id:UUID,_ data:Data){guard !loading, let p=pageID,payloads[id] != data else{return};payloads[id]=data;callback?(p,id,data)}
     func canvasViewDrawingDidChange(_ canvasView:PKCanvasView){if let id=views.first(where:{$0.value === canvasView})?.key{emit(id,canvasView.drawing.dataRepresentation())}}
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer,shouldRecognizeSimultaneouslyWith otherGestureRecognizer:UIGestureRecognizer)->Bool{true}
+    private func configureHighlightErasing(page: DomainPage, erasing: Bool, diameter: Double) {
+        let on = erasing && onEraseHighlights != nil && page.layers.contains { Highlighter.isHighlighter($0) && $0.visible }
+        contactObserver.collecting = on
+        guard on else { contactObserver.finishedPath = nil; return }
+        let pageID = page.id, radius = max(0.1, diameter / 2)
+        contactObserver.finishedPath = { [weak self] points in
+            guard let self else { return }
+            let path = points.map { p -> LassoPoint in
+                let q = self.paper.convert(p, from: self)
+                return LassoPoint(x: Double(q.x), y: Double(q.y))
+            }
+            // After the layer under the Pencil has saved its own erasing, so both make one undo step.
+            DispatchQueue.main.async { [weak self] in self?.onEraseHighlights?(pageID, path, radius) }
+        }
+    }
+
     // MARK: Notebook feel: resting the hand, moving and turning pages with a finger, the ribbon.
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         // Notes and clips handle their own touches; the page's taps and pans leave them alone.
         if let view = touch.view, view !== attachmentsView, view.isDescendant(of: attachmentsView) { return false }
+        // A touch that starts on a selection handle belongs to the handle alone.
+        if handleGesture.isEnabled {
+            let onHandle = selectionHandle(at: touch.location(in: self)) != nil
+            if gestureRecognizer === handleGesture { return onHandle }
+            if onHandle { return false }
+        } else if gestureRecognizer === handleGesture { return false }
         guard palmGuard, touch.type == .direct else { return true }
         // A resting palm is a large contact, and fingers never act while Apple Pencil writes.
         if touch.majorRadius > 38 || pencilContact { return false }

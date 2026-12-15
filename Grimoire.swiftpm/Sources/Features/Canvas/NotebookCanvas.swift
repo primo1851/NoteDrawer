@@ -53,6 +53,7 @@ struct NotebookCanvas: UIViewRepresentable {
     /// Every page, for riffling along the edge; empty turns it off.
     var riffle: [DomainPage] = []
     var onRiffle: ((Int) -> Void)? = nil
+    var onEraseHighlights: ((UUID, [LassoPoint], Double) -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -65,6 +66,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.wideGamut = wideGamut
         view.liveMasks = liveMasks
         view.shapedEraser = shapedEraser
+        view.onEraseHighlights = onEraseHighlights
         view.update(
             page, selected, fit, eraseInk, smudgeInk, liveSize, liveOpacity,
             liveColor, liveBrush, transforming, onTap, onSqueeze, onTransform, changed
