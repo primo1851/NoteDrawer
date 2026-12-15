@@ -2,6 +2,25 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E14 widgets and Shortcuts
+
+**New in this build**
+- Moon widget for the Home Screen (small and medium) and the Lock Screen (round, rectangular and the line above the clock): today's moon, how much of it is lit, the next full or new moon and the next sabbat. Hold the widget › Edit Widget to choose the southern hemisphere. Tapping it opens the moon calendar.
+- Continue widget: opens Grimoire at the notebook and page you were on; the medium size also opens the moon calendar.
+- Shortcuts and Siri: Today's Moon (answers without opening the app), Continue Writing, Open Notebook, New Page from Template (in a notebook you choose or the open one) and Open Moon Calendar. Say "What's the moon in Grimoire" or "Continue writing in Grimoire".
+
+**Known limits**
+- Widgets cannot see your notebooks yet (that needs a shared app group), so the Continue widget does not show the page's name, and the moon widget has its own hemisphere setting.
+- New Page from Template fills in the date, weekday and moon; other fields are left to fill on the page.
+- Siri learns notebook names when the app opens; a new notebook may need the app opened once.
+- The iPad app on a Mac is left for after 1.0.
+
+**Please check on iPad**
+- Add both widgets in each size; set the moon widget to southern and compare the sabbat.
+- Tap each widget with the app closed, and with another notebook open.
+- Run each Shortcut from the Shortcuts app and by Siri, with the app closed and open.
+- Make a page from a starter template and from one of your own, in another notebook.
+
 ## 0.2.0 · E13 reading experience
 
 **New in this build**

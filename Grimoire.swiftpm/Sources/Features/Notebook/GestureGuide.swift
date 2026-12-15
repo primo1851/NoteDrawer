@@ -89,7 +89,7 @@ struct GestureCheatSheet: View {
 /// A short tour of what is new, shown once after an update (E10) and kept in Settings › About.
 enum WhatsNew {
     /// Changes when a build brings new things worth a tour.
-    static let edition = "E10-E13"
+    static let edition = "E10-E14"
     static let storageKey = "grimoire.whatsnew.seen"
 
     struct Page: Identifiable {
@@ -100,6 +100,10 @@ enum WhatsNew {
     }
 
     static let pages: [Page] = [
+        Page(symbol: "moonphase.waxing.gibbous", title: "Moon widgets",
+             text: "Add Grimoire's Moon widget to the Home or Lock Screen: today's moon, how much is lit, the next full or new moon and the next sabbat. Hold it and choose Edit Widget for the southern hemisphere. The Continue widget opens the page you were on."),
+        Page(symbol: "square.stack.3d.up", title: "Shortcuts and Siri",
+             text: "In the Shortcuts app: Today's Moon, Continue Writing, Open Notebook, New Page from Template and Open Moon Calendar. Ask Siri \u{201C}What's the moon in Grimoire\u{201D}."),
         Page(symbol: "book.pages", title: "Reading without the frame",
              text: "Tap the middle of a page to hide the controls, or let them step aside as you read. Scrolling runs on into the next chapter, and page by page can slide, curl or turn at once, with wider tap zones and keys."),
         Page(symbol: "clock", title: "Where you are in a book",

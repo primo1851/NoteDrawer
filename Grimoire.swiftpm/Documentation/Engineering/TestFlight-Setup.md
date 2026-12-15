@@ -85,6 +85,7 @@ The job summary on GitHub lists the export errors.
 | Message | Fix |
 |---|---|
 | `No profiles for '…' were found` or `bundle identifier … not available` | The bundle ID in `project.yml` does not match step 2, or the key is not Admin. |
+| The same message naming `com.primo.grimoire.widgets` | The widgets (E14) have their own bundle ID. Signing normally registers it; if not, add it as in step 2 (Explicit, `com.primo.grimoire.widgets`) and run the upload again. |
 | `Cloud signing permission error` | Regenerate the key with Admin access (step 4) and update the two key secrets. |
 | `No suitable application records were found` | The App Store Connect app (step 3) is missing or uses another bundle ID. |
 | `The bundle version must be higher than the previously uploaded version` | Raise `bundleVersion` in `Package.swift` (and `CURRENT_PROJECT_VERSION` in `project.yml`). |

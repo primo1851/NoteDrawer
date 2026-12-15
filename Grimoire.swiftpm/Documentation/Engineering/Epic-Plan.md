@@ -58,7 +58,7 @@ Status: E13 Reading experience finished on 15 December 2026 (controls that float
 | E11 | Grimoire extras | Moon and sabbat calendar; correspondence tables as linked data; sacred-geometry set on the Pen and Grid |
 | E12 | Work and reading extras | Actions gathered across meeting pages; weekly review index; highlights and quotes exported; reading progress |
 | E13 | Reading experience | Full-screen reading, chapters that run on, notes, links and pictures, progress and time left, contents, bookmarks, typesetting, page turns |
-| E14 | System | Widgets (today's moon, continue page); Shortcuts actions; the iPad app on an Apple silicon Mac |
+| E14 | System | Widgets (today's moon, continue page); Shortcuts actions. The iPad app on a Mac moved after 1.0 (owner decision, 15 December 2026) |
 | E15 | Speed | Budgets from your benchmark runs and fixes for what is slowest (GRI-1101, GRI-1102) |
 | E16 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
 | E17 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
