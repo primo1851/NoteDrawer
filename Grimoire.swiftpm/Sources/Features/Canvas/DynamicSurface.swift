@@ -349,7 +349,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
     private func configureHoverTip(page p: DomainPage, selected: UUID?, brush: NativeBrush?, ink: UIColor, erasing: Bool) {
         hoverInk = ink
-        hoverUsesRoll = brush?.settings.roll == true
+        hoverUsesRoll = brush?.settings.followsRoll == true
         let layer = LayerTree.find(p.layers, selected)
         let nib = layer?.kind == .vectorInk && !erasing ? layer?.vectorBrushProfile?.nib : nil
         hoverNib = nib

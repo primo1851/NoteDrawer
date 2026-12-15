@@ -498,7 +498,7 @@ struct BrushWorkspace: View {
     }
     func snapshot() throws -> NativeBrush {
         guard let data = shape?.pngData(), !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw StudioError.invalid }
-        return NativeBrush(version: 2, name: name, shape: data, grain: grain?.pngData(), settings: BrushSettings(size: size, opacity: opacity, spacing: spacing, scale: scale, grainDepth: grainDepth, grainInvert: grainInvert, sizeResponse: sizeResponse, opacityResponse: opacityResponse, smoothing: smoothing, textured: textured, pressure: pressure, pressureOpacity: pressureOpacity, roll: roll, moving: moving, invert: invert, advanced: advanced), sourceProperties: native?.sourceProperties ?? (zip != nil ? brush.properties : nil), sourcePreview: native?.sourcePreview ?? preview?.pngData(),renderingMethod:allowsVector ? renderingMethod:.automatic)
+        return NativeBrush(version: 2, name: name, shape: data, grain: grain?.pngData(), settings: BrushSettings(size: size, opacity: opacity, spacing: spacing, scale: scale, grainDepth: grainDepth, grainInvert: grainInvert, sizeResponse: sizeResponse, opacityResponse: opacityResponse, smoothing: smoothing, textured: textured, pressure: pressure, pressureOpacity: pressureOpacity, roll: roll, moving: moving, invert: invert, advanced: advanced, rollChosen: true), sourceProperties: native?.sourceProperties ?? (zip != nil ? brush.properties : nil), sourcePreview: native?.sourcePreview ?? preview?.pngData(),renderingMethod:allowsVector ? renderingMethod:.automatic)
     }
 
     private func optional(_ key: WritableKeyPath<AdvancedDynamics, Double?>, _ fallback: Double) -> Binding<Double> {
@@ -522,7 +522,7 @@ struct BrushWorkspace: View {
         textured = settings.textured
         pressure = settings.pressure
         pressureOpacity = settings.pressureOpacity
-        roll = settings.roll
+        roll = settings.followsRoll
         moving = settings.moving
         invert = settings.invert
         advanced = settings.advanced ?? AdvancedDynamics()

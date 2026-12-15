@@ -38,6 +38,12 @@ struct BrushSettings: Codable, Equatable {
     var sizeResponse, opacityResponse, smoothing: Double
     var textured, pressure, pressureOpacity, roll, moving, invert: Bool
     var advanced: AdvancedDynamics? = nil
+    /// Set once the roll toggle has been saved from Brush Studio, so `roll` is the person's choice.
+    var rollChosen: Bool? = nil
+    /// Whether barrel roll turns the tip. Imported brushes came in with roll off; those whose tip
+    /// follows the Pencil's direction (Procreate's Azimuth) also turn with roll on Apple Pencil Pro,
+    /// until the person sets it themselves.
+    var followsRoll: Bool { rollChosen == true ? roll : (roll || advanced?.shapeAzimuth == true) }
 }
 enum StudioError: LocalizedError { case invalid; var errorDescription: String? { "Invalid brush name, texture or unsupported brush version." } }
 struct NativeBrush: Codable, Identifiable, Equatable {
