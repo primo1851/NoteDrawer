@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @MainActor struct ConnectionsPanel: View {
     @ObservedObject var model: WorkspaceModel
@@ -35,6 +36,158 @@ import SwiftUI
         }
         trashed = Set(((try? NotebookTrash(notebooks: model.root).titles()) ?? [:]).keys)
     }
+    // MARK: Link cards
+
+    @State private var thumbnails: [PageAddress: UIImage] = [:]
+    @State private var mentions: [UnlinkedMention] = []
+    @State private var mentionsLoaded = false
+
+    private func domainPage(_ target: PageAddress) -> DomainPage? {
+        if target.notebookID == model.document.id {
+            return model.document.pages.first { $0.id == target.pageID }
+        }
+        return model.snapshot(target.notebookID)?.pages.first { $0.id == target.pageID }
+    }
+
+    private func loadThumbnail(_ target: PageAddress) {
+        guard thumbnails[target] == nil, let source = domainPage(target),
+              let image = ProofExport.thumbnail(source, maxDimension: 160) else { return }
+        thumbnails[target] = image
+    }
+
+    private func thumbnail(_ target: PageAddress) -> some View {
+        Group {
+            if let image = thumbnails[target] {
+                Image(uiImage: image).resizable().scaledToFit()
+            } else {
+                Image(systemName: "doc.text").foregroundStyle(.secondary)
+            }
+        }
+        .frame(width: 44, height: 60)
+        .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
+        .onAppear { loadThumbnail(target) }
+        .accessibilityHidden(true)
+    }
+
+    private func cardText(_ target: PageAddress, detail: String?) -> some View {
+        let node = graph.resolve(target)
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(node?.title ?? "Unavailable page").font(.body.weight(.medium)).lineLimit(1)
+            Text(node?.notebook ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            if let detail {
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+    }
+
+    /// One linked page as a card: thumbnail, title and notebook; tap to open.
+    private func pageCard(_ target: PageAddress, detail: String? = nil) -> some View {
+        Button { open(target) } label: {
+            HStack(spacing: 12) {
+                thumbnail(target)
+                cardText(target, detail: detail)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+            .frame(minHeight: 64)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(name(target))
+    }
+
+    private func sectionHeader(_ title: String, count: Int, symbol: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(ReleaseAppearance.accent)
+            Text(title)
+            Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+
+    private func loadMentions() {
+        guard !mentionsLoaded else { return }
+        mentionsLoaded = true
+        let title = page?.name ?? ""
+        guard UnlinkedMentions.searchable(title) else { return }
+        let root = model.root
+        let current = model.document
+        let others = model.books.filter { $0 != current.id }
+        let target = address
+        let linked = Set((page?.links ?? []) + graph.backlinks(address).map(\.address))
+        Task {
+            let found = await Task.detached(priority: .userInitiated) { () -> [UnlinkedMention] in
+                let corpus = SearchCorpus.build(notebooks: root, current: current, others: others) { $0.handwritingFingerprint }
+                return UnlinkedMentions.find(title: title, target: target, entries: corpus.entries, linked: linked)
+            }.value
+            mentions = found
+        }
+    }
+
+    @ViewBuilder private var linksSections: some View {
+        let outgoing = page?.links ?? []
+        let incoming = graph.backlinks(address)
+        Section {
+            if outgoing.isEmpty {
+                Text("Link this page to another one to jump between them. Find a page below.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(outgoing) { target in
+                if state(target) == .available {
+                    pageCard(target)
+                        .swipeActions {
+                            Button("Remove link", systemImage: "link.badge.minus", role: .destructive) {
+                                edit { $0.links = ($0.links ?? []).filter { $0 != target } }
+                            }
+                        }
+                        .contextMenu {
+                            Button("Remove link", systemImage: "link.badge.minus", role: .destructive) {
+                                edit { $0.links = ($0.links ?? []).filter { $0 != target } }
+                            }
+                        }
+                } else {
+                    outgoingRow(target)
+                }
+            }
+        } header: {
+            sectionHeader("Links", count: outgoing.count, symbol: "arrow.up.right")
+        }
+        Section {
+            if incoming.isEmpty {
+                Text("Pages that link here will appear here.").font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(incoming) { node in pageCard(node.address) }
+        } header: {
+            sectionHeader("Backlinks", count: incoming.count, symbol: "arrow.down.left")
+        }
+        Section {
+            if !UnlinkedMentions.searchable(page?.name ?? "") {
+                Text("Name this page to find other pages that mention it.").font(.subheadline).foregroundStyle(.secondary)
+            } else if mentions.isEmpty {
+                Text("No other page mentions “\(page?.name ?? "")” in typed text or recognized handwriting.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(mentions) { mention in
+                HStack(spacing: 8) {
+                    pageCard(mention.address, detail: mention.snippet)
+                    Button {
+                        edit { $0.links = ($0.links ?? []) + [mention.address] }
+                        mentions.removeAll { $0.id == mention.id }
+                        Haptics.tap()
+                    } label: {
+                        Label("Link", systemImage: "link.badge.plus").font(.subheadline)
+                    }
+                    .buttonStyle(.bordered)
+                    .accessibilityLabel("Link to " + mention.page)
+                }
+            }
+        } header: {
+            sectionHeader("Unlinked mentions", count: mentions.count, symbol: "text.quote")
+        }
+        .onAppear(perform: loadMentions)
+    }
+
     /// An outgoing link: opens when available; otherwise says why and offers the way back.
     private func outgoingRow(_ target: PageAddress) -> some View {
         let status = state(target)
@@ -110,8 +263,7 @@ import SwiftUI
         NavigationStack { VStack(spacing:0){Picker("Connections",selection:$category){ForEach(["Links","Objects","Tags","Graph"],id:\.self){Text($0)}}.pickerStyle(.segmented).padding(12);List {
             if category == "Objects" { objectsSection }
             if category=="Tags" { Section("Tags") { TextField("Tags separated by commas",text:$tagText);Button("Save tags"){edit{$0.tags=KnowledgeGraph.tags(tagText)};tagText=(page?.tags ?? []).joined(separator:", ")};Text((page?.tags ?? []).map{"#"+$0}.joined(separator:"  ")).foregroundStyle(.secondary) }
-            };if category=="Links" { Section("Outgoing links") { if (page?.links ?? []).isEmpty {Text("No links yet").foregroundStyle(.secondary)};ForEach(page?.links ?? []) { target in outgoingRow(target) } }
-            Section("Backlinks") { if graph.backlinks(address).isEmpty {Text("No backlinks").foregroundStyle(.secondary)};ForEach(graph.backlinks(address)){ node in Button("\(node.notebook) · \(node.title)"){open(node.address)} } }
+            };if category=="Links" { linksSections
             };if category=="Graph" {
                 Section("Local knowledge graph") {
                     KnowledgeGraphView(center:graph.resolve(address)?.title ?? "Page",neighbors:graph.neighbors(address),onOpen:open)
@@ -131,10 +283,10 @@ import SwiftUI
                     }
                 }
             }
-            if category=="Links" { Section("Link to another page") { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]}}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(.secondary)} }
+            if category=="Links" { Section { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]};Haptics.tap()}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(.secondary)} } header: { Text("Link to another page") }
             };if !message.isEmpty {Text(message).foregroundStyle(.orange)}
         }.scrollContentBackground(.hidden)
-        }.grimoireSheetSurface().navigationTitle("Connections").toolbar{Button("Done"){dismiss()}}.onAppear{category=requestedCategory.wrappedValue;tagText=(page?.tags ?? []).joined(separator:", ");reloadLibrary()} }
+        }.grimoireSheetSurface().navigationTitle("Connections").navigationBarTitleDisplayMode(.inline).tint(ReleaseAppearance.accent).toolbar{Button("Done"){dismiss()}}.onAppear{category=requestedCategory.wrappedValue;tagText=(page?.tags ?? []).joined(separator:", ");reloadLibrary()} }
     }
 }
 

@@ -2517,3 +2517,31 @@ func backupReminderTest() {
     print("PASS: backup reminder reads today, yesterday or days ago, and is due after two weeks")
 }
 backupReminderTest()
+
+func unlinkedMentionsTest() {
+    let book = UUID(), target = UUID(), a = UUID(), b = UUID(), c = UUID()
+    let here = PageAddress(notebookID: book, pageID: target)
+    let entries = [
+        NotebookSearchEntry(notebookID: book, pageID: a, layerID: UUID(), notebook: "Herbarium", page: "Ferns", kind: "Text", title: "Note", content: "Compare with the maidenhair in Moss studies before pressing."),
+        NotebookSearchEntry(notebookID: book, pageID: a, layerID: UUID(), notebook: "Herbarium", page: "Ferns", kind: "Text", title: "Note 2", content: "moss studies again"),
+        NotebookSearchEntry(notebookID: book, pageID: b, notebook: "Herbarium", page: "Lichens", kind: "Handwriting", title: "Recognized handwriting", content: "see MOSS STUDIES"),
+        NotebookSearchEntry(notebookID: book, pageID: c, notebook: "Herbarium", page: "Moss studies", kind: "Page", title: "Moss studies", content: ""),
+        NotebookSearchEntry(notebookID: book, pageID: target, layerID: UUID(), notebook: "Herbarium", page: "Moss studies", kind: "Text", title: "Self", content: "Moss studies"),
+    ]
+    let found = UnlinkedMentions.find(title: "Moss studies", target: here, entries: entries, linked: [])
+    // Typed text and handwriting count once per page; page names and the page itself do not.
+    precondition(found.map(\.page) == ["Ferns", "Lichens"])
+    precondition(found[0].snippet.contains("Moss studies") && found[0].snippet.hasPrefix("…") == false)
+    // Pages already linked are not repeated.
+    let linked = UnlinkedMentions.find(title: "Moss studies", target: here, entries: entries,
+                                       linked: [PageAddress(notebookID: book, pageID: a)])
+    precondition(linked.map(\.page) == ["Lichens"])
+    // Generic and very short titles are not searched.
+    precondition(UnlinkedMentions.find(title: "Page", target: here, entries: entries, linked: []).isEmpty)
+    precondition(!UnlinkedMentions.searchable("ab") && UnlinkedMentions.searchable("Moss studies"))
+    let long = String(repeating: "a", count: 100) + "Moss studies" + String(repeating: "b", count: 100)
+    let cut = UnlinkedMentions.snippet(long, around: long.range(of: "Moss studies")!)
+    precondition(cut.hasPrefix("…") && cut.hasSuffix("…") && cut.count == 12 + 80 + 2)
+    print("PASS: unlinked mentions find each page that names this one, once, with a snippet")
+}
+unlinkedMentionsTest()
