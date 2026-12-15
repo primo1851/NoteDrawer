@@ -1,0 +1,298 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+import CryptoKit
+import UniformTypeIdentifiers
+
+@MainActor final class WorkspaceModel: ObservableObject {
+    @Published private(set) var history: DomainHistory
+    @Published private(set) var tabs=NotebookTabs()
+    @Published private(set) var tabTitles:[UUID:String]=[:]
+    @Published var status="Ready"
+    let root=FileManager.default.urls(for:.documentDirectory,in:.userDomainMask)[0].appendingPathComponent("GrimoireV2")
+    @Published var books:[UUID]=[]
+    private var sessions:[UUID:DomainHistory]=[:]
+    private var savedRevision:Int?=nil
+    private let writer=BackgroundSave()
+    var document:DomainDocument{history.document}
+    /// True while another window edits this notebook: this one shows its changes and saves nothing.
+    @Published private(set) var following = false
+    private var ownership: NotebookOwnership { NotebookOwnership.shared }
+    init(){
+        PortableBackup.removeAbandonedStages(notebooks: root)
+        var initial=DomainDocument();initial.pages[0].layers=[.vectorInk()];history=try! DomainHistory(document:initial);refresh()
+        if let data=UserDefaults.standard.data(forKey:"grimoire.v2.tabs"),let saved=try? JSONDecoder().decode(NotebookTabs.self,from:data){tabs=saved}
+        tabs.reconcile(available:Set(books))
+        let last=UserDefaults.standard.string(forKey:"grimoire.v2.last").flatMap(UUID.init(uuidString:))
+        let known=([last].compactMap{$0}+tabs.ids+books).filter{books.contains($0)}
+        // A new window prefers a notebook no other window is editing.
+        let free=known.filter{!NotebookOwnership.shared.isEditedElsewhere($0,by:self)}
+        let candidates=free+known.filter{!free.contains($0)}
+        if let first=candidates.first,let other=NotebookOwnership.shared.owner(of:first,besides:self),let h=try? DomainHistory(document:other.document){
+            history=h;savedRevision=h.document.revision;following=true
+            if !tabs.open(first){tabs=NotebookTabs();tabs.open(first)}
+            status="Following another window"
+        } else if let resumed=candidates.lazy.compactMap({try? self.package($0).resumeAfterInterruption()}).first,let h=try? DomainHistory(document:resumed.document){
+            let loaded=resumed.document
+            history=h;savedRevision=loaded.revision
+            if !tabs.open(loaded.id){tabs=NotebookTabs();tabs.open(loaded.id)}
+            status=resumed.recovered ? "Recovered completed revision \(loaded.revision)" : "Opened"
+        } else {tabs=NotebookTabs();tabs.open(document.id);save()}
+        for id in tabs.ids {tabTitles[id] = id==document.id ? document.title : title(id)}
+        storeTabs()
+        NotebookOwnership.shared.register(self)
+        if !following { NotebookOwnership.shared.claim(document.id, for: self) }
+        synchronizeAssets()
+    }
+    /// Another window took this notebook over: save, then follow its changes.
+    func becomeFollower() {
+        _ = save()
+        following = true
+        status = "Following another window"
+    }
+    /// The editing window's latest notebook, shown here without saving.
+    func follow(_ latest: DomainDocument) {
+        guard following, latest.id == document.id else { return }
+        var shown = latest
+        // Each window keeps the page it is showing.
+        if let mine = document.selectedPageID, shown.pages.contains(where: { $0.id == mine }) { shown.selectedPageID = mine }
+        guard shown != document, let h = try? DomainHistory(document: shown) else { return }
+        history = h
+        savedRevision = latest.revision
+    }
+    /// Takes over editing from the other window.
+    func editHere() {
+        guard following else { return }
+        if let other = ownership.owner(of: document.id, besides: self), other.document.revision >= document.revision,
+           let h = try? DomainHistory(document: other.document) {
+            history = h
+        }
+        ownership.claim(document.id, for: self)
+        following = false
+        savedRevision = document.revision
+        status = "Editing here"
+    }
+    private func published() { ownership.publish(document, from: self) }
+    private func refuseWhileFollowing() -> Bool {
+        if following { status = "This notebook is being edited in another window. Tap Edit here to edit it in this one." }
+        return following
+    }
+    func package(_ id:UUID)->DomainPackage{DomainPackage(root:root.appendingPathComponent(id.uuidString+".grimoire"))}
+    func refresh(){books=((try? FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)) ?? []).compactMap{UUID(uuidString:$0.deletingPathExtension().lastPathComponent)}}
+    private func storeTabs(){let defaults=UserDefaults.standard;let recent=defaults.stringArray(forKey:"grimoire.gallery.recentIDs") ?? [];defaults.set(InterfaceLibrary.recent(recent,opened:document.id.uuidString),forKey:"grimoire.gallery.recentIDs");if let bytes=try? JSONEncoder().encode(tabs){UserDefaults.standard.set(bytes,forKey:"grimoire.v2.tabs")};UserDefaults.standard.set(document.id.uuidString,forKey:"grimoire.v2.last")}
+    @discardableResult func save()->Bool {
+        if following || savedRevision == document.revision{return true}
+        do{try writer.flush(document,to:package(document.id));savedRevision=document.revision;tabTitles[document.id]=document.title;refresh();storeTabs();status="Saved · \(document.revision)";return true}catch{status="Save failed: \(error.localizedDescription)";return false}
+    }
+    func scheduleSave(){
+        guard !following, savedRevision != document.revision else{return}
+        let snapshot=document
+        status="Saving…"
+        tabTitles[snapshot.id]=snapshot.title
+        writer.submit(snapshot,to:package(snapshot.id)){[weak self] id,revision,result in
+            Task { @MainActor [weak self] in
+                guard let self,self.document.id==id,revision <= self.document.revision else{return}
+                switch result {
+                case .success:
+                    if revision > (self.savedRevision ?? -1){self.savedRevision=revision}
+                    if self.savedRevision==self.document.revision {self.status="Saved"}
+                case .failure(let error):
+                    if revision==self.document.revision && self.savedRevision != revision {self.status="Save failed: \(error.localizedDescription)"}
+                }
+            }
+        }
+    }
+    func execute(_ commands:[DomainCommand]){
+        if commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) && following {
+            // Turning pages in a following window is allowed; it is not saved.
+            do { try history.execute(commands) } catch { status = error.localizedDescription }; return
+        }
+        guard !refuseWhileFollowing() else { return }
+        do{try history.execute(commands);scheduleSave();published()}catch{status=error.localizedDescription}
+    }
+    /// Like execute, but folded into the previous undo step.
+    func amend(_ commands:[DomainCommand]){guard !refuseWhileFollowing() else{return};do{try history.amend(commands);scheduleSave();published()}catch{status=error.localizedDescription}}
+    /// Linked assets this notebook uses that the asset library no longer holds (GRI-903).
+    @Published private(set) var missingAssets: Set<UUID> = []
+    func synchronizeAssets(_ assets: [ReusableAsset]? = nil) {
+        guard document.pages.contains(where: { page in
+            LayerTree.rows(page.layers).contains { $0.layer.assetID != nil }
+        }) else { missingAssets = []; return }
+        do {
+            let masters = try assets ?? AssetLibrary(notebooks: root).load()
+            missingAssets = document.missingLinkedAssets(in: masters)
+            let updates = try document.updatesForLinkedAssets(masters)
+            if !updates.isEmpty { execute(updates.map { .replacePage($0) }) }
+        } catch {
+            status = "Could not update linked assets. \(error.localizedDescription)"
+        }
+    }
+    /// Puts a missing master back in the library, rebuilt from one of its linked layers.
+    func restoreMissingAsset(from layer: DomainLayer) {
+        let store = AssetLibrary(notebooks: root)
+        do {
+            var assets = try store.load()
+            let asset = try ReusableAsset.recovered(from: layer)
+            guard !assets.contains(where: { $0.id == asset.id }) else { synchronizeAssets(assets); return }
+            guard assets.count < 100 else { status = "The asset library is full (100 assets). Delete one, then try again."; return }
+            assets.append(asset)
+            try store.save(assets)
+            synchronizeAssets(assets)
+            status = "Restored \"\(asset.name)\" to the asset library."
+        } catch {
+            status = "Could not restore the asset. \(error.localizedDescription)"
+        }
+    }
+    func undo(){guard !refuseWhileFollowing() else{return};history.undo();scheduleSave();published()}
+    func redo(){guard !refuseWhileFollowing() else{return};history.redo();scheduleSave();published()}
+    func cleanStorage(){
+        guard save() else{return}
+        do {let count=try package(document.id).removeOrphanPageFiles();status="Removed \(count) unreferenced page files. Saved revisions preserved."}catch{status="Cleanup stopped: \(error.localizedDescription)"}
+    }
+    private func activate(_ h:DomainHistory){
+        ownership.release(document.id, by: self)
+        if following { sessions.removeValue(forKey: document.id) } else { sessions[document.id]=history }
+        history=h;sessions.removeValue(forKey:document.id)
+        following = ownership.isEditedElsewhere(document.id, by: self)
+        if !following { ownership.claim(document.id, for: self) }
+        savedRevision=document.revision;tabTitles[document.id]=document.title;storeTabs();status=following ? "Following another window" : "Opened"
+        synchronizeAssets()
+    }
+    /// Runs before the open notebook changes, so the view can save where the writer left it.
+    var willSwitchNotebook: (() -> Void)?
+    @discardableResult func open(_ id:UUID)->Bool {
+        guard id != document.id else{return true}
+        willSwitchNotebook?()
+        guard save() else{return false}
+        var next=tabs;guard next.open(id) else{status="Close a notebook tab before opening another (six open tabs maximum).";return false}
+        do{
+            let h:DomainHistory
+            if let other=ownership.owner(of:id,besides:self){h=try DomainHistory(document:other.document)}
+            else if let cached=sessions[id],(try? package(id).load().revision).map({ $0 <= cached.document.revision }) ?? true{h=cached}
+            else{h=try DomainHistory(document:package(id).resumeAfterInterruption().document)}
+            tabs=next;activate(h);return true
+        }catch{status="Open failed; original preserved";return false}
+    }
+    func close(_ id:UUID){
+        var next=tabs;guard let target=next.close(id,active:document.id) else{return}
+        if target != document.id {guard open(target) else{return}}
+        tabs=next;sessions.removeValue(forKey:id);tabTitles.removeValue(forKey:id);storeTabs()
+    }
+    @discardableResult private func insert(_ doc:DomainDocument)->Bool {
+        guard save() else{return false}
+        var next=tabs;guard next.open(doc.id) else{status="Close a notebook tab before creating or importing another.";return false}
+        do{let h=try DomainHistory(document:doc);try package(doc.id).save(doc);tabs=next;activate(h);refresh();return true}catch{status="Notebook creation failed: \(error.localizedDescription)";return false}
+    }
+    @discardableResult func makeValidationNotebook(brush: NativeBrush?) -> Bool {
+        do { return insert(try ReleaseValidation.fixture(brush: brush)) }
+        catch { status = "Could not create the test notebook. \(error.localizedDescription)"; return false }
+    }
+
+    /// A notebook for notes on a reflowable book, opening on its book card.
+    @discardableResult func newReadingNotebook(title: String, bookID: UUID, firstPage: DomainPage) -> Bool {
+        willSwitchNotebook?()
+        var doc = DomainDocument()
+        doc.title = String(title.prefix(200))
+        doc.bookID = bookID
+        doc.pages = [firstPage]
+        doc.selectedPageID = firstPage.id
+        return insert(doc)
+    }
+
+    @discardableResult func newBook(title: String = "", paper: String? = nil, cover: Data? = nil) -> Bool {
+        willSwitchNotebook?()
+        var doc = DomainDocument()
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { doc.title = name }
+        doc.coverImage = cover
+        doc.pages[0].paperStyle = paper
+        doc.pages[0].layers = [.vectorInk()]
+        return insert(doc)
+    }
+    @discardableResult func recoverCopy(_ id:UUID)->Bool {
+        do {var copy=try package(id).recover(id:id);copy.assignImportedIdentity(UUID());copy.revision=0;copy.title += " (recovered)";return insert(copy)}catch{status="No recoverable revision: \(error.localizedDescription)";return false}
+    }
+    /// Writes an independent copy into the Library without opening it; returns the copy's id.
+    @discardableResult func duplicateNotebook(_ id: UUID) -> UUID? {
+        guard save() else { return nil }
+        writer.waitUntilIdle()
+        guard let source = snapshot(id) else { status = "Could not read the notebook to duplicate."; return nil }
+        let name = NotebookNaming.copyTitle(source.title, existing: books.map { title($0) })
+        let copy = source.independentCopy(title: name)
+        do {
+            try package(copy.id).save(copy)
+            refresh()
+            status = "Duplicated as \(name)"
+            return copy.id
+        } catch {
+            status = "Could not duplicate the notebook. \(error.localizedDescription)"
+            return nil
+        }
+    }
+    /// Renames any notebook in the Library, open or not, keeping its saved revisions.
+    @discardableResult func renameNotebook(_ id: UUID, to proposed: String) -> Bool {
+        guard let current = snapshot(id) else { return false }
+        guard let name = NotebookNaming.rename(proposed, current: current.title) else { return true }
+        if id == document.id {
+            execute([.renameDocument(name)])
+            tabTitles[id] = name
+            return true
+        }
+        do {
+            if var cached = sessions[id] {
+                try cached.execute([.renameDocument(name)])
+                try package(id).save(cached.document)
+                sessions[id] = cached
+            } else {
+                try package(id).save(current.renamed(to: name))
+            }
+            tabTitles[id] = name
+            status = "Renamed to \(name)"
+            return true
+        } catch {
+            status = "Could not rename the notebook. \(error.localizedDescription)"
+            return false
+        }
+    }
+    func trashNotebook(_ id: UUID) {
+        guard books.contains(id), save() else { return }
+        if document.id == id {
+            if let replacement = tabs.ids.first(where: { $0 != id }) ?? books.first(where: { $0 != id }) {
+                guard open(replacement) else { return }
+            } else {
+                guard newBook() else { return }
+            }
+        }
+        writer.waitUntilIdle()
+        do {
+            try NotebookTrash(notebooks: root).moveToTrash(id)
+            sessions.removeValue(forKey: id)
+            tabTitles.removeValue(forKey: id)
+            refresh()
+            tabs.reconcile(available: Set(books))
+            storeTabs()
+            status = "Moved to Recently Deleted"
+        } catch { status = error.localizedDescription }
+    }
+
+    func restoreTrashedNotebook(_ id: UUID) {
+        do {
+            try NotebookTrash(notebooks: root).restore(id)
+            refresh()
+            status = "Notebook restored"
+        } catch { status = error.localizedDescription }
+    }
+
+    func title(_ id:UUID)->String{tabTitles[id] ?? openDocument(id)?.title ?? (try? package(id).summary().title) ?? id.uuidString}
+    /// A notebook already in memory (the current one or an open tab), without touching disk.
+    func openDocument(_ id: UUID) -> DomainDocument? {
+        if id == document.id { return document }
+        return sessions[id]?.document
+    }
+    func snapshot(_ id: UUID) -> DomainDocument? {
+        if id == document.id { return document }
+        return sessions[id]?.document ?? (try? package(id).load())
+    }
+    func importPDF(_ data:Data,title:String){do{let doc=try PDFNotebook.make(data:data,title:title);insert(doc)}catch{status="PDF import failed: \(error.localizedDescription)"}}
+    func importData(_ data:Data){do{var doc:DomainDocument;if let envelope=try? JSONDecoder().decode(Envelope.self,from:data){_ = try envelope.decode();doc=try JSONDecoder().decode(LegacyNotebookPayload.self,from:envelope.payload).migrate()}else{doc=try JSONDecoder().decode(DomainDocument.self,from:data)};doc.assignImportedIdentity(UUID());doc.revision=0;doc.title += " (imported)";insert(doc)}catch{status="Import rejected: \(error.localizedDescription)"}}
+}

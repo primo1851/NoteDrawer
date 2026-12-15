@@ -1,0 +1,170 @@
+import SwiftUI
+import PhotosUI
+import UIKit
+import CryptoKit
+import UniformTypeIdentifiers
+
+// Index pages, books, template updates and new pages, split from DomainWorkspace.swift.
+extension DomainWorkspace {
+    func saveIndex(_ query: PageIndexQuery, pageID: UUID?) {
+        if let pageID, var updated = model.document.pages.first(where: { $0.id == pageID }) {
+            updated.indexQuery = query
+            model.execute([.replacePage(PageIndex.refreshed(updated, in: model.document))])
+        } else {
+            var made = PageIndex.page(query, in: model.document)
+            made.sectionID = page.sectionID
+            model.execute([.insertPage(made, after: page.id), .selectPage(made.id)])
+        }
+        Haptics.tap()
+    }
+
+    /// An index page rewrites its list when it is opened, if the pages it lists have changed.
+    func refreshIndexPage() {
+        guard page.indexQuery != nil else { return }
+        let refreshed = PageIndex.refreshed(page, in: model.document)
+        if refreshed != page { model.execute([.replacePage(refreshed)]) }
+    }
+
+    // MARK: Books
+
+    func bookPane(_ id: UUID) -> some View {
+        BookReaderView(library: BookLibrary(notebooks: model.root), fontsRoot: model.root, bookID: id, jump: $bookJump,
+                       onQuote: { addQuote($0) }, onClose: { readingBookID = nil })
+            .id(id)
+    }
+
+    func toggleBook() {
+        readingBookID = readingBookID == nil ? model.document.bookID : nil
+    }
+
+    /// Converts an EPUB or PDF to a reflowable book away from the main thread, then opens a notes notebook beside it.
+    func importBook(_ data: Data, name: String, isPDF: Bool) {
+        showToast("Converting “\(name)”…", symbol: "book")
+        let books = BookLibrary(notebooks: model.root)
+        Task {
+            do {
+                let converted: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
+                    if isPDF { return (try BookImport.pdf(data, title: name), [:]) }
+                    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("epub")
+                    try data.write(to: temporary)
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    return try BookImport.epub(temporary, fallback: name)
+                }.value
+                try books.save(converted.book, images: converted.images, original: isPDF ? data : nil)
+                openReadingNotebook(for: converted.book)
+            } catch {
+                model.status = "The book could not be imported. \(error.localizedDescription)"
+                statusAlert = true
+            }
+        }
+    }
+
+    func openReadingNotebook(for book: ReflowBook) {
+        let cardID = StarterTemplates.all.first { $0.name == "Book card" }?.id
+        let card = templateLibrary.load().first { $0.id == cardID } ?? StarterTemplates.all.first { $0.id == cardID }
+        var first = card?.instantiate(context: TemplateClock.context(pageNumber: 1, notebook: book.title),
+                                      values: ["Book": book.title, "Author": book.author ?? ""]) ?? DomainPage()
+        if card == nil { first.properties = ["Book": String(book.title.prefix(PageProperties.maxValueLength))] }
+        let drawable = LayerTree.rows(first.layers).contains { row in
+            [.ink, .vectorInk, .raster].contains(row.layer.kind) && row.layer.assetID == nil
+        }
+        if !drawable { first.layers.append(.vectorInk()) }
+        guard model.newReadingNotebook(title: book.title, bookID: book.id, firstPage: first) else {
+            statusAlert = true
+            return
+        }
+        model.synchronizeAssets()
+        readingBookID = book.id
+        showToast("“\(book.title)” is ready", symbol: "book")
+    }
+
+    /// Puts a quoted passage on the current page below what is already written, linked to its place in the book.
+    func addQuote(_ quote: BookQuote) {
+        guard var updated = model.document.pages.first(where: { $0.id == page.id }) else { return }
+        var bottom = 0.0
+        for row in LayerTree.rows(updated.layers) where row.layer.kind == .text {
+            guard let box = row.layer.textBox else { continue }
+            let text = row.layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let perLine = max(1, box.width / (box.size * 0.5))
+            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+                .reduce(0.0) { $0 + max(1, (Double($1.count) / perLine).rounded(.up)) }
+            bottom = max(bottom, box.y + lines * box.size * 1.45)
+        }
+        var box = TextBoxStyle.standard(on: updated)
+        box.size = 15
+        box.face = .serif
+        box.y = min(bottom > 0 ? bottom + 24 : box.y, max(box.y, updated.height - 160))
+        let place = [quote.book.title, quote.chapter == quote.book.title ? nil : quote.chapter, quote.sourcePage.map { "p. \($0)" }]
+            .compactMap { $0 }.joined(separator: ", ")
+        let passage = quote.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        var layer = DomainLayer(name: "Quote", kind: .text, payload: Data("“\(passage)”\n*— \(place)*".utf8))
+        layer.textBox = box
+        layer.bookLink = quote.link
+        updated.layers.append(layer)
+        if updated.properties?["Book"] == nil {
+            var properties = updated.properties ?? [:]
+            properties["Book"] = String(quote.book.title.prefix(PageProperties.maxValueLength))
+            if properties.count <= PageProperties.maxCount { updated.properties = properties }
+        }
+        model.execute([.replacePage(updated)])
+        showToast("Quote added to the page", symbol: "text.quote")
+        Haptics.tap()
+    }
+
+    func pagesMade(from template: PageTemplate) -> Int {
+        model.document.pages.filter { $0.templateID == template.id }.count
+    }
+
+    /// Brings every page of this notebook made from the template up to date with it, in one undo step.
+    func updatePages(from template: PageTemplate) {
+        var commands: [DomainCommand] = []
+        for (index, page) in model.document.pages.enumerated() where page.templateID == template.id {
+            let context = TemplateClock.context(pageNumber: index + 1, notebook: model.document.title)
+            let updated = template.updating(page, context: context)
+            if updated != page { commands.append(.replacePage(updated)) }
+        }
+        guard !commands.isEmpty else { return }
+        model.execute(commands)
+        model.synchronizeAssets()
+        Haptics.tap()
+    }
+
+    /// Layers for the active tool on a new page.
+    func writingLayersForNewPage() -> [DomainLayer] {
+        var next = DomainPage()
+        if toolMode == .write {
+            if let layer = currentLayer, activeWritingLayer != nil, layer.isWritingBrushLayer,
+               let definition = layer.brushDefinition {
+                next.layers = []
+                _ = next.applyWritingBrush(definition, size: sizeDraft, color: layer.inkRGBA, preferred: nil)
+            } else {
+                var pen = DomainLayer.vectorInk()
+                if let source = currentLayer, source.kind == .vectorInk {
+                    pen.brushSize = source.brushSize
+                    pen.vectorBrushProfile = source.vectorBrushProfile
+                    pen.inkRGBA = source.inkRGBA
+                }
+                next.layers = [pen]
+            }
+        } else if let brush = activeBrush, let definition = try? JSONEncoder().encode(brush) {
+            next.layers[0].brushDefinition = definition
+            next.layers[0].brushSize = sizeDraft
+            next.layers[0].name = "Drawing"
+        } else {
+            next.layers = [.vectorInk()]
+            next.layers[0].vectorBrushProfile = currentLayer?.vectorBrushProfile
+            next.layers[0].brushSize = currentLayer?.kind == .vectorInk ? sizeDraft : 3
+        }
+        return next.layers
+    }
+
+    func appendPage(template: PaperPreset? = nil, image: Data? = nil) {
+        // Layers for the active tool; paper, section and setup come from DomainDocument.newPage.
+        let layers = writingLayersForNewPage()
+        let created = model.document.newPage(following: page, layers: layers, template: template, image: image)
+        if let nib = created.setupNib { writingLayers[created.page.id] = nib }
+        model.execute([.addPage(created.page), .selectPage(created.page.id)])
+        closePanels()
+        Haptics.tap()
+    }
+}
