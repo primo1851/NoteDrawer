@@ -2,6 +2,35 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E10 to E12: polish, grimoire extras, work and reading
+
+**New in this build**
+- Pencil practice (Settings › Apple Pencil): shows what the Pencil just recognised, with a sensitivity for the dial, sweeps, air gestures, loops and shapes. A gesture cheat sheet and this What's new tour are in Settings too.
+- Updating pages in every notebook runs in the background with progress, a safety copy and Undo. A template edit left by quitting is offered back. Library spaces travel with backups.
+- Mark text on Original PDF pages. Curves keep the stroke's pressure as a width per point. Loop selection works on moved and rotated layers. Choice fields take an Other value. Grids can become the page's paper, and print and export. Library search looks inside books.
+- Moon calendar (More menu): each day's moon, the eight sabbats for your hemisphere and the pages made that day. Tap a day to open its pages or start one from a template.
+- Correspondences (More menu): herbs, crystals, planets and colours to start, and your own tables with columns. Entries link to pages; share a table as CSV. Index pages can list pages whose field names an entry ("is in table") and show its columns; template choice fields can offer a table's entries.
+- Figures… on the Pen and Grid tools: polygons, star polygons, vesica piscis, seed and flower of life, the seven planetary squares with a sigil traced from a word, and a letter wheel. Each is previewed, then added as editable curves.
+- Actions (More menu): every checkbox from every notebook, ticked off there or on its page.
+- Weekly review (More menu): the week's pages from every notebook, open actions and the moons; add it as a page.
+- Reader › Highlights › Export: share highlights, underlines and quotes as Markdown, or add them as notes pages.
+- Library and Continue cards show how far through each book you are.
+
+**Known limits**
+- Pages remember the day they were made from this build on; older pages do not appear in the calendar or the weekly review. The calendar shows the open notebook's pages.
+- Actions reads typed checkboxes ("- [ ]" lines and the square stroke's box), not boxes drawn by hand.
+- Figures are placed in the middle of the page; move or resize them with the lasso. Numbers and letters are drawn as outlines.
+- Reading progress appears once a book has been opened in this build; the last read date is not shown yet.
+
+**Please check on iPad**
+- Tune each gesture in Pencil practice and feel the difference on a page.
+- Update a template everywhere, then Undo.
+- Open the calendar in both hemispheres; start a page on a past day.
+- Add a column from a table to an index page; fill a choice field from a table.
+- Add each figure, a Saturn sigil and a wheel sigil; edit one as a curve.
+- Tick an action in another notebook, then open its page.
+- Export a book's highlights both ways; check the progress on its card.
+
 ## 0.2.0 · E9 precision
 
 **New in this build**

@@ -42,6 +42,12 @@ Status: E8 finished on 15 December 2026, numbered as in Development-Roadmap.md (
 
 Status: E9 finished on 15 December 2026, numbered as in Development-Roadmap.md (Pen tool with editable Bézier points and handles, smooth and corner points, closing and splitting; any stroke edited as a curve, freehand simplified to a few points; square, triangle and polar grids with snapping and ring arcs).
 
+Status: E10 finished on 15 December 2026 (Pencil practice with a sensitivity per gesture; gesture cheat sheet and What's new; updating every notebook in the background with safety copies; interrupted template edits recovered; spaces stored in notebooks; marks on Original PDF pages; curves keeping pressure; loop selection on transformed layers; index preview rows after wrapped lines; Other in choice fields; triangle and polar paper, grids in export; search inside books from the Library).
+
+Status: E11 finished on 15 December 2026 (moon and sabbat calendar for either hemisphere, with pages dated when made; correspondence tables with starter herbs, crystals, planets and colours, page links, CSV, table conditions and columns on index pages, choice fields from tables; sacred-geometry figures on the Pen and Grid, including the seven planetary squares, word sigils and a letter wheel).
+
+Status: E12 finished on 15 December 2026 (actions gathered from every notebook and ticked in place; weekly review across notebooks, also as a page; a book's highlights exported as Markdown or notes pages; reading progress on Library and Continue cards). One TestFlight build covers E10 to E12.
+
 ## Order from E10 (numbered as in Development-Roadmap.md)
 
 | # | Epic | What it delivers |
