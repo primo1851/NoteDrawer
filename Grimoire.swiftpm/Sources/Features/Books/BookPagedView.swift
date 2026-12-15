@@ -264,11 +264,12 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
 
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
         guard gesture.state == .ended else { return }
-        _ = becomeFirstResponder()
         // A tap that clears a selection or opens a link does not turn the page.
         if Date().timeIntervalSince(cleared) < 0.35 || pages.contains(where: { $0.selectedRange.length > 0 }) { return }
         let inScroll = gesture.location(in: scroll)
         if let page = pages.first(where: { $0.frame.contains(inScroll) }), BookTextHits.isLink(at: gesture.location(in: page), in: page) { return }
+        // Taking the keyboard here lets the arrow keys and space turn pages.
+        _ = becomeFirstResponder()
         let point = gesture.location(in: self)
         let x = point.x / max(1, bounds.width), y = point.y / max(1, bounds.height)
         if tapForward {
