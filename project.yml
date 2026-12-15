@@ -51,6 +51,33 @@ targets:
         ENABLE_PREVIEWS: YES
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
+    dependencies:
+      # Embedded in the app's PlugIns folder.
+      - target: GrimoireWidgets
+  # Home and Lock Screen widgets (E14). Not part of the Playgrounds package, which cannot hold
+  # extensions; it shares the moon code and the app links with the app.
+  GrimoireWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Grimoire.swiftpm/Sources/Core/Domain/MoonCalendar.swift
+      - path: Grimoire.swiftpm/Sources/Core/Domain/MoonToday.swift
+      - path: Grimoire.swiftpm/Sources/Core/Domain/AppRoute.swift
+    settings:
+      base:
+        PRODUCT_NAME: GrimoireWidgets
+        PRODUCT_BUNDLE_IDENTIFIER: com.primo.grimoire.widgets
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "97"
+        TARGETED_DEVICE_FAMILY: "2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: AppSupport/WidgetsInfo.plist
+        INFOPLIST_KEY_CFBundleDisplayName: Grimoire
+        SKIP_INSTALL: YES
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
+        CODE_SIGN_STYLE: Automatic
+        "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
   # Simulator smoke test; not part of the Playgrounds package.
   GrimoireUITests:
     type: bundle.ui-testing

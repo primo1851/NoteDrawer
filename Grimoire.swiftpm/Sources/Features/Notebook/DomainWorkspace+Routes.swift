@@ -1,0 +1,54 @@
+import SwiftUI
+
+/// Acting on a widget link, a Shortcut or Siri (E14).
+extension DomainWorkspace {
+    /// Takes the waiting route, if any; the first window to see it acts on it.
+    func handlePendingRoute() {
+        guard scenePhase != .background, let route = AppRouter.shared.pending else { return }
+        AppRouter.shared.pending = nil
+        switch route {
+        case .openNotebook(let id):
+            guard model.books.contains(id) else { routeFailed("That notebook is no longer in the Library."); return }
+            closePanels()
+            openFromLibrary(id)
+        case .continueWriting:
+            closePanels()
+            let recent = (UserDefaults.standard.stringArray(forKey: "grimoire.gallery.recentIDs") ?? [])
+                .compactMap(UUID.init(uuidString:))
+                .first { model.books.contains($0) }
+            if let recent, recent != model.document.id { openFromLibrary(recent) } else { library = false }
+        case .newPage(let templateID, let notebook):
+            let templates = templateLibrary.load() + StarterTemplates.all
+            guard let template = templates.first(where: { $0.id == templateID }) else {
+                routeFailed("That template is no longer available.")
+                return
+            }
+            closePanels()
+            if let notebook, notebook != model.document.id {
+                guard model.books.contains(notebook) else { routeFailed("That notebook is no longer in the Library."); return }
+                openFromLibrary(notebook)
+                // Opening failed (too many tabs, for one); the alert already says why.
+                guard model.document.id == notebook else { return }
+            }
+            library = false
+            insertTemplatePage(template, values: [:])
+            showToast("Added a page from “\(template.name)”", symbol: "doc.badge.plus")
+        case .moonCalendar:
+            closePanels()
+            library = false
+            showingCalendar = true
+        }
+    }
+
+    private func routeFailed(_ text: String) {
+        model.status = text
+        statusAlert = true
+    }
+
+    /// A grimoire:// link from a widget.
+    func openRouteURL(_ url: URL) {
+        guard let route = AppRoute(url: url) else { return }
+        AppRouter.shared.pending = route
+        handlePendingRoute()
+    }
+}

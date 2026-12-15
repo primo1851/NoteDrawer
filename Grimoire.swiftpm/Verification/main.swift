@@ -4585,3 +4585,40 @@ func readingExperienceTest() throws {
     print("PASS: books keep notes, links, lists and tables, and the reader knows where you are, how long is left and the way back")
 }
 try readingExperienceTest()
+
+func systemTest() {
+    // Today's moon (E14) for the widget and the Shortcut, against 2024's published phases
+    // (first quarter 18 January, full moon 25 January 17:54 UTC, new moon 9 February).
+    var utc = Calendar(identifier: .gregorian)
+    utc.timeZone = TimeZone(identifier: "UTC")!
+    let january20 = utc.date(from: DateComponents(year: 2024, month: 1, day: 20, hour: 12))!
+    let waxing = MoonToday.make(at: january20, hemisphere: .northern, calendar: utc)
+    precondition(waxing.phaseName == "Waxing gibbous" && waxing.waxing && waxing.illumination > 0.6 && waxing.illumination < 0.95)
+    precondition(waxing.symbol == "moonphase.waxing.gibbous" && waxing.litText.hasSuffix("% lit"))
+    precondition(waxing.nextPhaseText(calendar: utc) == "Full moon in 5 days")
+    precondition(waxing.sabbatText(calendar: utc) == "Imbolc in 12 days")
+    precondition(waxing.sentence(calendar: utc).hasPrefix("Waxing gibbous, ") && waxing.sentence(calendar: utc).hasSuffix("Full moon in 5 days. Imbolc in 12 days."))
+    let south = MoonToday.make(at: january20, hemisphere: .southern, calendar: utc)
+    precondition(south.sabbatText(calendar: utc) == "Lammas in 12 days")
+    let full = MoonToday.make(at: utc.date(from: DateComponents(year: 2024, month: 1, day: 25, hour: 8))!, hemisphere: .northern, calendar: utc)
+    precondition(full.phaseName == "Full moon" && full.nextPhaseText(calendar: utc) == "New moon in 15 days")
+    precondition(MoonToday.when(january20, from: january20, calendar: utc) == "today")
+    precondition(MoonToday.when(january20.addingTimeInterval(86_400), from: january20, calendar: utc) == "tomorrow")
+    // Across the year's end the next sabbat is in the new year.
+    let lateDecember = MoonToday.make(at: utc.date(from: DateComponents(year: 2024, month: 12, day: 28))!, hemisphere: .northern, calendar: utc)
+    precondition(lateDecember.nextSabbat == .imbolc && utc.component(.year, from: lateDecember.nextSabbatDay!) == 2025)
+
+    // Links from widgets and Shortcuts into the app.
+    let notebook = UUID(), template = UUID()
+    let routes: [AppRoute] = [.continueWriting, .moonCalendar, .openNotebook(notebook),
+                              .newPage(template: template, notebook: nil), .newPage(template: template, notebook: notebook)]
+    for route in routes { precondition(AppRoute(url: route.url) == route) }
+    precondition(AppRoute(url: URL(string: "grimoire://continue")!) == .continueWriting)
+    precondition(AppRoute(url: URL(string: "GRIMOIRE://Moon")!) == .moonCalendar)
+    precondition(AppRoute(url: URL(string: "https://example.com/continue")!) == nil)
+    precondition(AppRoute(url: URL(string: "grimoire://notebook/not-an-id")!) == nil)
+    precondition(AppRoute(url: URL(string: "grimoire://new")!) == nil)
+    precondition(AppRoute(url: URL(string: "grimoire://elsewhere")!) == nil)
+    print("PASS: today's moon and the links from widgets and Shortcuts")
+}
+systemTest()

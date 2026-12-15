@@ -607,7 +607,13 @@ struct DomainWorkspace: View {
                 if let requestedNotebook, requestedNotebook != model.document.id, model.books.contains(requestedNotebook) {
                     openFromLibrary(requestedNotebook)
                 }
+                // A Shortcut or widget that launched the app (E14); Siri learns the notebook names.
+                handlePendingRoute()
+                GrimoireShortcuts.updateAppShortcutParameters()
             }
+            .onOpenURL { url in openRouteURL(url) }
+            .onReceive(AppRouter.shared.$pending) { route in if route != nil { handlePendingRoute() } }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute() } }
             .onChange(of: inkColor) { _, _ in storeInk() }
             .onChange(of: eraseInk) { _, _ in storeTool() }
             .onChange(of: smudgeInk) { _, _ in storeTool() }

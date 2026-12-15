@@ -8,6 +8,27 @@ enum Hemisphere: String, CaseIterable, Identifiable, Codable {
     var id: String { rawValue }
 }
 
+/// The mean lunar cycle, for a journal heading and as a fallback; moved here from the templates
+/// so the moon widget can be built from this file alone (E14).
+enum MoonPhase {
+    static let names = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
+                        "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
+    static let synodicDays = 29.530588853
+    /// A new moon on 6 January 2000 at 18:14 UTC.
+    static let reference = Date(timeIntervalSince1970: 947_182_440)
+
+    /// How far through the lunar cycle a moment is, 0 at new moon and 0.5 at full moon.
+    /// A mean cycle, so it can be off by up to about a day; fine for a journal heading.
+    static func fraction(at date: Date) -> Double {
+        let days = date.timeIntervalSince(reference) / 86_400
+        let cycles = days / synodicDays
+        let f = cycles - floor(cycles)
+        return f.isFinite ? f : 0
+    }
+    static func name(at date: Date) -> String { names[Int((fraction(at: date) * 8).rounded()) % 8] }
+    static func illumination(at date: Date) -> Double { (1 - cos(2 * Double.pi * fraction(at: date))) / 2 }
+}
+
 /// The four principal phases, timed with the main terms of Meeus, Astronomical Algorithms,
 /// chapter 49: within a few minutes for centuries either side of 2000.
 enum LunarPhase: Int, CaseIterable {
