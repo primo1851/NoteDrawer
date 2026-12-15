@@ -4277,3 +4277,60 @@ func correspondenceTablesTest() throws {
     print("PASS: correspondence tables feed index columns, table conditions and choice fields, and save beside the notebooks")
 }
 try correspondenceTablesTest()
+
+func sacredGeometryTest() {
+    // Every planetary square holds 1 to n² once and every line adds up to its sum.
+    for planet in PlanetarySquare.allCases {
+        let n = planet.order, rows = planet.numbers
+        precondition(rows.count == n && rows.allSatisfy { $0.count == n } && rows.flatMap { $0 }.sorted() == Array(1...(n * n)))
+        let lines = rows + (0..<n).map { c in rows.map { $0[c] } } + [(0..<n).map { rows[$0][$0] }, (0..<n).map { rows[$0][n - 1 - $0] }]
+        precondition(lines.allSatisfy { $0.reduce(0, +) == planet.magicSum })
+    }
+    precondition(PlanetarySquare.saturn.magicSum == 15 && PlanetarySquare.moon.magicSum == 369)
+    let c = LassoPoint(x: 300, y: 400)
+    func distance(_ p: LassoPoint) -> Double { hypot(p.x - c.x, p.y - c.y) }
+    func strokes(_ d: SacredDrawing) -> Bool { d.paths.allSatisfy { $0.stroke(radius: 1, rgba: [0, 0, 0, 1]) != nil } }
+    // A circle's quarter arcs stay on the circle.
+    let circle = SacredGeometry.circle(c, 100)
+    precondition(circle.closed && circle.anchors.count == 4 && circle.polyline().allSatisfy { abs(distance($0) - 100) < 0.05 })
+    let hexagon = SacredGeometry.drawing(SacredOptions(figure: .polygon, sides: 6, circled: true), center: c, radius: 100)
+    precondition(hexagon.paths.count == 2 && hexagon.paths[0].anchors.count == 6 && hexagon.paths[0].closed)
+    precondition(hexagon.paths[0].anchors.allSatisfy { abs(distance($0.point) - 100) < 1e-9 } && abs(hexagon.paths[0].anchors[0].point.y - 300) < 1e-9)
+    let pentagram = SacredGeometry.star(c, 100, points: 5, step: 2)
+    precondition(pentagram.count == 1 && pentagram[0].anchors.count == 5)
+    let hexagram = SacredGeometry.star(c, 100, points: 6, step: 2)
+    precondition(hexagram.count == 2 && hexagram.allSatisfy { $0.anchors.count == 3 })
+    precondition(SacredGeometry.star(c, 100, points: 7, step: 3).count == 1 && SacredOptions.steps(for: 7) == [2, 3] && SacredOptions.steps(for: 4).isEmpty)
+    // The vesica, seed and flower stay within the figure's radius.
+    for (figure, count) in [(SacredFigure.vesica, 2), (.seed, 8), (.flower, 20)] {
+        let d = SacredGeometry.drawing(SacredOptions(figure: figure), center: c, radius: 120)
+        precondition(d.paths.count == count && d.labels.isEmpty && strokes(d))
+        precondition(d.paths.flatMap { $0.polyline() }.allSatisfy { distance($0) <= 120.1 })
+    }
+    precondition(SacredGeometry.lattice(c, 10, rings: 2).count == 19 && SacredGeometry.lattice(c, 10, rings: 2)[0] == c)
+    // Letters become numbers that fit the square: L 12 → 3, U 21 → 3, N 14 → 5, A 1.
+    precondition(SacredGeometry.number("L", cells: 9) == 3 && SacredGeometry.number("é", cells: 9) == 5 && SacredGeometry.number("Z", cells: 81) == 26)
+    precondition(SacredGeometry.number("7", cells: 9) == nil && SacredGeometry.number("Z", cells: 9) == 8)
+    let luna = SacredGeometry.drawing(SacredOptions(figure: .square, planet: .saturn, word: "Luna", showGuide: true), center: c, radius: 90)
+    precondition(luna.labels.count == 9 && luna.labels.contains { $0.text == "5" && $0.center == c } && strokes(luna))
+    // Grid: the outline and two lines each way, then the sigil: start circle, line through 3, 5, 1, end bar.
+    precondition(luna.paths.count == 5 + 3)
+    let route = luna.paths[6]
+    precondition(!route.closed && route.anchors.map(\.point) == [LassoPoint(x: 240, y: 400), c, LassoPoint(x: 300, y: 460)])
+    precondition(luna.paths[5].closed && luna.paths[5].anchors.count == 4 && luna.paths[7].anchors.count == 2)
+    let bare = SacredGeometry.drawing(SacredOptions(figure: .square, planet: .moon, word: "Grimoire", showGuide: false), center: c, radius: 90)
+    precondition(bare.labels.isEmpty && bare.paths.count == 3 && strokes(bare))
+    // The letter wheel holds the alphabet once, inside its radius, and traces words over it.
+    let wheel = SacredGeometry.drawing(SacredOptions(figure: .wheel, word: "Moon"), center: c, radius: 150)
+    precondition(wheel.labels.count == 26 && Set(wheel.labels.map(\.text)).count == 26 && strokes(wheel))
+    precondition(wheel.labels.allSatisfy { distance($0.center) < 150 } && wheel.paths.count == 4 + 3)
+    precondition(SacredGeometry.wheelPoint("m", c, 150) == SacredGeometry.wheelPoint("M", c, 150) && SacredGeometry.wheelPoint("?", c, 150) == nil)
+    precondition(wheel.paths[5].anchors.count == 3) // M, O, N: the second O repeats and is drawn once
+    precondition(SacredGeometry.drawing(SacredOptions(figure: .wheel, word: ""), center: c, radius: 150).paths.count == 4)
+    var page = DomainPage()
+    let ink = luna.paths.compactMap { $0.stroke(radius: 1.2, rgba: [0.1, 0.1, 0.2, 1]) }
+    let layer = try? page.appendGuidedInk(ink, layerName: "Figures")
+    precondition(layer != nil && page.layers.last?.name == "Figures")
+    print("PASS: sacred geometry draws polygons, stars, circles of life, planetary squares and sigils as curves")
+}
+sacredGeometryTest()

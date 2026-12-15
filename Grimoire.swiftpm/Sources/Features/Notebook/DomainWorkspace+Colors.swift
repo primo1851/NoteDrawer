@@ -94,6 +94,9 @@ extension DomainWorkspace {
                                    keywords: ["clipboard", "copy"], enabled: currentLayer != nil) { copySelection() })
         list.append(PaletteCommand("notebook.calendar", "Moon calendar", section: "Notebook", symbol: "moon.stars",
                                    keywords: ["moon", "sabbat", "calendar", "phase", "wheel of the year", "day"]) { showingCalendar = true })
+        list.append(PaletteCommand("page.figures", "Sacred geometry figure", section: "Page", symbol: "seal",
+                                   keywords: ["polygon", "star", "pentagram", "vesica", "seed of life", "flower of life",
+                                              "magic square", "kamea", "sigil", "letter wheel", "geometry"]) { showingFigures = true })
         list.append(PaletteCommand("notebook.correspondences", "Correspondence tables", section: "Notebook", symbol: "tablecells",
                                    keywords: ["herbs", "crystals", "planets", "colours", "colors", "table", "csv"]) { showingCorrespondences = true })
         list.append(PaletteCommand("page.contents", "Contents", section: "Page", symbol: "list.bullet.indent",

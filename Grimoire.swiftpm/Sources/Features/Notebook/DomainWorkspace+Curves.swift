@@ -95,6 +95,8 @@ extension DomainWorkspace {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 14) {
                 Button(penPicking ? "Tap a stroke…" : "Edit a stroke") { penPicking.toggle() }
+                Button("Figures…", systemImage: "seal") { showingFigures = true }
+                    .grimoireTip("Polygons, stars, circles of life, planetary squares and sigils")
                 if let i = penSelection, penPath.anchors.indices.contains(i) {
                     Button(penPath.anchors[i].smooth ? "Make corner" : "Make smooth") { penPath.toggleSmooth(i) }
                     Button("Delete point", role: .destructive) {
@@ -150,6 +152,29 @@ extension DomainWorkspace {
         }
     }
 
+    /// Adds a sacred geometry figure (E11) as curves in the middle of the page, in one undo step.
+    /// Numbers and letters become the outlines of their glyphs, drawn finer.
+    func addSacredFigure(_ options: SacredOptions, millimetres: Double) {
+        var target = page
+        let radius = PhysicalLength.points(millimetres: max(10, min(400, millimetres))) / 2
+        let drawing = SacredGeometry.drawing(options, center: LassoPoint(x: target.width / 2, y: target.height / 2), radius: radius)
+        var strokes = drawing.paths.compactMap { $0.stroke(radius: guidedRadius, rgba: guidedRGBA) }
+        let fine = max(0.2, guidedRadius * 0.45)
+        strokes += drawing.labels.flatMap { GlyphOutlines.paths($0) }.compactMap { $0.stroke(radius: fine, rgba: guidedRGBA) }
+        guard !strokes.isEmpty else { return }
+        do {
+            let layer = try target.appendGuidedInk(strokes, layerName: "Figures")
+            model.execute([.replacePage(target)])
+            selected = layer
+            rememberColor()
+            Haptics.tap()
+            showToast("\(options.figure.rawValue) added. Move or resize it with the lasso.", symbol: "seal")
+        } catch {
+            model.status = "Could not add the figure. \(error.localizedDescription)"
+            statusAlert = true
+        }
+    }
+
     @ViewBuilder var gridControls: some View {
         HStack(spacing: 12) {
             Picker("Grid", selection: $gridKindName) {
@@ -163,6 +188,7 @@ extension DomainWorkspace {
                 Stepper("\(gridSpokes) spokes", value: $gridSpokes, in: 3...36).fixedSize()
             }
             Spacer(minLength: 8)
+            Button("Figures…", systemImage: "seal") { showingFigures = true }
             Button("Use as paper") { useGridAsPaper() }
                 .grimoireTip("Draw this grid on the page itself, so it prints and exports")
         }
