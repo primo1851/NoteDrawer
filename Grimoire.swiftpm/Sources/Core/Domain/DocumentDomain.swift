@@ -34,7 +34,7 @@ struct DomainDocument: Codable, Equatable {
             guard (page.attachments?.count ?? 0) <= PageAttachment.maxCount,
                   page.attachments?.allSatisfy(\.valid) != false else { throw DomainError.invalid }
             guard page.paperAsset == nil, (page.paperBackground?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
-            guard PageProperties.valid(page.properties) else { throw DomainError.invalid }
+            guard PageProperties.valid(page.properties), page.indexQuery?.valid != false else { throw DomainError.invalid }
             guard page.pdfAssetID == nil, ids.insert(page.id).inserted, page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0, page.printDPI == nil || page.rasterPixels != nil else { throw DomainError.invalid }
             try Self.validateLayers(page.layers, ids: &ids)
         }
@@ -72,6 +72,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     /// Every template layer the page has received, so an update adds only what is new to the template
     /// and never brings back a part the person removed.
     var templateParts: [UUID]? = nil
+    /// Makes this an index page: its list of matching pages is written into a generated text box.
+    var indexQuery: PageIndexQuery? = nil
     /// Sticky notes and clipped photos lying on the page, bottom first.
     var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil
@@ -113,6 +115,8 @@ struct DomainLayer: Codable, Equatable, Identifiable {
     var templateLayerID: UUID? = nil
     /// A quote's place in a reflowable book, so it opens there.
     var bookLink: BookLink? = nil
+    /// The text box an index page writes its list into; it is rewritten whenever the index refreshes.
+    var indexText: Bool? = nil
 }
 enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)

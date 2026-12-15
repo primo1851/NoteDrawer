@@ -539,6 +539,9 @@ struct DomainWorkspace: View {
     @State private var importFormat: NotebookImportFormat?
     /// The book open beside the page, and a passage to open it at.
     @State private var readingBookID: UUID?
+    /// The index page whose query is being edited, or a new one (nil page).
+    @State private var editingIndex: IndexEdit?
+    @State private var listingIndex = false
     @State private var bookJump: BookLink?
     @State private var choosingExport = false
     @State private var pendingExport: NotebookExportRequest?
@@ -1435,6 +1438,32 @@ struct DomainWorkspace: View {
         model.synchronizeAssets()
         closePanels()
         Haptics.tap()
+    }
+
+    // MARK: Index pages
+
+    struct IndexEdit: Identifiable {
+        let id = UUID()
+        let pageID: UUID?
+    }
+
+    private func saveIndex(_ query: PageIndexQuery, pageID: UUID?) {
+        if let pageID, var updated = model.document.pages.first(where: { $0.id == pageID }) {
+            updated.indexQuery = query
+            model.execute([.replacePage(PageIndex.refreshed(updated, in: model.document))])
+        } else {
+            var made = PageIndex.page(query, in: model.document)
+            made.sectionID = page.sectionID
+            model.execute([.insertPage(made, after: page.id), .selectPage(made.id)])
+        }
+        Haptics.tap()
+    }
+
+    /// An index page rewrites its list when it is opened, if the pages it lists have changed.
+    private func refreshIndexPage() {
+        guard page.indexQuery != nil else { return }
+        let refreshed = PageIndex.refreshed(page, in: model.document)
+        if refreshed != page { model.execute([.replacePage(refreshed)]) }
     }
 
     // MARK: Books
@@ -2455,7 +2484,18 @@ struct DomainWorkspace: View {
             .preferredColorScheme(ReleaseAppearance.scheme(appearance))
             .sheet(isPresented: $settingsOpen) { releaseSettings.grimoireHoverHost() }
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
-            .onChange(of: page.id) { _, _ in pendingRecognition = nil }
+            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage() }
+            .sheet(item: $editingIndex) { target in
+                PageIndexQuerySheet(document: model.document, templates: templateLibrary.load(),
+                                    query: target.pageID.flatMap { id in model.document.pages.first { $0.id == id }?.indexQuery },
+                                    indexPageID: target.pageID) { query in saveIndex(query, pageID: target.pageID) }
+            }
+            .sheet(isPresented: $listingIndex) {
+                if let query = page.indexQuery {
+                    PageIndexListSheet(query: query, rows: PageIndex.rows(model.document, query, excluding: page.id),
+                                       open: { selectPage($0) }, edit: { editingIndex = IndexEdit(pageID: page.id) })
+                }
+            }
             .onChange(of: model.document.id) { _, _ in
                 // A book stays open only beside its own notes.
                 if readingBookID != model.document.bookID { readingBookID = nil; bookJump = nil }
@@ -2995,7 +3035,9 @@ struct DomainWorkspace: View {
                let layer = LayerTree.find(source.layers, target.layerID) {
                 TextBoxEditor(text: layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? "",
                               style: layer.textBox ?? TextBoxStyle.standard(on: source),
-                              pageWidth: source.width) { text, style in
+                              pageWidth: source.width,
+                              openInBook: layer.bookLink.map { link -> () -> Void in { bookJump = link; readingBookID = link.bookID } },
+                              note: layer.indexText == true ? "The index writes this list and rewrites it when it refreshes. Change what it lists with Edit on the index banner; the box's size and place are yours." : nil) { text, style in
                     guard var updated = model.document.pages.first(where: { $0.id == target.pageID }),
                           LayerTree.edit(&updated.layers, target.layerID, { $0.payload = Data(text.utf8); $0.textBox = style }) else { return }
                     model.execute([.replacePage(updated)])
@@ -3080,6 +3122,11 @@ struct DomainWorkspace: View {
                 .overlay(alignment: .top) {
                     if model.following {
                         FollowingBanner { model.editHere() }.padding(.top, 8)
+                    } else if !focus, let query = page.indexQuery {
+                        PageIndexBanner(count: PageIndex.rows(model.document, query, excluding: page.id).count,
+                                        open: { listingIndex = true },
+                                        edit: { editingIndex = IndexEdit(pageID: page.id) })
+                            .padding(.top, 8)
                     }
                 }
             if !focus && toolMode == .draw && showSidebar && !precisionMode {
@@ -3492,6 +3539,10 @@ struct DomainWorkspace: View {
                 bookJump = link
                 readingBookID = link.bookID
             })
+        }
+        list.append(PaletteCommand("page.index", "New index page", section: "Page", symbol: "list.bullet.rectangle", keywords: ["index", "table", "list", "properties", "query"]) { editingIndex = IndexEdit(pageID: nil) })
+        if page.indexQuery != nil {
+            list.append(PaletteCommand("page.index-edit", "Edit this index", section: "Page", symbol: "slider.horizontal.3", keywords: ["index", "query"]) { editingIndex = IndexEdit(pageID: page.id) })
         }
         list.append(PaletteCommand("page.properties", "Page properties", section: "Page", symbol: "list.bullet.rectangle", keywords: ["fields", "book", "tags"]) { editingProperties = page })
         let ribbonPage = model.document.ribbonPageID.flatMap { id in model.document.pages.contains { $0.id == id } ? id : nil }
@@ -4454,6 +4505,7 @@ struct DomainWorkspace: View {
     private var addPageTemplateMenu: some View {
         Menu {
             Button("Page template…", systemImage: "doc.richtext") { closePanels(); choosingPageTemplate = true }
+            Button("Index page…", systemImage: "list.bullet.rectangle") { closePanels(); editingIndex = IndexEdit(pageID: nil) }
             Button("Paper…", systemImage: "doc.on.doc") {
                 refreshPaperPresets()
                 closePanels()

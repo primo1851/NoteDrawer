@@ -3168,7 +3168,7 @@ func pageTemplateTest() throws {
     let context = TemplateContext(date: full, dateText: "1 Jan", timeText: "9:00", weekdayText: "Monday", pageNumber: 7, notebook: "Reading")
     let page = template.instantiate(context: context, values: ["Book": "Dune", "Chapter": "Arrakis"])
     precondition(page.id != source.id && page.name == "Dune · Arrakis" && page.templateID == template.id)
-    precondition(page.properties == ["Book": "Dune", "Chapter": "Arrakis"])
+    precondition(page.properties == ["Book": "Dune", "Chapter": "Arrakis", "Moon": "Full moon"], "fields and the moon it was made under")
     let filled = String(data: page.layers[1].payload!, encoding: .utf8)!
     precondition(filled == "# Arrakis\n*Dune* · Full moon · page 7 of Reading")
     precondition(page.layers.map(\.id) != source.layers.map(\.id) && page.layers[2].assetID == linked.assetID)
@@ -3179,7 +3179,7 @@ func pageTemplateTest() throws {
     precondition(again.layers[1].templateText == nil && PageTemplate(name: "Again", collection: "Books", from: again).fields == ["Book", "Chapter"])
     // Empty fields are not stored; properties are validated and searchable.
     let blank = template.instantiate(context: context, values: [:])
-    precondition(blank.properties == nil)
+    precondition(blank.properties == ["Moon": "Full moon"])
     var document = DomainDocument(title: "Reading", pages: [page])
     try document.validate()
     precondition(document.indexEntries().contains { $0.kind == "Page" && $0.content.contains("Book: Dune") })
@@ -3370,3 +3370,62 @@ func reflowBookTest() throws {
     print("PASS: EPUB and PDF become reflowable books whose marks point into the text")
 }
 try reflowBookTest()
+
+func pageIndexTest() throws {
+    func ritual(_ name: String, _ properties: [String: String], template: UUID?) -> DomainPage {
+        var p = DomainPage(); p.name = name; p.properties = properties; p.templateID = template; return p
+    }
+    let spell = UUID(), other = UUID()
+    let pages = [
+        ritual("Clear Speech", ["Element": "Air", "Moon": "First quarter", "Outcome": "Good meeting"], template: spell),
+        ritual("Hearth Protection", ["element": "Fire", "Moon": "Waxing gibbous"], template: spell),
+        ritual("Meeting notes", ["Element": "Air"], template: other),
+        ritual("Full Moon Clarity", ["Element": "Air", "Moon": "Full moon"], template: spell),
+        ritual("Seed Blessing", ["Moon": "New moon"], template: spell),
+    ]
+    var document = DomainDocument(title: "Shadows", pages: pages)
+    var query = PageIndexQuery(title: "Workings", templateID: spell, columns: ["Element", "Moon"])
+    precondition(query.valid)
+    var rows = PageIndex.rows(document, query)
+    precondition(rows.map(\.name) == ["Clear Speech", "Hearth Protection", "Full Moon Clarity", "Seed Blessing"], "notebook order, one template")
+    precondition(rows[1].values == ["Fire", "Waxing gibbous"] && rows[3].values == ["", "New moon"], "keys match in any case")
+    query.conditions = [PageIndexQuery.Condition(key: "Element", match: .equals, value: "air")]
+    precondition(PageIndex.rows(document, query).map(\.name) == ["Clear Speech", "Full Moon Clarity"])
+    query.conditions = [PageIndexQuery.Condition(key: "Moon", match: .contains, value: "moon")]
+    precondition(PageIndex.rows(document, query).map(\.name) == ["Full Moon Clarity", "Seed Blessing"])
+    query.conditions = [PageIndexQuery.Condition(key: "Outcome", match: .present)]
+    precondition(PageIndex.rows(document, query).map(\.name) == ["Clear Speech"])
+    // Sorted, missing values last; grouped in first-seen order.
+    query.conditions = []
+    query.sortBy = "Element"
+    rows = PageIndex.rows(document, query)
+    precondition(rows.map(\.name) == ["Clear Speech", "Full Moon Clarity", "Hearth Protection", "Seed Blessing"], "stable sort")
+    query.sortBy = nil
+    query.groupBy = "Element"
+    rows = PageIndex.rows(document, query)
+    precondition(rows.map(\.name) == ["Clear Speech", "Full Moon Clarity", "Hearth Protection", "Seed Blessing"])
+    let text = PageIndex.text(query, rows: rows)
+    precondition(text.hasPrefix("# Workings\n*4 pages*") && text.contains("### Air\n- **Clear Speech** — Air · First quarter"))
+    precondition(text.contains("### No Element\n- **Seed Blessing** — New moon"))
+    // Without a template or condition an index lists nothing, rather than every page.
+    precondition(PageIndex.rows(document, PageIndexQuery(title: "All")).isEmpty)
+    // The index page writes its list into one generated text box and keeps everything else.
+    query.groupBy = nil
+    var index = PageIndex.page(query, in: document)
+    precondition(index.indexQuery == query && index.layers.filter { $0.indexText == true }.count == 1 && index.layers.contains { $0.kind == .vectorInk })
+    document.pages.append(index)
+    try document.validate()
+    precondition(PageIndex.rows(document, query, excluding: index.id).count == 4, "index pages are not listed")
+    document.pages[0].properties?["Element"] = "Water"
+    query.columns = ["Element"]
+    index.indexQuery = query
+    let refreshed = PageIndex.refreshed(index, in: document)
+    let body = String(data: refreshed.layers.first { $0.indexText == true }!.payload!, encoding: .utf8)!
+    precondition(body.contains("**Clear Speech** — Water") && refreshed.layers.count == index.layers.count)
+    precondition(PageIndex.refreshed(refreshed, in: document) == refreshed)
+    precondition(PageIndex.suggestedKeys(document, templateID: spell).first == "Moon")
+    var bad = query; bad.columns = ["bad{key"]
+    precondition(!bad.valid)
+    print("PASS: index pages list pages by template and properties, sorted or grouped, as text on the page")
+}
+try pageIndexTest()

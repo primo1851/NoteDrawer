@@ -13,6 +13,10 @@ struct TextBoxEditTarget: Identifiable, Equatable {
 struct TextBoxEditor: View {
     let pageWidth: Double
     let onSave: (String, TextBoxStyle) -> Void
+    /// For a quote from a book: opens the book at the passage.
+    var openInBook: (() -> Void)? = nil
+    /// Shown above the text, for example on an index page's generated list.
+    var note: String? = nil
     private let originalText: String
     private let originalStyle: TextBoxStyle
     @State private var text: String
@@ -20,9 +24,12 @@ struct TextBoxEditor: View {
     @State private var selection = NSRange(location: 0, length: 0)
     @Environment(\.dismiss) private var dismiss
 
-    init(text: String, style: TextBoxStyle, pageWidth: Double, onSave: @escaping (String, TextBoxStyle) -> Void) {
+    init(text: String, style: TextBoxStyle, pageWidth: Double, openInBook: (() -> Void)? = nil, note: String? = nil,
+         onSave: @escaping (String, TextBoxStyle) -> Void) {
         self.pageWidth = pageWidth
         self.onSave = onSave
+        self.openInBook = openInBook
+        self.note = note
         originalText = text
         originalStyle = style
         _text = State(initialValue: text)
@@ -33,6 +40,9 @@ struct TextBoxEditor: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 12) {
+                if let note {
+                    Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
+                }
                 formatBar
                 MarkupTextView(text: $text, selection: $selection, style: style)
                     .padding(10)
@@ -48,6 +58,11 @@ struct TextBoxEditor: View {
             .navigationTitle("Text box")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if let openInBook {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Open in book", systemImage: "book") { dismiss(); openInBook() }
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
             }
         }

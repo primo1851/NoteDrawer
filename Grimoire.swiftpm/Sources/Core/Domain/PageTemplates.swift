@@ -236,6 +236,11 @@ struct PageTemplate: Codable, Equatable, Identifiable {
             let text = String((value(field) ?? "").prefix(PageProperties.maxValueLength))
             if !text.isEmpty { properties[field] = text }
         }
+        // The date, weekday and moon a page was made under are kept too, for index pages.
+        let used = Set(texts.flatMap(TemplatePlaceholders.names(in:)).map { $0.lowercased() })
+        for (key, name) in [("date", "Date"), ("weekday", "Weekday"), ("moon", "Moon")] where used.contains(key) {
+            if let text = context.value(forBuiltIn: key), !text.isEmpty { properties[name] = text }
+        }
         next.properties = properties.isEmpty ? nil : properties
         next.templateID = id
         next.templateParts = layerIDs

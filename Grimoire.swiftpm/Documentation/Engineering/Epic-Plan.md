@@ -99,3 +99,10 @@ paragraphs rejoined, split words mended). Owner's decisions:
 
 Importing a book creates its notes notebook, opening on a book card, with the book beside it.
 "Quote to notes" places the passage on the current page with a link back to it.
+
+Index pages (E6): a page lists the notebook's pages made from a template or matching
+conditions on their properties (is, contains, is filled in), with chosen columns, sorted or
+grouped. The list is written on the page as a generated text box, refreshed when the page is
+opened; the rest of the page is free for writing. Pages made from templates now also keep the
+date, weekday and moon they were made under as properties. Quotes open their book from the
+text box editor ("Open in book").
