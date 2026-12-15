@@ -3644,3 +3644,47 @@ func originalMarksTest() {
     print("PASS: highlights from the reflowed text are found again on the original pages")
 }
 originalMarksTest()
+
+func bookBackupTest() throws {
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("grimoire-book-backup-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    let notebooks = root.appendingPathComponent("Notebooks"), restored = root.appendingPathComponent("Restored")
+    let empty = root.appendingPathComponent("Empty")
+    try fm.createDirectory(at: notebooks, withIntermediateDirectories: true)
+    let library = BookLibrary(notebooks: notebooks)
+    let book = ReflowBook(title: "Herbal", source: .pdf, chapters: [
+        BookChapter(title: "Mugwort", blocks: [BookBlock(kind: .paragraph, runs: [BookRun(text: "Gathered at the full moon.")])])])
+    try library.save(book, images: ["plate.png": Data([1, 2, 3])], original: Data("%PDF-1.4".utf8))
+    var state = BookState()
+    state.position = BookPosition(chapter: 0, block: 0, offset: 4)
+    try library.saveState(state, for: book.id)
+    // A folder that is not a book is left out.
+    try fm.createDirectory(at: library.folder.appendingPathComponent("not-a-book"), withIntermediateDirectories: true)
+    let fonts = notebooks.appendingPathComponent("fonts")
+    try fm.createDirectory(at: fonts, withIntermediateDirectories: true)
+    try Data([0, 1, 0, 0]).write(to: fonts.appendingPathComponent("Hand.ttf"))
+    try Data("notes".utf8).write(to: fonts.appendingPathComponent("readme.txt"))
+
+    let backup = root.appendingPathComponent("Backup")
+    try PortableBackup.make(at: backup, notebooks: notebooks, archives: empty, brushes: empty)
+    precondition(fm.fileExists(atPath: backup.appendingPathComponent("Books/\(book.id.uuidString)/original.pdf").path))
+    precondition(!fm.fileExists(atPath: backup.appendingPathComponent("Books/not-a-book").path))
+    precondition(!fm.fileExists(atPath: backup.appendingPathComponent("Fonts/readme.txt").path))
+
+    let report = try PortableBackup.restore(from: backup, notebooks: restored, archives: root.appendingPathComponent("A"), brushes: root.appendingPathComponent("B"))
+    precondition(report.contains("0 failed") && report.contains("2 imported"), report)
+    let back = BookLibrary(notebooks: restored)
+    precondition(back.load(book.id) == book && back.state(book.id) == state)
+    precondition((try? Data(contentsOf: back.imageURL(book.id, "plate.png")!)) == Data([1, 2, 3]))
+    precondition(fm.fileExists(atPath: back.originalURL(book.id).path))
+    precondition(fm.fileExists(atPath: restored.appendingPathComponent("fonts/Hand.ttf").path))
+    // Restoring again keeps what is there.
+    let again = try PortableBackup.restore(from: backup, notebooks: restored, archives: root.appendingPathComponent("A"), brushes: root.appendingPathComponent("B"))
+    precondition(again.contains("0 failed") && again.contains("2 existing items skipped"), again)
+    // A half-restored book folder is cleared at the next launch.
+    try fm.createDirectory(at: back.folder.appendingPathComponent(PortableBackup.stagePrefix + "x"), withIntermediateDirectories: true)
+    precondition(PortableBackup.removeAbandonedStages(notebooks: restored) == 1)
+    print("PASS: portable backups carry books, their reading state and imported fonts")
+}
+try bookBackupTest()

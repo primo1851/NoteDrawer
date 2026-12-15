@@ -72,6 +72,16 @@ enum PortableBackup {
                     try JSONEncoder().encode(record).write(to:target.appendingPathComponent(item.lastPathComponent),options:.atomic)
                 }
             }
+            // Reflowed books with their reading state, pictures and original PDF, and imported fonts (E8).
+            let books=BookLibrary(notebooks:notebooks)
+            for dir in folders(books.folder) {
+                guard let id=UUID(uuidString:dir.lastPathComponent),books.load(id) != nil else{continue}
+                try copyBook(from:dir,to:destination.appendingPathComponent("Books/\(id.uuidString)",isDirectory:true))
+            }
+            for url in files(notebooks.appendingPathComponent("fonts")) where fontExtensions.contains(url.pathExtension.lowercased()) {
+                try fm.createDirectory(at:destination.appendingPathComponent("Fonts"),withIntermediateDirectories:true)
+                try fm.copyItem(at:url,to:destination.appendingPathComponent("Fonts").appendingPathComponent(url.lastPathComponent))
+            }
             for (dir,name) in [(archives,"Brushsets"),(brushes,"CustomBrushes")] {
                 for url in files(dir) where (name=="Brushsets" ? BrushArchiveStore.supported(url) : url.pathExtension=="grimoirebrush") {try fm.copyItem(at:url,to:destination.appendingPathComponent(name).appendingPathComponent(url.lastPathComponent))}
             }
@@ -84,6 +94,18 @@ enum PortableBackup {
             try Data("GrimoireBackup2\n".utf8).write(to:destination.appendingPathComponent("format.txt"),options:.atomic)
         }catch{try? fm.removeItem(at:destination);throw error}
     }
+    static let fontExtensions = ["ttf","otf","ttc"]
+    private static func folders(_ dir:URL)->[URL] {((try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.isDirectoryKey,.isSymbolicLinkKey],options:[.skipsHiddenFiles])) ?? []).filter{let v=try? $0.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey]);return v?.isDirectory==true && v?.isSymbolicLink != true}}
+    /// Copies the known files of one book folder: never links, hidden files or anything unexpected.
+    private static func copyBook(from source:URL,to target:URL)throws {
+        try fm.createDirectory(at:target.appendingPathComponent("images",isDirectory:true),withIntermediateDirectories:true)
+        for url in files(source) where ["book.json","state.json","original.pdf"].contains(url.lastPathComponent) {
+            try fm.copyItem(at:url,to:target.appendingPathComponent(url.lastPathComponent))
+        }
+        for url in files(source.appendingPathComponent("images")) where ReflowBookImages.validName(url.lastPathComponent) {
+            try fm.copyItem(at:url,to:target.appendingPathComponent("images").appendingPathComponent(url.lastPathComponent))
+        }
+    }
     static let stagePrefix = ".restore-"
     /// A restore stages each notebook in a hidden folder and moves it into place only when complete.
     /// If the app stops mid-restore the folder is left behind; it never holds the only copy of a
@@ -91,7 +113,8 @@ enum PortableBackup {
     @discardableResult static func removeAbandonedStages(notebooks: URL) -> Int {
         let items = (try? fm.contentsOfDirectory(at: notebooks, includingPropertiesForKeys: nil)) ?? []
         var removed = 0
-        for url in items where url.lastPathComponent.hasPrefix(stagePrefix) {
+        let books = (try? fm.contentsOfDirectory(at: BookLibrary(notebooks: notebooks).folder, includingPropertiesForKeys: nil)) ?? []
+        for url in items + books where url.lastPathComponent.hasPrefix(stagePrefix) {
             if (try? fm.removeItem(at: url)) != nil { removed += 1 }
         }
         return removed
@@ -128,6 +151,23 @@ enum PortableBackup {
                     if let data=try? Data(contentsOf:item),let record=try? JSONDecoder().decode(RecognitionRecord.self,from:data){try recognition.save(record,page:page.id)}
                 }
                 try fm.moveItem(at:stage,to:root);imported+=1}catch{failed+=1}
+        }
+        let books=BookLibrary(notebooks:notebooks),incomingBooks=BookLibrary(folder:source.appendingPathComponent("Books"))
+        for dir in folders(incomingBooks.folder) {
+            guard let id=UUID(uuidString:dir.lastPathComponent) else{continue}
+            do {
+                guard incomingBooks.load(id) != nil else{throw DomainError.invalid}
+                if fm.fileExists(atPath:books.directory(id).path){skipped+=1;continue}
+                try fm.createDirectory(at:books.folder,withIntermediateDirectories:true)
+                let stage=books.folder.appendingPathComponent(stagePrefix+UUID().uuidString,isDirectory:true)
+                defer{try? fm.removeItem(at:stage)}
+                try copyBook(from:dir,to:stage)
+                try fm.moveItem(at:stage,to:books.directory(id));imported+=1
+            }catch{failed+=1}
+        }
+        let fonts=notebooks.appendingPathComponent("fonts",isDirectory:true)
+        for url in files(source.appendingPathComponent("Fonts")) where fontExtensions.contains(url.pathExtension.lowercased()) {
+            do {let target=fonts.appendingPathComponent(url.lastPathComponent);if fm.fileExists(atPath:target.path){skipped+=1;continue};try fm.createDirectory(at:fonts,withIntermediateDirectories:true);try fm.copyItem(at:url,to:target);imported+=1}catch{failed+=1}
         }
         for url in files(source.appendingPathComponent("Brushsets")) where BrushArchiveStore.supported(url) {
             do {_ = try BrushArchiveStore(folder:archives).install(url){candidate in guard ((try candidate.resourceValues(forKeys:[.fileSizeKey]).fileSize) ?? 0)>0 else{throw DomainError.invalid}};imported+=1}catch{failed+=1}
