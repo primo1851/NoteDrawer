@@ -45,10 +45,10 @@ struct PageAttachment: Codable, Equatable, Identifiable {
         [x, y, width, height, rotation].allSatisfy(\.isFinite) && (24...2000).contains(width) && (24...2000).contains(height)
             && abs(rotation) <= 45 && (text?.count ?? 0) <= Self.maxText && (image?.count ?? 0) <= Self.maxImageBytes
             && (kind == .note || image != nil) && (ink?.count ?? 0) <= Self.maxInkBytes && (ink == nil || kind == .note)
+    }
 
     /// The note's writing space in ink points, keeping the note's proportions.
     var inkSize: (width: Double, height: Double) { (Self.inkWidth, Self.inkWidth * height / max(1, width)) }
-    }
 
     /// The height drawn on the page: a folded note shows its top strip only.
     var visibleHeight: Double { kind == .note && folded == true ? min(height, 36) : height }
