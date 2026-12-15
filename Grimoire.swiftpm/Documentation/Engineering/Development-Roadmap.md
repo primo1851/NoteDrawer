@@ -68,6 +68,21 @@ and height up to about 12 mm, tilt, roll, squeeze start and end, double-tap, two
 Not available to apps: the Pencil's motion away from the screen (it cannot act as a pointer in
 the air), Find My, and custom haptic patterns.
 
+## Other hardware as controls (to be chosen)
+
+Devices the owner may already have, used in ways notebooks apps usually do not:
+
+- AirPods head gestures: nod or shake (AirPods Pro 2, 4) to turn pages or undo while both hands
+  are busy; apps can read head motion from supported AirPods.
+- Apple Watch: the Digital Crown as a dial (undo history, brush size, page riffle) and the
+  double-tap gesture as an action; needs a small Watch app.
+- iPhone as a companion: a palette and tool deck in your other hand, the book shown on the
+  phone while the iPad holds the notes, or the camera to scan a page straight into a notebook.
+- Voice: say a command ("new ritual page", "quote that") or fill a template field by speaking,
+  recognised on the device.
+- Game controllers and MIDI knobs: a shortcut deck, as many digital painters use.
+- Front camera hand gestures: a hand wave turns the page without touching the screen.
+
 ## Decided
 
 1. 1.0 is for the owner's own use through TestFlight.
