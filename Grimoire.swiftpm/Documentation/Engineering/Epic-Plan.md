@@ -48,6 +48,8 @@ Status: E11 finished on 15 December 2026 (moon and sabbat calendar for either he
 
 Status: E12 finished on 15 December 2026 (actions gathered from every notebook and ticked in place; weekly review across notebooks, also as a page; a book's highlights exported as Markdown or notes pages; reading progress on Library and Continue cards). One TestFlight build covers E10 to E12.
 
+Status: E13 Reading experience finished on 15 December 2026 (controls that float over the text and hide; scrolling that runs on into the next chapter; lists, tables, small caps, note numbers, links and pictures from EPUBs, with notes over the text and pictures full screen; whole-book progress, time left from the reader's own pace, a scrubber with chapter preview and Back after jumps; contents with sections, the current place and per-chapter progress; bookmarks; "You were here"; indented paragraphs, hyphenation, line length, a large first letter, curly quotes, Dusk and System colours, one or two pages; slide, curl or instant page turns with wider tap zones and keys; refreshing an EPUB from its file with marks kept; last read dates on cards). Added at the owner's request after E12, so System, Speed, Reliability and the release candidate each move one number later.
+
 ## Order from E10 (numbered as in Development-Roadmap.md)
 
 | # | Epic | What it delivers |
@@ -55,10 +57,11 @@ Status: E12 finished on 15 December 2026 (actions gathered from every notebook a
 | E10 | Polish | Pencil practice screen with per-gesture sensitivity; update-everywhere off the main screen with progress and safety copies; interrupted template edits recovered; spaces kept in backups and exports; highlighting on Original pages; curves keeping pressure; lasso on transformed layers; index preview rows; Other in choice fields; grids as paper and in export; search inside books from the Library; What's new tour and gesture cheat sheet |
 | E11 | Grimoire extras | Moon and sabbat calendar; correspondence tables as linked data; sacred-geometry set on the Pen and Grid |
 | E12 | Work and reading extras | Actions gathered across meeting pages; weekly review index; highlights and quotes exported; reading progress |
-| E13 | System | Widgets (today's moon, continue page); Shortcuts actions; the iPad app on an Apple silicon Mac |
-| E14 | Speed | Budgets from your benchmark runs and fixes for what is slowest (GRI-1101, GRI-1102) |
-| E15 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
-| E16 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
+| E13 | Reading experience | Full-screen reading, chapters that run on, notes, links and pictures, progress and time left, contents, bookmarks, typesetting, page turns |
+| E14 | System | Widgets (today's moon, continue page); Shortcuts actions; the iPad app on an Apple silicon Mac |
+| E15 | Speed | Budgets from your benchmark runs and fixes for what is slowest (GRI-1101, GRI-1102) |
+| E16 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
+| E17 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
 The table above under Order keeps its original numbering for the epics already done.
 

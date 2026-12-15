@@ -1,7 +1,7 @@
 # Grimoire · Development roadmap (15 December 2026)
 
 Built for three uses: work notes, reading notes on PDF and EPUB books, and a grimoire or book of
-shadows. One TestFlight build per finished epic. Epics E1 to E12 are done.
+shadows. One TestFlight build per finished epic. Epics E1 to E13 are done.
 
 1.0 is for the owner's own use through TestFlight, not the App Store: no store listing,
 review, support pages or privacy policy. Interface comes before polish, because the code split
@@ -18,10 +18,11 @@ polish matters.
 | E10 | Polish | Pencil practice screen: what the Pencil just recognised (squeeze-hold dial, sweeps, air gestures, shortcut strokes and sigils) with a sensitivity slider for each, so they are tuned to your hand. Updating pages in every notebook off the main screen, with progress and a safety copy of each notebook it changes. A template edit left by quitting the app is found and offered back. Library spaces stored in the notebook, so backups and exports keep them. Highlights and underlines made on Original PDF pages. Curves that keep the stroke's pressure as a width per point. Lasso by loop on moved and rotated layers; index previews on the right row after wrapped lines. Choice fields that take an Other value you type. Grids printed, exported or used as a page's paper. Library search that looks inside books. A What's new tour per build and a gesture cheat sheet in Settings. | Owner decision: fixes and gaps found after E7 to E9, first because two of them protect your notebooks |
 | E11 | Grimoire extras | A moon and sabbat calendar: months with each day's moon phase and the eight sabbats of the Wheel of the Year (northern or southern hemisphere), the pages made on each day, and a tap to open them or start the day's page from a template. Correspondence tables: herbs, crystals, planets, colours and your own tables as linked data with their columns (element, planet, uses), entries linked to pages, index pages that draw from them, and template choice fields that take their choices from a table. A sacred-geometry set on the Pen and Grid: regular polygons and star polygons, circle constructions (vesica piscis, seed and flower of life), planetary magic squares with a sigil traced from a word, and a letter wheel for sigils. | Owner decision: open ideas join 1.0 |
 | E12 | Work and reading extras | Action items: every checkbox on meeting pages gathered into one actions page across notebooks, ticked off there or on the page. A weekly review index: the week's pages, open actions and moon phases. Reading: a book's highlights and quotes exported as one notes page or as Markdown, and reading progress (how far, last read) on the book card and the Continue cards. | Owner decision: open ideas join 1.0 |
-| E13 | System | Widgets for today's moon and for continuing the last page; Shortcuts actions (new page from a template, open a notebook, today's moon); running the iPad app on an Apple silicon Mac through TestFlight, with pointer, keyboard and window sizes checked. Widgets need an extension target, so they live in the Xcode project, not the Swift Playgrounds package. | Owner decision: open ideas join 1.0 |
-| E14 | Speed | Budgets from your benchmark runs; fixes for page turn, opening, memory and dense pages | Needs the benchmark rerun on a current build; after E10 to E13 so it measures the finished feature set |
-| E15 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader, index pages, calendar, tables and widgets | Covers the new epics too |
-| E16 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | No App Store work |
+| E13 | Reading experience | The reader's controls float over the text and hide with a tap or while reading. Scrolling runs on into the next chapter. EPUB lists, tables, small caps, note numbers, links and pictures, with notes shown over the text and pictures full screen. Progress through the whole book, time left from your own pace, a scrubber with the chapter, and Back after any jump. Contents with sections, where you are and how much of each chapter is read. Bookmarks and "You were here". Indented paragraphs, hyphenation, line length, a large first letter, curly quotes, Dusk and System colours, one or two pages. Slide, curl or instant page turns, wider tap zones and keys. Refresh an EPUB from its file, keeping marks. | Owner decision: reading comes first after E12 |
+| E14 | System | Widgets for today's moon and for continuing the last page; Shortcuts actions (new page from a template, open a notebook, today's moon); running the iPad app on an Apple silicon Mac through TestFlight, with pointer, keyboard and window sizes checked. Widgets need an extension target, so they live in the Xcode project, not the Swift Playgrounds package. | Owner decision: open ideas join 1.0 |
+| E15 | Speed | Budgets from your benchmark runs; fixes for page turn, opening, memory and dense pages | Needs the benchmark rerun on a current build; after E10 to E14 so it measures the finished feature set |
+| E16 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader, index pages, calendar, tables and widgets | Covers the new epics too |
+| E17 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | No App Store work |
 
 ## Phase 2 · After 1.0 (owner decision: out of 1.0)
 
@@ -81,3 +82,5 @@ the air), Find My, and custom haptic patterns.
    and the gaps left in E7 to E9. Other suggestions (notebook lock, automatic backups, Calendar
    and Reminders, dictionary, read aloud, flashcards, planetary hours, tarot spreads, herbarium
    photos) are not needed for now (15 December 2026).
+7. A reading-experience epic (E13) comes after E12, before System; the later epics move one number
+   (15 December 2026).

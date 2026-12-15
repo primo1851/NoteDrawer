@@ -2,6 +2,38 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E13 reading experience
+
+**New in this build**
+- Full-screen reading: the reader's header and footer float over the text. Tap the middle of the page to hide or show them; with "Hide controls while reading" on, they step aside when you scroll or turn. A thin line then shows progress and the time left.
+- Scrolling runs on from one chapter into the next.
+- Page by page: slide, curl or instant turns, swipes, wider tap zones (left third back, right third forward), "Tap anywhere to go forward", arrow keys, space and Page Up/Down, and one or two pages side by side.
+- The footer shows how far through the whole book you are and the time left in the chapter and the book, learned from your own reading pace. Drag the scrubber to see the chapter at that place. Back returns you after any jump (contents, search, links, notes, scrubber, bookmarks).
+- Contents shows sections inside chapters, where you are, and how much of each chapter you have read.
+- EPUB lists, tables, small caps, note numbers and links are kept. A note number opens the note over the text; links go to their place; pictures open full screen to pinch or double-tap.
+- Bookmarks: the ribbon button in the header (⌘D). They are listed with your highlights.
+- "You were here": coming back after a while shows the sentence where you stopped.
+- Text and font: indented paragraphs, hyphenation, a line length (margins grow on a wide screen), a large first letter, curly quotes and dashes, Dusk and System colours.
+- More › Refresh from the original file… reads an EPUB again with the new reader, keeping marks, bookmarks and your place.
+- Library cards show when a book was last read.
+
+**Known limits**
+- Books imported before this build gain lists, tables, links and notes only after Refresh from the original file (EPUB) or a new import. PDF books reflow as before.
+- After a refresh, marks whose text cannot be found are left out; the earlier marks are kept in the book's folder as state-before-refresh.json. Quotes already in notebooks keep their old places.
+- Table cells line up on tab stops; a long cell wraps under its row.
+- The volume buttons cannot turn pages: iPadOS does not let apps use them.
+- Small capitals need a font that has them; otherwise lowercase letters show as usual.
+- Time left starts from a typical pace and settles as you read; skimming and long pauses are left out.
+
+**Please check on iPad**
+- Hide and show the controls by tapping, and by scrolling with the setting on and off.
+- Scroll from the end of one chapter into the next and back; check the subtitle follows.
+- Try each page turn, tap zones with and without "Tap anywhere", keys, and one or two pages.
+- Refresh an EPUB with notes and lists; open a note, a link and a picture; check marks survived.
+- Drag the scrubber, then use Back; jump from contents and search, then Back.
+- Add and remove bookmarks; close the book for ten minutes and reopen it.
+- Try each new text setting and Dusk/System in light and dark mode.
+
 ## 0.2.0 · E10 to E12: polish, grimoire extras, work and reading
 
 **New in this build**
