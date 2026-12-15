@@ -280,10 +280,10 @@ import UniformTypeIdentifiers
                 try package(id).save(cached.document)
                 sessions[id] = cached
             } else {
-                var stored = try package(id).load()
-                guard stored.space != name else { return }
-                stored.space = name
-                try package(id).save(stored)
+                var stored = try DomainHistory(document: package(id).load())
+                guard stored.document.space != name else { return }
+                try stored.execute([.setSpace(name)])
+                try package(id).save(stored.document)
             }
         } catch { status = "The space could not be saved in the notebook. \(error.localizedDescription)" }
     }

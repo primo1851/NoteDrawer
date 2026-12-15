@@ -3823,6 +3823,7 @@ func templateUpdateEverywhereTest() throws {
     let changed = TemplateUpdate.changedPages(restyled, in: document, context: context)
     precondition(changed.count == 1 && changed[0].id == made.id)
     let saved = TemplateUpdate.updated(document, with: changed)
+    precondition(saved.revision == document.revision + 1 && TemplateUpdate.updated(saved, with: []).revision == saved.revision)
     precondition(saved.pages[0] == document.pages[0] && saved.pages[1].layers[0].textBox?.size == 26)
     precondition(saved.pages[1].layers[0].payload == Data("# Warding".utf8))
     precondition(TemplateUpdate.changedPages(restyled, in: saved, context: context).isEmpty)
@@ -3976,6 +3977,7 @@ func spacesAndSafetyCopiesTest() throws {
     try copies.copy(document.id, into: run)
     var changed = try package.load()
     changed.title = "Changed"
+    changed.revision += 1
     try package.save(changed)
     let changedTitle = try package.load().title
     precondition(changedTitle == "Changed")

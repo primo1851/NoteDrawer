@@ -436,6 +436,8 @@ enum TemplateUpdate {
     static func updated(_ document: DomainDocument, with pages: [DomainPage]) -> DomainDocument {
         var next = document
         for page in pages { if let i = next.pages.firstIndex(where: { $0.id == page.id }) { next.pages[i] = page } }
+        // A changed notebook is a new revision, so its package takes the save.
+        if next != document { next.revision = document.revision + 1 }
         return next
     }
 }
