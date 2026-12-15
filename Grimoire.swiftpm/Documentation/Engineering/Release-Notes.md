@@ -28,6 +28,8 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Opening the cover: a notebook opened from the Library shows its cover for a moment, then the cover swings open on its spine. Tap to skip; Reduce Motion skips it.
 - Drying ink: fresh pen strokes look a little darker and fuller, then settle over about a second and a half.
 - Writing sounds (off by default): a soft scratch that follows the Pencil's speed and pressure, and a rustle when a page turns. The silent switch mutes it and music keeps playing.
+- Procreate palettes: Colour > Palettes > Import Procreate palette… reads a .swatches file and adds its colours as a palette.
+- Procreate brushes import more faithfully: Apple Pencil start and end tapers come across (ballpoint and pen brushes thin at the ends as they did), a fixed nib angle turns the tip (parallel and calligraphy pens), and brushes that point at one of Procreate's built-in shapes now load with their reset shape or a round tip instead of failing to open.
 - Settings > Drawing > Notebook feel holds the ribbon, page edges, cover, drying ink and sounds switches.
 
 **Please check:** with your hand resting on the page, write a few lines and confirm nothing else happens; turn pages by dragging the corner and by flicking. Set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.

@@ -462,7 +462,7 @@ struct BrushWorkspace: View {
             applySettings(native.settings)
         } else {
             if let zip {
-                shape = Self.archiveImage("Shape.png", for: brush, in: zip)
+                shape = Self.archiveShape(for: brush, in: zip)
                 grain = Self.archiveImage("Grain.png", for: brush, in: zip)
                 preview = Self.archiveImage("QuickLook/Thumbnail.png", for: brush, in: zip)
             } else {
@@ -514,6 +514,13 @@ struct BrushWorkspace: View {
         return UIImage(data: data)
     }
 
+    /// The brush's tip. A brush that points at one of Procreate's built-in shapes carries
+    /// no Shape.png of its own; its Reset copy, then a round tip, stand in.
+    static func archiveShape(for brush: Brush, in zip: ZipReader) -> UIImage {
+        archiveImage("Shape.png", for: brush, in: zip) ?? archiveImage("Reset/Shape.png", for: brush, in: zip)
+            ?? NativeBrush.roundShape()
+    }
+
     static func importSettings(_ properties: [String: String], hasGrain: Bool, archive: Bool, invert: Bool) -> BrushSettings {
         func number(_ key: String, _ fallback: Double) -> Double {
             guard let value = properties[key].flatMap(Double.init), value.isFinite else { return fallback }
@@ -554,6 +561,20 @@ struct BrushWorkspace: View {
         settings.textured = hasGrain
         if archive {
             settings.grainDepth = BrushCompatibility.importedGrainDepth(properties["textureDepth"], hasGrain: settings.textured)
+        }
+        // Procreate's Apple Pencil tapers, in proportion to the brush size.
+        if archive {
+            let diameter = Float(settings.size)
+            advanced.startTaper = Double(BrushFinishing.archiveTaperLength(Float(number("pencilTaperStartLength", 0)), diameter: diameter))
+            advanced.endTaper = Double(BrushFinishing.archiveTaperLength(Float(number("pencilTaperEndLength", 0)), diameter: diameter))
+            if advanced.startTaper > 0 || advanced.endTaper > 0 {
+                advanced.taperSizeStrength = clamp(number("pencilTaperSize", 1), 0, 1)
+                advanced.taperOpacityStrength = clamp(number("pencilTaperOpacity", 0), 0, 1)
+                advanced.smoothEndTaper = true
+            }
+            // A fixed nib angle, as on parallel and calligraphy pens.
+            let angle = number("shapeAngle", 0)
+            if abs(angle) > 0.001, abs(angle) <= 2 * .pi { advanced.fixedTipAngle = angle }
         }
         advanced.shapeScatter = clamp(number("shapeScatter",0),0,1)
         advanced.shapeRotation = clamp(number("shapeRotation",0),-1,1)

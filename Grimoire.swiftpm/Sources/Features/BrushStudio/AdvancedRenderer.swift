@@ -578,7 +578,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
                 let f = tipSizeResponse(force, tilt: tiltAmount)
                 let a=BrushSensors.pressure(force,gamma:Float(advanced.pressureGamma),curve:advanced.pressureOpacityCurve,response:opacityResponse,enabled:pressureOpacity)
                 let flags=(invert ? 1 : 0)+(moving ? 2 : 0)+(grainInvert ? 4 : 0)+(advanced.subtractGrain == true ? 64 : 0)
-                let orientation=advanced.shapeAzimuth == true ? azimuth : direction*Float(advanced.shapeRotation ?? 0)
+                let orientation=(advanced.shapeAzimuth == true ? azimuth : direction*Float(advanced.shapeRotation ?? 0))+Float(advanced.fixedTipAngle ?? 0)
                 dabs.append(AdvancedDab(style:style,erase:true,shapedErase:true,strokeID:strokeID,center:p,radius:max(0.1,brushSize*0.5*f),alpha:BrushQuality.unit(opacity*a),texture: grainStrength(force),seed:travel,angle:angle+Float(advanced.fixedTipAngle ?? 0)+orientation,scale:grainScale,flags:Float(flags)))
             } else {dabs.append(AdvancedDab(erase:true,strokeID:strokeID,center:p,radius:max(0.5,brushSize*0.5),alpha:BrushQuality.unit(opacity),texture:0,seed:0,angle:0,scale:1,flags:8))}
             return
@@ -594,7 +594,8 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
         distances.append(travel)
         let motion=advanced.grainMovement.map { Float($0) } ?? (advanced.grainZoom != nil ? (moving ? Float(1) : Float(0)) : nil)
         let opacityJitter=1-Float(advanced.opacityJitter ?? 0)*randomUnit()
-        let orientation = advanced.shapeAzimuth == true ? azimuth : direction*Float(advanced.shapeRotation ?? 0)
+        // A fixed nib angle turns the tip as well, as on a parallel pen.
+        let orientation = (advanced.shapeAzimuth == true ? azimuth : direction*Float(advanced.shapeRotation ?? 0)) + Float(advanced.fixedTipAngle ?? 0)
         let randomRotation: Float = advanced.shapeRandomise == true ? (advanced.documentedGrain == true ? initialRandomRotation : ((2*randomUnit()-1) * Float.pi)) : 0
         let flags = (invert ? 1 : 0) + (moving ? 2 : 0) + (grainInvert ? 4 : 0)
             + (motion == nil ? 0 : 16) + (advanced.documentedGrain == true ? 32 : 0)

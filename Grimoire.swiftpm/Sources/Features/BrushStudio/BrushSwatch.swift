@@ -23,7 +23,7 @@ enum BrushSwatchSource {
             guard let data = try? Data(contentsOf: url) else { return nil }
             return try? NativeBrush.decode(data)
         case .archives(let zip, let brush):
-            guard let tip = BrushWorkspace.archiveImage("Shape.png", for: brush, in: zip) else { return nil }
+            let tip = BrushWorkspace.archiveShape(for: brush, in: zip)
             let invert = BrushWorkspace.lightBorder(tip)
             guard let shape = BrushWorkspace.squareShape(tip, lightBackground: invert).pngData() else { return nil }
             let grain = BrushWorkspace.archiveImage("Grain.png", for: brush, in: zip)?.pngData()

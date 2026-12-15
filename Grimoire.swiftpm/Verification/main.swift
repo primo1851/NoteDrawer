@@ -800,6 +800,18 @@ do {
     print("PASS: sticky notes and paper clips with limits, undo and storage; riffle, page edges, drying ink and sound levels")
 }
 do {
+    // Procreate palettes: HSB swatches, null slots skipped, name kept, duplicates once.
+    let json = Data(#"{"name":" Ink set ","swatches":[{"hue":0,"saturation":1,"brightness":1,"alpha":1},null,{"hue":0.5,"saturation":1,"brightness":0.5},{"hue":0,"saturation":0,"brightness":1},{"hue":0,"saturation":1,"brightness":1}]}"#.utf8)
+    let palette = try ProcreateSwatches.palette(from: json, fallbackName: "Imported")
+    precondition(palette.name == "Ink set" && palette.colors == ["FF0000", "008080", "FFFFFF"])
+    let wrapped = try ProcreateSwatches.palette(from: Data(#"[{"name":"","swatches":[{"hue":0.6667,"saturation":1,"brightness":1}]}]"#.utf8), fallbackName: "Imported")
+    precondition(wrapped.name == "Imported" && wrapped.colors == ["0000FF"])
+    for bad in ["{}", #"{"swatches":[null,null]}"#, "not json"] {
+        do { _ = try ProcreateSwatches.palette(from: Data(bad.utf8), fallbackName: "x"); preconditionFailure("accepted \(bad)") } catch {}
+    }
+    print("PASS: Procreate swatches import as palettes")
+}
+do {
     // Fewer join discs, same coverage: every point of every sample disc stays filled.
     func covered(_ x: Double, _ y: Double, _ points: [VectorInkSample], discs: [Int]) -> Bool {
         let tolerance = VectorInkStroke.joinTolerance * 2

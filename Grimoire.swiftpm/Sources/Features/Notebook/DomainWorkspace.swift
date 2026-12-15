@@ -2801,6 +2801,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.colors.palettes") private var paletteJSON="[]"
     @AppStorage("grimoire.colors.activePalette") private var paletteID=""
     @State private var paletteName=""
+    @State private var importingSwatches = false
     private var palettes:[NotebookPalette]{(try? JSONDecoder().decode([NotebookPalette].self,from:Data(paletteJSON.utf8))) ?? []}
     private func savePalettes(_ values:[NotebookPalette]){if let bytes=try? JSONEncoder().encode(values){paletteJSON=String(decoding:bytes,as:UTF8.self)}}
     private func currentHex()->String?{var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=0;guard UIColor(inkColor).getRed(&r,green:&g,blue:&b,alpha:&a) else{return nil};return ColorHex.string(red:Double(r),green:Double(g),blue:Double(b))}
@@ -3186,7 +3187,37 @@ struct DomainWorkspace: View {
             } else {
                 colorSwatches(saved)
             }
+            Button("Import Procreate palette…", systemImage: "square.and.arrow.down") { importingSwatches = true }
+                .font(.subheadline)
             Text("Palettes store sRGB colors.").font(.caption2).foregroundStyle(.secondary)
+        }
+        .fileImporter(isPresented: $importingSwatches,
+                      allowedContentTypes: [UTType(filenameExtension: "swatches") ?? .data, .json, .data]) { result in
+            guard case .success(let url) = result else { return }
+            importSwatches(url)
+        }
+    }
+
+    private func importSwatches(_ url: URL) {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let name = url.deletingPathExtension().lastPathComponent
+        do {
+            let json: Data
+            if url.pathExtension.lowercased() == "json" {
+                json = try Data(contentsOf: url)
+            } else {
+                guard let inner = try ZipReader(url).read("Swatches.json") else { throw ProcreateSwatches.Unreadable() }
+                json = inner
+            }
+            let palette = try ProcreateSwatches.palette(from: json, fallbackName: name)
+            savePalettes(palettes + [palette])
+            paletteID = palette.id.uuidString
+            Haptics.success()
+            showToast("Added \(palette.name) with \(palette.colors.count) colors", symbol: "swatchpalette")
+        } catch {
+            model.status = "Could not import \(url.lastPathComponent). \(error.localizedDescription)"
+            statusAlert = true
         }
     }
     func swatch(_ hex: String, selected: Bool = false) -> some View {

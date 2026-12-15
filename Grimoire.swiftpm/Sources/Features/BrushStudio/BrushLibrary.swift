@@ -103,7 +103,7 @@ struct Library {
                     if pts.count == refs.count { properties[key+"Points"]=pts.joined(separator:";") }
                 }
             }
-            result.append(Brush(id:prefix,name:title,properties:properties,shape:z.entries[prefix+"Shape.png"] != nil,grain:z.entries[prefix+"Grain.png"] != nil,preview:z.entries[prefix+"QuickLook/Thumbnail.png"] != nil))
+            result.append(Brush(id:prefix,name:title,properties:properties,shape:z.entries[prefix+"Shape.png"] != nil || z.entries[prefix+"Reset/Shape.png"] != nil,grain:z.entries[prefix+"Grain.png"] != nil,preview:z.entries[prefix+"QuickLook/Thumbnail.png"] != nil))
         }
         guard !result.isEmpty else { throw ZipError() }; brushes=result
     }
