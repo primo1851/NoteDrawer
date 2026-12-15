@@ -2,6 +2,31 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E6 books
+
+**New in this build**
+- Books in your own font and size: Import > Book to read takes an EPUB or a PDF and turns it into reflowable text, then makes a notes notebook for it that opens on a Book card with the book beside the page. The Read button in the toolbar opens or closes the book.
+- PDFs are rebuilt line by line: running headers, footers and page numbers are dropped, headings found by size, paragraphs rejoined across lines and pages, and words split at line ends mended. Original shows the PDF's own pages.
+- Text and font (Aa): font (a built-in set, or Add your own font… for .ttf and .otf files), size, line spacing, margins, justify, and paper, white, sepia or night pages. Use for every book sets the default.
+- Select text for Highlight (four colours), Underline, Quote to notes or Remove mark. Marks stay on the right words whatever the font or size. Highlights lists them; swipe to delete.
+- Quote to notes puts the passage on the current page with the book, chapter and page, and sets the page's Book property. Tapping the quote's text box shows Open in book.
+- Index pages: Pages panel > From template > Index page… lists this notebook's pages made from a template or matching their properties (is, contains, is filled in), showing the properties you choose, sorted or grouped. The list is written on the page and refreshes when you open it; the banner opens any listed page or edits the index.
+- Pages made from a template keep the date, weekday and moon they were made under as properties.
+- Update pages from a template: after saving a page over its template (Replace), Grimoire offers to update this notebook's other pages made from it. Paper, text box placement and style, new parts and linked components follow; your writing stays. Touch and hold a template for the same.
+
+**Known limits**
+- Scanned PDFs have no text to reflow; text recognition for them comes later.
+- Multi-column pages, tables and footnotes in PDFs may come out jumbled; use Original for those pages.
+- The reader scrolls one chapter at a time; there is no search inside a book yet, and highlights are not shown in Original.
+- Books and imported fonts are not in portable backups yet. PDF notebooks imported before this build cannot switch to reflowed reading.
+- Typed changes to an index list are replaced when it refreshes. An index covers its own notebook.
+
+**Please check on iPad**
+- Import an EPUB and a PDF you are reading. Change the font, size and page colour, then highlight and quote a passage; tap the quote and Open in book.
+- In the PDF, switch between Reflowed and Original and check the page matches.
+- Add one of your own fonts.
+- Make a few Spell or ritual pages, then an index page grouped by a property.
+
 ## 0.2.0 · E5 templates and components
 
 **New in this build**

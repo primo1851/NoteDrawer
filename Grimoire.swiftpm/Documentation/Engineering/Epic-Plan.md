@@ -35,6 +35,7 @@ Status: E2 finished on 15 December 2026 (notebook-wide custom paper stored once;
 Status: E3 finished on 15 December 2026 (endless pages and Add space below; several windows, one editing each notebook at a time with live following; dragging pages, layers, images and text between windows). Existing layouts audited: layout per notebook restored on reopen, cross-gutter ink editable and undoable, Page only escape by touch hold and the VoiceOver escape gesture.
 Status: E4 finished on 15 December 2026 (Procreate flow, grain depth, opacity range and shape count fixed; flat nib angle no longer doubled; import report; hover tip preview; flat-nib vector ink; live vector erasing; fill on any layer; colour adjustments with curves and gradient map).
 Status: E5 finished on 15 December 2026 (page templates by collection, Save as template with Replace, fields and built-in placeholders including the moon phase, page properties in search and Properties…, nine starter templates).
+Status: E6 finished on 15 December 2026 (EPUB and PDF reflowed into books with your own fonts, highlights and underlines anchored to the text, Quote to notes and Open in book, Original layout for PDFs, index pages by template and property, updating pages from their template).
 
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before
