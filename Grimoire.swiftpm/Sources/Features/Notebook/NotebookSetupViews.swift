@@ -1,65 +1,159 @@
 import SwiftUI
+import UIKit
 
 enum NotebookPaperStyle: String, CaseIterable, Identifiable {
     case blank = "Blank", ruled = "Ruled", grid = "Grid", dotted = "Dotted"
     var id: Self { self }
 }
 
-struct PaperStylePicker: View {
-    @Binding var selection: NotebookPaperStyle
+extension NotebookPaperStyle {
+    init(stored: String?) { self = NotebookPaperStyle(rawValue: stored ?? "Blank") ?? .blank }
 
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 92), spacing: 10)], spacing: 10) {
-            ForEach(NotebookPaperStyle.allCases) { style in
-                Button { selection = style } label: {
-                    VStack(spacing: 5) {
-                        paperPreview(style)
-                        Text(style.rawValue).font(.subheadline)
-                    }.frame(maxWidth: .infinity)
-                    .padding(7)
-                    .background(selection == style ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                                in: RoundedRectangle(cornerRadius: 10))
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selection == style ? .isSelected : [])
-            }
+    var detail: String {
+        switch self {
+        case .blank: return "Drawing and sketches"
+        case .ruled: return "Writing and notes"
+        case .grid: return "Diagrams and lettering"
+        case .dotted: return "Journals and layouts"
         }
     }
+}
 
-    private func paperPreview(_ style: NotebookPaperStyle) -> some View {
+/// Line spacing choices for ruled, grid and dotted paper, in points on an A4 page.
+enum PaperSpacingChoice: String, CaseIterable, Identifiable {
+    case narrow = "Narrow", standard = "Standard", wide = "Wide"
+    var id: Self { self }
+    var points: Double {
+        switch self {
+        case .narrow: return 20
+        case .standard: return 32
+        case .wide: return 44
+        }
+    }
+    var millimetres: String { String(format: "%.0f mm", points / 72 * 25.4) }
+    init(points: Double?) {
+        let value = points ?? 32
+        if value < 26 { self = .narrow } else if value > 38 { self = .wide } else { self = .standard }
+    }
+}
+
+/// A page-shaped paper preview drawn to scale: an A4 page is 842 pt tall.
+struct PaperPreview: View {
+    var style: NotebookPaperStyle
+    var spacing: Double = 32
+    var height: CGFloat = 112
+
+    var body: some View {
         Canvas { context, size in
-            let step: CGFloat = 9
-            let rows = stride(from: step, to: size.height, by: step)
-            let columns = stride(from: step, to: size.width, by: step)
-            let ink = Color(red: 0.57, green: 0.46, blue: 0.41).opacity(0.38)
+            let scale = size.height / 842
+            let step = max(2.5, CGFloat(spacing) * scale)
+            let ink = Color(red: 0.57, green: 0.46, blue: 0.41).opacity(0.45)
             var path = Path()
             switch style {
             case .blank:
                 break
             case .ruled, .grid:
-                for y in rows {
+                for y in stride(from: step, to: size.height, by: step) {
                     path.move(to: CGPoint(x: 0, y: y))
                     path.addLine(to: CGPoint(x: size.width, y: y))
                 }
                 if style == .grid {
-                    for x in columns {
+                    for x in stride(from: step, to: size.width, by: step) {
                         path.move(to: CGPoint(x: x, y: 0))
                         path.addLine(to: CGPoint(x: x, y: size.height))
                     }
                 }
-                context.stroke(path, with: .color(ink), lineWidth: 0.7)
+                context.stroke(path, with: .color(ink), lineWidth: 0.6)
             case .dotted:
-                for x in columns {
-                    for y in rows {
-                        path.addEllipse(in: CGRect(x: x, y: y, width: 1.5, height: 1.5))
+                for x in stride(from: step, to: size.width, by: step) {
+                    for y in stride(from: step, to: size.height, by: step) {
+                        path.addEllipse(in: CGRect(x: x - 0.7, y: y - 0.7, width: 1.4, height: 1.4))
                     }
                 }
                 context.fill(path, with: .color(ink))
             }
-        }.frame(height: 52)
-        .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: 5))
-        .clipShape(RoundedRectangle(cornerRadius: 5))
+        }
+        .frame(width: height * 210 / 297, height: height)
+        .background(ReleaseAppearance.paper)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
         .accessibilityHidden(true)
+    }
+}
+
+/// One choosable paper card: a page preview, a name, and an accent outline when chosen.
+struct PaperCard: View {
+    var title: String
+    var subtitle: String? = nil
+    var selected: Bool
+    var preview: AnyView
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                preview
+                    .padding(8)
+                    .frame(maxWidth: .infinity)
+                    .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile,
+                                in: RoundedRectangle(cornerRadius: 10))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .strokeBorder(selected ? ReleaseAppearance.accent : ReleaseAppearance.border,
+                                          lineWidth: selected ? 2.5 : 1)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if selected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .foregroundStyle(.white, ReleaseAppearance.accent)
+                                .font(.title3).padding(5)
+                        }
+                    }
+                Text(title).font(.subheadline.weight(selected ? .semibold : .regular)).lineLimit(1)
+                if let subtitle {
+                    Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct PaperStylePicker: View {
+    @Binding var selection: NotebookPaperStyle
+    var spacing: Double = 32
+    var previewHeight: CGFloat = 112
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: previewHeight * 0.95), spacing: 12)], spacing: 14) {
+            ForEach(NotebookPaperStyle.allCases) { style in
+                PaperCard(title: style.rawValue, subtitle: style.detail, selected: selection == style,
+                          preview: AnyView(PaperPreview(style: style, spacing: spacing, height: previewHeight))) {
+                    selection = style
+                }
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// Spacing chips shown under the paper grid when the paper has lines or dots.
+struct PaperSpacingPicker: View {
+    @Binding var spacing: Double?
+
+    var body: some View {
+        Picker("Line spacing", selection: Binding(get: { PaperSpacingChoice(points: spacing) },
+                                                  set: { spacing = $0 == .standard ? nil : $0.points })) {
+            ForEach(PaperSpacingChoice.allCases) { choice in
+                Text(choice.rawValue + " · " + choice.millimetres).tag(choice)
+            }
+        }
+        .pickerStyle(.segmented)
     }
 }
 
@@ -136,40 +230,117 @@ struct CreateNotebookSheet: View {
 
 struct AddPaperTemplateSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var selected: NotebookPaperStyle = .blank
+    private enum Choice: Hashable { case current, style(NotebookPaperStyle), saved(UUID) }
+    @State private var choice: Choice = .current
+    @State private var spacing: Double? = nil
     let presets: [ReusableAsset]
+    var current: PaperPreset? = nil
+    var currentHasImage = false
     let onAdd: (PaperPreset?, Data?) -> Void
+
+    private var currentStyle: NotebookPaperStyle { NotebookPaperStyle(stored: current?.style) }
+    private var currentSpacing: Double { current?.spacing ?? 32 }
+
+    private var chosenStyle: NotebookPaperStyle {
+        switch choice {
+        case .current: return currentStyle
+        case .style(let style): return style
+        case .saved(let id): return NotebookPaperStyle(stored: presets.first { $0.id == id }?.paperPreset?.style)
+        }
+    }
+
+    private var showsSpacing: Bool {
+        if case .style(let style) = choice { return style != .blank }
+        return false
+    }
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Paper") {
-                    PaperStylePicker(selection: $selected)
-                }.listRowBackground(ReleaseAppearance.panel)
-                if !presets.isEmpty {
-                    Section("Saved templates") {
-                        ForEach(presets) { preset in
-                            Button(preset.name, systemImage: "doc.on.doc") {
-                                onAdd(preset.paperPreset, preset.layer.payload)
-                                dismiss()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    section("Continue with") {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 14) {
+                            PaperCard(title: "Same as this page",
+                                      subtitle: currentHasImage ? "Custom paper" : currentStyle.rawValue,
+                                      selected: choice == .current,
+                                      preview: AnyView(PaperPreview(style: currentStyle, spacing: currentSpacing))) {
+                                choice = .current
                             }
                         }
-                    }.listRowBackground(ReleaseAppearance.panel)
+                    }
+                    section("Paper") {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 14) {
+                            ForEach(NotebookPaperStyle.allCases) { style in
+                                PaperCard(title: style.rawValue, subtitle: style.detail,
+                                          selected: choice == .style(style),
+                                          preview: AnyView(PaperPreview(style: style, spacing: spacing ?? 32))) {
+                                    choice = .style(style)
+                                }
+                            }
+                        }
+                        if showsSpacing {
+                            PaperSpacingPicker(spacing: $spacing).padding(.top, 6)
+                        }
+                    }
+                    if !presets.isEmpty {
+                        section("Your templates") {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 14) {
+                                ForEach(presets) { preset in
+                                    PaperCard(title: preset.name,
+                                              subtitle: preset.layer.payload == nil ? nil : "With background",
+                                              selected: choice == .saved(preset.id),
+                                              preview: AnyView(savedPreview(preset))) {
+                                        choice = .saved(preset.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
+                .padding(16)
             }
-            .scrollContentBackground(.hidden)
             .grimoireSheetSurface()
-            .navigationTitle("Add from template")
+            .tint(ReleaseAppearance.accent)
+            .navigationTitle("New page")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Insert page") {
-                        onAdd(PaperPreset(style: selected.rawValue, spacing: nil), nil)
-                        dismiss()
-                    }
+                    Button("Insert page", action: insert).grimoirePrimaryButton()
                 }
             }
         }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
+    @ViewBuilder
+    private func savedPreview(_ preset: ReusableAsset) -> some View {
+        if let data = preset.layer.payload, let image = UIImage(data: data) {
+            Image(uiImage: image).resizable().scaledToFill()
+                .frame(width: 112 * 210 / 297, height: 112)
+                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+        } else {
+            PaperPreview(style: NotebookPaperStyle(stored: preset.paperPreset?.style),
+                         spacing: preset.paperPreset?.spacing ?? 32)
+        }
+    }
+
+    private func insert() {
+        switch choice {
+        case .current:
+            onAdd(nil, nil)
+        case .style(let style):
+            onAdd(PaperPreset(style: style.rawValue, spacing: style == .blank ? nil : spacing), nil)
+        case .saved(let id):
+            if let preset = presets.first(where: { $0.id == id }) { onAdd(preset.paperPreset, preset.layer.payload) }
+        }
+        dismiss()
     }
 }

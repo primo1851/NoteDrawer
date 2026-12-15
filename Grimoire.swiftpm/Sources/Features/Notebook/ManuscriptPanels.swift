@@ -22,9 +22,9 @@ import PhotosUI
         NavigationStack {
             Form {
                 Section("This page") {
-                    Picker("Paper", selection: Binding(get: { page.paperStyle ?? "Blank" }, set: changePaper)) {
-                        ForEach(["Blank", "Ruled", "Grid", "Dotted"], id: \.self) { Text($0).tag($0) }
-                    }
+                    PaperStylePicker(selection: Binding(get: { NotebookPaperStyle(stored: page.paperStyle) },
+                                                        set: { changePaper($0.rawValue) }),
+                                     spacing: page.guideSpacing, previewHeight: 84)
                     PhotosPicker(selection: $texture, matching: .images) {
                         Label("Choose paper texture", systemImage: "photo")
                     }

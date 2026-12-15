@@ -1849,7 +1849,9 @@ struct DomainWorkspace: View {
                 }
             }
             .sheet(isPresented: $choosingPaper) {
-                AddPaperTemplateSheet(presets: paperPresets) { preset, image in
+                AddPaperTemplateSheet(presets: paperPresets,
+                                      current: PaperPreset(style: page.paperStyle, spacing: page.paperSpacing),
+                                      currentHasImage: page.paperBackground != nil) { preset, image in
                     appendPage(template: preset, image: image)
                 }.grimoireHoverHost()
             }
@@ -3399,14 +3401,20 @@ struct DomainWorkspace: View {
                     in: RoundedRectangle(cornerRadius: 10))
     }
 
+    private var paperStyleBinding: Binding<NotebookPaperStyle> {
+        Binding(get: { NotebookPaperStyle(stored: page.paperStyle) },
+                set: { style in edit { $0.paperStyle = style.rawValue } })
+    }
+
     private var pageSettingsPanel: some View {
         NavigationStack {
             Form {
                 Section("Page") {
                     TextField("Page name", text: Binding(get: { page.name }, set: { name in edit { $0.name = name } }))
                     TextField("Notebook name", text: Binding(get: { model.document.title }, set: { model.execute([.renameDocument($0)]) }))
-                    Picker("Paper", selection: Binding(get: { page.paperStyle ?? "Blank" }, set: { style in edit { $0.paperStyle = style } })) {
-                        ForEach(["Blank", "Ruled", "Grid", "Dotted"], id: \.self) { Text($0) }
+                    PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
+                    if page.paperStyle != nil && page.paperStyle != "Blank" {
+                        PaperSpacingPicker(spacing: Binding(get: { page.paperSpacing }, set: { value in edit { $0.paperSpacing = value } }))
                     }
                     Text("\(page.width / 72 * 25.4, specifier: "%.1f") × \(page.height / 72 * 25.4, specifier: "%.1f") mm")
                 }
@@ -4096,7 +4104,7 @@ extension DomainWorkspace {
                     }
                 }
                 Section("Paper template") {
-                    Picker("Style",selection:Binding(get:{page.paperStyle ?? "Blank"},set:{v in edit{$0.paperStyle=v}})){ForEach(["Blank","Ruled","Grid","Dotted"],id:\.self){Text($0)}}
+                    PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
                     Text("Spacing: \(page.guideSpacing/72*25.4,specifier:"%.1f") mm")
                     Slider(value:Binding(get:{page.guideSpacing},set:{v in edit{$0.paperSpacing=v}}),in:8...72)
                     PhotosPicker(selection:$paperPhoto,matching:.images){Label("Import custom paper image",systemImage:"photo")}

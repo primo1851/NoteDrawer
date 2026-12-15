@@ -22,6 +22,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Brush editor: a larger drawing pad with Test strokes and Clear above the settings; settings are grouped into Stroke, Taper, Pressure and tilt, Shape and grain, Wet paint and Properties, with names and values above full-width sliders; pressure curves for size and opacity can be dragged, tapped to add a point and double-tapped to remove one; Use brush is the main button and the rest sit in one ⋯ menu.
 - Go to notebook or page (⌘O, or More > Go to notebook or page): type a few letters of any notebook or page name and press Return; arrow keys move, Esc closes, and "Search inside notes" carries the words over to search.
 - Search: results are grouped by notebook with the current one first, matching words are highlighted, the result count is shown, and recent searches and what search looks in appear before you type.
+- Paper: every paper choice shows a page drawn to scale with a short use (Writing and notes, Journals and layouts…), and the chosen one is outlined and ticked. From template opens a New page sheet: Same as this page, the four papers with Narrow, Standard or Wide spacing, and your saved templates with their backgrounds. Page settings and Notebook setup use the same picker.
 - Welcome card and main buttons are easier to read, including in dark mode.
 - Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, go to, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".
