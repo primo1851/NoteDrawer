@@ -15,14 +15,24 @@ import UniformTypeIdentifiers
     private var savedRevision:Int?=nil
     private let writer=BackgroundSave()
     var document:DomainDocument{history.document}
+    /// True while another window edits this notebook: this one shows its changes and saves nothing.
+    @Published private(set) var following = false
+    private var ownership: NotebookOwnership { NotebookOwnership.shared }
     init(){
         PortableBackup.removeAbandonedStages(notebooks: root)
         var initial=DomainDocument();initial.pages[0].layers=[.vectorInk()];history=try! DomainHistory(document:initial);refresh()
         if let data=UserDefaults.standard.data(forKey:"grimoire.v2.tabs"),let saved=try? JSONDecoder().decode(NotebookTabs.self,from:data){tabs=saved}
         tabs.reconcile(available:Set(books))
         let last=UserDefaults.standard.string(forKey:"grimoire.v2.last").flatMap(UUID.init(uuidString:))
-        let candidates=([last].compactMap{$0}+tabs.ids+books).filter{books.contains($0)}
-        if let resumed=candidates.lazy.compactMap({try? self.package($0).resumeAfterInterruption()}).first,let h=try? DomainHistory(document:resumed.document){
+        let known=([last].compactMap{$0}+tabs.ids+books).filter{books.contains($0)}
+        // A new window prefers a notebook no other window is editing.
+        let free=known.filter{!NotebookOwnership.shared.isEditedElsewhere($0,by:self)}
+        let candidates=free+known.filter{!free.contains($0)}
+        if let first=candidates.first,let other=NotebookOwnership.shared.owner(of:first,besides:self),let h=try? DomainHistory(document:other.document){
+            history=h;savedRevision=h.document.revision;following=true
+            if !tabs.open(first){tabs=NotebookTabs();tabs.open(first)}
+            status="Following another window"
+        } else if let resumed=candidates.lazy.compactMap({try? self.package($0).resumeAfterInterruption()}).first,let h=try? DomainHistory(document:resumed.document){
             let loaded=resumed.document
             history=h;savedRevision=loaded.revision
             if !tabs.open(loaded.id){tabs=NotebookTabs();tabs.open(loaded.id)}
@@ -30,17 +40,52 @@ import UniformTypeIdentifiers
         } else {tabs=NotebookTabs();tabs.open(document.id);save()}
         for id in tabs.ids {tabTitles[id] = id==document.id ? document.title : title(id)}
         storeTabs()
+        NotebookOwnership.shared.register(self)
+        if !following { NotebookOwnership.shared.claim(document.id, for: self) }
         synchronizeAssets()
+    }
+    /// Another window took this notebook over: save, then follow its changes.
+    func becomeFollower() {
+        _ = save()
+        following = true
+        status = "Following another window"
+    }
+    /// The editing window's latest notebook, shown here without saving.
+    func follow(_ latest: DomainDocument) {
+        guard following, latest.id == document.id else { return }
+        var shown = latest
+        // Each window keeps the page it is showing.
+        if let mine = document.selectedPageID, shown.pages.contains(where: { $0.id == mine }) { shown.selectedPageID = mine }
+        guard shown != document, let h = try? DomainHistory(document: shown) else { return }
+        history = h
+        savedRevision = latest.revision
+    }
+    /// Takes over editing from the other window.
+    func editHere() {
+        guard following else { return }
+        if let other = ownership.owner(of: document.id, besides: self), other.document.revision >= document.revision,
+           let h = try? DomainHistory(document: other.document) {
+            history = h
+        }
+        ownership.claim(document.id, for: self)
+        following = false
+        savedRevision = document.revision
+        status = "Editing here"
+    }
+    private func published() { ownership.publish(document, from: self) }
+    private func refuseWhileFollowing() -> Bool {
+        if following { status = "This notebook is being edited in another window. Tap Edit here to edit it in this one." }
+        return following
     }
     func package(_ id:UUID)->DomainPackage{DomainPackage(root:root.appendingPathComponent(id.uuidString+".grimoire"))}
     func refresh(){books=((try? FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)) ?? []).compactMap{UUID(uuidString:$0.deletingPathExtension().lastPathComponent)}}
     private func storeTabs(){let defaults=UserDefaults.standard;let recent=defaults.stringArray(forKey:"grimoire.gallery.recentIDs") ?? [];defaults.set(InterfaceLibrary.recent(recent,opened:document.id.uuidString),forKey:"grimoire.gallery.recentIDs");if let bytes=try? JSONEncoder().encode(tabs){UserDefaults.standard.set(bytes,forKey:"grimoire.v2.tabs")};UserDefaults.standard.set(document.id.uuidString,forKey:"grimoire.v2.last")}
     @discardableResult func save()->Bool {
-        if savedRevision == document.revision{return true}
+        if following || savedRevision == document.revision{return true}
         do{try writer.flush(document,to:package(document.id));savedRevision=document.revision;tabTitles[document.id]=document.title;refresh();storeTabs();status="Saved · \(document.revision)";return true}catch{status="Save failed: \(error.localizedDescription)";return false}
     }
     func scheduleSave(){
-        guard savedRevision != document.revision else{return}
+        guard !following, savedRevision != document.revision else{return}
         let snapshot=document
         status="Saving…"
         tabTitles[snapshot.id]=snapshot.title
@@ -57,9 +102,16 @@ import UniformTypeIdentifiers
             }
         }
     }
-    func execute(_ commands:[DomainCommand]){do{try history.execute(commands);scheduleSave()}catch{status=error.localizedDescription}}
+    func execute(_ commands:[DomainCommand]){
+        if commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) && following {
+            // Turning pages in a following window is allowed; it is not saved.
+            do { try history.execute(commands) } catch { status = error.localizedDescription }; return
+        }
+        guard !refuseWhileFollowing() else { return }
+        do{try history.execute(commands);scheduleSave();published()}catch{status=error.localizedDescription}
+    }
     /// Like execute, but folded into the previous undo step.
-    func amend(_ commands:[DomainCommand]){do{try history.amend(commands);scheduleSave()}catch{status=error.localizedDescription}}
+    func amend(_ commands:[DomainCommand]){guard !refuseWhileFollowing() else{return};do{try history.amend(commands);scheduleSave();published()}catch{status=error.localizedDescription}}
     /// Linked assets this notebook uses that the asset library no longer holds (GRI-903).
     @Published private(set) var missingAssets: Set<UUID> = []
     func synchronizeAssets(_ assets: [ReusableAsset]? = nil) {
@@ -91,14 +143,19 @@ import UniformTypeIdentifiers
             status = "Could not restore the asset. \(error.localizedDescription)"
         }
     }
-    func undo(){history.undo();scheduleSave()};func redo(){history.redo();scheduleSave()}
+    func undo(){guard !refuseWhileFollowing() else{return};history.undo();scheduleSave();published()}
+    func redo(){guard !refuseWhileFollowing() else{return};history.redo();scheduleSave();published()}
     func cleanStorage(){
         guard save() else{return}
         do {let count=try package(document.id).removeOrphanPageFiles();status="Removed \(count) unreferenced page files. Saved revisions preserved."}catch{status="Cleanup stopped: \(error.localizedDescription)"}
     }
     private func activate(_ h:DomainHistory){
-        sessions[document.id]=history;history=h;sessions.removeValue(forKey:document.id)
-        savedRevision=document.revision;tabTitles[document.id]=document.title;storeTabs();status="Opened"
+        ownership.release(document.id, by: self)
+        if following { sessions.removeValue(forKey: document.id) } else { sessions[document.id]=history }
+        history=h;sessions.removeValue(forKey:document.id)
+        following = ownership.isEditedElsewhere(document.id, by: self)
+        if !following { ownership.claim(document.id, for: self) }
+        savedRevision=document.revision;tabTitles[document.id]=document.title;storeTabs();status=following ? "Following another window" : "Opened"
         synchronizeAssets()
     }
     /// Runs before the open notebook changes, so the view can save where the writer left it.
@@ -108,7 +165,13 @@ import UniformTypeIdentifiers
         willSwitchNotebook?()
         guard save() else{return false}
         var next=tabs;guard next.open(id) else{status="Close a notebook tab before opening another (six open tabs maximum).";return false}
-        do{let h:DomainHistory;if let cached=sessions[id]{h=cached}else{h=try DomainHistory(document:package(id).resumeAfterInterruption().document)};tabs=next;activate(h);return true}catch{status="Open failed; original preserved";return false}
+        do{
+            let h:DomainHistory
+            if let other=ownership.owner(of:id,besides:self){h=try DomainHistory(document:other.document)}
+            else if let cached=sessions[id],(try? package(id).load().revision).map({ $0 <= cached.document.revision }) ?? true{h=cached}
+            else{h=try DomainHistory(document:package(id).resumeAfterInterruption().document)}
+            tabs=next;activate(h);return true
+        }catch{status="Open failed; original preserved";return false}
     }
     func close(_ id:UUID){
         var next=tabs;guard let target=next.close(id,active:document.id) else{return}
@@ -261,6 +324,11 @@ struct DomainWorkspace: View {
     }
 
     @StateObject private var model=WorkspaceModel()
+    /// The notebook this window was opened for (Open in new window), if any.
+    private let requestedNotebook: UUID?
+    init(requestedNotebook: UUID? = nil) { self.requestedNotebook = requestedNotebook }
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.supportsMultipleWindows) private var supportsMultipleWindows
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -640,6 +708,30 @@ struct DomainWorkspace: View {
     /// When the eraser last changed a layer, so highlighter erasing from the same stroke joins its undo step.
     private final class EraseJoin { var pageID: UUID?; var time: TimeInterval = 0 }
     @State private var eraseJoin = EraseJoin()
+    /// Gives a page more room at its foot. After writing on an endless page this joins the
+    /// stroke's undo step; from a menu it is a step of its own.
+    func extendPage(_ pid: UUID, automatic: Bool = false) {
+        guard let current = model.document.pages.first(where: { $0.id == pid }) else { return }
+        var sizes: [UUID: (width: Double, height: Double)] = [:]
+        for row in LayerTree.rows(current.layers) where row.layer.kind == .image {
+            if let data = row.layer.payload, let image = UIImage(data: data) {
+                sizes[row.layer.id] = (Double(image.size.width * image.scale), Double(image.size.height * image.scale))
+            }
+        }
+        do {
+            let grown = try current.extended(by: EndlessPage.step(for: current), imageSizes: sizes)
+            let joins = automatic && eraseJoin.pageID == pid && ProcessInfo.processInfo.systemUptime - eraseJoin.time < 1.2
+            if joins { model.amend([.replacePage(grown)]) } else { model.execute([.replacePage(grown)]) }
+            if !automatic { showToast("Added space below", symbol: "arrow.down.to.line", undo: { model.undo() }) }
+        } catch {
+            guard !automatic || endlessWarned != pid else { return }
+            endlessWarned = pid
+            model.status = error.localizedDescription
+            showToast(automatic ? "This page can't grow any longer" : "Couldn't add space", symbol: "exclamationmark.triangle")
+        }
+    }
+    @State private var endlessWarned: UUID?
+
     func eraseHighlights(on pid: UUID, path: [LassoPoint], radius: Double) {
         guard var updated = model.document.pages.first(where: { $0.id == pid }),
               Highlighter.erase(on: &updated, path: path, radius: radius) else { return }
@@ -822,6 +914,63 @@ struct DomainWorkspace: View {
             return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         }
         return renderer.jpegData(withCompressionQuality: 0.88) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
+    // MARK: Windows and drag and drop (E3)
+
+    func openNotebookWindow(_ id: UUID) {
+        _ = model.save()
+        openWindow(value: id)
+    }
+
+    /// A layer dragged from the Layers panel: its ID for reordering here, and the layer as a
+    /// clip for dropping onto a page in another window or notebook.
+    private func layerDragProvider(_ layer: DomainLayer) -> NSItemProvider {
+        let clip = PageClip(layers: [layer], sourcePageID: page.id, sourceWidth: page.width, sourceHeight: page.height)
+        let provider = NotebookDrag.provider(clip: clip, name: layer.name, preview: nil)
+        provider.registerObject(layer.id.uuidString as NSString, visibility: .ownProcess)
+        return provider
+    }
+
+    /// A page, layers, a picture or text dropped onto the page.
+    func receiveDrop(_ payload: NotebookDrag.Payload) {
+        switch payload {
+        case let .page(dropped):
+            // A page from another notebook or window arrives as a copy after this page.
+            guard !model.document.pages.contains(where: { $0.id == dropped.id }) else {
+                showToast("That page is already in this notebook", symbol: "doc.on.doc"); return
+            }
+            var copy = dropped.duplicated()
+            copy.name = dropped.name
+            copy.heading = nil
+            copy.sectionID = model.document.sections?.contains(where: { $0.id == dropped.sectionID }) == true ? dropped.sectionID : nil
+            copy.links = nil
+            copy.objectLinks = nil
+            model.execute([.insertPage(copy, after: page.id)])
+            selectPage(copy.id)
+            showToast("Page added", symbol: "doc.badge.plus", undo: { model.undo() })
+        case let .clip(clip):
+            insertClip(clip, toast: "Dropped")
+        case let .image(data):
+            guard let image = UIImage(data: data), let png = Self.pastedImageData(image) else { return }
+            if let clip = PageClip.image(png, pixelWidth: Double(image.size.width * image.scale),
+                                         pixelHeight: Double(image.size.height * image.scale), on: page) {
+                insertClip(clip, toast: "Image added")
+            }
+        case let .text(text):
+            if let clip = PageClip.text(text, on: page) { insertClip(clip, toast: "Text added") }
+        }
+    }
+
+    private func insertClip(_ clip: PageClip, toast: String) {
+        if lassoRegion != nil { clearLasso() }
+        var next = page
+        let ids = clip.paste(onto: &next, above: currentLayer?.id)
+        guard !ids.isEmpty else { return }
+        model.execute([.replacePage(next)])
+        if let top = ids.last { selected = top }
+        Haptics.tap()
+        showToast(toast, symbol: "square.and.arrow.down", undo: { model.undo() })
     }
 
     /// A contents page at the front of the notebook, listing pages marked as chapters and sections.
@@ -1700,6 +1849,9 @@ struct DomainWorkspace: View {
                 }
                 Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
                 Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
+                if supportsMultipleWindows {
+                    Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
+                }
                 Button("Paste", systemImage: "doc.on.clipboard") { closePanels(); pasteClip() }
                 PhotosPicker(selection: $clipPhoto, matching: .images) {
                     Label("Clip a photo…", systemImage: "paperclip")
@@ -2037,7 +2189,7 @@ struct DomainWorkspace: View {
             let previousRevision = model.document.revision
             model.execute([.replacePage(updated)])
             guard model.document.revision != previousRevision else { return }
-            if eraseInk { eraseJoin.pageID = pid; eraseJoin.time = ProcessInfo.processInfo.systemUptime }
+            eraseJoin.pageID = pid; eraseJoin.time = ProcessInfo.processInfo.systemUptime
             if partner {
                 model.execute([.selectPage(pid)])
                 DispatchQueue.main.async {
@@ -2111,6 +2263,12 @@ struct DomainWorkspace: View {
                 guard model.document.id == documentID else { return }
                 eraseHighlights(on: pid, path: path, radius: radius)
             },
+            onPencilLift: { pid, y in
+                guard model.document.id == documentID, !eraseInk,
+                      let current = model.document.pages.first(where: { $0.id == pid }),
+                      EndlessPage.shouldGrow(current, afterWritingAt: y) else { return }
+                extendPage(pid, automatic: true)
+            },
             changed: saveArtwork
         ).id(entry.id)
     }
@@ -2150,6 +2308,9 @@ struct DomainWorkspace: View {
                 restoreNotebookLayout()
                 restoreInkAndTool()
                 restorePassageAtLaunch()
+                if let requestedNotebook, requestedNotebook != model.document.id, model.books.contains(requestedNotebook) {
+                    openFromLibrary(requestedNotebook)
+                }
             }
             .onChange(of: inkColor) { _, _ in storeInk() }
             .onChange(of: eraseInk) { _, _ in storeTool() }
@@ -2710,6 +2871,16 @@ struct DomainWorkspace: View {
     private var workspaceCanvas: some View {
         ZStack {
             AnyView(workspaceCanvasContent)
+                .allowsHitTesting(!model.following)
+                .onDrop(of: NotebookDrag.dropTypes, isTargeted: nil) { providers in
+                    guard !model.following else { return false }
+                    return NotebookDrag.load(providers) { payload in receiveDrop(payload) }
+                }
+                .overlay(alignment: .top) {
+                    if model.following {
+                        FollowingBanner { model.editHere() }.padding(.top, 8)
+                    }
+                }
             if !focus && toolMode == .draw && showSidebar && !precisionMode {
                 AnyView(workspaceDrawingControls)
             }
@@ -3122,6 +3293,12 @@ struct DomainWorkspace: View {
         list.append(PaletteCommand("page.chapter", page.headingLevel == 1 ? "Remove page from contents" : "Mark page as a chapter",
                                    section: "Page", symbol: "bookmark.square", keywords: ["heading", "contents", "chapter"]) {
             edit { $0.heading = $0.headingLevel == 1 ? nil : 1 }
+        })
+        list.append(PaletteCommand("page.space", "Add space below", section: "Page", symbol: "arrow.down.to.line",
+                                   keywords: ["extend", "longer", "endless", "infinite", "room"], enabled: page.pdfBackground == nil) { extendPage(page.id) })
+        list.append(PaletteCommand("page.endless", page.kind == .infinite ? "Make page fixed length" : "Make page endless", section: "Page",
+                                   symbol: "arrow.down.doc", keywords: ["infinite", "scroll", "grow"], enabled: page.pdfBackground == nil) {
+            edit { $0.kind = $0.kind == .infinite ? .fixed : .infinite }
         })
         list.append(PaletteCommand("text.add", "Add text box", section: "Page", symbol: "textformat",
                                    keywords: ["type", "write", "heading", "list"]) { add(.text) })
@@ -3614,7 +3791,7 @@ struct DomainWorkspace: View {
         readingPosition.surface?.restoreReadingPosition()
     }
 
-    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()})}
+    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil)}
     func duplicateFromLibrary(_ id: UUID) {
         guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }
         if let folder = folders[id.uuidString], !folder.isEmpty { folderName = folder; assignFolder(copy) }
@@ -4119,6 +4296,7 @@ struct DomainWorkspace: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .onDrag { NotebookDrag.provider(page: entry) }
             .accessibilityLabel("Page \(index + 1), \(entry.name)")
             .accessibilityValue(entry.hasBookmark ? "Bookmarked" : "")
             .accessibilityAddTraits(selected ? .isSelected : [])
@@ -4128,6 +4306,8 @@ struct DomainWorkspace: View {
                     .accessibilityHidden(true)
                 Spacer(minLength: 2)
                 Menu {
+                    Button("Add space below", systemImage: "arrow.down.to.line") { extendPage(entry.id) }
+                        .disabled(entry.pdfBackground != nil)
                     Menu("In contents", systemImage: "list.bullet.indent") {
                         Picker("In contents", selection: Binding(get: { entry.headingLevel ?? 0 }, set: { level in
                             var updated = entry
@@ -4503,7 +4683,7 @@ struct DomainWorkspace: View {
                         .allowsHitTesting(false)
                 }
             }
-            .draggable(layer.id.uuidString)
+            .onDrag { layerDragProvider(layer) }
             .dropDestination(for: String.self) { items, _ in dropLayer(items, onto: layer) }
     }
 
@@ -4920,6 +5100,12 @@ extension DomainWorkspace {
                     Picker("In contents", selection: Binding(get: { page.headingLevel ?? 0 }, set: { level in edit { $0.heading = level == 0 ? nil : level } })) {
                         Text("Not listed").tag(0); Text("Chapter").tag(1); Text("Section").tag(2)
                     }
+                    Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite }, set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
+                        .disabled(page.pdfBackground != nil)
+                    Text("Writing near the foot of an endless page adds room below, about half a page at a time.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button("Add space below", systemImage: "arrow.down.to.line") { extendPage(page.id) }
+                        .disabled(page.pdfBackground != nil)
                     ForEach(model.document.pages.filter(\.hasBookmark)){p in Button(p.name,systemImage:"bookmark.fill"){selectPage(p.id);notebookTools=false}}
                 }
                 Section("Notebook cover") {

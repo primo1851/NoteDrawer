@@ -2,6 +2,24 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E3 layouts and windows
+
+**New in this build**
+- Endless pages: Notebook tools > Endless page (or the command palette). Writing near the foot of an endless page adds about half a page of room below, and Undo takes the room away with the stroke. Add space below (in the page's menu in the Pages panel, Notebook tools or the command palette) gives any page more room. Everything already on the page stays where it is, including moved or scaled layers and images. The page stays at its top on screen as it grows.
+- Two notebooks side by side: Open in new window (in a notebook's menu in the Library, or More > Open in new window for this one) opens a second Grimoire window; use Split View or Stage Manager to put them side by side.
+- One notebook in two windows: both show it, but one edits at a time. The other follows each change live and shows a banner; tap Edit here to switch which window edits. Each window keeps its own page, so you can read one page while writing on another.
+- Drag between windows: drag a page from the Pages panel onto a page in another window to copy it into that notebook after the page shown. Drag a layer from the Layers panel onto a page to copy it there. Photos and text dragged in from other apps land as an image or text layer.
+
+**Known limits**
+- A page with an image mask on a layer, or a PDF page, keeps its size. A page stops growing at the largest size its resolution allows (about five A4 pages long at 300 DPI); lower Page settings > Resolution for longer pages.
+- A window following another can turn pages but not write; Edit here hands editing over.
+- Dropped layers land as a copy above the current layer, not at the drop point.
+
+**Please check on iPad**
+- Make a page endless, write down the page until it grows twice, Undo, then export a PDF.
+- Open a second notebook in a new window, put the windows side by side, and drag a page and a layer across.
+- Open the same notebook in both windows, write in one and watch the other, then tap Edit here.
+
 ## 0.2.0 · E2 pages and paper
 
 **New in this build**

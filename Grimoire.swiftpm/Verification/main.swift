@@ -945,6 +945,57 @@ do {
     precondition(NotebookContents(DomainDocument()).markup().contains("Mark pages"))
     print("PASS: notebook paper stored once and shared, note handwriting limits, text box markup and editing, contents from chapters")
 }
+// E3: endless pages grow at the foot and nothing already on the page moves.
+do {
+    func place(_ t: LayerTransform?, _ c: (x: Double, y: Double), _ p: (x: Double, y: Double)) -> (x: Double, y: Double) {
+        let t = t ?? LayerTransform(), a = t.rotation * .pi / 180
+        let dx = p.x - c.x, dy = p.y - c.y
+        return (c.x + t.scale * (cos(a) * dx - sin(a) * dy) + t.x, c.y + t.scale * (sin(a) * dx + cos(a) * dy) + t.y)
+    }
+    func near(_ a: (x: Double, y: Double), _ b: (x: Double, y: Double)) -> Bool { abs(a.x - b.x) < 1e-6 && abs(a.y - b.y) < 1e-6 }
+    var page = DomainPage(); page.width = 600; page.height = 800; page.printDPI = 150
+    page.layers = [.vectorInk()]
+    var moved = DomainLayer(name: "Moved", kind: .vectorInk); moved.transform = LayerTransform(x: 10, y: -20, scale: 1.5, rotation: 30)
+    var photo = DomainLayer(name: "Photo", kind: .image); photo.payload = Data([1]); photo.transform = LayerTransform(x: 5, y: 7, scale: 0.6, rotation: -12)
+    var tall = DomainLayer(name: "Tall", kind: .image); tall.payload = Data([2])
+    var label = DomainLayer(name: "Label", kind: .text); label.payload = Data("Hi".utf8)
+    var group = DomainLayer(name: "Group", kind: .group); group.transform = LayerTransform(x: 0, y: 30, scale: 1, rotation: 0); group.children = [moved]
+    page.layers += [moved, photo, tall, label, group]
+    let sizes: [UUID: (width: Double, height: Double)] = [photo.id: (400, 200), tall.id: (100, 900)]
+    let step = EndlessPage.step(for: page)
+    let grown = try page.extended(by: step, imageSizes: sizes)
+    precondition(grown.height == 800 + step && grown.width == 600 && step == 360)
+    precondition(grown.layers[0].transform == nil, "untransformed layers are untouched")
+    let c = (x: 300.0, y: 400.0), c2 = (x: 300.0, y: 400 + step / 2)
+    for p in [(0.0, 0.0), (123.0, 456.0), (600.0, 800.0)] {
+        precondition(near(place(moved.transform, c, p), place(grown.layers[1].transform, c2, p)), "a transformed layer stays put")
+        precondition(near(place(group.transform, c, p), place(grown.layers[5].transform, c2, p)), "a group stays put")
+        precondition(near(place(moved.transform, c, p), place(grown.layers[5].children[0].transform, c2, p)))
+    }
+    for (layer, index) in [(photo, 2), (tall, 3)] {
+        let size = sizes[layer.id]!
+        let old = EndlessPage.placement(of: size, inWidth: 600, height: 800)
+        let new = EndlessPage.placement(of: size, inWidth: 600, height: 800 + step)
+        for u in [(0.0, 0.0), (size.width, size.height), (37.0, 81.0)] {
+            let before = place(layer.transform, c, (old.x + old.scale * u.0, old.y + old.scale * u.1))
+            let after = place(grown.layers[index].transform, c2, (new.x + new.scale * u.0, new.y + new.scale * u.1))
+            precondition(near(before, after), "an image keeps its place and size")
+        }
+    }
+    precondition(near(place(label.transform, c, c), place(grown.layers[4].transform, c2, c2)), "an old centred label stays where it was")
+    precondition(EndlessPage.shouldGrow({ var p = grown; p.kind = .infinite; return p }(), afterWritingAt: grown.height * 0.9))
+    precondition(!EndlessPage.shouldGrow(grown, afterWritingAt: grown.height * 0.9) && !EndlessPage.shouldGrow({ var p = grown; p.kind = .infinite; return p }(), afterWritingAt: 10))
+    var masked = page; masked.layers[0].maskPNG = Data([0])
+    do { _ = try masked.extended(by: 100, imageSizes: sizes); fatalError("masked page grew") } catch EndlessPage.Refusal.layerMask {}
+    var pdf = page; pdf.pdfBackground = Data([0])
+    do { _ = try pdf.extended(by: 100, imageSizes: sizes); fatalError("pdf page grew") } catch EndlessPage.Refusal.pdfPage {}
+    do { _ = try page.extended(by: 100, imageSizes: [:]); fatalError("unknown image size accepted") } catch EndlessPage.Refusal.unreadableImage {}
+    var huge = page; huge.printDPI = 600; huge.height = 16384 / (600.0 / 72) - 10
+    do { _ = try huge.extended(by: 400, imageSizes: sizes); fatalError("page grew past the raster limit") } catch EndlessPage.Refusal.tooLarge {}
+    let same = try page.extended(by: 0, imageSizes: sizes)
+    precondition(same == page)
+    print("PASS: endless pages grow at the foot with transforms, groups, images and labels kept in place, and refuse what cannot grow")
+}
 do {
     // Fewer join discs, same coverage: every point of every sample disc stays filled.
     func covered(_ x: Double, _ y: Double, _ points: [VectorInkSample], discs: [Int]) -> Bool {

@@ -19,6 +19,8 @@ private final class PencilContactObserver: UIGestureRecognizer {
     /// The whole Pencil path, delivered when it lifts, while `collecting` is on.
     var collecting = false
     var finishedPath: (([CGPoint]) -> Void)?
+    /// Where the Pencil left the glass, for endless pages.
+    var lifted: ((CGPoint) -> Void)?
     private var path: [CGPoint] = []
     private var lastMotion: (point: CGPoint, time: TimeInterval)?
     private(set) var pencil: UITouch?
@@ -48,6 +50,7 @@ private final class PencilContactObserver: UIGestureRecognizer {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         if let t = pencil, touches.contains(t), let view {
             ended?(t.preciseLocation(in: view))
+            lifted?(t.preciseLocation(in: view))
             if collecting, !path.isEmpty { path.append(t.preciseLocation(in: view)); finishedPath?(path) }
         }
         finish(touches)
@@ -217,6 +220,22 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     /// Erasing also lifts highlighter marks from every highlighter layer on the page:
     /// page id, eraser path in page points, eraser radius.
     var onEraseHighlights: ((UUID, [LassoPoint], Double) -> Void)?
+    /// Page id and the page-space height where Apple Pencil lifted, for endless pages.
+    var onPencilLift: ((UUID, Double) -> Void)? {
+        didSet {
+            guard let onPencilLift else { contactObserver.lifted = nil; return }
+            contactObserver.lifted = { [weak self] point in
+                guard let self, let id = self.pageID else { return }
+                let y = Double(self.paper.convert(point, from: self).y)
+                // Growing rebuilds the layer views, so wait until every layer has saved its
+                // stroke, and never while the Pencil is down again.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                    guard let self, self.pageID == id, self.contactObserver.pencil == nil else { return }
+                    onPencilLift(id, y)
+                }
+            }
+        }
+    }
     private var riffleOverlay: RiffleOverlay?
     private var riffleIndex: Int?
     private var riffleRender = 0
@@ -622,7 +641,15 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
         tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
         tapAction=onTap;squeezeAction=onSqueeze;transformAction=onTransform;moveGesture.isEnabled=transforming;transformID=selected; if !movingLayer {transformValue=LayerTree.find(p.layers,selected)?.transform ?? LayerTransform()};callback=changed; loading=true; defer { loading=false }
-        if pageID != p.id {latestHover=nil;squeezeHover=nil;previewBudget=nil;views.values.forEach{$0.removeFromSuperview()};views.removeAll();viewKinds.removeAll();payloads.removeAll();maskPayloads.removeAll();vectorMasks.removeAll();effectsRenderedPage=nil;effectsPreview.image=nil;pageID=p.id;paper.bounds=CGRect(x:0,y:0,width:CGFloat(p.width),height:CGFloat(p.height));reset()}
+        let resized = pageID == p.id && paper.bounds.size != CGSize(width: CGFloat(p.width), height: CGFloat(p.height))
+        let oldHeight = paper.bounds.height
+        if pageID != p.id || resized {latestHover=nil;squeezeHover=nil;previewBudget=nil;views.values.forEach{$0.removeFromSuperview()};views.removeAll();viewKinds.removeAll();payloads.removeAll();maskPayloads.removeAll();vectorMasks.removeAll();effectsRenderedPage=nil;effectsPreview.image=nil;pageID=p.id;paper.bounds=CGRect(x:0,y:0,width:CGFloat(p.width),height:CGFloat(p.height))
+            if resized {
+                // An endless page grew at its foot: keep its top where it was on screen.
+                let shift = CGPoint(x: 0, y: (CGFloat(p.height) - oldHeight) / 2).applying(paper.transform)
+                paper.center = CGPoint(x: paper.center.x + shift.x, y: paper.center.y + shift.y)
+            } else { reset() }
+        }
         customPaper.frame=paper.bounds;tracing.frame=paper.bounds
         let finish = PaperFinish(stored: p.paperFinish)
         if finish != shownFinish { shownFinish = finish; paper.backgroundColor = PaperTexture.patternColor(finish) }

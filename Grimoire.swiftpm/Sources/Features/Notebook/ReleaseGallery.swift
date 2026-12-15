@@ -13,6 +13,8 @@ import UIKit
     let onClose:()->Void
     var onDuplicate: (UUID) -> Void = { _ in }
     var onBackup: (() -> Void)? = nil
+    /// Opens a notebook in a window of its own; nil where the iPad shows one window.
+    var onNewWindow: ((UUID) -> Void)? = nil
     @AppStorage(BackupReminder.storageKey) private var lastBackup = 0.0
     @AppStorage("grimoire.gallery.favorites") private var favoriteStorage=""
     @AppStorage("grimoire.gallery.grid") private var grid=true
@@ -435,6 +437,9 @@ import UIKit
                     nameDraft = entry.title; renaming = entry.id
                 }
                 Button("Duplicate", systemImage: "plus.square.on.square") { onDuplicate(entry.id) }
+                if let onNewWindow {
+                    Button("Open in new window", systemImage: "rectangle.split.2x1") { onNewWindow(entry.id) }
+                }
                 Button("Move to folder", systemImage: "folder") {
                     folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
                 }
