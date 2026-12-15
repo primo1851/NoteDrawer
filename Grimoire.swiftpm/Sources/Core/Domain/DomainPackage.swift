@@ -9,6 +9,8 @@ struct DomainPackage {
     private func asset(_ id:UUID) -> URL { assets.appendingPathComponent(id.uuidString+".pdf") }
     private var covers: URL { root.appendingPathComponent("cover-assets", isDirectory: true) }
     private func cover(_ id: UUID) -> URL { covers.appendingPathComponent(id.uuidString + ".jpg") }
+    private var papers: URL { root.appendingPathComponent("paper-assets", isDirectory: true) }
+    private func paper(_ name: String) -> URL { papers.appendingPathComponent(name + ".img") }
     // PDF pages are immutable; use their page identity for reuse, and never overwrite a different asset.
     private func externalize(_ document:DomainDocument) throws -> DomainDocument {
         var stored=document
@@ -20,6 +22,28 @@ struct DomainPackage {
             if fm.fileExists(atPath:asset(id).path), try Data(contentsOf:asset(id),options:.mappedIfSafe) != data {id=UUID()}
             if !fm.fileExists(atPath:asset(id).path) {try data.write(to:asset(id),options:.atomic)}
             stored.pages[i].pdfAssetID=id;stored.pages[i].pdfBackground=nil
+        }
+        // Custom paper is stored once by content, however many pages use it.
+        var written: [Data: String] = [:]
+        for i in stored.pages.indices {
+            guard let data = stored.pages[i].paperBackground else { continue }
+            let name: String
+            if let known = written[data] {
+                name = known
+            } else {
+                try fm.createDirectory(at: papers, withIntermediateDirectories: true)
+                var candidate = NotebookPaper.assetName(data), variant = 0
+                while fm.fileExists(atPath: paper(candidate).path),
+                      try Data(contentsOf: paper(candidate), options: .mappedIfSafe) != data {
+                    variant += 1
+                    candidate = NotebookPaper.assetName(data, variant: variant)
+                }
+                if !fm.fileExists(atPath: paper(candidate).path) { try data.write(to: paper(candidate), options: .atomic) }
+                written[data] = candidate
+                name = candidate
+            }
+            stored.pages[i].paperAsset = name
+            stored.pages[i].paperBackground = nil
         }
         return stored
     }
@@ -36,7 +60,21 @@ struct DomainPackage {
             result.pages[i].pdfBackground=try Data(contentsOf:asset(id),options:.mappedIfSafe)
             result.pages[i].pdfAssetID=nil
         }
+        var papersRead: [String: Data] = [:]
+        for i in result.pages.indices {
+            guard let name = result.pages[i].paperAsset else { continue }
+            result.pages[i].paperBackground = try sharedPaper(name, into: &papersRead, page: result.pages[i])
+            result.pages[i].paperAsset = nil
+        }
         return result
+    }
+    /// Reads a stored paper once, so every page using it shares the same bytes in memory.
+    private func sharedPaper(_ name: String, into cache: inout [String: Data], page: DomainPage) throws -> Data {
+        guard page.paperBackground == nil, NotebookPaper.validName(name) else { throw DomainError.invalid }
+        if let known = cache[name] { return known }
+        let data = try Data(contentsOf: paper(name), options: .mappedIfSafe)
+        cache[name] = data
+        return data
     }
     // Immutable page files; a small revision index points to their exact versions.
     struct PageReference: Codable { var id:UUID; var file:UUID }
@@ -105,6 +143,7 @@ struct DomainPackage {
         }
         if let id = stored.coverAssetID { guard fm.fileExists(atPath: cover(id).path) else { throw DomainError.invalid } }
         for page in stored.pages { if let id = page.pdfAssetID { guard fm.fileExists(atPath: asset(id).path) else { throw DomainError.invalid } } }
+        for page in stored.pages { if let name = page.paperAsset { guard fm.fileExists(atPath: paper(name).path) else { throw DomainError.invalid } } }
         try JSONEncoder().encode(Pointer(id: document.id, revision: document.revision)).write(to: manifest, options: .atomic)
         if let stamp = PackageCache.stamp(manifest: manifest, revision: document.revision) {
             PackageCache.shared.store(document, root: root, stamp: stamp)
@@ -182,6 +221,11 @@ struct DomainPackage {
         if let id = page.pdfAssetID {
             page.pdfBackground = try Data(contentsOf: asset(id), options: .mappedIfSafe)
             page.pdfAssetID = nil
+        }
+        if let name = page.paperAsset {
+            var cache: [String: Data] = [:]
+            page.paperAsset = nil
+            page.paperBackground = try sharedPaper(name, into: &cache, page: page)
         }
         return page
     }

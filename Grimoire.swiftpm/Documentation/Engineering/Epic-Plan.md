@@ -29,6 +29,7 @@ ink, writing sounds, Procreate palettes and better Procreate brush import.
 | E8 | Release candidate | Onboarding refresh, store or TestFlight listing, screenshots, privacy review, the full acceptance run on one exact build | GRI-1201 to GRI-1203 |
 
 Status: E1 finished on 15 December 2026 (copy, cut, paste, duplicate and delete; paste from other apps; resize and rotate handles; highlighter erasing).
+Status: E2 finished on 15 December 2026 (notebook-wide custom paper stored once; handwriting on sticky notes; formatted text boxes; table of contents from chapter and section pages).
 
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before

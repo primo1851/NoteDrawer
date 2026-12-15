@@ -93,6 +93,7 @@ extension PageClip {
         guard !trimmed.isEmpty else { return nil }
         var layer = DomainLayer(name: "Pasted text", kind: .text)
         layer.payload = Data(String(trimmed.prefix(20_000)).utf8)
+        layer.textBox = TextBoxStyle.standard(on: page)
         return single(layer, on: page)
     }
 }

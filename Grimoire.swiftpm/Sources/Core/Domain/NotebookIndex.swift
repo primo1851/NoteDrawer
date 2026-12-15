@@ -12,7 +12,7 @@ extension DomainPage {
     // on a rename, paper change, tool size change or page navigation.
     var recognitionArtwork: DomainPage {
         var p = self
-        p.name = ""; p.paperStyle = nil; p.tags = nil; p.links = nil; p.pdfBackground = nil; p.pdfAssetID = nil; p.exportProfile = nil
+        p.name = ""; p.paperStyle = nil; p.tags = nil; p.links = nil; p.pdfBackground = nil; p.pdfAssetID = nil; p.paperAsset = nil; p.paperBackground = nil; p.exportProfile = nil
         p.objectLinks = nil
         func relevant(_ layers:[DomainLayer])->[DomainLayer]{layers.compactMap { layer in
             guard layer.visible,layer.opacity>0 else{return nil}

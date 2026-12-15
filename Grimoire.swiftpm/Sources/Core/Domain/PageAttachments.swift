@@ -18,6 +18,12 @@ struct PageAttachment: Codable, Equatable, Identifiable {
     var image: Data? = nil
     /// A folded note shows only its top strip.
     var folded: Bool? = nil
+    /// Handwriting on a note: PencilKit drawing data in the note's own space, `inkWidth`
+    /// points wide and scaled with the note (E2).
+    var ink: Data? = nil
+
+    static let inkWidth = 360.0
+    static let maxInkBytes = 1_000_000
 
     static let maxCount = 60
     static let maxImageBytes = 2_000_000
@@ -38,7 +44,10 @@ struct PageAttachment: Codable, Equatable, Identifiable {
     var valid: Bool {
         [x, y, width, height, rotation].allSatisfy(\.isFinite) && (24...2000).contains(width) && (24...2000).contains(height)
             && abs(rotation) <= 45 && (text?.count ?? 0) <= Self.maxText && (image?.count ?? 0) <= Self.maxImageBytes
-            && (kind == .note || image != nil)
+            && (kind == .note || image != nil) && (ink?.count ?? 0) <= Self.maxInkBytes && (ink == nil || kind == .note)
+
+    /// The note's writing space in ink points, keeping the note's proportions.
+    var inkSize: (width: Double, height: Double) { (Self.inkWidth, Self.inkWidth * height / max(1, width)) }
     }
 
     /// The height drawn on the page: a folded note shows its top strip only.

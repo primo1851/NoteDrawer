@@ -681,7 +681,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 case .vectorInk: let vectorInk=VectorInkView(frame:paper.bounds);vectorInk.changed={[weak self] data in self?.emit(l.id,data)};v=vectorInk
                 case .ink: let ink=PKCanvasView();ink.backgroundColor = .clear;ink.isOpaque=false;ink.isScrollEnabled=false;ink.overrideUserInterfaceStyle = .light;ink.drawingPolicy = .pencilOnly;ink.tool=PKInkingTool(.pen,color:.black,width:5);ink.delegate=self;v=ink
                 case .vector: let vector=VectorView(frame:paper.bounds);vector.changed={ [weak self,weak vector] in if let vector=vector,let data=try? JSONEncoder().encode(vector.centerPoint){self?.emit(l.id,data)} };v=vector
-                case .text: let label=UILabel();label.numberOfLines=0;label.textColor = .black;label.font = .systemFont(ofSize:24);label.textAlignment = .center;v=label
+                case .text: v=TextBoxView(frame:paper.bounds)
                 case .geometry: v=GeometryDisplay(frame:.zero)
                 case .image: let image=UIImageView();image.contentMode = .scaleAspectFit;v=image
                 case .group: let group=UIView();group.isOpaque=false;group.backgroundColor = .clear;v=group
@@ -705,6 +705,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                     if metal.drawableSize != target { if !LayerTree.isVisible(p.layers,l.id), let paint=metal as? AdvancedPaintView {paint.discardPreview()};metal.drawableSize=target; metal.setNeedsDisplay() }
                 } else { metal.autoResizeDrawable=true }
             }
+            if let box=v as? TextBoxView {box.style=l.textBox}
             if let ink=v as? VectorInkView {ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile}
             if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }
             if let paint=v as? PaintView{paint.brushSize=Float(l.id==selected ? liveSize : (l.brushSize ?? 24));paint.opacity=Float(liveOpacity)*0.8;paint.erasing=eraseInk}
@@ -724,7 +725,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 if let ink=v as? PKCanvasView{ink.drawing=(try? PKDrawing(data:data)) ?? PKDrawing();if !data.isEmpty {payloads[l.id]=data}}
                 if let vector=v as? VectorView{vector.restore(data)}
                 if let image=v as? UIImageView{image.image=UIImage(data:data)}
-                if let label=v as? UILabel{label.text=String(data:data,encoding:.utf8)}
+                if let box=v as? TextBoxView{box.text=String(data:data,encoding:.utf8) ?? ""}
                 if let shape=v as? GeometryDisplay{shape.item=(try? JSONDecoder().decode(GeometryItem.self,from:data)) ?? GeometryItem();shape.setNeedsDisplay()}
             }
             if let compositor = liveCompositor, let preview, l.visible, parent == nil {

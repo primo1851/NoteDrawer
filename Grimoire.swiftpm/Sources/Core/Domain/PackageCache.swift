@@ -94,8 +94,12 @@ extension DomainDocument {
                 total + (layer.payload?.count ?? 0) + (layer.maskPNG?.count ?? 0) + (layer.brushDefinition?.count ?? 0) + layerBytes(layer.children)
             }
         }
-        return pages.reduce(coverImage?.count ?? 0) { total, page in
-            total + layerBytes(page.layers) + (page.pdfBackground?.count ?? 0) + (page.referenceImage?.count ?? 0) + (page.paperBackground?.count ?? 0)
+        // Pages of one notebook share a single paper image; count it once.
+        var papers = Set<Data>()
+        for page in pages { if let paper = page.paperBackground { papers.insert(paper) } }
+        let paperBytes = papers.reduce(0) { $0 + $1.count }
+        return pages.reduce((coverImage?.count ?? 0) + paperBytes) { total, page in
+            total + layerBytes(page.layers) + (page.pdfBackground?.count ?? 0) + (page.referenceImage?.count ?? 0)
                 + (page.attachments ?? []).reduce(0) { $0 + ($1.image?.count ?? 0) }
         }
     }

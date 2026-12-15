@@ -1,5 +1,6 @@
 import SwiftUI
 import CoreText
+import PencilKit
 
 /// Which note or clip is open for editing.
 struct AttachmentEditTarget: Identifiable, Equatable {
@@ -17,6 +18,8 @@ struct AttachmentEditor: View {
     let onFront: () -> Void
     @State private var draft: PageAttachment
     @State private var deleted = false
+    @State private var handwriting = false
+    @State private var inkEraser = false
     @FocusState private var writing: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -56,7 +59,10 @@ struct AttachmentEditor: View {
         }
         .grimoireSheetSurface()
         .presentationDetents([.medium, .large])
-        .onAppear { if draft.kind == .note && (draft.text ?? "").isEmpty { writing = true } }
+        .onAppear {
+            handwriting = draft.ink != nil && (draft.text ?? "").isEmpty
+            if draft.kind == .note && (draft.text ?? "").isEmpty && !handwriting { writing = true }
+        }
         .onDisappear {
             guard !deleted else { return }
             var result = draft
@@ -67,6 +73,48 @@ struct AttachmentEditor: View {
 
     private var noteBody: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Picker("Note", selection: $handwriting) {
+                    Label("Type", systemImage: "keyboard").tag(false)
+                    Label("Write", systemImage: "pencil.tip").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 220)
+                .onChange(of: handwriting) { _, on in writing = !on }
+                Spacer()
+                if handwriting {
+                    Toggle(isOn: $inkEraser) { Label("Eraser", systemImage: "eraser") }
+                        .toggleStyle(.button)
+                    Button("Clear", systemImage: "trash.slash") { draft.ink = nil }
+                        .disabled(draft.ink == nil)
+                }
+            }
+            if handwriting { inkNote } else { typedNote }
+            noteOptions
+        }
+    }
+
+    /// Handwriting with Apple Pencil, over any typed text.
+    private var inkNote: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 2).fill(noteColor)
+                .shadow(color: .black.opacity(0.18), radius: 6, x: 1, y: 3)
+            if let text = draft.text, !text.isEmpty {
+                Text(text)
+                    .font(Font(AttachmentRenderer.noteFont(size: 17) as CTFont))
+                    .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.2).opacity(0.5))
+                    .padding(.horizontal, 14).padding(.top, 30)
+                    .allowsHitTesting(false)
+            }
+            NoteInkCanvas(ink: $draft.ink, space: draft.inkSize, erasing: inkEraser)
+                .accessibilityLabel("Handwriting on the note")
+        }
+        .aspectRatio(CGFloat(draft.width / max(1, draft.height)), contentMode: .fit)
+        .frame(maxWidth: 520, maxHeight: 420)
+        .frame(maxWidth: .infinity)
+    }
+
+    private var typedNote: some View {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 2).fill(noteColor)
                     .shadow(color: .black.opacity(0.18), radius: 6, x: 1, y: 3)
@@ -86,6 +134,10 @@ struct AttachmentEditor: View {
                 }
             }
             .frame(minHeight: 180)
+    }
+
+    private var noteOptions: some View {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 ForEach(PageAttachment.noteColors, id: \.self) { name in
                     Button {
@@ -152,5 +204,53 @@ struct AttachmentEditor: View {
         let ratio = draft.height / max(1, draft.width)
         draft.width = width
         draft.height = max(24, min(2000, width * ratio))
+    }
+}
+
+/// A PencilKit canvas for writing on a note. The drawing is kept in the note's own space
+/// (`space`, 360 points wide) and shown scaled to fit, so a note can be resized freely.
+struct NoteInkCanvas: UIViewRepresentable {
+    @Binding var ink: Data?
+    let space: (width: Double, height: Double)
+    let erasing: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator(ink: $ink) }
+
+    func makeUIView(context: Context) -> PKCanvasView {
+        let canvas = PKCanvasView()
+        canvas.backgroundColor = .clear
+        canvas.isOpaque = false
+        canvas.overrideUserInterfaceStyle = .light
+        canvas.drawingPolicy = .default
+        canvas.isScrollEnabled = false
+        canvas.showsVerticalScrollIndicator = false
+        canvas.showsHorizontalScrollIndicator = false
+        canvas.bouncesZoom = false
+        if let data = ink, let drawing = try? PKDrawing(data: data) { canvas.drawing = drawing }
+        canvas.delegate = context.coordinator
+        return canvas
+    }
+
+    func updateUIView(_ canvas: PKCanvasView, context: Context) {
+        canvas.tool = erasing ? PKEraserTool(.vector)
+            : PKInkingTool(.pen, color: UIColor(red: 0.16, green: 0.14, blue: 0.2, alpha: 1), width: 3)
+        if ink == nil, !canvas.drawing.strokes.isEmpty { canvas.drawing = PKDrawing() }
+        let width = canvas.bounds.width
+        guard width > 0 else { DispatchQueue.main.async { canvas.setNeedsLayout() }; return }
+        let zoom = width / CGFloat(space.width)
+        canvas.contentSize = CGSize(width: space.width, height: space.height)
+        if abs(canvas.minimumZoomScale - zoom) > 0.0001 {
+            canvas.minimumZoomScale = zoom
+            canvas.maximumZoomScale = zoom
+            canvas.zoomScale = zoom
+        }
+    }
+
+    final class Coordinator: NSObject, PKCanvasViewDelegate {
+        let ink: Binding<Data?>
+        init(ink: Binding<Data?>) { self.ink = ink }
+        func canvasViewDrawingDidChange(_ canvas: PKCanvasView) {
+            ink.wrappedValue = canvas.drawing.strokes.isEmpty ? nil : canvas.drawing.dataRepresentation()
+        }
     }
 }

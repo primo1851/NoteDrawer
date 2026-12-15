@@ -1,4 +1,5 @@
 import UIKit
+import PencilKit
 
 /// Draws sticky notes and clipped photos, for the live page and for export alike.
 /// Each attachment is drawn in its own frame, (0, 0, width, visibleHeight); the paper clip
@@ -67,8 +68,11 @@ enum AttachmentRenderer {
                 context.fill(CGRect(x: 0, y: height - 1.5, width: width, height: 1.5))
                 let first = text.split(separator: "\n").first.map(String.init) ?? ""
                 drawText(first.isEmpty ? "Note" : first, in: rect.insetBy(dx: 12, dy: 7), size: 15, lines: 1)
-            } else if !text.isEmpty {
-                drawText(text, in: CGRect(x: 14, y: 30, width: width - 28, height: height - 40), size: 17, lines: 0)
+            } else {
+                if !text.isEmpty {
+                    drawText(text, in: CGRect(x: 14, y: 30, width: width - 28, height: height - 40), size: 17, lines: 0)
+                }
+                drawInk(item, in: rect, context: context)
             }
         case .clip:
             UIColor.white.setFill()
@@ -88,6 +92,20 @@ enum AttachmentRenderer {
             }
             drawPaperClip(at: CGPoint(x: min(width - 20, max(20, width * 0.22)), y: 0), in: context)
         }
+    }
+
+    /// Handwriting on a note, drawn in light appearance so ink keeps its colour in Dark Mode.
+    private static func drawInk(_ item: PageAttachment, in rect: CGRect, context: CGContext) {
+        guard let data = item.ink, let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty else { return }
+        let space = item.inkSize
+        let source = CGRect(x: 0, y: 0, width: space.width, height: space.height)
+        let device = context.userSpaceToDeviceSpaceTransform
+        let pixelScale = max(1, min(4, hypot(device.a, device.b) * rect.width / CGFloat(space.width)))
+        var image: UIImage?
+        UITraitCollection(userInterfaceStyle: .light).performAsCurrent {
+            image = drawing.image(from: source, scale: pixelScale)
+        }
+        image?.draw(in: rect)
     }
 
     private static func drawText(_ text: String, in rect: CGRect, size: CGFloat, lines: Int) {

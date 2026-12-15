@@ -31,12 +31,14 @@ struct DomainDocument: Codable, Equatable {
             guard page.sectionID.map(sectionIDs.contains) != false else { throw DomainError.invalid }
             guard (page.attachments?.count ?? 0) <= PageAttachment.maxCount,
                   page.attachments?.allSatisfy(\.valid) != false else { throw DomainError.invalid }
+            guard page.paperAsset == nil, (page.paperBackground?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
             guard page.pdfAssetID == nil, ids.insert(page.id).inserted, page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0, page.printDPI == nil || page.rasterPixels != nil else { throw DomainError.invalid }
             try Self.validateLayers(page.layers, ids: &ids)
         }
     }
     private static func validateLayers(_ layers: [DomainLayer], ids: inout Set<UUID>) throws {
         for layer in layers {
+            guard layer.textBox?.valid != false else { throw DomainError.invalid }
             guard ids.insert(layer.id).inserted, layer.opacity.isFinite, (0...1).contains(layer.opacity), (layer.kind == .group || layer.children.isEmpty), layer.vectorMask?.valid != false else { throw DomainError.invalid }
             try validateLayers(layer.children, ids: &ids)
         }
@@ -58,6 +60,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var tags: [String]? = nil
     /// PaperFinish raw value; nil is Smooth.
     var paperFinish: String? = nil
+    /// 1 marks the page as a chapter in the table of contents, 2 as a section; nil is neither.
+    var heading: Int? = nil
     /// Sticky notes and clipped photos lying on the page, bottom first.
     var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil
@@ -65,6 +69,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var pdfBackground: Data? = nil
     // Internal package reference, hydrated before exposing a document.
     var pdfAssetID: UUID? = nil
+    // Internal package reference to a shared paper image, hydrated before exposing a document.
+    var paperAsset: String? = nil
     var width = 210.0 / 25.4 * 72; var height = 297.0 / 25.4 * 72
     var printDPI: Int? = 300
     var exportProfile: PageExportProfile? = nil
@@ -89,11 +95,15 @@ struct DomainLayer: Codable, Equatable, Identifiable {
     var clippedToBelow: Bool? = nil
     var assetID: UUID? = nil
     var assetObjectIDs: [UUID: UUID]? = nil
+    /// A text layer's box and style; nil keeps the original centred label.
+    var textBox: TextBoxStyle? = nil
 }
 enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
     case setCover(Data?)
     case setRibbon(UUID?), setPaperFinish(String?)
+    /// One paper image for every page of the notebook; nil removes custom paper from all pages.
+    case setNotebookPaper(Data?)
     func apply(to document: inout DomainDocument) throws {
         switch self {
         case let .restoreDocument(snapshot):
@@ -119,6 +129,9 @@ enum DomainCommand {
             let stored = finish == PaperFinish.smooth.rawValue ? nil : finish
             document.paperFinish = stored
             for index in document.pages.indices { document.pages[index].paperFinish = stored }
+        case let .setNotebookPaper(image):
+            guard (image?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
+            for index in document.pages.indices { document.pages[index].paperBackground = image }
         case let .selectPage(id): document.selectedPageID = id
         case let .renamePage(id, name):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].name = name

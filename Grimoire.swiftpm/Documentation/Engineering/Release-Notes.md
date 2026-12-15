@@ -2,6 +2,24 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E2 pages and paper
+
+**New in this build**
+- Custom paper: Notebook tools > Paper template > Custom paper for every page… (from Photos) or Custom paper from Files…. A scanned or photographed sheet, such as a paper texture, fills every page, including pages added later, thumbnails and exports. It is saved once however many pages use it. Custom paper for this page only… is still there, and Remove custom paper from every page takes it off.
+- Handwriting on sticky notes: open a note and choose Write to write on it with Apple Pencil, with an eraser and Clear. Typed text and handwriting can share a note; the writing scales with the note.
+- Text boxes: Insert > Text (or Add text box in the command palette) puts a box on the page and opens it for writing. Buttons for bold, italic, heading, subheading, bulleted and numbered lists and plain text, or type Markdown-style marks (# heading, **bold**, *italic*, - item, 1. item). Choose serif, sans, hand or mono type, size, alignment, width and colour. Move a box with Transform. An older text layer becomes a box when you open it.
+- Table of contents: in the Pages panel, a page's menu has In contents > Chapter or Section (also in Notebook tools and the command palette). More > Contents lists them with page numbers; tap one to go there, or Add contents page to put a contents page at the front.
+
+**Known limits**
+- Chapter and section titles are page names; rename pages to change them. A contents page is a snapshot; add a new one after changing chapters.
+- Text boxes are edited in a sheet, not directly on the page.
+
+**Please check on iPad**
+- Choose one of your paper textures for every page, add a page, export a PDF, and check the file size stays sensible.
+- Write on a sticky note, resize it, and check the writing in a PNG export.
+- Make a text box with a heading, a bulleted list and bold words, in Dark Mode too.
+- Mark two chapters and a section, open Contents, and add a contents page.
+
 ## 0.2.0 · E1 everyday editing
 
 **New in this build**

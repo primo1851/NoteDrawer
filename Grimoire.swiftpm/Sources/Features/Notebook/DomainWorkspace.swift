@@ -289,6 +289,8 @@ struct DomainWorkspace: View {
     @State private var backupFolder:URL?
     @State private var backupSheet=false
     @State private var paperPhoto:PhotosPickerItem?
+    @State private var notebookPaperPhoto: PhotosPickerItem?
+    @State private var importingPaperFile = false
     @State private var coverPhoto: PhotosPickerItem?
     @State private var paperName = ""
     @State private var paperPresets: [ReusableAsset] = []
@@ -398,6 +400,15 @@ struct DomainWorkspace: View {
     func add(_ kind: DomainLayerKind, brushSize: Double? = nil) {
         var layer = kind == .vectorInk ? DomainLayer.vectorInk() : DomainLayer(name: kind.rawValue.capitalized, kind: kind)
         if let brushSize { layer.brushSize = brushSize }
+        if kind == .text {
+            // A new text box below any already on the page, opened for writing.
+            let boxes = page.layers.filter { $0.kind == .text }.count
+            layer.name = "Text"
+            layer.payload = Data()
+            layer.textBox = TextBoxStyle.standard(on: page, top: min(page.height - 120, 72 + Double(boxes % 12) * 48))
+            let pageID = page.id, layerID = layer.id
+            DispatchQueue.main.async { editingTextBox = TextBoxEditTarget(pageID: pageID, layerID: layerID) }
+        }
         smudgeInk = false
         eraseInk = false
         var updated = page
@@ -624,6 +635,8 @@ struct DomainWorkspace: View {
     }
     @State private var transforming=false
     @State private var lassoMode=false
+    @State private var editingTextBox: TextBoxEditTarget?
+    @State private var showingContents = false
     /// When the eraser last changed a layer, so highlighter erasing from the same stroke joins its undo step.
     private final class EraseJoin { var pageID: UUID?; var time: TimeInterval = 0 }
     @State private var eraseJoin = EraseJoin()
@@ -809,6 +822,16 @@ struct DomainWorkspace: View {
             return renderer.pngData { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         }
         return renderer.jpegData(withCompressionQuality: 0.88) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+    }
+
+    /// A contents page at the front of the notebook, listing pages marked as chapters and sections.
+    func insertContentsPage() {
+        guard let first = model.document.pages.first else { return }
+        let contents = NotebookContents.page(for: model.document)
+        model.execute([.insertPage(contents, after: first.id)])
+        model.execute([.movePage(contents.id, -1)])
+        selectPage(contents.id)
+        showToast("Contents page added", symbol: "list.bullet.indent", undo: { model.undo(); model.undo() })
     }
 
     func duplicateSelection() {
@@ -1307,7 +1330,7 @@ struct DomainWorkspace: View {
             Image(systemName:"drop.halffull").font(.caption).accessibilityHidden(true)
             Slider(value:toolOpacityBinding,in:0.01...1).grimoireTip("Brush opacity")
             Text("\(Int(toolOpacity*100))%").font(.caption2.monospacedDigit()).frame(width:32)
-            Menu{Button("Drawing layer"){add(.raster)};Button("Vector ink"){add(.vectorInk)};Button("PencilKit handwriting"){add(.ink)};Button("Image"){add(.image);layers=true;layerDetails=true};Button("Text"){add(.text);layers=true;layerDetails=true};Button("Geometry"){add(.geometry);layers=true;layerDetails=true}}label:{Image(systemName:"plus.circle").frame(width:32,height:36)}.grimoireTip("Insert")
+            Menu{Button("Drawing layer"){add(.raster)};Button("Vector ink"){add(.vectorInk)};Button("PencilKit handwriting"){add(.ink)};Button("Image"){add(.image);layers=true;layerDetails=true};Button("Text"){add(.text)};Button("Geometry"){add(.geometry);layers=true;layerDetails=true}}label:{Image(systemName:"plus.circle").frame(width:32,height:36)}.grimoireTip("Insert")
         }.padding(.horizontal,8).frame(height:44).background(ReleaseAppearance.chrome)
     }
     @AppStorage("grimoire.controls.right") private var rightControls=false
@@ -1676,6 +1699,7 @@ struct DomainWorkspace: View {
                     }
                 }
                 Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
+                Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
                 Button("Paste", systemImage: "doc.on.clipboard") { closePanels(); pasteClip() }
                 PhotosPicker(selection: $clipPhoto, matching: .images) {
                     Label("Clip a photo…", systemImage: "paperclip")
@@ -2608,6 +2632,23 @@ struct DomainWorkspace: View {
         .onChange(of: page.id) { _, _ in endHighlighter() }
         .onChange(of: referenceWindowPhoto) { _, item in openReferenceWindow(item) }
         .onChange(of: clipPhoto) { _, item in addClip(item) }
+        .sheet(item: $editingTextBox) { target in
+            if let source = model.document.pages.first(where: { $0.id == target.pageID }),
+               let layer = LayerTree.find(source.layers, target.layerID) {
+                TextBoxEditor(text: layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? "",
+                              style: layer.textBox ?? TextBoxStyle.standard(on: source),
+                              pageWidth: source.width) { text, style in
+                    guard var updated = model.document.pages.first(where: { $0.id == target.pageID }),
+                          LayerTree.edit(&updated.layers, target.layerID, { $0.payload = Data(text.utf8); $0.textBox = style }) else { return }
+                    model.execute([.replacePage(updated)])
+                }
+            }
+        }
+        .sheet(isPresented: $showingContents) {
+            ContentsSheet(contents: NotebookContents(model.document), current: page.id,
+                          open: { id in showingContents = false; selectPage(id) },
+                          insertPage: { showingContents = false; insertContentsPage() })
+        }
         .sheet(item: $editingAttachment) { target in
             AttachmentEditor(original: target.attachment, onSave: { updated in
                 editAttachments(on: target.pageID) { $0.updateAttachment(updated.id) { $0 = updated } }
@@ -3076,6 +3117,14 @@ struct DomainWorkspace: View {
                                    keywords: ["clipboard", "image", "text"]) { pasteClip() })
         list.append(PaletteCommand("edit.copy-layer", "Copy current layer", section: "Page", symbol: "doc.on.doc", shortcut: "⌘C",
                                    keywords: ["clipboard", "copy"], enabled: currentLayer != nil) { copySelection() })
+        list.append(PaletteCommand("page.contents", "Contents", section: "Page", symbol: "list.bullet.indent",
+                                   keywords: ["table of contents", "chapters", "index", "outline"]) { showingContents = true })
+        list.append(PaletteCommand("page.chapter", page.headingLevel == 1 ? "Remove page from contents" : "Mark page as a chapter",
+                                   section: "Page", symbol: "bookmark.square", keywords: ["heading", "contents", "chapter"]) {
+            edit { $0.heading = $0.headingLevel == 1 ? nil : 1 }
+        })
+        list.append(PaletteCommand("text.add", "Add text box", section: "Page", symbol: "textformat",
+                                   keywords: ["type", "write", "heading", "list"]) { add(.text) })
         list.append(PaletteCommand("note.add", "Add sticky note", section: "Page", symbol: "note.text.badge.plus",
                                    keywords: ["post-it", "memo", "sticky"]) { addStickyNote() })
         list.append(PaletteCommand("page.today", "Today's page", section: "Page", symbol: "calendar", keywords: ["daily note", "journal", "diary", "today"]) { openTodayPage() })
@@ -3521,7 +3570,7 @@ struct DomainWorkspace: View {
         Divider().frame(width:30)
         tool("arrow.uturn.backward","Undo"){model.undo()}.disabled(!model.history.canUndo)
         tool("arrow.uturn.forward","Redo"){model.redo()}.disabled(!model.history.canRedo)
-        Menu{Button("Paint"){closePanels();add(.raster)};Button("Vector ink"){closePanels();add(.vectorInk)};Button("PencilKit handwriting"){closePanels();add(.ink)};Button("Image"){closePanels();add(.image);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Text"){closePanels();add(.text);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Geometry"){closePanels();add(.geometry);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Vector"){closePanels();add(.vector)}}label:{Image(systemName:"plus").frame(width:36,height:36)}.grimoireTip("Insert")
+        Menu{Button("Paint"){closePanels();add(.raster)};Button("Vector ink"){closePanels();add(.vectorInk)};Button("PencilKit handwriting"){closePanels();add(.ink)};Button("Image"){closePanels();add(.image);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Text"){closePanels();add(.text)};Button("Geometry"){closePanels();add(.geometry);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Vector"){closePanels();add(.vector)}}label:{Image(systemName:"plus").frame(width:36,height:36)}.grimoireTip("Insert")
     }.padding(.vertical,8).frame(width:50).background(ReleaseAppearance.panel.opacity(effectiveMenuOpacity),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false)).shadow(color:.black.opacity(0.10),radius:4,y:2) }
     private func syncToolControls() {
         if toolMode == .write, let layer = currentLayer, layer.isWritingBrushLayer,
@@ -4079,6 +4128,17 @@ struct DomainWorkspace: View {
                     .accessibilityHidden(true)
                 Spacer(minLength: 2)
                 Menu {
+                    Menu("In contents", systemImage: "list.bullet.indent") {
+                        Picker("In contents", selection: Binding(get: { entry.headingLevel ?? 0 }, set: { level in
+                            var updated = entry
+                            updated.heading = level == 0 ? nil : level
+                            model.execute([.replacePage(updated)])
+                        })) {
+                            Text("Not listed").tag(0)
+                            Text("Chapter").tag(1)
+                            Text("Section").tag(2)
+                        }
+                    }
                     Button(entry.hasBookmark ? "Remove bookmark" : "Bookmark page",
                            systemImage: entry.hasBookmark ? "bookmark.slash" : "bookmark") {
                         var updated = entry
@@ -4469,7 +4529,7 @@ struct DomainWorkspace: View {
             Button("Vector ink", systemImage: "pencil.line") { add(.vectorInk) }
             Button("PencilKit handwriting", systemImage: "scribble") { add(.ink) }
             Button("Image", systemImage: "photo") { add(.image); layerDetails = true }
-            Button("Text", systemImage: "textformat") { add(.text); layerDetails = true }
+            Button("Text", systemImage: "textformat") { add(.text) }
             Button("Geometry", systemImage: "square.on.circle") { add(.geometry); layerDetails = true }
             Button("Group", systemImage: "folder.badge.plus") { add(.group) }
             }
@@ -4508,7 +4568,12 @@ struct DomainWorkspace: View {
                     if l.kind == .group {Text("Group changes affect all child layers. Select a child to draw, or use + to add to this group.").font(.caption2).foregroundStyle(.secondary)}
                     Group {Button("Paint mask"){maskEditor=l};PhotosPicker(l.maskPNG == nil ? "Import grayscale mask" : "Replace grayscale mask",selection:$maskPhoto,matching:.images);if l.maskPNG != nil {Button("Remove mask",role:.destructive){updateLayer(l.id){$0.maskPNG=nil}}};Text("White reveals, black hides; mask fills the layer.").font(.caption2).foregroundStyle(.secondary)}
                     VectorMaskControls(mask:l.vectorMask,onChange:{mask in updateLayer(l.id){$0.vectorMask=mask}})
-                    if l.kind == .text {TextEditor(text:Binding(get:{currentLayer?.payload.flatMap{String(data:$0,encoding:.utf8)} ?? ""},set:{v in updateLayer(l.id){$0.payload=Data(v.utf8)}})).frame(minHeight:80)}
+                    if l.kind == .text {
+                        Button(l.textBox == nil ? "Make a text box…" : "Edit text box…", systemImage: "textformat") {
+                            editingTextBox = TextBoxEditTarget(pageID: page.id, layerID: l.id)
+                        }
+                        .buttonStyle(.bordered)
+                    }
                     if l.kind == .geometry {geometryControls(l)}
                     if l.kind == .image {PhotosPicker("Choose image",selection:$photo,matching:.images)}
                 }.padding(.vertical,8)}.frame(maxHeight:300)}.padding(12)
@@ -4852,6 +4917,9 @@ extension DomainWorkspace {
                     Button("Writing zoom window"){applyNotebookLayout(.writing);notebookTools=false}
                     Button(spreadMode ? "Return to single page" : "Two-page spread"){applyNotebookLayout(spreadMode ? .single : .spread);notebookTools=false}
                     Toggle("Bookmark this page",isOn:Binding(get:{page.hasBookmark},set:{v in edit{$0.bookmarked=v}}))
+                    Picker("In contents", selection: Binding(get: { page.headingLevel ?? 0 }, set: { level in edit { $0.heading = level == 0 ? nil : level } })) {
+                        Text("Not listed").tag(0); Text("Chapter").tag(1); Text("Section").tag(2)
+                    }
                     ForEach(model.document.pages.filter(\.hasBookmark)){p in Button(p.name,systemImage:"bookmark.fill"){selectPage(p.id);notebookTools=false}}
                 }
                 Section("Notebook cover") {
@@ -4874,8 +4942,17 @@ extension DomainWorkspace {
                     PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
                     Text("Spacing: \(page.guideSpacing/72*25.4,specifier:"%.1f") mm")
                     Slider(value:Binding(get:{page.guideSpacing},set:{v in edit{$0.paperSpacing=v}}),in:8...72)
-                    PhotosPicker(selection:$paperPhoto,matching:.images){Label("Import custom paper image",systemImage:"photo")}
-                    if page.paperBackground != nil {Button("Remove custom paper",role:.destructive){edit{$0.paperBackground=nil}}}
+                    PhotosPicker(selection: $notebookPaperPhoto, matching: .images) {
+                        Label("Custom paper for every page…", systemImage: "doc.richtext")
+                    }
+                    Button("Custom paper from Files…", systemImage: "folder") { importingPaperFile = true }
+                    PhotosPicker(selection:$paperPhoto,matching:.images){Label("Custom paper for this page only…",systemImage:"photo")}
+                    Text("A scanned or photographed sheet, such as a paper texture, stretched to fill each page. New pages use it too, and it appears in exports.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if page.paperBackground != nil {Button("Remove custom paper from this page",role:.destructive){edit{$0.paperBackground=nil}}}
+                    if model.document.pagesWithPaper > 1 {
+                        Button("Remove custom paper from every page", role: .destructive) { model.execute([.setNotebookPaper(nil)]) }
+                    }
                     TextField("Template name", text: $paperName)
                     Button("Save current paper as template") { savePaperPreset() }
                         .disabled(paperName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -4930,7 +5007,15 @@ extension DomainWorkspace {
                     Text("A monochrome 300 DPI template when the page uses 300 DPI. No automatic bridges or STL generation.").font(.caption)
                 }
             }.scrollContentBackground(.hidden).grimoireSheetSurface().navigationTitle("Notebook tools").toolbar{Button("Done"){notebookTools=false}}
-        }.onChange(of:paperPhoto){_,item in loadNotebookImage(item,reference:false)}.onChange(of:referencePhoto){_,item in loadNotebookImage(item,reference:true)}
+        }.onChange(of:paperPhoto){_,item in loadNotebookImage(item,reference:false)}
+        .onChange(of: notebookPaperPhoto) { _, item in loadNotebookPaper(item) }
+        .fileImporter(isPresented: $importingPaperFile, allowedContentTypes: [.image]) { result in
+            guard case let .success(url) = result else { return }
+            let access = url.startAccessingSecurityScopedResource()
+            defer { if access { url.stopAccessingSecurityScopedResource() } }
+            guard let data = try? Data(contentsOf: url) else { model.status = "Could not read that image."; statusAlert = true; return }
+            applyNotebookPaper(data)
+        }.onChange(of:referencePhoto){_,item in loadNotebookImage(item,reference:true)}
             .onChange(of: coverPhoto) { _, item in loadCover(item) }
             .onAppear {
                 do { paperPresets = try AssetLibrary(notebooks: model.root).load().filter { $0.paperPreset != nil } }
@@ -4995,6 +5080,39 @@ extension DomainWorkspace {
     private func insertPrecision(circle:Bool){
         let layer=DomainLayer.measured(circle:circle,millimetres:precisionLength,angle:precisionAngle,on:page)
         model.execute([.addLayer(page.id,layer)]);selected=layer.id;notebookTools=false
+    }
+    private func loadNotebookPaper(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        let did = model.document.id
+        Task { @MainActor in
+            notebookPaperPhoto = nil
+            guard let data = try? await item.loadTransferable(type: Data.self), model.document.id == did else { return }
+            applyNotebookPaper(data)
+        }
+    }
+    /// Paper is opaque, so it is kept as a JPEG at most 4096 pixels on the long side: a
+    /// full-page scan stays a few megabytes, stored once for the whole notebook.
+    private func applyNotebookPaper(_ data: Data) {
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else {
+            model.status = "That file is not an image Grimoire can read."; statusAlert = true; return
+        }
+        let pixels = CGSize(width: image.size.width * image.scale, height: image.size.height * image.scale)
+        let factor = min(1, 4096 / max(pixels.width, pixels.height))
+        let size = CGSize(width: max(1, (pixels.width * factor).rounded()), height: max(1, (pixels.height * factor).rounded()))
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        var quality: CGFloat = 0.9
+        var jpeg = renderer.jpegData(withCompressionQuality: quality) { _ in
+            UIColor.white.setFill(); UIRectFill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        while jpeg.count > NotebookPaper.maxBytes, quality > 0.4 {
+            quality -= 0.15
+            jpeg = renderer.jpegData(withCompressionQuality: quality) { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        }
+        guard jpeg.count <= NotebookPaper.maxBytes else { model.status = "That image is too large to use as paper."; statusAlert = true; return }
+        model.execute([.setNotebookPaper(jpeg)])
+        showToast("Custom paper on every page", symbol: "doc.richtext", undo: { model.undo() })
     }
     private func loadNotebookImage(_ item:PhotosPickerItem?,reference:Bool){
         guard let item=item else{return};let pid=page.id,did=model.document.id

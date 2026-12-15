@@ -866,6 +866,85 @@ do {
     precondition(!Highlighter.erase(on: &hidden, path: [LassoPoint(x: 95, y: 90)], radius: 4))
     print("PASS: copy and paste with fresh IDs and nudges, pasted images and text, highlights erased with the writing in one undo")
 }
+// E2: notebook paper stored once, note handwriting limits, text box markup, contents.
+do {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    var doc = DomainDocument()
+    doc.pages.append(DomainPage()); doc.pages.append(DomainPage())
+    var history = try DomainHistory(document: doc)
+    let paper = Data((0..<50_000).map { UInt8($0 % 251) })
+    try history.execute([.setNotebookPaper(paper)])
+    precondition(history.document.notebookPaper == paper && history.document.pagesWithPaper == 3)
+    try package.save(history.document)
+    let stored = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("paper-assets").path)
+    precondition(stored.count == 1, "one paper file for every page")
+    let reread = try package.readRevision(history.document.revision)
+    precondition(reread == history.document && reread.pages.allSatisfy { $0.paperAsset == nil && $0.paperBackground == paper })
+    let firstStored = try package.firstPage()
+    precondition(firstStored?.paperBackground == paper)
+    var oneOff = history.document; oneOff.revision += 1
+    oneOff.pages[1].paperBackground = Data(repeating: 7, count: 900)
+    try package.save(oneOff)
+    let papers = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("paper-assets").path)
+    let oneOffRead = try package.readRevision(oneOff.revision)
+    precondition(papers.count == 2 && oneOffRead == oneOff)
+    precondition(oneOff.notebookPaper == nil && NotebookPaper.assetName(paper) != NotebookPaper.assetName(Data(repeating: 7, count: 900)))
+    precondition(NotebookPaper.validName(NotebookPaper.assetName(paper)) && !NotebookPaper.validName("../x") && !NotebookPaper.validName(""))
+    try history.execute([.setNotebookPaper(nil)])
+    precondition(history.document.pagesWithPaper == 0)
+    history.undo()
+    precondition(history.document.pagesWithPaper == 3)
+    var invalidPaper = history.document; invalidPaper.pages[0].paperAsset = "abc"
+    do { try invalidPaper.validate(); fatalError("unhydrated paper accepted") } catch DomainError.invalid {}
+    do { try history.execute([.setNotebookPaper(Data(count: NotebookPaper.maxBytes + 1))]); fatalError("huge paper accepted") } catch DomainError.invalid {}
+
+    var note = PageAttachment.note(on: DomainPage())
+    note.ink = Data(count: 1000)
+    precondition(note.valid && note.inkSize.width == PageAttachment.inkWidth && note.inkSize.height == PageAttachment.inkWidth)
+    note.ink = Data(count: PageAttachment.maxInkBytes + 1); precondition(!note.valid)
+    var clip = PageAttachment.clip(on: DomainPage(), image: Data(count: 10), aspect: 2); clip.ink = Data(count: 4)
+    precondition(!clip.valid)
+
+    let markup = "# Title\nSome **bold** and *italic* words\n  - nested item\n12. twelfth\nA lone * star and **open"
+    let lines = TextBoxMarkup.parse(markup)
+    precondition(lines.count == 5 && lines.map(\.source).joined(separator: "\n") == markup, "markup keeps every character")
+    precondition(lines[0].kind == .heading(1) && TextBoxMarkup.plain(lines[0]) == "Title")
+    precondition(lines[1].runs.contains { $0.text == "bold" && $0.bold && !$0.italic } && lines[1].runs.contains { $0.text == "italic" && $0.italic })
+    precondition(lines[2].kind == .bullet && lines[2].indent == 1 && lines[3].kind == .numbered(12))
+    precondition(!lines[4].runs.contains { $0.marker }, "unpaired markers stay as text")
+    precondition(TextBoxMarkup.line("#hashtag").kind == .paragraph && TextBoxMarkup.line("  # not").kind == .paragraph)
+    precondition(TextBoxMarkup.line("\\*literal*").runs.filter { $0.italic }.isEmpty)
+    let (bold, boldSelection) = TextBoxMarkup.toggleWrap("make this loud", selection: NSRange(location: 10, length: 4), marker: "**")
+    precondition(bold == "make this **loud**" && boldSelection == NSRange(location: 12, length: 4))
+    let (plainAgain, back) = TextBoxMarkup.toggleWrap(bold, selection: boldSelection, marker: "**")
+    precondition(plainAgain == "make this loud" && back == NSRange(location: 10, length: 4))
+    let (listed, _) = TextBoxMarkup.setLines("one\ntwo\nthree", selection: NSRange(location: 0, length: 7), to: .numbered(1))
+    precondition(listed == "1. one\n2. two\nthree")
+    let (unlisted, _) = TextBoxMarkup.setLines(listed, selection: NSRange(location: 0, length: 10), to: .numbered(1))
+    precondition(unlisted == "one\ntwo\nthree")
+    let (heading, caret) = TextBoxMarkup.setLines("Chapter one", selection: NSRange(location: 4, length: 0), to: .heading(1))
+    precondition(heading == "# Chapter one" && caret.location == 6)
+    let (bullets, _) = TextBoxMarkup.setLines("- a\n- b", selection: NSRange(location: 0, length: 0), to: .bullet)
+    precondition(bullets == "a\n- b")
+    precondition(TextBoxStyle.standard(on: DomainPage()).valid && !TextBoxStyle(x: 0, y: 0, width: 10).valid)
+    var boxed = DomainDocument(); var textLayer = DomainLayer(name: "Text", kind: .text)
+    textLayer.textBox = TextBoxStyle(x: 0, y: 0, width: 5); boxed.pages[0].layers.append(textLayer)
+    do { try boxed.validate(); fatalError("narrow box accepted") } catch DomainError.invalid {}
+    precondition(PageClip.text("hello", on: DomainPage())?.layers.first?.textBox != nil)
+
+    var book = DomainDocument()
+    book.pages = (0..<5).map { i in var p = DomainPage(); p.name = "P\(i)"; return p }
+    book.pages[1].heading = 1; book.pages[3].heading = 2; book.pages[4].heading = 9; book.pages[3].name = "Ferns *wild*"
+    let contents = NotebookContents(book)
+    precondition(contents.entries.map(\.pageIndex) == [1, 3] && contents.entries.map(\.level) == [1, 2])
+    let page = NotebookContents.page(for: book)
+    let text = String(data: page.layers[0].payload ?? Data(), encoding: .utf8) ?? ""
+    precondition(text.contains("**P1** · 3") && text.contains("  - Ferns \\*wild\\* · 5") && page.layers[0].textBox != nil)
+    precondition(NotebookContents(DomainDocument()).markup().contains("Mark pages"))
+    print("PASS: notebook paper stored once and shared, note handwriting limits, text box markup and editing, contents from chapters")
+}
 do {
     // Fewer join discs, same coverage: every point of every sample disc stays filled.
     func covered(_ x: Double, _ y: Double, _ points: [VectorInkSample], discs: [Int]) -> Bool {
