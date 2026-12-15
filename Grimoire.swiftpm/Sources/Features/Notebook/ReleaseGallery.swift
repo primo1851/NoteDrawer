@@ -331,7 +331,20 @@ import UIKit
         }
     }
 
-    @ViewBuilder var filterChoices:some View {ForEach(["All notebooks"]+LibrarySpace.allCases.map{"Space: "+$0.rawValue}+["Favorites","Recent","Open notebooks","Unfiled","Recently Deleted"]+folderNames.map{"Folder: "+$0}+tags.map{"Tag: "+$0},id:\.self){Text($0.replacingOccurrences(of:"Folder: ",with:"").replacingOccurrences(of:"Space: ",with:"")).tag($0)}}
+    private var filterNames: [String] {
+        var names: [String] = ["All notebooks"]
+        names += LibrarySpace.allCases.map { "Space: " + $0.rawValue }
+        names += ["Favorites", "Recent", "Open notebooks", "Unfiled", "Recently Deleted"]
+        names += folderNames.map { "Folder: " + $0 }
+        names += tags.map { "Tag: " + $0 }
+        return names
+    }
+    private static func filterLabel(_ name: String) -> String {
+        name.replacingOccurrences(of: "Folder: ", with: "").replacingOccurrences(of: "Space: ", with: "")
+    }
+    @ViewBuilder var filterChoices: some View {
+        ForEach(filterNames, id: \.self) { name in Text(Self.filterLabel(name)).tag(name) }
+    }
     var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
         sidebarHeading("Library")
         filterRow("All notebooks","books.vertical")
