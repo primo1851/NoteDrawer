@@ -67,6 +67,9 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var properties: [String: String]? = nil
     /// The template this page was made from, so it can update that template.
     var templateID: UUID? = nil
+    /// Every template layer the page has received, so an update adds only what is new to the template
+    /// and never brings back a part the person removed.
+    var templateParts: [UUID]? = nil
     /// Sticky notes and clipped photos lying on the page, bottom first.
     var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil
@@ -104,6 +107,8 @@ struct DomainLayer: Codable, Equatable, Identifiable {
     var textBox: TextBoxStyle? = nil
     /// The text with its placeholders, on text made from a template, so the page can become a template again.
     var templateText: String? = nil
+    /// The template layer this one was made from, so the page can follow later template changes.
+    var templateLayerID: UUID? = nil
 }
 enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)

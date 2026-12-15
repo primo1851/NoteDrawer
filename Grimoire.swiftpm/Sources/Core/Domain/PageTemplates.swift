@@ -127,6 +127,7 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         page.referenceOpacity = nil
         page.properties = nil
         page.templateID = nil
+        page.templateParts = nil
         self.page = page
     }
 
@@ -175,10 +176,15 @@ struct PageTemplate: Codable, Equatable, Identifiable {
     /// template again. Text typed into a box with fields is replaced by the box's fields.
     static func restoringFields(in page: DomainPage, from original: PageTemplate?) -> DomainPage {
         var copy = page
+        // Layers keep the identity they had in the template, so pages made from it still match.
+        var used = Set<UUID>()
         func restore(_ layers: [DomainLayer]) -> [DomainLayer] {
             layers.map { layer in
                 var l = layer
                 if let text = l.templateText { l.payload = Data(text.utf8); l.templateText = nil }
+                if let origin = l.templateLayerID, !used.contains(origin) { l.id = origin }
+                l.templateLayerID = nil
+                used.insert(l.id)
                 l.children = restore(l.children)
                 return l
             }
@@ -188,28 +194,37 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         return copy
     }
 
-    /// A new page with fresh identities. Linked components stay linked to their asset.
-    func instantiate(context: TemplateContext, values: [String: String]) -> DomainPage {
-        func value(_ name: String) -> String? {
+    private static func filler(context: TemplateContext, values: [String: String]) -> (String) -> String? {
+        return { name in
             if let builtIn = context.value(forBuiltIn: name) { return builtIn }
             return values.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value
         }
-        func fill(_ text: String) -> String { TemplatePlaceholders.fill(text, value) }
-        func copy(_ layer: DomainLayer) -> DomainLayer {
-            var l = layer
-            l.id = UUID()
-            l.children = l.children.map(copy)
-            if l.assetID == nil { l.renewVectorIDs() }
-            if l.kind == .text, let text = l.payload.flatMap({ String(data: $0, encoding: .utf8) }) {
-                l.payload = Data(fill(text).utf8)
-                l.templateText = text.contains("{{") ? text : nil
-            }
-            return l
+    }
+
+    /// A fresh copy of a template layer for a page, its fields filled in.
+    private static func layerCopy(_ layer: DomainLayer, fill: (String) -> String) -> DomainLayer {
+        var l = layer
+        l.templateLayerID = layer.id
+        l.id = UUID()
+        var children: [DomainLayer] = []
+        for child in layer.children { children.append(layerCopy(child, fill: fill)) }
+        l.children = children
+        if l.assetID == nil { l.renewVectorIDs() }
+        if l.kind == .text, let text = l.payload.flatMap({ String(data: $0, encoding: .utf8) }) {
+            l.payload = Data(fill(text).utf8)
+            l.templateText = text.contains("{{") ? text : nil
         }
+        return l
+    }
+
+    /// A new page with fresh identities. Linked components stay linked to their asset.
+    func instantiate(context: TemplateContext, values: [String: String]) -> DomainPage {
+        let value = Self.filler(context: context, values: values)
+        func fill(_ text: String) -> String { TemplatePlaceholders.fill(text, value) }
         var next = page
         next.id = UUID()
         next.name = String(fill(page.name).prefix(120))
-        next.layers = page.layers.map(copy)
+        next.layers = page.layers.map { Self.layerCopy($0, fill: fill) }
         next.attachments = page.attachments?.map { attachment in
             var a = attachment
             a.id = UUID()
@@ -223,6 +238,81 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         }
         next.properties = properties.isEmpty ? nil : properties
         next.templateID = id
+        next.templateParts = layerIDs
+        return next
+    }
+
+    /// Every layer of the template, nested ones included.
+    var layerIDs: [UUID] {
+        func ids(_ layers: [DomainLayer]) -> [UUID] { layers.flatMap { [$0.id] + ids($0.children) } }
+        return ids(page.layers)
+    }
+
+    /// A page made from this template, brought up to date with it: paper, where text boxes sit
+    /// and how they look, parts added to the template, and linked components it no longer has.
+    /// What the person wrote, drew and filled in stays as it is.
+    func updating(_ source: DomainPage, context: TemplateContext) -> DomainPage {
+        guard source.templateID == id else { return source }
+        var next = source
+        next.paperStyle = page.paperStyle
+        next.ruling = page.ruling
+        next.paperSpacing = page.paperSpacing
+        next.paperFinish = page.paperFinish
+        if let background = page.paperBackground { next.paperBackground = background }
+
+        var templateLayers: [UUID: DomainLayer] = [:]
+        func index(_ layers: [DomainLayer]) { for l in layers { templateLayers[l.id] = l; index(l.children) } }
+        index(page.layers)
+        func pageLayers(_ layers: [DomainLayer]) -> [DomainLayer] { layers.flatMap { [$0] + pageLayers($0.children) } }
+        // Pages made before layers remembered their origin match by kind and name.
+        let legacy = !pageLayers(source.layers).contains { $0.templateLayerID != nil }
+        var claimed = Set<UUID>()
+        func origin(of layer: DomainLayer) -> DomainLayer? {
+            if let t = layer.templateLayerID { return templateLayers[t] }
+            // The page the template was saved from shares its layers' identities.
+            if let same = templateLayers[layer.id] { return same }
+            guard legacy else { return nil }
+            let candidates = templateLayers.values.filter { $0.kind == layer.kind && $0.name == layer.name && !claimed.contains($0.id) }
+            return candidates.count == 1 ? candidates[0] : nil
+        }
+        func update(_ layers: [DomainLayer]) -> [DomainLayer] {
+            layers.compactMap { layer in
+                var l = layer
+                guard let match = origin(of: layer) else {
+                    // A linked component the template dropped holds nothing of the person's.
+                    if layer.templateLayerID != nil, layer.assetID != nil { return nil }
+                    l.children = update(layer.children)
+                    return l
+                }
+                claimed.insert(match.id)
+                l.templateLayerID = match.id
+                if layer.kind == .text {
+                    l.textBox = match.textBox
+                    l.transform = match.transform
+                    l.opacity = match.opacity
+                    l.blendMode = match.blendMode
+                } else if layer.assetID != nil {
+                    l.assetID = match.assetID
+                    l.transform = match.transform
+                    l.opacity = match.opacity
+                }
+                l.children = update(layer.children)
+                return l
+            }
+        }
+        next.layers = update(source.layers)
+
+        // Parts added to the template since, filled from the page's own values.
+        let value = Self.filler(context: context, values: source.properties ?? [:])
+        func fill(_ text: String) -> String { TemplatePlaceholders.fill(text, value) }
+        // Only parts new to the template: one the person removed from the page stays removed.
+        // Pages made before parts were recorded receive nothing new.
+        if let known = source.templateParts {
+            for (position, layer) in page.layers.enumerated() where !claimed.contains(layer.id) && !known.contains(layer.id) {
+                next.layers.insert(Self.layerCopy(layer, fill: fill), at: min(position, next.layers.count))
+            }
+        }
+        next.templateParts = layerIDs
         return next
     }
 }

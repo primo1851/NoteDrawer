@@ -69,3 +69,17 @@ components the owner designs. E5 and E6 were added before precision and speed fo
 - Page properties are shown and edited in the page's Properties, included in search, and used
   by E6 index pages.
 - "Update template from this page" replaces a template with an edited page.
+
+### Interface direction (mockups, 15 December 2026)
+
+Mockups: writing a templated page, Library, Templates and components, reading beside notes, and
+an index page. Owner's decisions:
+
+- Work, Reading and Grimoire are labels on notebooks for now, not separate top-level areas.
+- The tool island floats freely and can be moved anywhere on the page.
+- Books open side by side with their notes for now; margin notes in the book can come later.
+- Index pages start read-only and generated; editing a cell to change the source page is
+  undecided.
+- Pages made from a template can be updated when it changes: paper, text box placement and
+  style, parts new to the template and linked components follow; writing, drawing and field
+  values stay. A part the person removed from a page is not brought back. Done in E6.

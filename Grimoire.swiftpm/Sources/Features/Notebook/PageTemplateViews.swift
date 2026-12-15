@@ -20,6 +20,9 @@ enum TemplateClock {
     let previous: DomainPage?
     let context: TemplateContext
     let insert: (PageTemplate, [String: String]) -> Void
+    /// Pages in this notebook made from a template, and bringing them up to date with it.
+    var madeCount: (PageTemplate) -> Int = { _ in 0 }
+    var updatePages: (PageTemplate) -> Void = { _ in }
     @State private var templates: [PageTemplate] = []
     @State private var query = ""
     @State private var chosen: PageTemplate?
@@ -121,6 +124,12 @@ enum TemplateClock {
             Button("Rename or move", systemImage: "pencil") {
                 newName = template.name; newCollection = template.collection; renaming = template
             }
+            let made = madeCount(template)
+            if made > 0 {
+                Button("Update \(made) page\(made == 1 ? "" : "s") in this notebook", systemImage: "arrow.triangle.2.circlepath") {
+                    updatePages(template); dismiss()
+                }
+            }
             Button("Delete template", systemImage: "trash", role: .destructive) {
                 try? library.delete(template.id); reload()
             }
@@ -189,6 +198,8 @@ struct TemplateThumbnail: View {
     @Environment(\.dismiss) private var dismiss
     let library: TemplateLibrary
     let page: DomainPage
+    /// Called after saving, with whether it replaced the template the page came from.
+    var saved: (PageTemplate, Bool) -> Void = { _, _ in }
     @State private var name = ""
     @State private var collection = "Work"
     @State private var replacing: UUID?
@@ -221,7 +232,7 @@ struct TemplateThumbnail: View {
                     Section {
                         Toggle("Replace “\(source.name)”", isOn: Binding(get: { replacing == source.id }, set: { replacing = $0 ? source.id : nil }))
                     } footer: {
-                        Text("This page was made from that template. Replacing it changes pages made from now on; pages already made stay as they are.")
+                        Text("This page was made from that template. Replacing it changes pages made from now on; you can then bring the pages already made in this notebook up to date.")
                     }
                 }
                 if !message.isEmpty { Text(message).foregroundStyle(.red) }
@@ -249,7 +260,7 @@ struct TemplateThumbnail: View {
         let source = PageTemplate.restoringFields(in: page, from: existing.first { $0.id == page.templateID })
         let template = PageTemplate(id: replacing ?? UUID(), name: name.trimmingCharacters(in: .whitespacesAndNewlines),
                                     collection: collection.trimmingCharacters(in: .whitespacesAndNewlines), from: source, created: Date())
-        do { try library.save(template); dismiss() }
+        do { try library.save(template); saved(template, replacing != nil); dismiss() }
         catch { message = "The template could not be saved. Give it a name and a collection; a page over 40 MB or a PDF page cannot be a template." }
     }
 }

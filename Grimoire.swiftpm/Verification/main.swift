@@ -3204,3 +3204,53 @@ func pageTemplateTest() throws {
     print("PASS: page templates fill placeholders, store fields as searchable properties, and keep components linked")
 }
 try pageTemplateTest()
+
+func templateUpdateTest() throws {
+    var source = DomainPage()
+    source.paperStyle = "Lined"
+    var heading = DomainLayer(name: "Heading", kind: .text, payload: Data("# {{Working}}".utf8))
+    heading.textBox = TextBoxStyle(x: 40, y: 40, width: 400)
+    var moon = DomainLayer(name: "Moon", kind: .raster); moon.assetID = UUID()
+    var sigil = DomainLayer(name: "Sigil", kind: .raster); sigil.assetID = UUID()
+    source.layers = [heading, moon, sigil]
+    let first = PageTemplate(name: "Ritual", collection: "Grimoire", from: source)
+    let context = TemplateContext(date: Date(), dateText: "1 Jan", timeText: "9:00", weekdayText: "Monday", pageNumber: 2, notebook: "Shadows")
+    var made = first.instantiate(context: context, values: ["Working": "Clarity"])
+    precondition(made.layers.map(\.templateLayerID) == first.page.layers.map { Optional($0.id) } && made.templateParts == first.layerIDs)
+    // The person writes over the heading, adds ink, and removes the sigil.
+    made.layers[0].payload = Data("# Clarity at the full moon".utf8)
+    let ink = DomainLayer(name: "Ink", kind: .vectorInk)
+    made.layers.append(ink)
+    made.layers.removeAll { $0.templateLayerID == sigil.id }
+    // The template is redesigned: dotted paper, heading moved, moon dropped, a notes box added.
+    var redesigned = PageTemplate.restoringFields(in: made, from: first)
+    precondition(redesigned.layers.map(\.id).prefix(2) == [heading.id, moon.id], "layers keep their template identity")
+    redesigned.paperStyle = "Dotted"
+    redesigned.layers[0].textBox = TextBoxStyle(x: 80, y: 60, width: 500)
+    redesigned.layers.removeAll { $0.id == moon.id }
+    var notes = DomainLayer(name: "Notes", kind: .text, payload: Data("{{moon}} · {{Working}}".utf8))
+    notes.textBox = TextBoxStyle(x: 40, y: 300, width: 400)
+    redesigned.layers.insert(notes, at: 1)
+    let second = PageTemplate(id: first.id, name: "Ritual", collection: "Grimoire", from: redesigned)
+    let updated = second.updating(made, context: context)
+    precondition(updated.paperStyle == "Dotted")
+    precondition(String(data: updated.layers[0].payload!, encoding: .utf8) == "# Clarity at the full moon", "writing stays")
+    precondition(updated.layers[0].textBox == TextBoxStyle(x: 80, y: 60, width: 500), "the box follows the template")
+    precondition(!updated.layers.contains { $0.templateLayerID == moon.id }, "a dropped component goes")
+    precondition(!updated.layers.contains { $0.templateLayerID == sigil.id }, "a part the person removed stays removed")
+    let added = updated.layers.filter { $0.templateLayerID == notes.id }
+    precondition(added.count == 1 && added[0].id != notes.id)
+    precondition(String(data: added[0].payload!, encoding: .utf8)!.hasSuffix("· Clarity"), "new parts use the page's own values")
+    precondition(updated.layers.contains { $0.id == ink.id }, "the person's own layers stay")
+    precondition(updated.templateParts == second.layerIDs)
+    // Updating twice changes nothing more; other templates leave the page alone.
+    precondition(second.updating(updated, context: context) == updated)
+    let other = PageTemplate(name: "Other", collection: "Work", from: redesigned)
+    precondition(other.updating(made, context: context) == made)
+    // The page the template was saved from does not receive its own layers twice.
+    var own = made; own.templateID = second.id
+    let ownTemplate = PageTemplate(id: second.id, name: "Ritual", collection: "Grimoire", from: PageTemplate.restoringFields(in: own, from: first))
+    precondition(ownTemplate.updating(own, context: context).layers.count == own.layers.count)
+    print("PASS: pages follow template changes to paper, boxes and components, keeping what was written")
+}
+try templateUpdateTest()

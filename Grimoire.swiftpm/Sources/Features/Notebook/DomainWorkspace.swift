@@ -747,6 +747,9 @@ struct DomainWorkspace: View {
     @State private var adjustmentOriginal: DomainLayer?
     @State private var choosingPageTemplate = false
     @State private var savingTemplatePage: DomainPage?
+    /// A replaced template whose pages in this notebook can be brought up to date.
+    @State private var replacedTemplate: PageTemplate?
+    @State private var offeringTemplateUpdate: PageTemplate?
     @State private var editingProperties: DomainPage?
     @State private var fillReference: DomainLayer?
     @State private var maskEditor:DomainLayer?
@@ -1417,6 +1420,24 @@ struct DomainWorkspace: View {
         model.execute([.insertPage(made, after: page.id), .selectPage(made.id)])
         model.synchronizeAssets()
         closePanels()
+        Haptics.tap()
+    }
+
+    private func pagesMade(from template: PageTemplate) -> Int {
+        model.document.pages.filter { $0.templateID == template.id }.count
+    }
+
+    /// Brings every page of this notebook made from the template up to date with it, in one undo step.
+    private func updatePages(from template: PageTemplate) {
+        var commands: [DomainCommand] = []
+        for (index, page) in model.document.pages.enumerated() where page.templateID == template.id {
+            let context = TemplateClock.context(pageNumber: index + 1, notebook: model.document.title)
+            let updated = template.updating(page, context: context)
+            if updated != page { commands.append(.replacePage(updated)) }
+        }
+        guard !commands.isEmpty else { return }
+        model.execute(commands)
+        model.synchronizeAssets()
         Haptics.tap()
     }
 
@@ -2562,12 +2583,28 @@ struct DomainWorkspace: View {
             .sheet(isPresented: $choosingPageTemplate) {
                 PageTemplateSheet(library: templateLibrary, previous: page,
                                   context: TemplateClock.context(pageNumber: (model.document.pages.firstIndex { $0.id == page.id } ?? 0) + 2,
-                                                                 notebook: model.document.title)) { template, values in
-                    insertTemplatePage(template, values: values)
-                }.grimoireHoverHost()
+                                                                 notebook: model.document.title),
+                                  insert: { template, values in insertTemplatePage(template, values: values) },
+                                  madeCount: { template in pagesMade(from: template) },
+                                  updatePages: { template in updatePages(from: template) })
+                    .grimoireHoverHost()
             }
-            .sheet(item: $savingTemplatePage) { source in
-                SaveTemplateSheet(library: templateLibrary, page: source)
+            .sheet(item: $savingTemplatePage, onDismiss: {
+                if let template = replacedTemplate, pagesMade(from: template) > 0 { offeringTemplateUpdate = template }
+                replacedTemplate = nil
+            }) { source in
+                SaveTemplateSheet(library: templateLibrary, page: source) { template, replaced in
+                    if replaced { replacedTemplate = template }
+                }
+            }
+            .confirmationDialog("Update pages made from this template?",
+                                isPresented: Binding(get: { offeringTemplateUpdate != nil }, set: { if !$0 { offeringTemplateUpdate = nil } }),
+                                titleVisibility: .visible, presenting: offeringTemplateUpdate) { template in
+                let count = pagesMade(from: template)
+                Button("Update \(count) page\(count == 1 ? "" : "s")") { updatePages(from: template); offeringTemplateUpdate = nil }
+                Button("Only new pages", role: .cancel) { offeringTemplateUpdate = nil }
+            } message: { _ in
+                Text("Paper, where text boxes sit and how they look, parts added to the template and linked components follow it. Writing, drawing and field values stay as they are. Undo puts the pages back.")
             }
             .sheet(item: $editingProperties) { source in
                 PagePropertiesSheet(page: source) { properties in
