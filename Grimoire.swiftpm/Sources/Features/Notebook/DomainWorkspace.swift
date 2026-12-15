@@ -246,6 +246,12 @@ private struct WorkspaceFloatingPanel<Content: View>: View {
     }
 }
 
+struct WorkspaceToast: Equatable, Identifiable {
+    var id = UUID()
+    var text: String
+    var symbol: String
+}
+
 struct DomainWorkspace: View {
     private struct RecognitionRequest: Equatable {
         let id = UUID()
@@ -408,6 +414,8 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.smudge.size") private var smudgeSize=24.0
     @AppStorage("grimoire.smudge.opacity") private var smudgeOpacity=0.65
     @AppStorage("grimoire.gestures.undo") private var touchUndo=true
+    @AppStorage("grimoire.gestures.holdPick") private var holdToPickColor = true
+    @AppStorage("grimoire.haptics") private var hapticsEnabled = true
     @AppStorage("grimoire.responsiveStrokeTracking") private var limitStrokeLag=true
     @AppStorage("grimoire.hover.outline") private var hoverOutline=true
     @AppStorage("grimoire.sidebar.position") private var sidebarPosition=0.5
@@ -935,6 +943,7 @@ struct DomainWorkspace: View {
 
     private func setToolMode(_ mode: WorkspaceToolMode) {
         guard mode != toolMode else { return }
+        endHighlighter()
         closePanels()
         eraseInk = false
         smudgeInk = false
@@ -1052,6 +1061,7 @@ struct DomainWorkspace: View {
         if let nib = created.setupNib { writingLayers[created.page.id] = nib }
         model.execute([.addPage(created.page), .selectPage(created.page.id)])
         closePanels()
+        Haptics.tap()
     }
     private var notebookSwitcher: some View {
         Menu {
@@ -1248,8 +1258,8 @@ struct DomainWorkspace: View {
     private func inkingTool(labeled: Bool) -> some View {
         let isBrush = activeBrush != nil
         let title = isBrush ? "Brush" : "Pen"
-        let selected = !eraseInk && !smudgeInk && !transforming
-        return Button(action: resumeInking) {
+        let selected = !eraseInk && !smudgeInk && !transforming && !highlighting
+        return Button(action: { endHighlighter(); resumeInking() }) {
             ReleaseToolLabel(symbol: isBrush ? "paintbrush.pointed" : "pencil.line",
                              title: labeled ? title : nil, selected: selected)
         }
@@ -1521,9 +1531,88 @@ struct DomainWorkspace: View {
         return currentLayer?.kind == .raster || currentLayer?.kind == .vectorInk
     }
 
+    // MARK: Highlighter
+
+    @State private var highlighting = false
+    @State private var toast: WorkspaceToast? = nil
+    @State private var beforeHighlight: HighlightReturn? = nil
+    @AppStorage("grimoire.highlighter.color") private var highlighterHex = Highlighter.colors[0]
+
+    struct HighlightReturn {
+        var layer: UUID?
+        var color: Color
+        var size: Double
+    }
+
+    private func startHighlighter() {
+        closePanels()
+        if toolMode != .write { setToolMode(.write) }
+        eraseInk = false
+        smudgeInk = false
+        let below = activeWritingLayer
+        var edited = page
+        let id = Highlighter.ensure(on: &edited, below: below)
+        if edited != page { model.execute([.replacePage(edited)]) }
+        beforeHighlight = HighlightReturn(layer: below, color: inkColor, size: sizeDraft)
+        selected = id
+        inkColor = swatchColor(hex: highlighterHex)
+        sizeDraft = LayerTree.find(edited.layers, id)?.brushSize ?? Highlighter.size
+        highlighting = true
+        Haptics.selection()
+    }
+
+    private func endHighlighter() {
+        guard highlighting else { return }
+        highlighting = false
+        if let hex = currentHex() { highlighterHex = hex }
+        if let before = beforeHighlight {
+            if let layer = before.layer, LayerTree.contains(page.layers, layer) { selected = layer }
+            inkColor = before.color
+            sizeDraft = before.size
+        }
+        beforeHighlight = nil
+    }
+
+    private func chooseHighlightColor(_ hex: String) {
+        highlighterHex = hex
+        if highlighting { inkColor = swatchColor(hex: hex) } else { startHighlighter() }
+    }
+
+    private var highlighterTool: some View {
+        Button {
+            if highlighting { endHighlighter() } else { startHighlighter() }
+        } label: {
+            ZStack(alignment: .bottomTrailing) {
+                Image(systemName: "highlighter").font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(highlighting ? ReleaseAppearance.accent : Color.primary)
+                Capsule().fill(swatchColor(hex: highlighterHex))
+                    .frame(width: 14, height: 5)
+                    .overlay(Capsule().strokeBorder(.black.opacity(0.25), lineWidth: 0.5))
+                    .offset(x: 4, y: 2)
+            }
+            .frame(width: 44, height: 44)
+            .background(highlighting ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .grimoireTip("Highlighter", detail: "Highlights stay behind your writing. Touch and hold for colors.")
+        .accessibilityAddTraits(highlighting ? .isSelected : [])
+        .contextMenu {
+            ForEach(Highlighter.colors.indices, id: \.self) { index in
+                let hex = Highlighter.colors[index]
+                Button {
+                    chooseHighlightColor(hex)
+                } label: {
+                    Label(Highlighter.colorNames[index], systemImage: hex == highlighterHex ? "checkmark.circle.fill" : "circle.fill")
+                }
+            }
+        }
+    }
+
     private var eraserTool: some View {
         tool("eraser", "Eraser", active: eraseInk && !transforming) {
             let was = eraseInk, wasOpen = studio
+            endHighlighter()
             closePanels()
             if toolMode == .write {
                 eraseInk = !was
@@ -1569,6 +1658,7 @@ struct DomainWorkspace: View {
             ReleaseToolbarLayout {
                 tool("books.vertical", "Library", action: openLibrary)
                 HStack(spacing: 0) { inkingTool(labeled: false); nibTool }
+                highlighterTool
                 eraserTool
                 colorsTool
                 if guidesPinned { guidesButton(labeled: false) }
@@ -1596,6 +1686,7 @@ struct DomainWorkspace: View {
                 HStack(spacing: 0) {
                     inkingTool(labeled: showsPageArrows)
                     nibTool
+                    highlighterTool
                     eraserTool
                     colorsTool
                     if guidesPinned { guidesButton(labeled: false) }
@@ -1748,7 +1839,14 @@ struct DomainWorkspace: View {
             onLasso: { captureLasso($0) }, onLassoMove: { lassoTransform = $0 },
             onTap: { toggleEraser() }, onSqueeze: { squeeze(at: $0) }, onTransform: saveTransform,
             objectFocus: embedded ? nil : objectFocus, exitPageOnly: focus ? { focus = false } : nil,
-            pageMenu: focus ? { pageOnlyMenu = true } : nil, readingPosition: partner ? nil : readingPosition, changed: saveArtwork
+            pageMenu: focus ? { pageOnlyMenu = true } : nil, readingPosition: partner ? nil : readingPosition,
+            holdToPick: holdToPickColor && !partner,
+            onHoldPickedColor: { color in
+                guard model.document.id == documentID else { return }
+                inkColor = Color(uiColor: color)
+                rememberColor()
+            },
+            changed: saveArtwork
         ).id(entry.id)
     }
     var continuousCanvas:some View {
@@ -1818,11 +1916,36 @@ struct DomainWorkspace: View {
                           defaultFilename: exportName) { result in
                 // Release the exported bytes whether it was saved, canceled or failed.
                 export = ExportFile(data: Data())
-                if case .failure(let error) = result {
+                switch result {
+                case .success:
+                    showToast("Exported", symbol: "checkmark.circle.fill")
+                    Haptics.success()
+                case .failure(let error):
                     model.status = "Export was not saved. \(error.localizedDescription)"
                     statusAlert = true
                 }
             }
+    }
+
+    private func showToast(_ text: String, symbol: String) {
+        withAnimation(.snappy) { toast = WorkspaceToast(text: text, symbol: symbol) }
+        let shown = toast?.id
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            if toast?.id == shown { withAnimation(.easeOut) { toast = nil } }
+        }
+    }
+
+    private func toastView(_ item: WorkspaceToast) -> some View {
+        Label(item.text, systemImage: item.symbol)
+            .font(.subheadline.weight(.medium))
+            .padding(.horizontal, 14).padding(.vertical, 9)
+            .background(.regularMaterial, in: Capsule())
+            .overlay(Capsule().strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+            .padding(.top, 10)
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityAddTraits(.isStaticText)
     }
 
     private var workspaceLookupSheets: some View {
@@ -2074,8 +2197,12 @@ struct DomainWorkspace: View {
                 .overlay(alignment: .bottomLeading) {
                     if !welcomeSeen && !focus { AnyView(WelcomeCard { welcomeSeen = true }.padding(16)) }
                 }
+                .overlay(alignment: .top) {
+                    if let toast { AnyView(toastView(toast)) }
+                }
         }
         .background(AnyView(workspaceKeyboardShortcuts))
+        .onChange(of: page.id) { _, _ in endHighlighter() }
         .ignoresSafeArea(.container, edges: focus ? .all : [])
         // Fill the home-indicator inset with the desk color; content stays in the safe area.
         .background(Color(uiColor: ReleaseAppearance.desk).ignoresSafeArea())
@@ -3160,9 +3287,13 @@ struct DomainWorkspace: View {
             }
             Section {
                 Toggle("Two- and three-finger tap to undo and redo", isOn: $touchUndo)
+                Toggle("Touch and hold to pick a color", isOn: $holdToPickColor)
+                Toggle("Haptic feedback", isOn: $hapticsEnabled)
                 Button("Center the drawing sidebar") { sidebarPosition = 0.5 }
             } header: {
                 Text("Touch")
+            } footer: {
+                Text("Hold one finger still on the page to see the color under it in a loupe; lift to use it.")
             }
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)

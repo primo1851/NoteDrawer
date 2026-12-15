@@ -36,6 +36,8 @@ struct NotebookCanvas: UIViewRepresentable {
     var exitPageOnly: (() -> Void)? = nil
     var pageMenu: (() -> Void)? = nil
     var readingPosition: ReadingPositionBridge? = nil
+    var holdToPick = true
+    var onHoldPickedColor: ((UIColor) -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -52,6 +54,9 @@ struct NotebookCanvas: UIViewRepresentable {
             page, selected, fit, eraseInk, smudgeInk, liveSize, liveOpacity,
             liveColor, liveBrush, transforming, onTap, onSqueeze, onTransform, changed
         )
+        view.holdToPick = holdToPick
+        view.currentInk = liveColor
+        view.onHoldPickedColor = onHoldPickedColor
         view.configureInteractions(
             hover: hoverEnabled, shortcuts: tapShortcuts, picking: pickingColor,
             size: liveSize, transforming: transforming, undo: onUndo, redo: onRedo, pick: onPickColor

@@ -23,6 +23,9 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Go to notebook or page (⌘O, or More > Go to notebook or page): type a few letters of any notebook or page name and press Return; arrow keys move, Esc closes, and "Search inside notes" carries the words over to search.
 - Search: results are grouped by notebook with the current one first, matching words are highlighted, the result count is shown, and recent searches and what search looks in appear before you type.
 - Paper: every paper choice shows a page drawn to scale with a short use (Writing and notes, Journals and layouts…), and the chosen one is outlined and ticked. From template opens a New page sheet: Same as this page, the four papers with Narrow, Standard or Wide spacing, and your saved templates with their backgrounds. Page settings and Notebook setup use the same picker.
+- Hold to pick a colour: keep one finger still on the page and a loupe shows the colour underneath (top half) beside your current ink (bottom half); lift to use it. Settings > Drawing > Touch can turn it off.
+- Highlighter: the new marker beside the pen draws on its own translucent layer below your writing, so highlights never cover ink. Touch and hold it for yellow, green, blue, pink or orange; tap the pen to go back to writing.
+- Haptics: a light tap for finger undo and redo and for a new page, a click when the loupe or highlighter starts, and a confirmation when a colour is picked or an export is saved. An "Exported" notice appears at the top. Settings > Drawing > Touch can turn haptics off.
 - Welcome card and main buttons are easier to read, including in dark mode.
 - Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, go to, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".

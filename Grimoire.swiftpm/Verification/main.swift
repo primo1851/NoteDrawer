@@ -2436,3 +2436,31 @@ func quickSwitchTest() {
     print("PASS: quick switcher matches in order, ranks prefixes and recent notebooks, lists every page")
 }
 quickSwitchTest()
+
+func highlighterTest() {
+    var page = DomainPage()
+    page.layers = [DomainLayer(name: "Sketch", kind: .raster), .vectorInk()]
+    let ink = page.layers[1].id
+    let id = Highlighter.ensure(on: &page, below: ink)
+    // The highlighter sits directly below the ink, translucent and multiplied, with even width.
+    precondition(page.layers.map(\.name) == ["Sketch", "Highlighter", "Vector ink"])
+    let layer = page.layers[1]
+    precondition(layer.id == id && Highlighter.isHighlighter(layer))
+    precondition(layer.opacity < 1 && LayerBlend.resolve(layer.blendMode) == .multiply)
+    precondition(layer.vectorBrushProfile?.pressureEnabled == false)
+    precondition(WorkspaceToolMode.acceptsWriting(layer))
+    // Calling again reuses the same layer and shows it if it was hidden.
+    page.layers[1].visible = false
+    precondition(Highlighter.ensure(on: &page, below: ink) == id && page.layers.count == 3 && page.layers[1].visible)
+    // Without a named ink layer it goes below the first ink layer; with none, on top.
+    var other = DomainPage()
+    other.layers = [DomainLayer(name: "Photo", kind: .image), .vectorInk()]
+    Highlighter.ensure(on: &other, below: nil)
+    precondition(other.layers.map(\.name) == ["Photo", "Highlighter", "Vector ink"])
+    var empty = DomainPage()
+    empty.layers = [DomainLayer(name: "Photo", kind: .image)]
+    Highlighter.ensure(on: &empty, below: nil)
+    precondition(empty.layers.last?.name == "Highlighter")
+    print("PASS: highlighter layer sits below the ink, translucent and multiplied, and is reused")
+}
+highlighterTest()

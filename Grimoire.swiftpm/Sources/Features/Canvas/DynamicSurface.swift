@@ -175,6 +175,59 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private lazy var undoGesture=UITapGestureRecognizer(target:self,action:#selector(undoTapped))
     private lazy var redoGesture=UITapGestureRecognizer(target:self,action:#selector(redoTapped))
     private lazy var pickGesture=UITapGestureRecognizer(target:self,action:#selector(pickTapped(_:)))
+    // Touch and hold with one finger to pick up a colour, with a loupe (Procreate-style).
+    var holdToPick = true
+    var currentInk: UIColor = .black
+    var onHoldPickedColor: ((UIColor) -> Void)? = nil
+    private lazy var colorHold = UILongPressGestureRecognizer(target: self, action: #selector(colorHeld(_:)))
+    private let loupe = ColorLoupeView()
+    private var pickSnapshot: CGImage?
+    private var loupeColor: UIColor?
+    private func snapshotPaper() -> CGImage? {
+        guard paper.bounds.width > 0, paper.bounds.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let ringWasHidden = hoverRing.isHidden
+        hoverRing.isHidden = true
+        let image = UIGraphicsImageRenderer(bounds: paper.bounds, format: format).image { _ in
+            _ = paper.drawHierarchy(in: paper.bounds, afterScreenUpdates: false)
+        }
+        hoverRing.isHidden = ringWasHidden
+        return image.cgImage
+    }
+    @objc private func colorHeld(_ g: UILongPressGestureRecognizer) {
+        switch g.state {
+        case .began:
+            pickSnapshot = snapshotPaper()
+            loupeColor = nil
+            updateLoupe(g)
+            if loupeColor != nil { Haptics.selection() }
+        case .changed:
+            updateLoupe(g)
+        case .ended:
+            loupe.hide()
+            if let color = loupeColor {
+                onHoldPickedColor?(color)
+                Haptics.success()
+            }
+            pickSnapshot = nil
+            loupeColor = nil
+        default:
+            loupe.hide()
+            pickSnapshot = nil
+            loupeColor = nil
+        }
+    }
+    private func updateLoupe(_ g: UILongPressGestureRecognizer) {
+        let p = g.location(in: paper)
+        guard let image = pickSnapshot, paper.bounds.contains(p) else { loupe.hide(); loupeColor = nil; return }
+        let fraction = CGPoint(x: p.x / paper.bounds.width, y: p.y / paper.bounds.height)
+        guard let color = ColorSampler.color(in: image, at: fraction) else { return }
+        loupeColor = color
+        if loupe.superview !== self { addSubview(loupe) }
+        bringSubviewToFront(loupe)
+        loupe.show(sampled: color, current: currentInk, at: g.location(in: self), in: bounds)
+    }
     func configureInteractions(hover:Bool,shortcuts:Bool,picking:Bool,size:Double,transforming:Bool,undo:@escaping()->Void,redo:@escaping()->Void,pick:@escaping(CGPoint)->Void){
         hoverSize=CGFloat(size);undoAction=undo;redoAction=redo;pickAction=pick
         let enabled=hover && !transforming && !picking
@@ -184,10 +237,11 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if !enabled {hideCursor()}
         undoGesture.isEnabled=shortcuts && !transforming && !picking;redoGesture.isEnabled=undoGesture.isEnabled
         pickGesture.isEnabled=picking
+        colorHold.isEnabled = holdToPick && !picking && !transforming && onHoldPickedColor != nil
         if picking {for v in views.values{v.isUserInteractionEnabled=false}}
     }
-    @objc private func undoTapped(){undoAction()}
-    @objc private func redoTapped(){redoAction()}
+    @objc private func undoTapped(){undoAction();Haptics.tap()}
+    @objc private func redoTapped(){redoAction();Haptics.tap()}
     @objc private func pickTapped(_ recognizer:UITapGestureRecognizer){let p=recognizer.location(in:paper);guard paper.bounds.contains(p),paper.bounds.width>0,paper.bounds.height>0 else{return};pickAction(CGPoint(x:p.x/paper.bounds.width,y:p.y/paper.bounds.height))}
     private func hideCursor(){CATransaction.begin();CATransaction.setDisableActions(true);hoverRing.isHidden=true;CATransaction.commit()}
     private var showsNibDirection = true
@@ -445,6 +499,14 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         for (gesture,count) in [(undoGesture,2),(redoGesture,3)] {gesture.numberOfTouchesRequired=count;gesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)];gesture.cancelsTouchesInView=false;gesture.delegate=self;addGestureRecognizer(gesture)}
         undoGesture.require(toFail:redoGesture);undoGesture.require(toFail:g)
         pickGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue),NSNumber(value:UITouch.TouchType.pencil.rawValue)];pickGesture.isEnabled=false;addGestureRecognizer(pickGesture)
+        colorHold.numberOfTouchesRequired = 1
+        colorHold.minimumPressDuration = 0.45
+        colorHold.allowableMovement = 8
+        colorHold.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        colorHold.cancelsTouchesInView = false
+        colorHold.delegate = self
+        colorHold.isEnabled = false
+        addGestureRecognizer(colorHold)
         hoverGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];hoverGesture.cancelsTouchesInView=false;hoverGesture.delaysTouchesBegan=false;hoverGesture.delaysTouchesEnded=false;hoverGesture.delegate=self;addGestureRecognizer(hoverGesture)
         contactObserver.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];contactObserver.cancelsTouchesInView=false;contactObserver.delaysTouchesBegan=false;contactObserver.delaysTouchesEnded=false;contactObserver.delegate=self;contactObserver.contact={[weak self] point in self?.contactChanged(point)};addGestureRecognizer(contactObserver)
         hoverRing.strokeColor=UIColor.darkGray.cgColor;hoverRing.fillColor=nil;hoverRing.zPosition=11000;hoverRing.isHidden=true;paper.layer.addSublayer(hoverRing)
