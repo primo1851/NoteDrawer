@@ -3708,3 +3708,39 @@ func notebookBookTest() throws {
     print("PASS: a PDF notebook maps its PDF pages to the pages of its reflowed book")
 }
 try notebookBookTest()
+
+func templateFieldTypesTest() throws {
+    precondition(TemplateField.choices(from: " Tarot, Runes\nrunes\n\n Pendulum ") == ["Tarot", "Runes", "Pendulum"])
+    precondition(TemplateField(kind: .choice, choices: []).valid == false)
+    precondition(TemplateField(kind: .choice, choices: [" Tarot"]).valid == false)
+    precondition(TemplateField(kind: .longText).valid)
+    var page = DomainPage()
+    var box = DomainLayer(name: "Heading", kind: .text, payload: Data("# {{Question}} · {{Method}} · {{date}}\n{{Reading}}".utf8))
+    box.textBox = TextBoxStyle(x: 40, y: 40, width: 400, size: 18, face: .serif)
+    page.layers = [box]
+    let types: [String: TemplateField] = [
+        "method": TemplateField(kind: .choice, choices: ["Tarot", "Runes"]),
+        "Reading": TemplateField(kind: .longText, choices: ["dropped"]),
+        "Question": TemplateField(kind: .text),
+        "Gone": TemplateField(kind: .longText),
+    ]
+    let template = PageTemplate(name: "Divination", collection: "Grimoire", from: page, fieldTypes: types)
+    // Kept under the field's own spelling; plain text, unknown fields and stray choices are dropped.
+    precondition(template.fieldTypes == ["Method": TemplateField(kind: .choice, choices: ["Tarot", "Runes"]),
+                                         "Reading": TemplateField(kind: .longText)], "\(String(describing: template.fieldTypes))")
+    precondition(template.field("METHOD").kind == .choice && template.field("Question").kind == .text && template.valid)
+    let data = try JSONEncoder().encode(template)
+    precondition(try JSONDecoder().decode(PageTemplate.self, from: data) == template)
+    // Templates saved before field types decode as all text.
+    var legacy = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+    legacy.removeValue(forKey: "fieldTypes")
+    let old = try JSONDecoder().decode(PageTemplate.self, from: JSONSerialization.data(withJSONObject: legacy))
+    precondition(old.fieldTypes == nil && old.field("Method").kind == .text)
+    let made = template.instantiate(context: TemplateContext(date: Date(), dateText: "1 May", timeText: "", weekdayText: "", pageNumber: 1, notebook: ""),
+                                    values: ["Method": "Runes", "Reading": "Line one\nLine two"])
+    precondition(made.properties?["Method"] == "Runes" && made.properties?["Reading"] == "Line one\nLine two")
+    precondition(StarterTemplates.all.allSatisfy(\.valid))
+    precondition(StarterTemplates.all.contains { $0.field("Method").choices?.contains("Tarot") == true })
+    print("PASS: template fields can be a line, a longer text or a choice")
+}
+try templateFieldTypesTest()

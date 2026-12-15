@@ -140,8 +140,7 @@ enum TemplateClock {
         Form {
             Section {
                 ForEach(template.fields, id: \.self) { field in
-                    TextField(field, text: Binding(get: { values[field] ?? "" }, set: { values[field] = $0 }), axis: .vertical)
-                        .accessibilityLabel(field)
+                    fieldInput(field, template.field(field))
                 }
             } header: {
                 Text(template.name)
@@ -149,6 +148,24 @@ enum TemplateClock {
                 Text("Filled in automatically: date \(context.dateText), \(context.weekdayText), \(MoonPhase.name(at: context.date).lowercased()), page \(context.pageNumber). Values from the page before are offered again; each is saved on the new page and can be searched.")
             }
         }.navigationTitle("New page")
+    }
+
+    @ViewBuilder private func fieldInput(_ name: String, _ type: TemplateField) -> some View {
+        let binding = Binding(get: { values[name] ?? "" }, set: { values[name] = $0 })
+        switch type.kind {
+        case .text:
+            TextField(name, text: binding, axis: .vertical).accessibilityLabel(name)
+        case .longText:
+            VStack(alignment: .leading, spacing: 4) {
+                Text(name).font(.caption).foregroundStyle(.secondary)
+                TextField(name, text: binding, axis: .vertical).lineLimit(4...12).accessibilityLabel(name)
+            }
+        case .choice:
+            Picker(name, selection: binding) {
+                Text("None").tag("")
+                ForEach(TemplateFieldChoices.list(type, keeping: values[name]), id: \.self) { Text($0).tag($0) }
+            }
+        }
     }
 
     private func reload() { templates = library.load() }
@@ -159,6 +176,15 @@ enum TemplateClock {
         t.collection = newCollection.trimmingCharacters(in: .whitespacesAndNewlines)
         do { try library.save(t); reload() } catch { message = "Give the template a name and a collection." }
         renaming = nil
+    }
+}
+
+enum TemplateFieldChoices {
+    /// A choice field's choices, with a value already on the page kept even if no longer listed.
+    static func list(_ type: TemplateField, keeping current: String?) -> [String] {
+        var list = type.choices ?? []
+        if let current, !current.isEmpty, !list.contains(current) { list.append(current) }
+        return list
     }
 }
 
@@ -205,6 +231,8 @@ struct TemplateThumbnail: View {
     @State private var replacing: UUID?
     @State private var message = ""
     @State private var existing: [PageTemplate] = []
+    @State private var kinds: [String: TemplateField.Kind] = [:]
+    @State private var choiceText: [String: String] = [:]
 
     private var collections: [String] {
         var all = StarterTemplates.collections
@@ -226,7 +254,25 @@ struct TemplateThumbnail: View {
                 }
                 let fields = PageTemplate(name: "Template", collection: "Template", from: PageTemplate.restoringFields(in: page, from: existing.first { $0.id == page.templateID })).fields
                 if !fields.isEmpty {
-                    Section("Fields") { Text(fields.joined(separator: ", ")) }
+                    Section {
+                        ForEach(fields, id: \.self) { field in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Picker(field, selection: Binding(get: { kinds[field] ?? .text }, set: { kinds[field] = $0 })) {
+                                    Text("Line").tag(TemplateField.Kind.text)
+                                    Text("Long text").tag(TemplateField.Kind.longText)
+                                    Text("Choice").tag(TemplateField.Kind.choice)
+                                }
+                                if kinds[field] == .choice {
+                                    TextField("Choices, separated by commas", text: Binding(get: { choiceText[field] ?? "" }, set: { choiceText[field] = $0 }), axis: .vertical)
+                                        .font(.callout)
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Fields")
+                    } footer: {
+                        Text("A line or a long text is typed each time; a choice is picked from its list, such as Tarot, Runes or Pendulum.")
+                    }
                 }
                 if let source = existing.first(where: { $0.id == page.templateID }) {
                     Section {
@@ -249,8 +295,12 @@ struct TemplateThumbnail: View {
         .onAppear {
             existing = library.load()
             name = page.name
-            if let source = existing.first(where: { $0.id == page.templateID }) {
-                name = source.name; collection = source.collection; replacing = source.id
+            if let source = existing.first(where: { $0.id == page.templateID }) ?? StarterTemplates.all.first(where: { $0.id == page.templateID }) {
+                if existing.contains(where: { $0.id == source.id }) { name = source.name; collection = source.collection; replacing = source.id }
+                for field in source.fields where source.field(field).kind != .text {
+                    kinds[field] = source.field(field).kind
+                    choiceText[field] = (source.field(field).choices ?? []).joined(separator: ", ")
+                }
             }
         }
     }
@@ -258,8 +308,18 @@ struct TemplateThumbnail: View {
     private func save() {
         // A page made from a template shows filled-in text; put the fields back.
         let source = PageTemplate.restoringFields(in: page, from: existing.first { $0.id == page.templateID })
+        var types: [String: TemplateField] = [:]
+        for (field, kind) in kinds where kind != .text {
+            if kind == .choice {
+                let choices = TemplateField.choices(from: choiceText[field] ?? "")
+                if !choices.isEmpty { types[field] = TemplateField(kind: .choice, choices: choices) }
+            } else {
+                types[field] = TemplateField(kind: kind)
+            }
+        }
         let template = PageTemplate(id: replacing ?? UUID(), name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    collection: collection.trimmingCharacters(in: .whitespacesAndNewlines), from: source, created: Date())
+                                    collection: collection.trimmingCharacters(in: .whitespacesAndNewlines), from: source, created: Date(),
+                                    fieldTypes: types)
         do { try library.save(template); saved(template, replacing != nil); dismiss() }
         catch { message = "The template could not be saved. Give it a name and a collection; a page over 40 MB or a PDF page cannot be a template." }
     }

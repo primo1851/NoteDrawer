@@ -15,7 +15,12 @@ extension DomainWorkspace {
               let template = pageCardTemplates.first(where: { $0.id == id }) ?? StarterTemplates.all.first(where: { $0.id == id })
         else { return nil }
         return PageCardTemplate(name: template.name, collection: template.collection,
-                                fields: template.fields, pagesMade: pagesMade(from: template))
+                                fields: template.fields,
+                                choices: Dictionary(uniqueKeysWithValues: template.fields.compactMap { field in
+                                    template.field(field).choices.map { (field, $0) }
+                                }),
+                                longFields: Set(template.fields.filter { template.field($0).kind == .longText }),
+                                pagesMade: pagesMade(from: template))
     }
 
     var pageCardBacklinks: [KnowledgePage] {

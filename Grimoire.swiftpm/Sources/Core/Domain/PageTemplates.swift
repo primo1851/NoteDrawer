@@ -98,6 +98,33 @@ enum TemplatePlaceholders {
     }
 }
 
+/// How a template asks for a field (E8): a line of text, a longer text, or one of a few choices.
+struct TemplateField: Codable, Equatable {
+    enum Kind: String, Codable, CaseIterable { case text, longText, choice }
+    static let maxChoices = 30
+    static let maxChoiceLength = 80
+    var kind: Kind = .text
+    var choices: [String]? = nil
+
+    var valid: Bool {
+        let list = choices ?? []
+        return list.count <= Self.maxChoices && (kind != .choice || !list.isEmpty)
+            && list.allSatisfy { !$0.isEmpty && $0.count <= Self.maxChoiceLength && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// Choices typed one per line or separated by commas, trimmed, without repeats.
+    static func choices(from text: String) -> [String] {
+        var out: [String] = []
+        for part in text.split(whereSeparator: { $0 == "\n" || $0 == "," }) {
+            let choice = String(part.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxChoiceLength))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !choice.isEmpty, !out.contains(where: { $0.caseInsensitiveCompare(choice) == .orderedSame }) { out.append(choice) }
+            if out.count == maxChoices { break }
+        }
+        return out
+    }
+}
+
 struct PageTemplate: Codable, Equatable, Identifiable {
     static let maxBytes = 40_000_000
     var version = 1
@@ -107,10 +134,13 @@ struct PageTemplate: Codable, Equatable, Identifiable {
     var collection: String
     var page: DomainPage
     var created: Date? = nil
+    /// How fields are asked for, by field name; a field not listed is a line of text.
+    var fieldTypes: [String: TemplateField]? = nil
 
     /// A template from a page: links, bookmarks, its section, PDF and reference image are left
     /// behind; fields keep their placeholders.
-    init(id: UUID = UUID(), name: String, collection: String, from source: DomainPage, created: Date? = nil) {
+    init(id: UUID = UUID(), name: String, collection: String, from source: DomainPage, created: Date? = nil,
+         fieldTypes: [String: TemplateField]? = nil) {
         self.id = id
         self.name = name
         self.collection = collection
@@ -129,6 +159,24 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         page.templateID = nil
         page.templateParts = nil
         self.page = page
+        self.fieldTypes = keptFieldTypes(fieldTypes)
+    }
+
+    /// The field types that still belong to a field of the template, plain text ones dropped.
+    func keptFieldTypes(_ types: [String: TemplateField]?) -> [String: TemplateField]? {
+        guard let types else { return nil }
+        var out: [String: TemplateField] = [:]
+        for name in fields {
+            guard let type = types.first(where: { $0.key.caseInsensitiveCompare(name) == .orderedSame })?.value,
+                  type.kind != .text, type.valid else { continue }
+            out[name] = type.kind == .choice ? type : TemplateField(kind: type.kind)
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// How a field is asked for.
+    func field(_ name: String) -> TemplateField {
+        fieldTypes?.first { $0.key.caseInsensitiveCompare(name) == .orderedSame }?.value ?? TemplateField()
     }
 
     var valid: Bool {
@@ -136,6 +184,8 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         return version == 1 && !trimmed.isEmpty && name.count <= 80 && !collection.trimmingCharacters(in: .whitespaces).isEmpty
             && collection.count <= 40 && page.pdfBackground == nil && page.paperAsset == nil
             && page.width.isFinite && page.height.isFinite && page.width > 0 && page.height > 0
+            && (fieldTypes ?? [:]).count <= PageProperties.maxCount
+            && (fieldTypes ?? [:]).allSatisfy { TemplatePlaceholders.validName($0.key) && $0.value.valid }
     }
 
     /// Every text the template fills in: page name, text layers and sticky notes.
@@ -382,11 +432,12 @@ enum StarterTemplates {
         return p
     }
 
-    private static func make(_ name: String, _ collection: String, _ page: DomainPage, _ seed: Int) -> PageTemplate {
+    private static func make(_ name: String, _ collection: String, _ page: DomainPage, _ seed: Int,
+                             fields: [String: TemplateField]? = nil) -> PageTemplate {
         // Stable identities, so adding the starters twice replaces them instead of doubling up.
         let digits = String(seed)
         let id = UUID(uuidString: "5EED0000-0000-4000-8000-" + String(repeating: "0", count: max(0, 12 - digits.count)) + digits) ?? UUID()
-        return PageTemplate(id: id, name: name, collection: collection, from: page)
+        return PageTemplate(id: id, name: name, collection: collection, from: page, fieldTypes: fields)
     }
 
     static var all: [PageTemplate] {
@@ -431,13 +482,13 @@ enum StarterTemplates {
                 ("**Element:** \n**Planet:** \n**Uses:** ", 130, 14),
                 ("## Notes", 260, 16),
                 ("## Used in", 620, 16),
-            ]), 7),
+            ]), 7, fields: ["Kind": TemplateField(kind: .choice, choices: ["Herb", "Crystal", "Oil", "Incense", "Colour", "Deity", "Planet", "Element"])]),
             make("Divination", "Grimoire", page("{{Question}} · {{date}}", paper: "Dotted", [
                 ("# {{Question}}\n{{date}} · {{moon}} · {{Method}}", 48, 20),
                 ("## Spread", 130, 16),
                 ("## Reading", 470, 16),
                 ("## What happened", 700, 16),
-            ]), 8),
+            ]), 8, fields: ["Method": TemplateField(kind: .choice, choices: ["Tarot", "Oracle cards", "Runes", "Pendulum", "Scrying", "Tea leaves"])]),
             make("Moon journal", "Grimoire", page("{{moon}} · {{date}}", paper: "Dotted", [
                 ("# {{moon}}\n{{weekday}}, {{date}}", 48, 22),
                 ("## Intentions", 130, 16),

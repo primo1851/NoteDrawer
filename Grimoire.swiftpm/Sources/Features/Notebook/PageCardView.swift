@@ -5,6 +5,10 @@ struct PageCardTemplate: Equatable {
     var name: String
     var collection: String
     var fields: [String]
+    /// The choices of fields picked from a list.
+    var choices: [String: [String]] = [:]
+    /// Fields that take a longer text.
+    var longFields: Set<String> = []
     /// Pages of this notebook made from it, the current one included.
     var pagesMade: Int
 }
@@ -146,11 +150,30 @@ struct PageCardTemplate: Equatable {
                 ForEach(fieldKeys, id: \.self) { key in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(key).font(.caption).foregroundStyle(.secondary)
+                        if let choices = template?.choices[key] {
+                            Menu {
+                                Button("None") { values[key] = ""; save(pageID: page.id) }
+                                ForEach(TemplateFieldChoices.list(TemplateField(kind: .choice, choices: choices), keeping: values[key]), id: \.self) { choice in
+                                    Button(choice) { values[key] = choice; save(pageID: page.id) }
+                                }
+                            } label: {
+                                HStack {
+                                    Text((values[key] ?? "").isEmpty ? "Choose" : values[key] ?? "")
+                                        .foregroundStyle((values[key] ?? "").isEmpty ? Color.secondary : Color.primary)
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                                }
+                                .padding(.horizontal, 10).padding(.vertical, 7)
+                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                            }
+                            .accessibilityLabel(key)
+                        } else {
                         TextField(key, text: Binding(get: { values[key] ?? "" }, set: { values[key] = $0 }), axis: .vertical)
-                            .lineLimit(1...6)
+                            .lineLimit(template?.longFields.contains(key) == true ? 3...12 : 1...6)
                             .focused($focused, equals: "field." + key)
                             .padding(.horizontal, 10).padding(.vertical, 7)
                             .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                        }
                     }
                 }
                 HStack {
