@@ -404,33 +404,55 @@ struct BrushLibraryView: View {
         .padding(.horizontal, 12)
     }
 
-    private func collectionButton(_ title: String, symbol: String, active: Bool,
+    private func collectionButton(_ title: String, symbol: String, active: Bool, count: Int? = nil,
                                   action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(title, systemImage: symbol).font(.subheadline).lineLimit(3)
-                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                .padding(.horizontal, 6).contentShape(Rectangle())
-                .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            HStack(spacing: 8) {
+                Image(systemName: symbol)
+                    .foregroundStyle(active ? ReleaseAppearance.accent : Color.secondary)
+                    .frame(width: 22)
+                    .accessibilityHidden(true)
+                Text(title).font(.subheadline).lineLimit(3)
+                Spacer(minLength: 4)
+                if let count {
+                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .padding(.horizontal, 8).contentShape(Rectangle())
+            .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private func sidebarHeading(_ title: String) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            .textCase(.uppercase)
+            .padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 2)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var collectionSidebar: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                sidebarHeading("Library")
                 collectionButton("All", symbol: "square.grid.2x2", active: collectionTitle == "All") { showFilter("All") }
-                collectionButton("Favorites", symbol: "star", active: collectionTitle == "Favorites") { showFilter("Favorites") }
-                collectionButton("Recent", symbol: "clock", active: collectionTitle == "Recent") { showFilter("Recent") }
-                Divider()
-                collectionButton("Grimoire", symbol: "paintbrush", active: nativeOnly, action: showNativeBrushes)
+                collectionButton("Favorites", symbol: "star", active: collectionTitle == "Favorites",
+                                 count: favorites.count) { showFilter("Favorites") }
+                collectionButton("Recent", symbol: "clock", active: collectionTitle == "Recent",
+                                 count: recents.count) { showFilter("Recent") }
+                sidebarHeading("Collections")
+                collectionButton("Grimoire", symbol: "paintbrush", active: nativeOnly,
+                                 count: saved.count, action: showNativeBrushes)
                 ForEach(archives, id: \.self) { url in
                     collectionButton(collectionName(url), symbol: "folder",
                                      active: !nativeOnly && collectionOnly && openedArchive == url.lastPathComponent) {
                         showCollection(url)
                     }.disabled(busy)
                 }
+                Divider().padding(.vertical, 6)
                 collectionButton("New brush", symbol: "plus", active: false, action: createBrush)
             }.padding(8)
-        }.frame(width: 174)
+        }.frame(width: 184).background(ReleaseAppearance.shelf)
     }
 
     private var vectorPenMatches: Bool {
@@ -482,19 +504,23 @@ struct BrushLibraryView: View {
                 if !searchTerm.isEmpty {
                     ContentUnavailableView {
                         Label("No matching brushes", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Try another name, or look in All brushes.")
                     } actions: {
                         Button("Clear search") { search = "" }
                     }
                 } else {
-                    ContentUnavailableView("No brushes here", systemImage: "paintbrush")
+                    ContentUnavailableView {
+                        Label("No brushes here", systemImage: "paintbrush")
+                    } description: {
+                        Text(emptyCollectionHint)
+                    } actions: {
+                        Button("Import brushes") { importing = true }.grimoirePrimaryButton()
+                    }
                 }
             }
             if vectorPenMatches, let onVectorInk {
-                Button(action: onVectorInk) {
-                    Label("Vector pen", systemImage: "pencil.line")
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityAddTraits(activeKey == "vector:pen" ? .isSelected : [])
-                    .listRowBackground(activeKey == "vector:pen" ? ReleaseAppearance.selection : Color.clear)
+                vectorPenRow(onVectorInk)
             }
             if !native.isEmpty || nativeOnly {
                 Section("Grimoire · \(native.count) of \(saved.count)") {
@@ -537,6 +563,45 @@ struct BrushLibraryView: View {
             .background(ReleaseAppearance.panel)
     }
 
+    private var emptyCollectionHint: String {
+        if filter == "Favorites" { return "Tap the star on a brush to keep it here." }
+        if filter == "Recent" { return "Brushes you use appear here." }
+        return "Import a .brush, .brushset, .kpp or .bundle from Files."
+    }
+
+    private func vectorPenRow(_ action: @escaping () -> Void) -> some View {
+        let isSelected = activeKey == "vector:pen"
+        return Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: "pencil.line").foregroundStyle(ReleaseAppearance.accent)
+                    .frame(width: 28).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Vector pen").font(.subheadline.weight(.medium))
+                    Text("Editable strokes").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                if isSelected {
+                    Image(systemName: "checkmark").foregroundStyle(ReleaseAppearance.accent)
+                        .accessibilityHidden(true)
+                }
+            }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .padding(8)
+        .background(isSelected ? ReleaseAppearance.selection : ReleaseAppearance.panel,
+                    in: RoundedRectangle(cornerRadius: 10))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10)
+                .strokeBorder(isSelected ? ReleaseAppearance.accent : ReleaseAppearance.border,
+                              lineWidth: isSelected ? 2 : 1)
+                .allowsHitTesting(false)
+        }
+        .listRowInsets(EdgeInsets(top: 3, leading: 8, bottom: 3, trailing: 8))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+    }
+
     private var browser: some View {
         VStack(spacing: 4) {
             HStack(spacing: 4) {
@@ -549,8 +614,16 @@ struct BrushLibraryView: View {
                     .grimoireTip("Close brush library")
             }.padding(.leading, 12)
             if let currentName = activeBrushName ?? activeKey.flatMap({ knownNames[$0] }) {
-                Label(currentName, systemImage: "checkmark.circle").font(.subheadline).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 12)
+                HStack(spacing: 8) {
+                    Image(systemName: "paintbrush.pointed.fill").foregroundStyle(ReleaseAppearance.accent)
+                    Text("Using").foregroundStyle(.secondary)
+                    Text(currentName).fontWeight(.medium).lineLimit(1)
+                    Spacer(minLength: 0)
+                }.font(.subheadline)
+                    .padding(.horizontal, 10).frame(minHeight: 36)
+                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityElement(children: .ignore)
+                    .padding(.horizontal, 12)
                     .accessibilityLabel("Selected brush").accessibilityValue(currentName)
             }
             HStack(spacing: 8) {
@@ -584,7 +657,7 @@ struct BrushLibraryView: View {
     var body: some View {
         Group {
             if selected == nil {
-                browser
+                browser.tint(ReleaseAppearance.accent)
             } else {
                 // Studio owns its navigation while the collection browser stays in the floating panel.
                 NavigationStack {

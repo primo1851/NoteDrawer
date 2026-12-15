@@ -17,6 +17,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Settings: Drawing is split into Apple Pencil, Stroke, Touch, Display and Testing, with short explanations.
 - Library sidebar: each filter shows how many notebooks it holds, and Folders explains how to start one.
 - Library toolbar: one View menu for covers or list and sort order; New notebook is the filled button; Continue writing shows the notebook and its page count; an empty Library explains what to do.
+- Brush Library: the sidebar is grouped into Library and Collections with counts, the brush in use is shown above the list, the Vector pen matches the other brushes, and empty collections say how to fill them.
 - Welcome card and main buttons are easier to read, including in dark mode.
 - Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".
