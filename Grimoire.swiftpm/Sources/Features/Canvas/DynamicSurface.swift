@@ -14,6 +14,9 @@ struct CanvasObjectFocus: Equatable {
 private final class PencilContactObserver: UIGestureRecognizer {
     var contact: ((CGPoint?) -> Void)?
     var ended: ((CGPoint) -> Void)?
+    /// Speed in points per second and pressure 0...1, while the Pencil moves on the glass.
+    var motion: ((Double, Double) -> Void)?
+    private var lastMotion: (point: CGPoint, time: TimeInterval)?
     private(set) var pencil: UITouch?
     override func canPrevent(_ preventedGestureRecognizer: UIGestureRecognizer) -> Bool { false }
     override func canBePrevented(by preventingGestureRecognizer: UIGestureRecognizer) -> Bool { false }
@@ -24,6 +27,14 @@ private final class PencilContactObserver: UIGestureRecognizer {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
         guard let t = pencil, touches.contains(t), let view else { return }
         contact?(t.preciseLocation(in: view))
+        if let motion {
+            let point = t.preciseLocation(in: view)
+            if let last = lastMotion, t.timestamp > last.time {
+                let speed = Double(hypot(point.x - last.point.x, point.y - last.point.y)) / (t.timestamp - last.time)
+                motion(speed, t.maximumPossibleForce > 0 ? Double(t.force / t.maximumPossibleForce) : 0.5)
+            }
+            lastMotion = (point, t.timestamp)
+        }
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
         if let t = pencil, touches.contains(t), let view { ended?(t.preciseLocation(in: view)) }
@@ -32,9 +43,9 @@ private final class PencilContactObserver: UIGestureRecognizer {
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { finish(touches) }
     private func finish(_ touches: Set<UITouch>) {
         guard let t = pencil, touches.contains(t) else { return }
-        pencil = nil; contact?(nil); state = .failed
+        pencil = nil; lastMotion = nil; contact?(nil); state = .failed
     }
-    override func reset() { super.reset(); if pencil != nil { pencil = nil; contact?(nil) } }
+    override func reset() { super.reset(); lastMotion = nil; if pencil != nil { pencil = nil; contact?(nil) } }
 }
 struct ReadingPosition {
     let pageID: UUID
@@ -186,7 +197,16 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     var neighborPages: (previous: DomainPage?, next: DomainPage?) = (nil, nil)
     var onTurnPage: ((Int) -> Void)?
     var onRibbon: ((RibbonView.Action) -> Void)?
-    private enum FingerMode { case none, curl, move, flick }
+    var onAttachment: ((AttachmentAction) -> Void)?
+    private let attachmentsView = PageAttachmentsView(frame: .zero)
+    /// Every page of the notebook, for riffling along the edge; empty turns riffling off.
+    var riffleList: [DomainPage] = []
+    var onRiffle: ((Int) -> Void)?
+    private var riffleOverlay: RiffleOverlay?
+    private var riffleIndex: Int?
+    private var riffleRender = 0
+    private let stackEdges = PageStackEdges()
+    private enum FingerMode { case none, curl, move, flick, riffle }
     private var fingerMode = FingerMode.none
     private let ribbon = RibbonView(frame: .zero)
     private var lastPencilActivity: TimeInterval = -.infinity
@@ -300,6 +320,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         CATransaction.commit()
     }
     private func contactChanged(_ point:CGPoint?){
+        if point == nil { WritingSound.shared.lifted() }
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         pencilContact=point != nil
         if point != nil {latestHover=nil}
@@ -400,7 +421,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             guard let self,self.effectsPage==p,!self.pencilContact,!self.effectsSuspended,!self.movingLayer else{return}
             if self.liveCompositor?.alpha == 1 {self.effectsPreview.isHidden=true;self.effectsWarning.isHidden=true;return}
             let interval = RenderingDiagnostics.signposter.beginInterval("Settled composition")
-            let image=LayerEffectRendering.preview(p,maxDimension:dimension)
+            // Notes and clips are live views above the page, so the settled picture leaves them out.
+            let image=LayerEffectRendering.preview(p.withoutAttachments,maxDimension:dimension)
             RenderingDiagnostics.signposter.endInterval("Settled composition", interval)
             guard !Task.isCancelled else{return}
             self.effectsRenderedPage=p;self.effectsDimension=dimension;self.effectsPreview.image=image;self.effectsPreview.isHidden=image==nil;self.effectsWarning.isHidden=image != nil
@@ -506,8 +528,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
     override init(frame: CGRect) {
         super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
-        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
-        addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(ribbon); ribbon.isHidden = true
+        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
+        addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(attachmentsView); paper.decorations.addSubview(ribbon); ribbon.isHidden = true
         fingerPan.minimumNumberOfTouches = 1; fingerPan.maximumNumberOfTouches = 1
         fingerPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
         fingerPan.cancelsTouchesInView = false; fingerPan.delegate = self; addGestureRecognizer(fingerPan)
@@ -543,7 +565,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         colorHold.isEnabled = false
         addGestureRecognizer(colorHold)
         hoverGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];hoverGesture.cancelsTouchesInView=false;hoverGesture.delaysTouchesBegan=false;hoverGesture.delaysTouchesEnded=false;hoverGesture.delegate=self;addGestureRecognizer(hoverGesture)
-        contactObserver.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];contactObserver.cancelsTouchesInView=false;contactObserver.delaysTouchesBegan=false;contactObserver.delaysTouchesEnded=false;contactObserver.delegate=self;contactObserver.contact={[weak self] point in self?.contactChanged(point)};addGestureRecognizer(contactObserver)
+        contactObserver.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.pencil.rawValue)];contactObserver.cancelsTouchesInView=false;contactObserver.delaysTouchesBegan=false;contactObserver.delaysTouchesEnded=false;contactObserver.delegate=self;contactObserver.contact={[weak self] point in self?.contactChanged(point)};contactObserver.motion={ speed, pressure in WritingSound.shared.writing(speed: speed, pressure: pressure) };addGestureRecognizer(contactObserver)
         hoverRing.strokeColor=UIColor.darkGray.cgColor;hoverRing.fillColor=nil;hoverRing.zPosition=11000;hoverRing.isHidden=true;paper.layer.addSublayer(hoverRing)
         let pencil=UIPencilInteraction();pencil.delegate=self;addInteraction(pencil)
         moveGesture.minimumNumberOfTouches=1;moveGesture.maximumNumberOfTouches=1;moveGesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue),NSNumber(value:UITouch.TouchType.pencil.rawValue)];moveGesture.isEnabled=false;addGestureRecognizer(moveGesture)
@@ -740,6 +762,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     // MARK: Notebook feel: resting the hand, moving and turning pages with a finger, the ribbon.
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        // Notes and clips handle their own touches; the page's taps and pans leave them alone.
+        if let view = touch.view, view !== attachmentsView, view.isDescendant(of: attachmentsView) { return false }
         guard palmGuard, touch.type == .direct else { return true }
         // A resting palm is a large contact, and fingers never act while Apple Pencil writes.
         if touch.majorRadius > 38 || pencilContact { return false }
@@ -754,6 +778,22 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         ribbon.isHidden = false
         ribbon.onAction = onRibbon
         ribbon.place(placement, pageWidth: paper.bounds.width, pageHeight: paper.bounds.height, animated: !wasHidden)
+    }
+
+    /// The sheets before and after this one, drawn as edges beside the page; nil hides them.
+    func setPageStack(_ stack: (before: Int, after: Int)?) {
+        guard let stack, !embedded, paper.bounds.width > 0 else { stackEdges.hide(); return }
+        stackEdges.show(before: stack.before, after: stack.after, in: paper.bounds.size,
+                        paper: PaperTexture.base(shownFinish ?? .smooth))
+    }
+
+    /// Sticky notes and clipped photos lying on this page; nil hides them.
+    func setAttachments(_ items: [PageAttachment]?) {
+        guard let items, paper.bounds.width > 0 else { attachmentsView.isHidden = true; attachmentsView.show([]); return }
+        attachmentsView.isHidden = false
+        attachmentsView.frame = paper.decorations.bounds
+        attachmentsView.onAction = { [weak self] action in self?.onAttachment?(action) }
+        attachmentsView.show(items)
     }
 
     /// Draws the pages either side ahead of time, so a page turn shows them at once.
@@ -801,10 +841,14 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         case .began:
             fingerMode = .none
             let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
-            let onRibbon = !ribbon.isHidden && ribbon.point(inside: ribbon.convert(start, from: self), with: nil)
+            let onRibbon = (!ribbon.isHidden && ribbon.point(inside: ribbon.convert(start, from: self), with: nil))
+                || (!attachmentsView.isHidden && attachmentsView.contains(attachmentsView.convert(start, from: self)))
             guard fingerMovesPage, !embedded, writingWindow == nil, previous == nil, curlLink == nil, curl == nil, !onRibbon,
                   !moveGesture.isEnabled, !pickGesture.isEnabled, !lassoGesture.isEnabled else { return }
-            if let corner = curlCorner(at: start) {
+            if riffleStarts(at: start, moving: translation) {
+                fingerMode = .riffle
+                updateRiffle(at: location)
+            } else if let corner = curlCorner(at: start) {
                 beginCurl(corner, grab: start)
                 fingerMode = .curl
                 updateCurl(to: location)
@@ -818,11 +862,13 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             if previous != nil {
                 // A second finger arrived: pinching takes over.
                 if fingerMode == .curl { animateCurl(complete: false) }
+                if fingerMode == .riffle { endRiffle(open: false) }
                 fingerMode = .none
                 return
             }
             switch fingerMode {
             case .curl: updateCurl(to: location)
+            case .riffle: updateRiffle(at: location)
             case .move:
                 guard let origin = panOrigin else { return }
                 fittedLine = nil
@@ -834,6 +880,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             let velocity = g.velocity(in: self)
             switch fingerMode {
             case .curl: releaseCurl(velocity: velocity)
+            case .riffle: endRiffle(open: true)
             case .move: refreshPreviewResolution(); viewportDidSettle()
             case .flick:
                 if abs(velocity.x) > 700, abs(velocity.x) > abs(velocity.y) * 2, abs(translation.x) > 30 {
@@ -844,6 +891,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             fingerMode = .none
         case .cancelled, .failed:
             if fingerMode == .curl { animateCurl(complete: false) }
+            if fingerMode == .riffle { endRiffle(open: false) }
             fingerMode = .none
         default: break
         }
@@ -924,7 +972,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         curlLink = nil
         if curlCompletes {
             Haptics.tap()
-            onTurnPage?(curlDirection)
+            WritingSound.shared.pageTurn(); onTurnPage?(curlDirection)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in self?.removeCurl(fade: true) }
         } else {
             removeCurl(fade: false)
@@ -939,12 +987,70 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         UIView.animate(withDuration: 0.15, animations: { view.alpha = 0 }, completion: { _ in view.removeFromSuperview() })
     }
 
+    // MARK: Riffling through the pages along the edge
+
+    /// A mostly vertical slide that starts on the page's outer edge thumbs through the notebook.
+    private func riffleStarts(at start: CGPoint, moving translation: CGPoint) -> Bool {
+        guard riffleList.count > 2, abs(angle) < 0.01, abs(translation.y) > abs(translation.x) * 1.5 else { return false }
+        let frame = paper.frame
+        guard frame.maxX <= bounds.maxX + 2, frame.height > 120 else { return false }
+        return start.x >= frame.maxX - 36 && start.x <= frame.maxX + 40 && start.y >= frame.minY && start.y <= frame.maxY
+    }
+
+    private func updateRiffle(at location: CGPoint) {
+        let frame = paper.frame
+        let fraction = min(1, max(0, (location.y - frame.minY) / max(1, frame.height)))
+        let index = Riffle.index(at: Double(fraction), count: riffleList.count)
+        let overlay: RiffleOverlay
+        if let existing = riffleOverlay {
+            overlay = existing
+        } else {
+            overlay = RiffleOverlay(frame: bounds)
+            overlay.alpha = 0
+            addSubview(overlay)
+            riffleOverlay = overlay
+            hideCursor()
+            UIView.animate(withDuration: 0.15) { overlay.alpha = 1 }
+        }
+        overlay.frame = bounds
+        guard riffleList.indices.contains(index) else { return }
+        if index != riffleIndex {
+            if riffleIndex != nil { Haptics.selection() }
+            riffleIndex = index
+        }
+        let page = riffleList[index]
+        let image = PageThumbnailCache.cached(page, maxDimension: 256)
+        overlay.show(page: page, index: index, count: riffleList.count, fraction: fraction, edge: frame, image: image)
+        riffleRender += 1
+        guard image == nil else { return }
+        // Drawn once the finger pauses on a page, so a fast riffle never stalls.
+        let request = riffleRender
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+            guard let self, self.riffleRender == request, self.riffleIndex == index, let overlay = self.riffleOverlay else { return }
+            let drawn = PageThumbnailCache.image(page, maxDimension: 256)
+            overlay.show(page: page, index: index, count: self.riffleList.count, fraction: fraction, edge: self.paper.frame, image: drawn)
+        }
+    }
+
+    private func endRiffle(open: Bool) {
+        riffleRender += 1
+        let chosen = riffleIndex
+        riffleIndex = nil
+        if let overlay = riffleOverlay {
+            riffleOverlay = nil
+            UIView.animate(withDuration: 0.18, animations: { overlay.alpha = 0 }) { _ in overlay.removeFromSuperview() }
+        }
+        guard open, let chosen, riffleList.indices.contains(chosen), riffleList[chosen].id != pageID else { return }
+        Haptics.tap()
+        onRiffle?(chosen)
+    }
+
     private func flickTurn(_ direction: Int) {
         let neighbor = direction > 0 ? neighborPages.next : neighborPages.previous
         guard neighbor != nil else { return }
         guard !UIAccessibility.isReduceMotionEnabled, abs(angle) < 0.01, curl == nil else {
             Haptics.tap()
-            onTurnPage?(direction)
+            WritingSound.shared.pageTurn(); onTurnPage?(direction)
             return
         }
         let corner: PageCurl.Corner = direction > 0 ? .bottomRight : .bottomLeft

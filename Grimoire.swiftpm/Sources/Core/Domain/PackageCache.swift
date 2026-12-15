@@ -96,6 +96,7 @@ extension DomainDocument {
         }
         return pages.reduce(coverImage?.count ?? 0) { total, page in
             total + layerBytes(page.layers) + (page.pdfBackground?.count ?? 0) + (page.referenceImage?.count ?? 0) + (page.paperBackground?.count ?? 0)
+                + (page.attachments ?? []).reduce(0) { $0 + ($1.image?.count ?? 0) }
         }
     }
 }

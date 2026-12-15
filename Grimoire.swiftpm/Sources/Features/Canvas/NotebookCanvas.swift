@@ -45,6 +45,14 @@ struct NotebookCanvas: UIViewRepresentable {
     /// nil hides the ribbon (spreads, continuous pages and partner pages).
     var ribbon: RibbonView.Placement? = nil
     var onRibbon: ((RibbonView.Action) -> Void)? = nil
+    /// Sticky notes and clips; shown on single pages only.
+    var attachments: [PageAttachment]? = nil
+    var onAttachment: ((AttachmentAction) -> Void)? = nil
+    /// Pages before and after this one, drawn as the notebook's edge; nil hides it.
+    var pageStack: (before: Int, after: Int)? = nil
+    /// Every page, for riffling along the edge; empty turns it off.
+    var riffle: [DomainPage] = []
+    var onRiffle: ((Int) -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -70,6 +78,11 @@ struct NotebookCanvas: UIViewRepresentable {
         view.onTurnPage = onTurnPage
         view.onRibbon = onRibbon
         view.setRibbon(ribbon)
+        view.onAttachment = onAttachment
+        view.setAttachments(attachments)
+        view.setPageStack(pageStack)
+        view.riffleList = riffle
+        view.onRiffle = onRiffle
         if fingerMovesPage { view.prefetchNeighbors() }
         view.configureInteractions(
             hover: hoverEnabled, shortcuts: tapShortcuts, picking: pickingColor,

@@ -300,6 +300,9 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.reference.width") private var referenceWidth = 280.0
     @AppStorage("grimoire.reference.height") private var referenceHeight = 260.0
     @State private var referenceWindowPhoto: PhotosPickerItem?
+    @State private var clipPhoto: PhotosPickerItem?
+    @State private var openingCover: CoverOpening?
+    @State private var editingAttachment: AttachmentEditTarget?
     @State private var restoreHistory=false
     @State private var precisionLength=50.0
     @State private var precisionAngle=0.0
@@ -420,6 +423,10 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.touch.palmGuard") private var palmGuard = true
     @AppStorage("grimoire.touch.fingerPages") private var fingerPages = true
     @AppStorage("grimoire.ribbon.visible") private var showRibbon = true
+    @AppStorage("grimoire.pages.edges") private var showPageEdges = true
+    @AppStorage("grimoire.cover.opening") private var coverOpening = true
+    @AppStorage("grimoire.ink.drying") private var inkDrying = true
+    @AppStorage("grimoire.sound.writing") private var writingSounds = false
     @AppStorage("grimoire.haptics") private var hapticsEnabled = true
     @AppStorage("grimoire.responsiveStrokeTracking") private var limitStrokeLag=true
     @AppStorage("grimoire.hover.outline") private var hoverOutline=true
@@ -1484,6 +1491,10 @@ struct DomainWorkspace: View {
                         Label("Reference window…", systemImage: "photo.on.rectangle")
                     }
                 }
+                Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
+                PhotosPicker(selection: $clipPhoto, matching: .images) {
+                    Label("Clip a photo…", systemImage: "paperclip")
+                }
                 if !returnTrail.isEmpty {
                     Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
                 }
@@ -1875,6 +1886,17 @@ struct DomainWorkspace: View {
                 guard model.document.id == documentID else { return }
                 handleRibbon(action, on: entry.id)
             },
+            attachments: single ? entry.attachmentList : nil,
+            onAttachment: { action in
+                guard model.document.id == documentID else { return }
+                handleAttachment(action, on: entry.id)
+            },
+            pageStack: single && showPageEdges ? pageStack(of: entry.id) : nil,
+            riffle: single && fingerPages ? model.document.pages : [],
+            onRiffle: { index in
+                guard model.document.id == documentID, model.document.pages.indices.contains(index) else { return }
+                selectPage(model.document.pages[index].id)
+            },
             changed: saveArtwork
         ).id(entry.id)
     }
@@ -1901,7 +1923,9 @@ struct DomainWorkspace: View {
         }.id(model.document.id)
     }
     var body: some View {
-        AnyView(workspaceBody).overlay { if library { releaseGallery } }
+        AnyView(workspaceBody)
+            .overlay { if let openingCover { CoverOpeningView(cover: openingCover) { self.openingCover = nil } } }
+            .overlay { if library { releaseGallery } }
             .grimoireHoverHost()
             .tint(ReleaseAppearance.accent)
             .preferredColorScheme(ReleaseAppearance.scheme(appearance))
@@ -1966,6 +1990,12 @@ struct DomainWorkspace: View {
         return (previous, next)
     }
 
+    private func pageStack(of id: UUID) -> (before: Int, after: Int)? {
+        let pages = model.document.pages
+        guard let index = pages.firstIndex(where: { $0.id == id }) else { return nil }
+        return (index, pages.count - index - 1)
+    }
+
     private func turnPage(from id: UUID, by offset: Int) {
         let pages = model.document.pages
         guard let index = pages.firstIndex(where: { $0.id == id }), pages.indices.contains(index + offset) else { return }
@@ -1995,6 +2025,107 @@ struct DomainWorkspace: View {
         case .remove:
             model.execute([.setRibbon(nil)])
             Haptics.selection()
+        }
+    }
+
+    // MARK: Sticky notes and paper clips
+
+    private func editAttachments(on id: UUID, _ change: (inout DomainPage) -> Void) {
+        guard var target = model.document.pages.first(where: { $0.id == id }) else { return }
+        let before = target.attachments
+        change(&target)
+        guard target.attachments != before else { return }
+        model.execute([.replacePage(target)])
+    }
+
+    private func handleAttachment(_ action: AttachmentAction, on id: UUID) {
+        guard let source = model.document.pages.first(where: { $0.id == id }) else { return }
+        switch action {
+        case .edit(let item):
+            guard let attachment = source.attachmentList.first(where: { $0.id == item }) else { return }
+            editingAttachment = AttachmentEditTarget(pageID: id, attachment: attachment)
+        case let .move(item, dx, dy):
+            editAttachments(on: id) { target in
+                guard let moved = target.attachmentList.first(where: { $0.id == item })?
+                    .moved(by: dx, dy, pageWidth: target.width, pageHeight: target.height) else { return }
+                target.updateAttachment(item) { $0 = moved }
+                target.bringAttachmentToFront(item)
+            }
+        case .fold(let item):
+            Haptics.selection()
+            editAttachments(on: id) { $0.updateAttachment(item) { $0.folded = $0.folded == true ? nil : true } }
+        case let .color(item, name):
+            Haptics.selection()
+            editAttachments(on: id) { $0.updateAttachment(item) { $0.color = name } }
+        case .front(let item):
+            editAttachments(on: id) { $0.bringAttachmentToFront(item) }
+        case .remove(let item):
+            let kind = source.attachmentList.first(where: { $0.id == item })?.kind
+            editAttachments(on: id) { $0.removeAttachment(item) }
+            Haptics.tap()
+            showToast(kind == .clip ? "Clip removed" : "Note peeled off", symbol: "trash", undo: { model.undo() })
+        }
+    }
+
+    private func addStickyNote() {
+        let target = page
+        guard target.attachmentList.count < PageAttachment.maxCount else {
+            showToast("This page holds as many notes as it can", symbol: "exclamationmark.triangle")
+            return
+        }
+        let count = target.attachmentList.count
+        var note = PageAttachment.note(on: target, color: lastNoteColor, seed: count)
+        // Each new note lands a little below the last, like a stack being fanned out.
+        let offset = Double(count % 6) * 28
+        note = note.moved(by: -offset, offset, pageWidth: target.width, pageHeight: target.height)
+        editAttachments(on: target.id) { _ = $0.addAttachment(note) }
+        Haptics.tap()
+        editingAttachment = AttachmentEditTarget(pageID: target.id, attachment: note)
+    }
+
+    private var lastNoteColor: String {
+        model.document.pages.lazy.flatMap(\.attachmentList).last(where: { $0.kind == .note })?.color ?? "Yellow"
+    }
+
+    private func addClip(_ item: PhotosPickerItem?) {
+        guard let item else { return }
+        let notebookID = model.document.id, pageID = page.id
+        Task { @MainActor in
+            defer { if clipPhoto == item { clipPhoto = nil } }
+            guard let data = try? await item.loadTransferable(type: Data.self),
+                  let image = UIImage(data: data), image.size.width > 0, image.size.height > 0,
+                  model.document.id == notebookID,
+                  let target = model.document.pages.first(where: { $0.id == pageID }) else {
+                showToast("That photo could not be clipped", symbol: "exclamationmark.triangle")
+                return
+            }
+            // Small enough to keep notebooks light, sharp enough for a close look.
+            var side: CGFloat = 1400, quality: CGFloat = 0.82
+            var bytes = Data()
+            for _ in 0..<5 {
+                let scale = min(1, side / max(image.size.width, image.size.height))
+                let size = CGSize(width: max(1, (image.size.width * scale).rounded()), height: max(1, (image.size.height * scale).rounded()))
+                let format = UIGraphicsImageRendererFormat()
+                format.scale = 1
+                format.opaque = true
+                bytes = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: quality) { _ in
+                    image.draw(in: CGRect(origin: .zero, size: size))
+                }
+                if bytes.count <= PageAttachment.maxImageBytes { break }
+                side *= 0.75
+                quality = max(0.6, quality - 0.08)
+            }
+            guard bytes.count <= PageAttachment.maxImageBytes else { return }
+            let clip = PageAttachment.clip(on: target, image: bytes, aspect: Double(image.size.width / image.size.height),
+                                           seed: target.attachmentList.count)
+            var added = false
+            editAttachments(on: pageID) { added = $0.addAttachment(clip) }
+            if added {
+                Haptics.tap()
+                showToast("Photo clipped to the page", symbol: "paperclip", undo: { model.undo() })
+            } else {
+                showToast("This page holds as many clips as it can", symbol: "exclamationmark.triangle")
+            }
         }
     }
 
@@ -2274,6 +2405,16 @@ struct DomainWorkspace: View {
         .background(AnyView(workspaceKeyboardShortcuts))
         .onChange(of: page.id) { _, _ in endHighlighter() }
         .onChange(of: referenceWindowPhoto) { _, item in openReferenceWindow(item) }
+        .onChange(of: clipPhoto) { _, item in addClip(item) }
+        .sheet(item: $editingAttachment) { target in
+            AttachmentEditor(original: target.attachment, onSave: { updated in
+                editAttachments(on: target.pageID) { $0.updateAttachment(updated.id) { $0 = updated } }
+            }, onDelete: {
+                handleAttachment(.remove(target.attachment.id), on: target.pageID)
+            }, onFront: {
+                editAttachments(on: target.pageID) { $0.bringAttachmentToFront(target.attachment.id) }
+            })
+        }
         .ignoresSafeArea(.container, edges: focus ? .all : [])
         // Fill the home-indicator inset with the desk color; content stays in the safe area.
         .background(Color(uiColor: ReleaseAppearance.desk).ignoresSafeArea())
@@ -2728,6 +2869,8 @@ struct DomainWorkspace: View {
                                    keywords: ["bookmark", "marker", "ribbon"], enabled: ribbonPage != page.id) {
             handleRibbon(.placeHere, on: page.id)
         })
+        list.append(PaletteCommand("note.add", "Add sticky note", section: "Page", symbol: "note.text.badge.plus",
+                                   keywords: ["post-it", "memo", "sticky"]) { addStickyNote() })
         list.append(PaletteCommand("page.today", "Today's page", section: "Page", symbol: "calendar", keywords: ["daily note", "journal", "diary", "today"]) { openTodayPage() })
         list.append(PaletteCommand("page.previous", "Previous page", section: "Page", symbol: "chevron.left", shortcut: "⌘[", enabled: pageIndex > 0) { navigate(-1) })
         list.append(PaletteCommand("page.next", "Next page", section: "Page", symbol: "chevron.right", shortcut: "⌘]", enabled: pageIndex + 1 < model.document.pages.count) { navigate(1) })
@@ -3174,6 +3317,10 @@ struct DomainWorkspace: View {
     }
     private func openFromLibrary(_ id: UUID) {
         guard model.open(id) else { statusAlert = true; return }
+        if coverOpening && !UIAccessibility.isReduceMotionEnabled {
+            let image = model.document.coverImage.flatMap(UIImage.init(data:))
+            openingCover = CoverOpening(title: model.document.title, style: ReleaseGallery.coverStyle(id), image: image)
+        }
         library = false
         let position = libraryPositions[id]
         readingPosition.pending = position?.pageID == page.id ? position : nil
@@ -3461,13 +3608,23 @@ struct DomainWorkspace: View {
                 Toggle("Touch and hold to pick a color", isOn: $holdToPickColor)
                 Toggle("Ignore my palm while writing", isOn: $palmGuard)
                 Toggle("One finger moves and turns pages", isOn: $fingerPages)
-                Toggle("Ribbon bookmark", isOn: $showRibbon)
                 Toggle("Haptic feedback", isOn: $hapticsEnabled)
                 Button("Center the drawing sidebar") { sidebarPosition = 0.5 }
             } header: {
                 Text("Touch")
             } footer: {
-                Text("Apple Pencil is the only thing that writes. Rest your hand on the page: large touches, and fingers while the Pencil is writing or just lifted, are ignored. Drag a page corner to turn it, flick to turn quickly, or drag with one finger to move a zoomed page. Hold one finger still to see the color under it in a loupe; lift to use it.")
+                Text("Apple Pencil is the only thing that writes. Rest your hand on the page: large touches, and fingers while the Pencil is writing or just lifted, are ignored. Drag a page corner to turn it, flick to turn quickly, slide a finger down the page's outer edge to riffle through the notebook, or drag with one finger to move a zoomed page. Hold one finger still to see the color under it in a loupe; lift to use it.")
+            }
+            Section {
+                Toggle("Ribbon bookmark", isOn: $showRibbon)
+                Toggle("Page edges", isOn: $showPageEdges)
+                Toggle("Open the cover", isOn: $coverOpening)
+                Toggle("Ink settles as it dries", isOn: $inkDrying)
+                Toggle("Writing sounds", isOn: $writingSounds)
+            } header: {
+                Text("Notebook feel")
+            } footer: {
+                Text("Page edges show how many sheets lie before and after this one. Opening a notebook lifts its cover, fresh ink looks wet for a moment, and writing sounds follow your speed and pressure. Reduce Motion skips the cover, and sounds respect the silent switch.")
             }
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)

@@ -478,12 +478,7 @@ import UIKit
     }
 
     private func legacyCover(_ style: String, title: String) -> some View {
-        let color: Color = switch style {
-        case "Forest": Color(red: 0.23, green: 0.39, blue: 0.32)
-        case "Midnight": Color(red: 0.19, green: 0.22, blue: 0.36)
-        case "Parchment": Color(red: 0.50, green: 0.39, blue: 0.27)
-        default: Color(red: 0.49, green: 0.36, blue: 0.59)
-        }
+        let color = Self.clothColor(style)
         return ZStack {
             color
             // A soft cloth sheen, lighter at the top.
@@ -510,6 +505,22 @@ import UIKit
                 Image(systemName: "book.closed").foregroundStyle(.white.opacity(0.9))
             }
         }
+    }
+
+    static func clothColor(_ style: String) -> Color {
+        switch style {
+        case "Forest": return Color(red: 0.23, green: 0.39, blue: 0.32)
+        case "Midnight": return Color(red: 0.19, green: 0.22, blue: 0.36)
+        case "Parchment": return Color(red: 0.50, green: 0.39, blue: 0.27)
+        default: return Color(red: 0.49, green: 0.36, blue: 0.59)
+        }
+    }
+
+    /// The cover style chosen in the Library for a notebook, or its own default cloth.
+    static func coverStyle(_ id: UUID) -> String {
+        let stored = UserDefaults.standard.string(forKey: "grimoire.gallery.covers") ?? "{}"
+        let covers = (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
+        return covers[id.uuidString] ?? defaultCover(id)
     }
 
     /// Notebooks without a chosen cover get a cloth color from their ID, so each keeps its own.

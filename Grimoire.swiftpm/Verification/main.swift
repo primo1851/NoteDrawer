@@ -749,6 +749,57 @@ do {
     print("PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom")
 }
 do {
+    // Sticky notes and paper clips lie on the page, with undo, limits and persistence.
+    var page = DomainPage()
+    let note = PageAttachment.note(on: page, seed: 3)
+    precondition(note.valid && note.kind == .note && note.text == "" && abs(note.rotation) <= 3)
+    precondition(page.addAttachment(note) && page.attachments?.count == 1)
+    let photo = Data(repeating: 7, count: 1200)
+    let clip = PageAttachment.clip(on: page, image: photo, aspect: 1.5, seed: 4)
+    precondition(clip.valid && abs(clip.width / clip.height - 1.5) < 1e-9)
+    precondition(page.addAttachment(clip))
+    page.updateAttachment(note.id) { $0.text = "Ask about the gold leaf"; $0.color = "Pink"; $0.folded = true }
+    let edited = page.attachmentList[0]
+    precondition(edited.text == "Ask about the gold leaf" && edited.color == "Pink" && edited.visibleHeight == 36)
+    page.updateAttachment(note.id) { $0.width = 5 }
+    precondition(page.attachmentList[0].width == note.width)
+    page.bringAttachmentToFront(note.id); precondition(page.attachmentList.map(\.id) == [clip.id, note.id])
+    let far = edited.moved(by: 10_000, -10_000, pageWidth: page.width, pageHeight: page.height)
+    precondition(far.x <= page.width + far.width / 2 - 24 && far.y >= 24 - far.visibleHeight / 2)
+    var doc = DomainDocument(); doc.pages = [page]; doc.selectedPageID = page.id
+    try doc.validate()
+    var history = try DomainHistory(document: doc)
+    var next = page; next.removeAttachment(clip.id)
+    try history.execute([.replacePage(next)]); precondition(history.document.pages[0].attachmentList.map(\.id) == [note.id])
+    history.undo(); precondition(history.document.pages[0].attachmentList.count == 2)
+    next.removeAttachment(note.id); precondition(next.attachments == nil)
+    let restored = try JSONDecoder().decode(DomainDocument.self, from: JSONEncoder().encode(doc))
+    precondition(restored == doc && restored.pages[0].attachmentList[1].image == photo)
+    var broken = doc; broken.pages[0].attachments?[0].width = .nan
+    do { try broken.validate(); preconditionFailure("invalid attachment accepted") } catch {}
+    var crowded = DomainPage()
+    for index in 0..<PageAttachment.maxCount { precondition(crowded.addAttachment(PageAttachment.note(on: crowded, seed: index))) }
+    precondition(!crowded.addAttachment(PageAttachment.note(on: crowded)))
+    precondition(!PageAttachment(kind: .clip, x: 0, y: 0, width: 100, height: 100).valid)
+    precondition(doc.approximateBytes >= photo.count)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try DomainPackage(root: root).save(doc); PackageCache.shared.forget(root)
+    let loaded = try DomainPackage(root: root).load()
+    precondition(loaded.pages[0].attachments == doc.pages[0].attachments)
+
+    // Riffling, page-stack edges, drying ink and writing sound levels.
+    precondition(Riffle.index(at: 0, count: 50) == 0 && Riffle.index(at: 1, count: 50) == 49 && Riffle.index(at: 0.5, count: 50) == 25)
+    precondition(Riffle.index(at: -3, count: 5) == 0 && Riffle.index(at: .nan, count: 5) == 0 && Riffle.index(at: 0.7, count: 1) == 0)
+    precondition(Riffle.edgeLines(pages: 0) == 0 && Riffle.edgeLines(pages: 1) == 1 && Riffle.edgeLines(pages: 4) == 3 && Riffle.edgeLines(pages: 10_000) == 6)
+    precondition(InkDrying.wetness(after: 0) == 1 && InkDrying.wetness(after: InkDrying.duration) == 0 && InkDrying.wetness(after: 99) == 0)
+    precondition(InkDrying.wetness(after: 0.3) > InkDrying.wetness(after: 0.9))
+    precondition(WritingSoundLevel.level(speed: 0, pressure: 1) == 0 && WritingSoundLevel.level(speed: 2000, pressure: 1) == 1)
+    precondition(WritingSoundLevel.level(speed: 300, pressure: 0.2) < WritingSoundLevel.level(speed: 300, pressure: 0.9))
+    precondition(WritingSoundLevel.level(speed: .infinity, pressure: 1) == 0)
+    print("PASS: sticky notes and paper clips with limits, undo and storage; riffle, page edges, drying ink and sound levels")
+}
+do {
     // Fewer join discs, same coverage: every point of every sample disc stays filled.
     func covered(_ x: Double, _ y: Double, _ points: [VectorInkSample], discs: [Int]) -> Bool {
         let tolerance = VectorInkStroke.joinTolerance * 2

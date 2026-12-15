@@ -29,6 +29,8 @@ struct DomainDocument: Codable, Equatable {
               setups?.allSatisfy(\.valid) != false else { throw DomainError.invalid }
         for page in pages {
             guard page.sectionID.map(sectionIDs.contains) != false else { throw DomainError.invalid }
+            guard (page.attachments?.count ?? 0) <= PageAttachment.maxCount,
+                  page.attachments?.allSatisfy(\.valid) != false else { throw DomainError.invalid }
             guard page.pdfAssetID == nil, ids.insert(page.id).inserted, page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0, page.printDPI == nil || page.rasterPixels != nil else { throw DomainError.invalid }
             try Self.validateLayers(page.layers, ids: &ids)
         }
@@ -56,6 +58,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var tags: [String]? = nil
     /// PaperFinish raw value; nil is Smooth.
     var paperFinish: String? = nil
+    /// Sticky notes and clipped photos lying on the page, bottom first.
+    var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil
     var objectLinks: [NotebookObjectLink]? = nil
     var pdfBackground: Data? = nil

@@ -51,6 +51,7 @@ final class VectorInkView:UIView {
         }
 
         let before = artwork
+        var wet: VectorInkStroke?
         // Replace the live path and insert the finished path in the same frame.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -61,13 +62,40 @@ final class VectorInkView:UIView {
             stroke.curveFit = true
             artwork.strokes.append(stroke)
             committed.addSublayer(shape(stroke))
+            wet = stroke
         }
         clear()
         CATransaction.commit()
+        if let wet { settle(wet) }
 
         if before != artwork, let data = try? JSONEncoder().encode(artwork) {
             changed?(data)
         }
+    }
+    /// Fresh ink looks a little darker and fuller, as wet ink does, then settles as it dries.
+    private func settle(_ stroke: VectorInkStroke) {
+        guard UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true,
+              stroke.rgba.count >= 4, stroke.rgba[3] > 0.6 else { return }
+        let ink = stroke.rgba.map { CGFloat($0) }
+        let darker = UIColor(red: ink[0] * 0.72, green: ink[1] * 0.72, blue: ink[2] * 0.72, alpha: 1).cgColor
+        let wet = CAShapeLayer()
+        wet.frame = bounds
+        wet.path = stroke.outline
+        wet.fillColor = darker
+        wet.strokeColor = darker
+        wet.lineWidth = 0.7
+        wet.lineJoin = .round
+        wet.opacity = 0
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        let steps = 8
+        fade.values = (0...steps).map { InkDrying.wetness(after: InkDrying.duration * Double($0) / Double(steps)) * 0.6 }
+        fade.keyTimes = (0...steps).map { NSNumber(value: Double($0) / Double(steps)) }
+        fade.duration = InkDrying.duration
+        CATransaction.begin()
+        CATransaction.setCompletionBlock { wet.removeFromSuperlayer() }
+        committed.addSublayer(wet)
+        wet.add(fade, forKey: "drying")
+        CATransaction.commit()
     }
     override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){clear()}}
     private func clear(){touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;CATransaction.commit()}

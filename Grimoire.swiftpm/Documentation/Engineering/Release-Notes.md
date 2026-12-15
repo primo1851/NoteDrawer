@@ -21,6 +21,15 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Faster saving in long notebooks: a save now checks the files it wrote instead of re-reading the whole notebook, so saving one page no longer slows down as a notebook grows (it took 104 ms in a 200-page notebook).
 - Less memory: notebooks kept in memory are capped at 160 MB together, and the benchmark releases its test notebooks when it finishes (about 240 MB stayed in use before).
 
+- Sticky notes (More > Add sticky note, or the command palette): a square note in five colours lands on the page and opens for writing. Drag it with one finger, tap it to edit, change its colour or size, tilt it, fold it to a single line, or touch and hold to bring it to the front or peel it off. Up to 60 per page; each change can be undone.
+- Paper clips (More > Clip a photo…): clip a photo to the page as a small print held by a wire clip. Move, resize, tilt and remove it like a note. Notes and clips show in thumbnails and exports; Apple Pencil keeps writing around them.
+- Riffle: slide a finger down the page's outer edge to thumb through the notebook. A card shows the page under your finger and its number, with a tick at each page; let go to open it.
+- Page edges: the sheets before and after this page show as thin edges on either side, thicker the more pages there are.
+- Opening the cover: a notebook opened from the Library shows its cover for a moment, then the cover swings open on its spine. Tap to skip; Reduce Motion skips it.
+- Drying ink: fresh pen strokes look a little darker and fuller, then settle over about a second and a half.
+- Writing sounds (off by default): a soft scratch that follows the Pencil's speed and pressure, and a rustle when a page turns. The silent switch mutes it and music keeps playing.
+- Settings > Drawing > Notebook feel holds the ribbon, page edges, cover, drying ink and sounds switches.
+
 **Please check:** with your hand resting on the page, write a few lines and confirm nothing else happens; turn pages by dragging the corner and by flicking. Set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.
 
 ## 0.2.0 (97) · December 15 update

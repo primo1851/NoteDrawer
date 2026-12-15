@@ -235,3 +235,113 @@ final class PageDecorationView: UIView {
         return hit === self ? nil : hit
     }
 }
+
+/// The edges of the sheets beneath the page: earlier pages to the left, later ones to the
+/// right, more lines for a thicker notebook. Lives in the page's shadow view, under the sheet.
+final class PageStackEdges: CALayer {
+    private var shown: (before: Int, after: Int, width: CGFloat, height: CGFloat)?
+    private var shownPaper: UIColor?
+
+    func show(before: Int, after: Int, in size: CGSize, paper: UIColor) {
+        if let shown, shown.before == before, shown.after == after, shown.width == size.width, shown.height == size.height,
+           shownPaper == paper { return }
+        shown = (before, after, size.width, size.height)
+        shownPaper = paper
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sublayers?.forEach { $0.removeFromSuperlayer() }
+        frame = CGRect(origin: .zero, size: size)
+        let step: CGFloat = 2.4, drop: CGFloat = 1.3
+        let sides = [(Riffle.edgeLines(pages: after), CGFloat(1)), (Riffle.edgeLines(pages: before), CGFloat(-1))]
+        for (count, direction) in sides where count > 0 {
+            for index in stride(from: count, through: 1, by: -1) {
+                let sheet = CAShapeLayer()
+                let offset = CGFloat(index)
+                sheet.path = UIBezierPath(rect: CGRect(x: direction * offset * step, y: offset * drop,
+                                                       width: size.width, height: size.height)).cgPath
+                let shade = 1 - 0.018 * offset
+                var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+                _ = paper.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+                sheet.fillColor = UIColor(red: red * shade, green: green * shade, blue: blue * shade, alpha: 1).cgColor
+                sheet.strokeColor = UIColor.black.withAlphaComponent(0.10).cgColor
+                sheet.lineWidth = 0.5
+                addSublayer(sheet)
+            }
+        }
+        CATransaction.commit()
+    }
+
+    func hide() {
+        guard shown != nil else { return }
+        shown = nil
+        sublayers?.forEach { $0.removeFromSuperlayer() }
+    }
+}
+
+/// Shown while a finger slides along the page's edge: the page it would open, and where
+/// that is in the notebook.
+final class RiffleOverlay: UIView {
+    private let card = UIView()
+    private let preview = UIImageView()
+    private let title = UILabel()
+    private let detail = UILabel()
+    private let track = UIView()
+    private let thumb = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        card.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.94)
+        card.layer.cornerRadius = 14
+        card.layer.shadowColor = UIColor.black.cgColor
+        card.layer.shadowOpacity = 0.22
+        card.layer.shadowRadius = 12
+        card.layer.shadowOffset = CGSize(width: 0, height: 4)
+        addSubview(card)
+        preview.contentMode = .scaleAspectFit
+        preview.backgroundColor = UIColor(red: 0.96, green: 0.94, blue: 0.89, alpha: 1)
+        preview.layer.borderColor = UIColor.black.withAlphaComponent(0.1).cgColor
+        preview.layer.borderWidth = 0.5
+        title.font = .preferredFont(forTextStyle: .headline)
+        title.textAlignment = .center
+        detail.font = .preferredFont(forTextStyle: .caption1)
+        detail.textColor = .secondaryLabel
+        detail.textAlignment = .center
+        for view in [preview, title, detail] { card.addSubview(view) }
+        track.backgroundColor = UIColor.label.withAlphaComponent(0.12)
+        track.layer.cornerRadius = 2
+        thumb.backgroundColor = UIColor.tintColor
+        thumb.layer.cornerRadius = 4
+        addSubview(track)
+        addSubview(thumb)
+        isAccessibilityElement = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    /// `edge` is the page's frame in this view; `fraction` where the finger is along it.
+    func show(page: DomainPage, index: Int, count: Int, fraction: CGFloat, edge: CGRect, image: UIImage?) {
+        let cardWidth: CGFloat = 156
+        let aspect = CGFloat(page.height / max(1, page.width))
+        let previewHeight = min(200, (cardWidth - 20) * aspect)
+        let cardHeight = previewHeight + 66
+        let y = min(bounds.maxY - cardHeight - 12, max(bounds.minY + 12, edge.minY + edge.height * fraction - cardHeight / 2))
+        let x = min(edge.maxX - cardWidth - 24, bounds.maxX - cardWidth - 40)
+        card.frame = CGRect(x: max(12, x), y: y, width: cardWidth, height: cardHeight)
+        card.layer.shadowPath = UIBezierPath(roundedRect: card.bounds, cornerRadius: 14).cgPath
+        let previewWidth = previewHeight / max(0.1, aspect)
+        preview.frame = CGRect(x: (cardWidth - previewWidth) / 2, y: 10, width: previewWidth, height: previewHeight)
+        preview.image = image
+        title.frame = CGRect(x: 8, y: previewHeight + 16, width: cardWidth - 16, height: 22)
+        title.text = "Page \(index + 1) of \(count)"
+        detail.frame = CGRect(x: 8, y: previewHeight + 38, width: cardWidth - 16, height: 18)
+        detail.text = page.name
+        let trackX = min(bounds.maxX - 8, edge.maxX + 10)
+        track.frame = CGRect(x: trackX, y: edge.minY, width: 4, height: edge.height)
+        let thumbY = edge.minY + edge.height * CGFloat(index) / CGFloat(max(1, count - 1))
+        thumb.frame = CGRect(x: trackX - 2, y: thumbY - 10, width: 8, height: 20)
+        if UIAccessibility.isVoiceOverRunning {
+            UIAccessibility.post(notification: .announcement, argument: "Page \(index + 1) of \(count)")
+        }
+    }
+}

@@ -234,6 +234,11 @@ struct BrightnessBar: View {
         if p.paperStyle == "Grid" {for x in stride(from:CGFloat(p.guideSpacing),to:bounds.width,by:CGFloat(p.guideSpacing)){c.move(to:CGPoint(x:x,y:0));c.addLine(to:CGPoint(x:x,y:bounds.height))}};c.strokePath()
         if p.paperStyle == "Dotted" {c.setFillColor(UIColor.gray.withAlphaComponent(0.35).cgColor);for y in stride(from:CGFloat(p.guideSpacing),to:bounds.height,by:CGFloat(p.guideSpacing)){for x in stride(from:CGFloat(p.guideSpacing),to:bounds.width,by:CGFloat(p.guideSpacing)){c.fillEllipse(in:CGRect(x:x,y:y,width:1,height:1))}}}
         drawLayers(p.layers,page:p,context:c,previewPixels:previewPixels,highPrecision:highPrecision,onFailure:onFailure)
+        // Sticky notes and clipped photos lie on top of the writing.
+        if let attachments=p.attachments, !attachments.isEmpty {
+            c.saveGState();c.translateBy(x:bounds.minX,y:bounds.minY);c.scaleBy(x:bounds.width/CGFloat(p.width),y:bounds.height/CGFloat(p.height))
+            AttachmentRenderer.draw(attachments,in:c);c.restoreGState()
+        }
     }
     static func drawLayers(_ layers:[DomainLayer],page p:DomainPage,context c:CGContext,previewPixels:PagePixels?,highPrecision:Bool,onFailure:(()->Void)?){
         let bounds=rect(p)
