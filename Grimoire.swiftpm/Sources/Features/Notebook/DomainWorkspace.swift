@@ -240,6 +240,7 @@ struct DomainWorkspace: View {
     @State var editingPencilContext = PencilContext.write
     /// Command mode: the next Pencil stroke is read as a shortcut symbol or sigil.
     @State var drawingCommand = false
+    @AppStorage("grimoire.pencil.flat-guides") var flatPencilGuides = true
     @State var editingSigils = false
     @AppStorage("grimoire.color.history") var colorHistory=""
     /// The drawing tools float over the page (E7) instead of sitting in the top bar.

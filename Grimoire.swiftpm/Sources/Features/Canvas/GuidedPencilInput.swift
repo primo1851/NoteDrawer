@@ -7,6 +7,9 @@ struct GuidedPencilInput: UIViewRepresentable {
     let color: UIColor
     let paths: ([VectorInkSample]) -> [[VectorInkSample]]
     let ended: ([VectorInkSample]) -> Void
+    /// Tick when the guided stroke moves onto a new snapped length or direction (E7).
+    var snapsLength = false
+    var snapsDirection = false
 
     func makeUIView(context: Context) -> GuidedPencilSurface { GuidedPencilSurface() }
 
@@ -16,6 +19,8 @@ struct GuidedPencilInput: UIViewRepresentable {
         view.color = color
         view.paths = paths
         view.ended = ended
+        view.snapsLength = snapsLength
+        view.snapsDirection = snapsDirection
     }
 }
 
@@ -34,6 +39,10 @@ final class GuidedPencilSurface: UIView {
     var color = UIColor.label
     var paths: ([VectorInkSample]) -> [[VectorInkSample]] = { [$0] }
     var ended: ([VectorInkSample]) -> Void = { _ in }
+    var snapsLength = false
+    var snapsDirection = false
+    private var ticker = SnapTicker()
+    private var lastTick = 0.0
 
     private var samples: [VectorInkSample] = []
     private var pencil: UITouch?
@@ -55,6 +64,7 @@ final class GuidedPencilSurface: UIView {
         input = StrokeInput(size: bounds.size, pointsPerScreenPoint: pointsPerScreenPoint, radius: radius,
                             color: color, paths: paths, ended: ended)
         PencilPreviewActivity.contact(true)
+        ticker.reset()
         append(touch)
         redraw()
     }
@@ -69,6 +79,10 @@ final class GuidedPencilSurface: UIView {
         guard let pencil, touches.contains(pencil), let input else { return }
         for sample in event?.coalescedTouches(for: pencil) ?? [pencil] { append(sample) }
         let completed = samples
+        if (snapsLength || snapsDirection), Haptics.enabled, let last = completed.last, #available(iOS 17.5, *) {
+            let inverse = 1 / input.pointsPerScreenPoint
+            UICanvasFeedbackGenerator(view: self).pathCompleted(at: CGPoint(x: last.x * inverse, y: last.y * inverse))
+        }
         resetInput()
         input.ended(completed)
     }
@@ -119,7 +133,18 @@ final class GuidedPencilSurface: UIView {
         guard let input else { return }
         let outline = CGMutablePath()
         let inverse = 1 / input.pointsPerScreenPoint
-        for run in input.paths(samples) {
+        let runs = input.paths(samples)
+        if let run = runs.first {
+            let key = SnapTicker.key(run.map { LassoPoint(x: $0.x, y: $0.y) }, length: snapsLength, direction: snapsDirection)
+            let now = CACurrentMediaTime()
+            if ticker.moved(to: key), now - lastTick > 0.03, Haptics.enabled, let end = run.last {
+                lastTick = now
+                let point = CGPoint(x: end.x * inverse, y: end.y * inverse)
+                if #available(iOS 17.5, *) { UICanvasFeedbackGenerator(view: self).alignmentOccurred(at: point) }
+                else { UISelectionFeedbackGenerator().selectionChanged() }
+            }
+        }
+        for run in runs {
             let stroke = VectorInkStroke(samples: run, rgba: [0, 0, 0, 1])
             stroke.quads { points in
                 outline.addLines(between: points.map { CGPoint(x: $0.x * inverse, y: $0.y * inverse) })

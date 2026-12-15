@@ -164,6 +164,13 @@ extension DomainWorkspace {
                 Text("Keep squeezing and roll the Pencil like a dial: each small turn is one step, felt as a tick in Apple Pencil Pro. Or sweep it sideways above the page to turn it. Let go without rolling or sweeping to open the usual squeeze action.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
+                Toggle("Hold the Pencil flat to see the guides", isOn: $flatPencilGuides)
+            } header: {
+                Text("Hover")
+            } footer: {
+                Text("Lay Apple Pencil almost flat over the page for a moment to show the writing guides; raise it to a writing angle to hide them again. The page is not changed. The hover cursor also grows clearer as the tip comes closer, and guided strokes tick when they settle on a snapped length or angle.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
                 Button("Shortcut strokes and sigils…", systemImage: "scribble.variable") {
                     settingsOpen = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editingSigils = true }

@@ -141,6 +141,7 @@ extension DomainWorkspace {
                 pencilHold(gesture, on: entry.id)
             },
             commandCapture: drawingCommand,
+            flatPencilGuides: flatPencilGuides,
             onCommandStroke: { points in
                 guard model.document.id == documentID else { return }
                 runCommandStroke(points, on: entry.id)

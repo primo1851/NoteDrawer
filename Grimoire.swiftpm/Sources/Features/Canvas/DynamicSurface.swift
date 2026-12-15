@@ -363,10 +363,15 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         }
     }
 
+    /// iPadOS's hover height, 0 touching to 1 at the edge of hover; the cursor sharpens as it nears.
+    private var hoverHeight: CGFloat = 0
     private func drawCursor(at p: CGPoint, roll: CGFloat?, azimuth: CGFloat) {
         guard paper.bounds.contains(p) else {hideCursor();return}
         let diameter=max(2/max(scale,0.08),hoverSize)
         CATransaction.begin();CATransaction.setDisableActions(true)
+        let depth = Float(HoverDepth.opacity(height: Double(hoverHeight)))
+        hoverRing.opacity = depth
+        hoverTip.opacity = depth
         if showsNibDirection, hoverNib != nil || (hoverTipShape != nil && hoverTipMask.contents != nil) {
             let turn = tipOffset + (tipUsesAzimuth ? azimuth : 0) + (hoverNib == nil && hoverUsesRoll ? roll ?? 0 : 0)
             let thickness = hoverNib.map { max(1.5 / max(scale, 0.08), diameter * CGFloat($0.thickness)) } ?? diameter
@@ -406,7 +411,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if point == nil { WritingSound.shared.lifted() }
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         pencilContact=point != nil
-        if point != nil {latestHover=nil}
+        if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek()}
         PencilPreviewActivity.contact(point != nil)
         if effectsPage != nil {refreshEffectsPreview()}
         guard showContactCursor,let point else{hideCursor();return}
@@ -420,9 +425,11 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         // Hover termination can arrive just after contact starts. Never let
         // that event hide or reposition the contact cursor.
         guard !pencilContact else{return}
-        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();return}
+        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();endGuidePeek();return}
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         latestHover=recognizer.location(in:self)
+        hoverHeight = recognizer.zOffset
+        peekGuides(altitude: recognizer.altitudeAngle)
         if showContactCursor {
             var roll: CGFloat?
             if #available(iOS 17.5, *) { roll = recognizer.rollAngle }
@@ -437,6 +444,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var transformID:UUID?
     private var transformValue=LayerTransform()
     private let lassoOutline=CAShapeLayer()
+    private var lassoRotationSnap: Double?
     /// Command mode (E7): one Pencil stroke over the page is read as a symbol, not drawn as ink.
     private var commandView: CommandStrokeView?
     func configureCommand(_ on: Bool, tint: UIColor, onStroke: @escaping ([SigilPoint]) -> Void, onCancel: @escaping () -> Void) {
@@ -485,7 +493,36 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var previousRuling: CalligraphyRuling?
     private var rulingSize = CGSize.zero
 
-    private func updateRuling(_ ruling: CalligraphyRuling?) {
+    /// Holding the Pencil flat over the page shows the guides while it stays flat (E7).
+    var flatPencilGuides = false { didSet { if !flatPencilGuides { endGuidePeek() } } }
+    private var flatGuides = FlatPencilGuides()
+    private var peekingGuides = false
+    private var pageRuling: CalligraphyRuling?
+    private func peekGuides(altitude: CGFloat) {
+        guard flatPencilGuides else { return }
+        let shown = flatGuides.update(altitude: Double(altitude), time: CACurrentMediaTime())
+        guard shown != peekingGuides else { return }
+        peekingGuides = shown
+        if shown { pencilSnapFeedback(at: latestHover ?? CGPoint(x: bounds.midX, y: bounds.midY)) }
+        updateRuling(pageRuling)
+    }
+    private func endGuidePeek() {
+        flatGuides.end()
+        guard peekingGuides else { return }
+        peekingGuides = false
+        updateRuling(pageRuling)
+    }
+    /// A tick felt in Apple Pencil Pro, or on the iPad with other Pencils.
+    func pencilSnapFeedback(at point: CGPoint) {
+        guard Haptics.enabled else { return }
+        if #available(iOS 17.5, *) { UICanvasFeedbackGenerator(view: self).alignmentOccurred(at: point) }
+        else { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func updateRuling(_ stored: CalligraphyRuling?) {
+        pageRuling = stored
+        var ruling = stored
+        if peekingGuides { var shown = stored.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling(); shown.visible = true; ruling = shown }
         guard ruling != previousRuling || paper.bounds.size != rulingSize else { return }
         previousRuling = ruling
         rulingSize = paper.bounds.size
@@ -909,7 +946,11 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 var degrees = lassoStart.rotation + Double(now - before) * 180 / .pi
                 degrees = (degrees + 540).truncatingRemainder(dividingBy: 360) - 180
                 // Settle on right angles when close.
-                if let snap = [-180.0, -90, 0, 90, 180].first(where: { abs($0 - degrees) < 3 }) { degrees = snap }
+                if let snap = [-180.0, -90, 0, 90, 180].first(where: { abs($0 - degrees) < 3 }) {
+                    if lassoRotationSnap != snap { pencilSnapFeedback(at: g.location(in: self)) }
+                    lassoRotationSnap = snap
+                    degrees = snap
+                } else { lassoRotationSnap = nil }
                 t.rotation = degrees
             }
             lassoTransform = t
@@ -954,7 +995,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                                                  elapsed: squeeze.timestamp - start.time)
                 if turn != 0 {
                     squeezeHeld = true; flickStart = nil
-                    pencilFeedback(at: pose.location)
+                    pencilSnapFeedback(at: pose.location)
                     onPencilHold(.flick(turn))
                     break
                 }
@@ -963,7 +1004,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             let ticks = squeezeDial.update(roll: Double(pose.rollAngle))
             if ticks != 0 {
                 squeezeHeld = true; flickStart = nil
-                pencilFeedback(at: pose.location)
+                pencilSnapFeedback(at: pose.location)
                 onPencilHold(.dial(ticks))
             }
         case .ended:
@@ -984,12 +1025,6 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var squeezeDial = PencilDial()
     private var squeezeHeld = false
     private var flickStart: (point: CGPoint, time: TimeInterval)?
-    /// A tick felt in Apple Pencil Pro where it supports it, on the iPad otherwise.
-    private func pencilFeedback(at point: CGPoint) {
-        guard Haptics.enabled else { return }
-        if #available(iOS 17.5, *) { UICanvasFeedbackGenerator(view: self).alignmentOccurred(at: point) }
-        else { UISelectionFeedbackGenerator().selectionChanged() }
-    }
     private func emit(_ id:UUID,_ data:Data){guard !loading, let p=pageID,payloads[id] != data else{return};payloads[id]=data;callback?(p,id,data)}
     func canvasViewDrawingDidChange(_ canvasView:PKCanvasView){if let id=views.first(where:{$0.value === canvasView})?.key{emit(id,canvasView.drawing.dataRepresentation())}}
     func gestureRecognizer(_ gestureRecognizer:UIGestureRecognizer,shouldRecognizeSimultaneouslyWith otherGestureRecognizer:UIGestureRecognizer)->Bool{true}

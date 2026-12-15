@@ -3523,3 +3523,36 @@ func shortcutStrokeTest() throws {
     print("PASS: shortcut strokes and sigils are recognised from one Pencil stroke, own sigils first")
 }
 try shortcutStrokeTest()
+
+func pencilHoverTest() {
+    var guides = FlatPencilGuides()
+    precondition(!guides.update(altitude: 1.2, time: 0))
+    precondition(!guides.update(altitude: 0.3, time: 1.0))
+    precondition(!guides.update(altitude: 0.3, time: 1.1))
+    precondition(guides.update(altitude: 0.35, time: 1.3))
+    // Between flat and upright the guides stay, so they do not flicker.
+    precondition(guides.update(altitude: 0.5, time: 1.4))
+    precondition(!guides.update(altitude: 0.7, time: 1.5))
+    _ = guides.update(altitude: 0.3, time: 2.0)
+    precondition(!guides.update(altitude: 0.5, time: 2.4))
+    precondition(!guides.update(altitude: 0.3, time: 2.5))
+    guides.end()
+    precondition(!guides.shown)
+    precondition(HoverDepth.opacity(height: 0) == 1 && abs(HoverDepth.opacity(height: 1) - 0.4) < 1e-9)
+    precondition(HoverDepth.opacity(height: 5) == HoverDepth.opacity(height: 1) && HoverDepth.opacity(height: .nan) == 1)
+    var ticker = SnapTicker()
+    let a = [LassoPoint(x: 0, y: 0), LassoPoint(x: 24, y: 0)]
+    let b = [LassoPoint(x: 0, y: 0), LassoPoint(x: 48, y: 0)]
+    precondition(!ticker.moved(to: SnapTicker.key(a, length: true, direction: false)))
+    precondition(!ticker.moved(to: SnapTicker.key(a, length: true, direction: false)))
+    precondition(ticker.moved(to: SnapTicker.key(b, length: true, direction: false)))
+    precondition(SnapTicker.key(a, length: false, direction: false) == nil)
+    ticker.reset()
+    let along = [LassoPoint(x: 0, y: 0), LassoPoint(x: 40, y: 0)]
+    let turned = [LassoPoint(x: 0, y: 0), LassoPoint(x: 20, y: 34.64)]
+    precondition(!ticker.moved(to: SnapTicker.key(along, length: false, direction: true)))
+    precondition(!ticker.moved(to: SnapTicker.key([LassoPoint(x: 0, y: 0), LassoPoint(x: 80, y: 0)], length: false, direction: true)))
+    precondition(ticker.moved(to: SnapTicker.key(turned, length: false, direction: true)))
+    print("PASS: a flat Pencil shows guides, the hover cursor sharpens as it nears, and snaps tick once per step")
+}
+pencilHoverTest()

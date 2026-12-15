@@ -273,6 +273,10 @@ extension DomainWorkspace {
         let tool = precisionTool
         let settingOrigin = settingPrecisionAnchor
         let spacing = precisionSnap ? entry.guideSpacing : nil
+        // Snap ticks (E7): lengths on the paper spacing, directions on perspective and isometric lines
+        // and on the protractor's five-degree steps.
+        let snapLength = spacing != nil && tool != .symmetry && !settingOrigin
+        let snapDirection = !settingOrigin && ([.perspective, .isometric].contains(tool) || (spacing != nil && tool == .protractor))
         let rgba = guidedRGBA
         let vanishingPoints = [LassoPoint(x: 0, y: origin.y), LassoPoint(x: entry.width, y: origin.y)]
         func guidedPaths(_ samples: [VectorInkSample]) -> [[VectorInkSample]] {
@@ -298,7 +302,7 @@ extension DomainWorkspace {
             PrecisionGuides(tool: precisionTool, origin: origin, angle: angle, vanishingPoints: vanishingPoints, scale: scale)
                 .allowsHitTesting(false)
             GuidedPencilInput(pointsPerScreenPoint: 1 / scale, radius: guidedRadius, color: guidedColor,
-                              paths: guidedPaths) { samples in
+                              paths: guidedPaths, ended: { samples in
                 guard model.document.id == notebookID, page.id == entry.id, let point = samples.last?.point else { return }
                 if settingOrigin {
                     precisionAnchor = LassoPoint(x: min(entry.width, max(0, point.x)), y: min(entry.height, max(0, point.y)))
@@ -324,7 +328,7 @@ extension DomainWorkspace {
                     selected = layer
                     rememberColor()
                 } catch { model.status = "Could not save the precision stroke. \(error.localizedDescription)" }
-            }
+            }, snapsLength: snapLength, snapsDirection: snapDirection)
         }.frame(width: entry.width * scale, height: entry.height * scale)
     }
 
