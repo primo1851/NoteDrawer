@@ -2402,3 +2402,37 @@ func exportNamingTest() {
     print("PASS: export file names name the page or range and variant, and are safe for Files")
 }
 exportNamingTest()
+
+func quickSwitchTest() {
+    // Letters must appear in order; case and accents do not matter.
+    precondition(QuickSwitch.matches("hrb", in: "Herbarium") == [0, 2, 3])
+    precondition(QuickSwitch.matches("bhr", in: "Herbarium") == nil)
+    precondition(QuickSwitch.matches("cafe", in: "Café notes") != nil)
+    // Prefixes and word starts outrank scattered letters; exact names rank first.
+    let prefix = QuickSwitch.score("herb", "Herbarium") ?? 0
+    let scattered = QuickSwitch.score("herb", "The weather book") ?? 0
+    precondition(prefix > scattered)
+    let wordStart = QuickSwitch.score("sk", "Herbarium sketches") ?? 0
+    let middle = QuickSwitch.score("sk", "Basket") ?? 0
+    precondition(wordStart > middle)
+    precondition((QuickSwitch.score("Ink", "Ink") ?? 0) > (QuickSwitch.score("Ink", "Ink studies") ?? 0))
+
+    let a = UUID(), b = UUID(), p1 = UUID(), p2 = UUID(), p3 = UUID()
+    let entries = [
+        NotebookSearchEntry(notebookID: a, pageID: p1, notebook: "Herbarium", page: "Ferns", kind: "Page", title: "Ferns", content: ""),
+        NotebookSearchEntry(notebookID: a, pageID: p2, notebook: "Herbarium", page: "", kind: "Page", title: "", content: ""),
+        NotebookSearchEntry(notebookID: a, pageID: p2, notebook: "Herbarium", page: "", kind: "Text", title: "Caption", content: "fern"),
+        NotebookSearchEntry(notebookID: b, pageID: p3, notebook: "Lettering", page: "Uncial", kind: "Page", title: "Uncial", content: ""),
+    ]
+    let items = QuickSwitch.items(from: entries, recent: [b, a])
+    // Recent notebooks first, then pages; untitled pages get their number; layers are not listed.
+    precondition(items.map(\.title) == ["Lettering", "Herbarium", "Ferns", "Page 2", "Uncial"])
+    precondition(items[1].subtitle == "2 pages" && items[0].subtitle == "1 page")
+    // No query: notebooks, then the current notebook's pages.
+    precondition(QuickSwitch.rank("", items: items, current: a).map(\.title) == ["Lettering", "Herbarium", "Ferns", "Page 2"])
+    // A query finds pages across notebooks; a notebook outranks a page of the same strength.
+    precondition(QuickSwitch.rank("unc", items: items, current: a).first?.title == "Uncial")
+    precondition(QuickSwitch.rank("zzz", items: items, current: a).isEmpty)
+    print("PASS: quick switcher matches in order, ranks prefixes and recent notebooks, lists every page")
+}
+quickSwitchTest()

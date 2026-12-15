@@ -1197,7 +1197,7 @@ struct DomainWorkspace: View {
                         actionRow("Settings","gearshape"){settingsOpen=true}
                     case .knowledge:
                         actionHeading("Find and connect")
-                        actionRow("Search all notebooks","magnifyingglass"){searching=true}
+                        actionRow("Search all notebooks","magnifyingglass"){searchSeed="";searching=true}
                         actionRow("Recognize handwriting","text.viewfinder"){recognizing=true}
                         actionRow("Connections and tags","point.3.connected.trianglepath.dotted"){connectionsCategory="Links";connected=true}
                         actionRow("Reusable assets","square.stack"){assetsOpen=true}
@@ -1500,7 +1500,8 @@ struct DomainWorkspace: View {
                 Button("Recognize handwriting", systemImage: "text.viewfinder") { closePanels(); recognizing = true }
             }
             Section("Notebook") {
-                Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searching = true }
+                Button("Go to notebook or page", systemImage: "arrow.right.circle") { closePanels(); switching = true }
+                Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
                 Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
                 Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
             }
@@ -1922,8 +1923,21 @@ struct DomainWorkspace: View {
 
     private var workspaceConnectionSheets: some View {
         AnyView(workspaceEditingSheets)
+            .sheet(isPresented: $switching, onDismiss: {
+                if searchAfterSwitcher { searchAfterSwitcher = false; searching = true }
+            }) {
+                QuickSwitcherView(model: model, onOpen: { item in
+                    guard model.open(item.notebookID) else { return false }
+                    if let pageID = item.pageID { model.execute([.selectPage(pageID)]) }
+                    return true
+                }, onSearchEverything: { text in
+                    searchSeed = text
+                    searchAfterSwitcher = true
+                    switching = false
+                })
+            }
             .sheet(isPresented: $searching) {
-                GlobalSearch28(model: model) { hit in
+                GlobalSearch28(model: model, initialQuery: searchSeed) { hit in
                     guard model.open(hit.notebookID) else { return false }
                     model.execute([.selectPage(hit.pageID)])
                     selected = hit.layerID
@@ -2032,8 +2046,10 @@ struct DomainWorkspace: View {
                 .disabled(pageIndex + 1 >= model.document.pages.count)
             Button("Add page") { newPage() }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("Search notebooks") { closePanels(); searching = true }
+            Button("Search notebooks") { closePanels(); searchSeed = ""; searching = true }
                 .keyboardShortcut("f", modifiers: .command)
+            Button("Go to notebook or page") { closePanels(); switching = true }
+                .keyboardShortcut("o", modifiers: .command)
             Button("Export") { closePanels(); choosingExport = true }
                 .keyboardShortcut("e", modifiers: .command)
             Button("Library") { openLibrary() }
@@ -2454,6 +2470,9 @@ struct DomainWorkspace: View {
 
     @State private var colorSection: ColorSection = .wheel
     @State private var colorAtOpen: String? = nil
+    @State private var switching = false
+    @State private var searchSeed = ""
+    @State private var searchAfterSwitcher = false
 
     private func swatchColor(hex: String) -> Color {
         let n = UInt32(hex, radix: 16) ?? 0

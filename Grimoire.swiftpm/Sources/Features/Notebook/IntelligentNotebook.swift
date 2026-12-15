@@ -189,40 +189,157 @@ private enum HandwritingVision {
 
 @MainActor struct GlobalSearch28: View {
     @ObservedObject var model: WorkspaceModel
+    var initialQuery: String = ""
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
     @State private var all = true
     @State private var loading = true
     @State private var entries: [NotebookSearchEntry] = []
     @State private var message = ""
+    @AppStorage("grimoire.search.recent") private var recentJSON = "[]"
     let onSelect: (NotebookSearchEntry)->Bool
+
+    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var recentSearches: [String] { (try? JSONDecoder().decode([String].self, from: Data(recentJSON.utf8))) ?? [] }
+
+    private func remember(_ text: String) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        var list = recentSearches.filter { $0.caseInsensitiveCompare(value) != .orderedSame }
+        list.insert(value, at: 0)
+        if let bytes = try? JSONEncoder().encode(Array(list.prefix(8))) { recentJSON = String(decoding: bytes, as: UTF8.self) }
+    }
+
+    private var matches: [NotebookSearchEntry] {
+        entries.filter { (all || $0.notebookID == model.document.id) && $0.matches(query) }
+    }
+
+    /// Results grouped by notebook, the current notebook first.
+    struct ResultGroup: Identifiable {
+        var id: UUID
+        var title: String
+        var hits: [NotebookSearchEntry]
+    }
+
+    private func grouped(_ hits: [NotebookSearchEntry]) -> [ResultGroup] {
+        var order: [UUID] = []
+        var titles: [UUID: String] = [:]
+        var buckets: [UUID: [NotebookSearchEntry]] = [:]
+        for hit in hits {
+            if buckets[hit.notebookID] == nil { order.append(hit.notebookID); titles[hit.notebookID] = hit.notebook }
+            buckets[hit.notebookID, default: []].append(hit)
+        }
+        let current = model.document.id
+        let sorted = order.filter { $0 == current } + order.filter { $0 != current }
+        return sorted.map { ResultGroup(id: $0, title: titles[$0] ?? "Notebook", hits: buckets[$0] ?? []) }
+    }
+
+    private func symbol(_ kind: String) -> String {
+        switch kind {
+        case "Page": return "doc.text"
+        case "Handwriting": return "pencil.and.scribble"
+        case "Text": return "textformat"
+        default: return "square.3.layers.3d"
+        }
+    }
+
+    private func resultRow(_ hit: NotebookSearchEntry) -> some View {
+        Button {
+            remember(query)
+            if onSelect(hit) { dismiss() } else { message = model.status }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: symbol(hit.kind))
+                    .foregroundStyle(ReleaseAppearance.accent)
+                    .frame(width: 28, height: 28)
+                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(MatchHighlight.terms(hit.title.isEmpty ? hit.page : hit.title, query: query))
+                        .font(.body.weight(.medium)).lineLimit(2)
+                    Text(hit.kind == "Page" ? hit.kind : hit.kind + " · " + (hit.page.isEmpty ? "Untitled page" : hit.page))
+                        .font(.caption).foregroundStyle(.secondary)
+                    if !hit.content.isEmpty {
+                        Text(MatchHighlight.terms(hit.content, query: query)).font(.subheadline)
+                            .foregroundStyle(.secondary).lineLimit(3)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private var startState: some View {
+        if !recentSearches.isEmpty {
+            Section {
+                ForEach(recentSearches, id: \.self) { text in
+                    Button { query = text } label: {
+                        Label(text, systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                Button("Clear recent searches", role: .destructive) { recentJSON = "[]" }.font(.subheadline)
+            } header: { Text("Recent searches") }
+        }
+        Section {
+            Label("Notebook and page names", systemImage: "doc.text")
+            Label("Typed text and captions", systemImage: "textformat")
+            Label("Handwriting you have recognized", systemImage: "pencil.and.scribble")
+            Label("Tags and links", systemImage: "link")
+        } header: { Text("Search looks in") }
+            .font(.subheadline).foregroundStyle(.secondary)
+    }
+
     var body: some View {
         NavigationStack {
             List {
-                Section { Picker("Scope",selection:$all) { Text("All notebooks").tag(true); Text("Current notebook").tag(false) }.pickerStyle(.segmented) }
+                Section {
+                    Picker("Scope", selection: $all) {
+                        Text("All notebooks").tag(true)
+                        Text("Current notebook").tag(false)
+                    }.pickerStyle(.segmented)
+                }
                 if loading { ProgressView("Building search index…") }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
-                let matches = entries.filter { (all || $0.notebookID == model.document.id) && $0.matches(query) }
-                if !loading && !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && matches.isEmpty {
-                    ContentUnavailableView {
-                        Label("No matching notes", systemImage: "magnifyingglass")
-                    } actions: {
-                        Button("Clear search") { query = "" }
-                    }.listRowBackground(Color.clear)
-                }
-                ForEach(matches.prefix(500)) { hit in
-                    Button { if onSelect(hit) { dismiss() } else { message = model.status } } label: {
-                        VStack(alignment:.leading,spacing:4) {
-                            Text(hit.title).font(.headline); Text("\(hit.notebook) · \(hit.page) · \(hit.kind)").font(.caption).foregroundStyle(.secondary)
-                            if !hit.content.isEmpty { Text(hit.content).font(.subheadline).lineLimit(3) }
+                if !loading && trimmedQuery.isEmpty { startState }
+                if !loading && !trimmedQuery.isEmpty {
+                    let hits = matches
+                    if hits.isEmpty {
+                        ContentUnavailableView {
+                            Label("No matching notes", systemImage: "magnifyingglass")
+                        } description: {
+                            Text(all ? "Try fewer words, or recognize handwriting on more pages." : "Try searching all notebooks.")
+                        } actions: {
+                            if !all { Button("Search all notebooks") { all = true }.grimoirePrimaryButton() }
+                            Button("Clear search") { query = "" }
+                        }.listRowBackground(Color.clear)
+                    } else {
+                        Text(hits.count == 1 ? "1 result" : "\(min(hits.count, 500)) results")
+                            .font(.caption).foregroundStyle(.secondary)
+                        ForEach(grouped(Array(hits.prefix(500)))) { group in
+                            Section {
+                                ForEach(group.hits) { resultRow($0) }
+                            } header: {
+                                Label(group.title, systemImage: "book.closed")
+                            }
                         }
+                        if hits.count > 500 { Text("Showing the first 500 results. Add a word to narrow them.").font(.caption) }
                     }
                 }
-                if matches.count > 500 { Text("Showing first 500 results. Refine your search.").font(.caption) }
-                if !loading && query.isEmpty { Text("Search notebook names, page names, typed notes and previously recognized handwriting.").font(.caption).foregroundStyle(.secondary) }
-            }.scrollContentBackground(.hidden).grimoireSheetSurface()
-                .searchable(text:$query).navigationTitle("Search notebooks").toolbar { Button("Done") { dismiss() } }
-            .task { await rebuild() }
+            }
+            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes and handwriting")
+            .onSubmit(of: .search) { remember(query) }
+            .navigationTitle("Search notebooks").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+            .task {
+                if query.isEmpty { query = initialQuery }
+                await rebuild()
+            }
         }
     }
     private func rebuild() async {
