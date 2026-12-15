@@ -46,12 +46,13 @@ Status: E9 finished on 15 December 2026, numbered as in Development-Roadmap.md (
 
 | # | Epic | What it delivers |
 |---|---|---|
-| E10 | Grimoire extras | Moon and sabbat calendar; correspondence tables as linked data; sacred-geometry set on the Pen and Grid |
-| E11 | Work and reading extras | Actions gathered across meeting pages; weekly review index; highlights and quotes exported; reading progress |
-| E12 | System | Widgets (today's moon, continue page); Shortcuts actions; the iPad app on an Apple silicon Mac |
-| E13 | Speed | Budgets from your benchmark runs and fixes for what is slowest (GRI-1101, GRI-1102) |
-| E14 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
-| E15 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
+| E10 | Polish | Pencil practice screen with per-gesture sensitivity; update-everywhere off the main screen with progress and safety copies; interrupted template edits recovered; spaces kept in backups and exports; highlighting on Original pages; curves keeping pressure; lasso on transformed layers; index preview rows; Other in choice fields; grids as paper and in export; search inside books from the Library; What's new tour and gesture cheat sheet |
+| E11 | Grimoire extras | Moon and sabbat calendar; correspondence tables as linked data; sacred-geometry set on the Pen and Grid |
+| E12 | Work and reading extras | Actions gathered across meeting pages; weekly review index; highlights and quotes exported; reading progress |
+| E13 | System | Widgets (today's moon, continue page); Shortcuts actions; the iPad app on an Apple silicon Mac |
+| E14 | Speed | Budgets from your benchmark runs and fixes for what is slowest (GRI-1101, GRI-1102) |
+| E15 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
+| E16 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
 The table above under Order keeps its original numbering for the epics already done.
 
