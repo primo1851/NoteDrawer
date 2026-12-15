@@ -407,10 +407,19 @@ struct OriginalMark: Equatable {
 }
 
 /// The original pages of a book imported from PDF.
+/// Text chosen on a page of the original PDF (E10), to mark or quote.
+struct OriginalSelection: Equatable {
+    var text: String
+    var page: Int
+}
+
 struct BookOriginalView: UIViewRepresentable {
     let url: URL
     let page: Int
     var marks: [OriginalMark] = []
+    /// The text chosen now; set to nil from outside to clear the selection.
+    var selection: OriginalSelection? = nil
+    var onSelect: (OriginalSelection?) -> Void = { _ in }
     let onPage: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
@@ -425,12 +434,18 @@ struct BookOriginalView: UIViewRepresentable {
         if let target = view.document?.page(at: max(0, page - 1)) { view.go(to: target) }
         context.coordinator.shownPage = page
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
+        NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.selected(_:)), name: .PDFViewSelectionChanged, object: view)
         return view
     }
 
     func updateUIView(_ view: PDFView, context: Context) {
         let c = context.coordinator
         c.onPage = onPage
+        c.onSelect = onSelect
+        if selection == nil, c.reported != nil {
+            c.reported = nil
+            view.clearSelection()
+        }
         if c.marks != marks, let document = view.document {
             c.marks = marks
             c.draw(marks, in: document)
@@ -450,8 +465,23 @@ struct BookOriginalView: UIViewRepresentable {
         var onPage: (Int) -> Void
         var shownPage = 0
         var marks: [OriginalMark] = []
+        var onSelect: (OriginalSelection?) -> Void = { _ in }
+        var reported: OriginalSelection?
         private var drawn: [(PDFPage, PDFAnnotation)] = []
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
+
+        @objc func selected(_ note: Notification) {
+            guard let view = note.object as? PDFView else { return }
+            var next: OriginalSelection?
+            if let selection = view.currentSelection, let first = selection.pages.first,
+               let index = view.document?.index(for: first),
+               let text = selection.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty {
+                next = OriginalSelection(text: String(text.prefix(4000)), page: index + 1)
+            }
+            guard next != reported else { return }
+            reported = next
+            onSelect(next)
+        }
 
         @objc func changed(_ note: Notification) {
             guard let view = note.object as? PDFView, let page = view.currentPage, let index = view.document?.index(for: page) else { return }
@@ -516,6 +546,7 @@ struct BookReaderView: View {
     @State private var width: CGFloat = 600
     @State private var target: (location: Int, length: Int, token: UUID)?
     @State private var originalPage = 1
+    @State private var originalSelection: OriginalSelection?
     @State private var showingType = false
     @State private var showingMarks = false
     @AppStorage("grimoire.book.paged") private var paged = false
@@ -550,7 +581,9 @@ struct BookReaderView: View {
                             if !message.isEmpty { Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if showsOriginal {
-                        BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks) { originalPage = $0 }
+                        BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks,
+                                         selection: originalSelection, onSelect: { originalSelection = $0 }) { originalPage = $0 }
+                            .overlay(alignment: .bottom) { if originalSelection != nil { originalMarkBar } }
                     } else if let layout, paged {
                         BookPagedView(layout: layout, key: layoutKey, typography: typography, target: target,
                                       hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
@@ -580,6 +613,10 @@ struct BookReaderView: View {
         }
         .sheet(isPresented: $showingMarks) { marksSheet }
         .sheet(isPresented: $showingSearch) { searchSheet }
+        .alert("Book", isPresented: Binding(get: { book != nil && !message.isEmpty }, set: { if !$0 { message = "" } })) {
+            Button("OK") { message = "" }
+        } message: { Text(message) }
+        .onChange(of: showsOriginal) { _, _ in originalSelection = nil }
     }
 
     private var header: some View {
@@ -862,16 +899,45 @@ struct BookReaderView: View {
     }
 
     private func mark(_ range: NSRange, _ action: BookMarkAction) {
-        guard let book, let layout else { return }
+        guard let layout else { return }
         let start = layout.position(at: range.location)
         let end = layout.position(at: range.location + range.length)
-        guard start < end else { return }
+        mark(from: start, to: end, action)
+    }
+
+    /// The bar over a selection on the Original (E10): the mark is kept in the reflowed text,
+    /// so it shows in both layouts.
+    private var originalMarkBar: some View {
+        HStack(spacing: 4) {
+            Button { markOriginal(.highlight) } label: { Label("Highlight", systemImage: "highlighter") }
+            Button { markOriginal(.underline) } label: { Label("Underline", systemImage: "underline") }
+            Button { markOriginal(.quote) } label: { Label("Quote", systemImage: "text.quote") }
+            Button(role: .destructive) { markOriginal(.remove) } label: { Label("Remove marks", systemImage: "eraser") }
+                .labelStyle(.iconOnly)
+        }
+        .buttonStyle(.bordered)
+        .padding(8)
+        .background(.regularMaterial, in: Capsule())
+        .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
+        .padding(.bottom, 16)
+    }
+
+    private func markOriginal(_ action: BookMarkAction) {
+        guard let book, let chosen = originalSelection else { return }
+        guard let found = book.range(of: chosen.text, onSourcePage: chosen.page) else {
+            message = "That text could not be found in the reflowed book, so it cannot be marked."
+            return
+        }
+        mark(from: found.start, to: found.end, action)
+        originalSelection = nil
+        Haptics.tap()
+    }
+
+    private func mark(from start: BookPosition, to end: BookPosition, _ action: BookMarkAction) {
+        guard let book, start < end else { return }
         switch action {
         case .remove:
-            state.annotations.removeAll { mark in
-                guard let r = layout.range(from: mark.start, to: mark.end) else { return false }
-                return NSIntersectionRange(r, range).length > 0
-            }
+            state.annotations.removeAll { mark in mark.start < end && start < mark.end }
         case .highlight, .underline, .quote:
             let text = book.excerpt(from: start, to: end)
             guard state.annotations.count < BookState.maxAnnotations else { message = "This book has the most marks it can hold."; return }

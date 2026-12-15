@@ -171,9 +171,11 @@ enum TemplateClock {
                 TextField(name, text: binding, axis: .vertical).lineLimit(4...12).accessibilityLabel(name)
             }
         case .choice:
-            Picker(name, selection: binding) {
-                Text("None").tag("")
-                ForEach(TemplateFieldChoices.list(type, keeping: values[name]), id: \.self) { Text($0).tag($0) }
+            HStack {
+                Text(name)
+                Spacer()
+                ChoiceFieldMenu(name: name, choices: TemplateFieldChoices.list(type, keeping: values[name]),
+                                value: binding, framed: false)
             }
         }
     }
@@ -186,6 +188,54 @@ enum TemplateClock {
         t.collection = newCollection.trimmingCharacters(in: .whitespacesAndNewlines)
         do { try library.save(t); reload() } catch { message = "Give the template a name and a collection." }
         renaming = nil
+    }
+}
+
+/// A choice field's menu (E10): None, the choices, and Other… for a value of one's own.
+struct ChoiceFieldMenu: View {
+    let name: String
+    let choices: [String]
+    @Binding var value: String
+    var framed = true
+    var changed: () -> Void = {}
+    @State private var askingOther = false
+    @State private var otherDraft = ""
+
+    var body: some View {
+        Menu {
+            Button("None") { value = ""; changed() }
+            ForEach(choices, id: \.self) { choice in
+                Button { value = choice; changed() } label: {
+                    if choice == value { Label(choice, systemImage: "checkmark") } else { Text(choice) }
+                }
+            }
+            Divider()
+            Button("Other…", systemImage: "character.cursor.ibeam") {
+                otherDraft = choices.contains(value) ? "" : value
+                askingOther = true
+            }
+        } label: {
+            HStack {
+                Text(value.isEmpty ? "Choose" : value)
+                    .foregroundStyle(value.isEmpty ? Color.secondary : Color.primary)
+                    .lineLimit(1)
+                if framed { Spacer() }
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, framed ? 10 : 0).padding(.vertical, framed ? 7 : 0)
+            .background(framed ? ReleaseAppearance.tile : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .accessibilityLabel(name)
+        .accessibilityValue(value.isEmpty ? "None" : value)
+        .alert(name, isPresented: $askingOther) {
+            TextField("Your own value", text: $otherDraft)
+            Button("Cancel", role: .cancel) {}
+            Button("Use") {
+                let typed = String(otherDraft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(PageProperties.maxValueLength))
+                value = typed
+                changed()
+            }
+        } message: { Text("A value that is not in the list. It is saved on this page only.") }
     }
 }
 

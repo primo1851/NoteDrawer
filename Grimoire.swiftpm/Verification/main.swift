@@ -3992,3 +3992,43 @@ func spacesAndSafetyCopiesTest() throws {
     print("PASS: notebooks keep their space, and changes across the Library keep safety copies")
 }
 try spacesAndSafetyCopiesTest()
+
+func templateEditRecoveryTest() {
+    let notebook = UUID(), other = UUID(), page = UUID()
+    let record = TemplateEditRecord(templateID: UUID(), notebookID: notebook, pageID: page,
+                                    scaffold: [DomainLayer(name: "Writing", kind: .vectorInk)])
+    precondition(TemplateEditRecord.decode(record.encoded) == record)
+    precondition(TemplateEditRecord.decode("") == nil && TemplateEditRecord.decode("{") == nil)
+    precondition(TemplateEditRecord.resume(record, openNotebook: notebook, notebooks: [notebook], pages: [page], templateExists: true) == .resume)
+    precondition(TemplateEditRecord.resume(record, openNotebook: notebook, notebooks: [notebook], pages: [], templateExists: true) == .abandon)
+    precondition(TemplateEditRecord.resume(record, openNotebook: notebook, notebooks: [notebook], pages: [page], templateExists: false) == .abandon)
+    precondition(TemplateEditRecord.resume(record, openNotebook: other, notebooks: [notebook, other], pages: [], templateExists: true) == .elsewhere)
+    precondition(TemplateEditRecord.resume(record, openNotebook: other, notebooks: [other], pages: [], templateExists: true) == .abandon)
+    print("PASS: a template edit survives quitting and switching notebooks")
+}
+templateEditRecoveryTest()
+
+func originalSelectionTest() {
+    let book = ReflowBook(title: "Herbal", source: .pdf, chapters: [
+        BookChapter(title: "One", blocks: [
+            BookBlock(kind: .paragraph, runs: [BookRun(text: "Mugwort is gathered at the full moon.")], sourcePage: 1),
+            BookBlock(kind: .paragraph, runs: [BookRun(text: "It brings dreams of the sea.")]),
+        ]),
+        BookChapter(title: "Two", blocks: [
+            BookBlock(kind: .paragraph, runs: [BookRun(text: "Rosemary keeps the house; rosemary keeps the mind.")], sourcePage: 5),
+        ]),
+    ])
+    // A selection on the PDF breaks lines and hyphenates; only letters and digits count.
+    let one = book.range(of: "full\nmoon. It brings dre-\nams", onSourcePage: 1)
+    precondition(one?.start == BookPosition(chapter: 0, block: 0, offset: 27))
+    precondition(one?.end == BookPosition(chapter: 0, block: 1, offset: 16))
+    precondition(book.excerpt(from: one!.start, to: one!.end) == "full moon.\nIt brings dreams")
+    // The nearest match to the page, then a wider stretch.
+    let two = book.range(of: "keeps the mind", onSourcePage: 5)
+    precondition(two.map { book.excerpt(from: $0.start, to: $0.end) } == "keeps the mind")
+    precondition(book.range(of: "keeps the mind", onSourcePage: 2) != nil)
+    precondition(book.range(of: "keeps the mind", onSourcePage: 40) == nil)
+    precondition(book.range(of: "x", onSourcePage: 1) == nil)
+    print("PASS: text chosen on an original page is found in the reflowed book")
+}
+originalSelectionTest()

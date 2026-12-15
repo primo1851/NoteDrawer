@@ -416,6 +416,8 @@ struct DomainWorkspace: View {
     @State var editingTemplate: PageTemplate?
     @State var editingTemplatePageID: UUID?
     @State var editingTemplateScaffold: [DomainLayer] = []
+    /// The template edit in progress, kept across quitting and notebook switches (E10).
+    @AppStorage("grimoire.template.editing") var templateEditData = ""
     @State var templateUpdateDone = 0
     @State var templateUpdateTotal: Int?
     /// A replaced template whose pages in this notebook can be brought up to date.
@@ -588,6 +590,7 @@ struct DomainWorkspace: View {
                 restoreNotebookLayout()
                 restoreInkAndTool()
                 restorePassageAtLaunch()
+                resumeTemplateEdit(announce: true)
                 if let requestedNotebook, requestedNotebook != model.document.id, model.books.contains(requestedNotebook) {
                     openFromLibrary(requestedNotebook)
                 }

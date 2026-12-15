@@ -151,22 +151,10 @@ struct PageCardTemplate: Equatable {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(key).font(.caption).foregroundStyle(.secondary)
                         if let choices = template?.choices[key] {
-                            Menu {
-                                Button("None") { values[key] = ""; save(pageID: page.id) }
-                                ForEach(TemplateFieldChoices.list(TemplateField(kind: .choice, choices: choices), keeping: values[key]), id: \.self) { choice in
-                                    Button(choice) { values[key] = choice; save(pageID: page.id) }
-                                }
-                            } label: {
-                                HStack {
-                                    Text((values[key] ?? "").isEmpty ? "Choose" : values[key] ?? "")
-                                        .foregroundStyle((values[key] ?? "").isEmpty ? Color.secondary : Color.primary)
-                                    Spacer()
-                                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
-                                }
-                                .padding(.horizontal, 10).padding(.vertical, 7)
-                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
-                            }
-                            .accessibilityLabel(key)
+                            ChoiceFieldMenu(name: key,
+                                            choices: TemplateFieldChoices.list(TemplateField(kind: .choice, choices: choices), keeping: values[key]),
+                                            value: Binding(get: { values[key] ?? "" }, set: { values[key] = $0 }),
+                                            changed: { save(pageID: page.id) })
                         } else {
                         TextField(key, text: Binding(get: { values[key] ?? "" }, set: { values[key] = $0 }), axis: .vertical)
                             .lineLimit(template?.longFields.contains(key) == true ? 3...12 : 1...6)

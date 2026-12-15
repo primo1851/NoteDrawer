@@ -918,6 +918,7 @@ extension DomainWorkspace {
         smudgeInk = false
         scrollPage = page.id
         restoreNotebookLayout()
+        resumeTemplateEdit(announce: true)
     }
 
     func openImportChooser() {

@@ -566,3 +566,32 @@ enum StarterTemplates {
         ]
     }
 }
+
+/// A template being edited in place, kept so the edit survives the app quitting or a
+/// switch to another notebook (E10). The scaffold is the writing layers added only so the
+/// page could be written on; they are left out of the template while still untouched.
+struct TemplateEditRecord: Codable, Equatable {
+    var templateID: UUID
+    var notebookID: UUID
+    var pageID: UUID
+    var scaffold: [DomainLayer] = []
+
+    var encoded: String {
+        guard let data = try? JSONEncoder().encode(self) else { return "" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    static func decode(_ stored: String) -> TemplateEditRecord? {
+        guard !stored.isEmpty else { return nil }
+        return try? JSONDecoder().decode(TemplateEditRecord.self, from: Data(stored.utf8))
+    }
+
+    /// What to do with a stored edit once a notebook is open.
+    enum Resume: Equatable { case resume, elsewhere, abandon }
+
+    static func resume(_ record: TemplateEditRecord, openNotebook: UUID, notebooks: [UUID],
+                       pages: [UUID], templateExists: Bool) -> Resume {
+        if record.notebookID != openNotebook { return notebooks.contains(record.notebookID) ? .elsewhere : .abandon }
+        return pages.contains(record.pageID) && templateExists ? .resume : .abandon
+    }
+}

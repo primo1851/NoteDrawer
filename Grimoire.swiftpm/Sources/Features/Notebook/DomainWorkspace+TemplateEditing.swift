@@ -20,6 +20,8 @@ extension DomainWorkspace {
         editingTemplate = template
         editingTemplatePageID = made.id
         editingTemplateScaffold = scaffold
+        templateEditData = TemplateEditRecord(templateID: template.id, notebookID: model.document.id,
+                                              pageID: made.id, scaffold: scaffold).encoded
         closePanels()
         Haptics.tap()
     }
@@ -42,9 +44,41 @@ extension DomainWorkspace {
         editingTemplate = nil
         editingTemplatePageID = nil
         editingTemplateScaffold = []
+        templateEditData = ""
         if let saved {
             showToast("“\(saved.name)” saved", symbol: "doc.on.doc")
             offeringTemplateUpdate = saved
+        }
+    }
+
+    /// Picks a template edit back up when its notebook is open: after the app quit part way
+    /// through, or on coming back from another notebook. The banner hides elsewhere.
+    func resumeTemplateEdit(announce: Bool) {
+        guard let record = TemplateEditRecord.decode(templateEditData) else {
+            if !templateEditData.isEmpty { templateEditData = "" }
+            return
+        }
+        let template = templateLibrary.load().first { $0.id == record.templateID }
+            ?? StarterTemplates.all.first { $0.id == record.templateID }
+        switch TemplateEditRecord.resume(record, openNotebook: model.document.id, notebooks: model.books,
+                                         pages: model.document.pages.map(\.id), templateExists: template != nil) {
+        case .elsewhere:
+            editingTemplate = nil
+            editingTemplatePageID = nil
+            editingTemplateScaffold = []
+        case .abandon:
+            editingTemplate = nil
+            editingTemplatePageID = nil
+            editingTemplateScaffold = []
+            templateEditData = ""
+        case .resume:
+            guard let template, editingTemplatePageID != record.pageID else { return }
+            editingTemplate = template
+            editingTemplatePageID = record.pageID
+            editingTemplateScaffold = record.scaffold
+            if announce {
+                showToast("Still editing “\(template.name)”", symbol: "doc.badge.gearshape")
+            }
         }
     }
 

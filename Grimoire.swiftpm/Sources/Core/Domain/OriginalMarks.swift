@@ -55,3 +55,57 @@ enum PDFTextMatch {
         return spans
     }
 }
+
+extension PDFTextMatch {
+    /// The letters and digits of a text, folded, each with the range of Characters it came from.
+    static func letters(_ text: String) -> [(scalar: Unicode.Scalar, start: Int, end: Int)] {
+        var out: [(scalar: Unicode.Scalar, start: Int, end: Int)] = []
+        var offset = 0
+        for character in text {
+            let folded = String(character).folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            for scalar in folded.unicodeScalars where CharacterSet.alphanumerics.contains(scalar) {
+                out.append((scalar: scalar, start: offset, end: offset + 1))
+            }
+            offset += 1
+        }
+        return out
+    }
+}
+
+extension ReflowBook {
+    /// Where text chosen on a page of the original PDF is in the reflowed text (E10), so a mark
+    /// made on the Original shows in both layouts. Blocks from the pages either side are tried
+    /// first, then a wider stretch. Nil when the text cannot be found.
+    func range(of excerpt: String, onSourcePage page: Int) -> (start: BookPosition, end: BookPosition)? {
+        let needle = PDFTextMatch.letters(excerpt).map(\.scalar)
+        guard needle.count >= 2 else { return nil }
+        // Each block's page: its own, or the last one given before it.
+        var blocks: [(position: BookPosition, page: Int, text: String)] = []
+        var current = 0
+        for (c, chapter) in chapters.enumerated() {
+            for (b, block) in chapter.blocks.enumerated() {
+                if let own = block.sourcePage { current = own }
+                blocks.append((BookPosition(chapter: c, block: b, offset: 0), current, block.text))
+            }
+        }
+        for spread in [1, 4] {
+            let near = blocks.filter { abs($0.page - page) <= spread }
+            var hay: [(scalar: Unicode.Scalar, position: BookPosition, end: Int)] = []
+            for block in near {
+                for item in PDFTextMatch.letters(block.text) {
+                    var position = block.position
+                    position.offset = item.start
+                    hay.append((item.scalar, position, item.end))
+                }
+            }
+            guard hay.count >= needle.count else { continue }
+            outer: for i in 0...(hay.count - needle.count) where hay[i].scalar == needle[0] {
+                for j in 1..<needle.count where hay[i + j].scalar != needle[j] { continue outer }
+                var end = hay[i + needle.count - 1].position
+                end.offset = hay[i + needle.count - 1].end
+                return (hay[i].position, end)
+            }
+        }
+        return nil
+    }
+}
