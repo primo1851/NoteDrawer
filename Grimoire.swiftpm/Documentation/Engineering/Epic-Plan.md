@@ -40,6 +40,8 @@ Status: E7 finished on 15 December 2026, numbered as in Development-Roadmap.md (
 
 Status: E8 finished on 15 December 2026, numbered as in Development-Roadmap.md (search inside a book; marks shown on Original pages; page-by-page reading; books and fonts in portable backups; PDF notebooks read as reflowed books; choice and long-text template fields; editing a template directly; rendered template thumbnails; updating pages from a template in every notebook).
 
+Status: E9 finished on 15 December 2026, numbered as in Development-Roadmap.md (Pen tool with editable Bézier points and handles, smooth and corner points, closing and splitting; any stroke edited as a curve, freehand simplified to a few points; square, triangle and polar grids with snapping and ring arcs).
+
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before
 performance tuning in E8, which needs the layouts settled and your benchmark numbers. E9 and E10
