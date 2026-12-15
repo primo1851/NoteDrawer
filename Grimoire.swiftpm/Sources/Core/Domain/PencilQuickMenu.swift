@@ -114,8 +114,8 @@ enum PencilContext: String, CaseIterable, Identifiable {
 
 /// Squeeze and hold, then roll the Pencil: each step of the turn is one tick of a dial (E7).
 struct PencilDial {
-    /// One tick for every 15 degrees of roll.
-    static let step = Double.pi / 12
+    /// One tick for every 15 degrees of roll, or as set on the Pencil practice screen.
+    static var step: Double { PencilSensitivity.current.dialStep }
     private(set) var last: Double?
     /// Roll since the squeeze began, unwrapped so a turn past ±180 degrees keeps counting.
     private(set) var turned = 0.0
@@ -144,7 +144,7 @@ struct PencilDial {
 
 /// Squeeze and hold, then sweep the Pencil sideways above the page to turn it, like riffling (E7).
 enum PencilFlick {
-    static let distance = 90.0
+    static var distance: Double { PencilSensitivity.current.sweepDistance }
     static let window = 0.4
     /// 1 for the next page (a sweep to the left), -1 for the previous, 0 for neither.
     static func direction(dx: Double, dy: Double, elapsed: Double) -> Int {

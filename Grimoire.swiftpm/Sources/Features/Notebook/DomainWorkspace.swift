@@ -484,6 +484,8 @@ struct DomainWorkspace: View {
     /// Interface preference only: shows a Guides shortcut in the toolbar. Guide visibility stays a page edit.
     @AppStorage("grimoire.guides.pinned") var guidesPinned=false
     @AppStorage("grimoire.welcome.seen") var welcomeSeen = false
+    @AppStorage(WhatsNew.storageKey) var whatsNewSeen = ""
+    @State var showingWhatsNew = false
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") var resumeInk = ""
     @AppStorage("grimoire.resume.tool") var resumeTool = ToolResume.Tool.pen.rawValue
@@ -591,6 +593,11 @@ struct DomainWorkspace: View {
                 restoreInkAndTool()
                 restorePassageAtLaunch()
                 resumeTemplateEdit(announce: true)
+                if whatsNewSeen != WhatsNew.edition {
+                    // A first launch has the welcome card instead.
+                    if welcomeSeen { showingWhatsNew = true }
+                    whatsNewSeen = WhatsNew.edition
+                }
                 if let requestedNotebook, requestedNotebook != model.document.id, model.books.contains(requestedNotebook) {
                     openFromLibrary(requestedNotebook)
                 }

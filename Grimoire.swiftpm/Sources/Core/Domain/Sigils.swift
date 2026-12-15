@@ -128,8 +128,8 @@ enum StrokeMatch: Equatable {
 enum StrokeMatcher {
     static let points = 64
     static let square = 250.0
-    /// Below this a stroke is not treated as any symbol.
-    static let threshold = 0.78
+    /// Below this a stroke is not treated as any symbol; set on the Pencil practice screen.
+    static var threshold: Double { PencilSensitivity.current.shapeThreshold }
 
     /// Long enough and large enough to be a symbol rather than a dot.
     static func usable(_ stroke: [SigilPoint]) -> Bool {
@@ -221,6 +221,12 @@ enum StrokeMatcher {
     /// The best match for a stroke, or nil when nothing is close enough. A person's own sigils win a
     /// near tie, so a sigil drawn like a built-in shape still does what they chose.
     static func match(_ stroke: [SigilPoint], sigils: [Sigil] = [], builtIns: Bool = true) -> (match: StrokeMatch, score: Double)? {
+        guard let best = closest(stroke, sigils: sigils, builtIns: builtIns), best.score >= threshold else { return nil }
+        return best
+    }
+
+    /// The nearest shape whatever its score (E10), so practice can show a near miss.
+    static func closest(_ stroke: [SigilPoint], sigils: [Sigil] = [], builtIns: Bool = true) -> (match: StrokeMatch, score: Double)? {
         guard usable(stroke) else { return nil }
         let candidate = normalized(stroke)
         var best: (StrokeMatch, Double)?
@@ -236,7 +242,7 @@ enum StrokeMatcher {
                 if s > (best?.1 ?? 0) { best = (.builtIn(kind), s) }
             }
         }
-        guard let best, best.1 >= threshold else { return nil }
+        guard let best else { return nil }
         return (best.0, min(1, best.1))
     }
 

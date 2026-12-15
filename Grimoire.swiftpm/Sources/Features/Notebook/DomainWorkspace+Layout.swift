@@ -534,6 +534,7 @@ extension DomainWorkspace {
                 }
             }
         }
+        .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
         .sheet(isPresented: $showingContents) {
             ContentsSheet(contents: NotebookContents(model.document), current: page.id,
                           open: { id in showingContents = false; selectPage(id) },

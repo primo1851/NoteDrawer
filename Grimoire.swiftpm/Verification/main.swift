@@ -4152,3 +4152,29 @@ func libraryBookSearchTest() throws {
     print("PASS: the Library searches inside every book")
 }
 try libraryBookSearchTest()
+
+func pencilSensitivityTest() {
+    let tuned = PencilSensitivity()
+    precondition(abs(tuned.dialStep - .pi / 12) < 1e-12 && tuned.sweepDistance == 90 && tuned.airSweepDistance == 120)
+    precondition(abs(tuned.loopTurn - 1.7 * .pi) < 1e-12 && abs(tuned.shapeThreshold - 0.78) < 1e-12)
+    var keen = PencilSensitivity(); keen.dial = 1; keen.sweep = 1; keen.shapes = 1
+    precondition(abs(keen.dialStep - .pi / 24) < 1e-12 && keen.sweepDistance == 45 && abs(keen.shapeThreshold - 0.68) < 1e-12)
+    var strict = PencilSensitivity(); strict.airSweep = 0; strict.airLoop = 0
+    precondition(strict.airSweepDistance == 240 && strict.loopTurn > tuned.loopTurn)
+    var odd = PencilSensitivity(); odd.dial = .nan; odd.sweep = 7
+    precondition(abs(odd.dialStep - .pi / 12) < 1e-12 && odd.sweepDistance == 45)
+    precondition(PencilSensitivity.decode(keen.encoded) == keen && PencilSensitivity.decode("") == PencilSensitivity())
+    // The gestures follow the setting.
+    let saved = PencilSensitivity.current
+    PencilSensitivity.current = keen
+    precondition(PencilFlick.direction(dx: -50, dy: 0, elapsed: 0.1) == 1)
+    PencilSensitivity.current = saved
+    precondition(PencilFlick.direction(dx: -50, dy: 0, elapsed: 0.1) == 0)
+    // A near miss still has a closest shape, below the threshold.
+    let scribble = (0..<40).map { SigilPoint(Double($0 * 7 % 23) * 4, Double($0 * 5 % 17) * 4) }
+    if let near = StrokeMatcher.closest(scribble), near.score < StrokeMatcher.threshold {
+        precondition(StrokeMatcher.match(scribble) == nil)
+    }
+    print("PASS: each Pencil gesture has its own sensitivity")
+}
+pencilSensitivityTest()

@@ -173,6 +173,22 @@ extension DomainWorkspace {
                 Text("Lay Apple Pencil almost flat over the page for a moment to show the writing guides; raise it to a writing angle to hide them again. The page is not changed. Hover still over a quote for the passage around it, or over a line of an index page for that page's fields. Held high above the page, a quick sideways sweep turns the page and a small loop opens quick actions; lower hovering, as between words, is ignored. The hover cursor also grows clearer as the tip comes closer, and guided strokes tick when they settle on a snapped length or angle.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
+                NavigationLink {
+                    PencilPracticeView(sigils: SigilLibrary(notebooks: model.root).load())
+                } label: {
+                    Label("Pencil practice", systemImage: "applepencil.and.scribble")
+                }
+                NavigationLink {
+                    GestureCheatSheet()
+                } label: {
+                    Label("Gesture cheat sheet", systemImage: "list.bullet.rectangle")
+                }
+            } header: {
+                Text("Practice")
+            } footer: {
+                Text("Practice shows what the Pencil just did and how close a shape came, with a sensitivity for each gesture. The cheat sheet lists every Pencil and finger gesture.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
                 Button("Shortcut strokes and sigils…", systemImage: "scribble.variable") {
                     settingsOpen = false
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editingSigils = true }
@@ -255,6 +271,11 @@ extension DomainWorkspace {
                     PencilCheckView(header: summary.text)
                 } label: {
                     Label("Apple Pencil check", systemImage: "applepencil")
+                }
+                NavigationLink {
+                    WhatsNewList()
+                } label: {
+                    Label("What's new", systemImage: "sparkles")
                 }
             } header: {
                 Text("Performance")

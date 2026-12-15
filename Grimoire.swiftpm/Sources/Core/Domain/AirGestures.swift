@@ -51,7 +51,7 @@ struct AirGestureDetector {
     /// Fraction of iPadOS's hover range; writing moves happen well below this.
     static let minHeight = 0.5
     static let flickWindow = 0.25
-    static let flickDistance = 120.0
+    static var flickDistance: Double { PencilSensitivity.current.airSweepDistance }
     static let circleWindow = 0.9
     static let cooldown = 0.6
     private struct Sample { let x, y, time: Double }
@@ -95,7 +95,7 @@ struct AirGestureDetector {
             }
             heading = h
         }
-        guard abs(turn) >= 1.7 * .pi else { return nil }
+        guard abs(turn) >= PencilSensitivity.current.loopTurn else { return nil }
         let xs = samples.map(\.x), ys = samples.map(\.y)
         let w = xs.max()! - xs.min()!, h = ys.max()! - ys.min()!
         guard (20...160).contains(w), (20...160).contains(h), w / h > 0.5, w / h < 2 else { return nil }
