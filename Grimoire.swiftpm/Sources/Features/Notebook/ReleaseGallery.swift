@@ -12,6 +12,8 @@ import UIKit
     let onRecover:(UUID)->Void
     let onClose:()->Void
     var onDuplicate: (UUID) -> Void = { _ in }
+    var onBackup: (() -> Void)? = nil
+    @AppStorage(BackupReminder.storageKey) private var lastBackup = 0.0
     @AppStorage("grimoire.gallery.favorites") private var favoriteStorage=""
     @AppStorage("grimoire.gallery.grid") private var grid=true
     @State private var query=""
@@ -25,7 +27,39 @@ import UIKit
     private var tags:[String]{Array(Set(entries.flatMap(\.tags))).sorted()}
     private func setCover(_ style:String,id:UUID){var next=covers;next[id.uuidString]=style;if let data=try? JSONEncoder().encode(next){coverData=String(decoding:data,as:UTF8.self)}}
     @State private var entries:[GalleryEntry]=[]
-    @State private var deleting: GalleryEntry?
+    @State private var toast: GrimoireToast? = nil
+
+    /// Where the notebooks are and when they were last backed up, with a nudge after two weeks.
+    private var libraryFooter: some View {
+        let last = BackupReminder.date(stored: lastBackup)
+        let due = BackupReminder.isDue(last: last, now: Date())
+        return HStack(spacing: 10) {
+            Label("Saved on this iPad · " + Self.notebookCount(model.books.count), systemImage: "internaldrive")
+                .lineLimit(1)
+            Spacer(minLength: 8)
+            Label(BackupReminder.text(last: last, now: Date()),
+                  systemImage: due ? "exclamationmark.circle" : "checkmark.circle")
+                .foregroundStyle(due ? Color.orange : Color.secondary)
+                .lineLimit(1)
+            if let onBackup {
+                Button(due ? "Back up now" : "Back up", action: onBackup)
+                    .buttonStyle(.bordered).controlSize(.small)
+            }
+        }
+        .font(.caption).foregroundStyle(.secondary)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .accessibilityElement(children: .contain)
+    }
+
+    /// Moves to Recently Deleted at once and offers Undo, rather than asking first.
+    private func trash(_ entry: GalleryEntry) {
+        let id = entry.id
+        model.trashNotebook(id)
+        guard !model.books.contains(id) else { return }
+        Haptics.tap()
+        toast = GrimoireToast(text: "“" + entry.title + "” moved to Recently Deleted", symbol: "trash",
+                              actionTitle: "Undo", action: { model.restoreTrashedNotebook(id) })
+    }
     @State private var deletedTitles: [UUID: String] = [:]
     @State private var assigning:UUID?
     @State private var folderDraft=""
@@ -123,15 +157,11 @@ import UIKit
                         } else { notebookResults }
                     }.padding(18).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
                 }
-                Divider();HStack{Label(model.status,systemImage:"internaldrive").lineLimit(1);Spacer();Text("Local library · " + Self.notebookCount(model.books.count))}.font(.caption).foregroundStyle(.secondary).padding(10)
+                Divider()
+                libraryFooter
             }.background(ReleaseAppearance.panel)
         }
-        .confirmationDialog("Move notebook to Recently Deleted?", isPresented: Binding(
-            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-        ), titleVisibility: .visible, presenting: deleting) { entry in
-            Button("Move to Recently Deleted", role: .destructive) { model.trashNotebook(entry.id) }
-            Button("Cancel", role: .cancel) {}
-        } message: { entry in Text(entry.title) }
+        .grimoireToast($toast)
         .task(id:model.books){reload()}.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
@@ -415,7 +445,7 @@ import UIKit
                         }
                     }
                 }
-                Button("Move to Recently Deleted", systemImage: "trash", role: .destructive) { deleting = entry }
+                Button("Move to Recently Deleted", systemImage: "trash", role: .destructive) { trash(entry) }
                 Button("Recover a separate copy", systemImage: "clock.arrow.circlepath") { onRecover(entry.id) }
             } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
                 .accessibilityValue(Text(entry.title))

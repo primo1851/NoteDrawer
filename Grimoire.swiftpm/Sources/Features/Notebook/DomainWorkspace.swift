@@ -246,12 +246,6 @@ private struct WorkspaceFloatingPanel<Content: View>: View {
     }
 }
 
-struct WorkspaceToast: Equatable, Identifiable {
-    var id = UUID()
-    var text: String
-    var symbol: String
-}
-
 struct DomainWorkspace: View {
     private struct RecognitionRequest: Equatable {
         let id = UUID()
@@ -437,6 +431,7 @@ struct DomainWorkspace: View {
     @State private var pendingExport: NotebookExportRequest?
     @State private var pendingRevision: Int?
     @State private var backupActionsExpanded=false
+    @AppStorage(BackupReminder.storageKey) private var lastBackup = 0.0
     @State private var quickMenuCoordinates=PencilMenuCoordinates()
     @AppStorage("grimoire.squeeze.slots") private var squeezeSlots=PencilQuickMenu.encode(PencilQuickMenu.defaults)
     @AppStorage("grimoire.color.history") private var colorHistory=""
@@ -1536,7 +1531,7 @@ struct DomainWorkspace: View {
     // MARK: Highlighter
 
     @State private var highlighting = false
-    @State private var toast: WorkspaceToast? = nil
+    @State private var toast: GrimoireToast? = nil
     @State private var beforeHighlight: HighlightReturn? = nil
     @AppStorage("grimoire.highlighter.color") private var highlighterHex = Highlighter.colors[0]
 
@@ -1929,25 +1924,8 @@ struct DomainWorkspace: View {
             }
     }
 
-    private func showToast(_ text: String, symbol: String) {
-        withAnimation(.snappy) { toast = WorkspaceToast(text: text, symbol: symbol) }
-        let shown = toast?.id
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_600_000_000)
-            if toast?.id == shown { withAnimation(.easeOut) { toast = nil } }
-        }
-    }
-
-    private func toastView(_ item: WorkspaceToast) -> some View {
-        Label(item.text, systemImage: item.symbol)
-            .font(.subheadline.weight(.medium))
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background(.regularMaterial, in: Capsule())
-            .overlay(Capsule().strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
-            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-            .padding(.top, 10)
-            .transition(.move(edge: .top).combined(with: .opacity))
-            .accessibilityAddTraits(.isStaticText)
+    private func showToast(_ text: String, symbol: String, undo: (() -> Void)? = nil) {
+        toast = GrimoireToast(text: text, symbol: symbol, actionTitle: undo == nil ? nil : "Undo", action: undo)
     }
 
     private var workspaceLookupSheets: some View {
@@ -2147,7 +2125,11 @@ struct DomainWorkspace: View {
             .sheet(isPresented: $restoreHistory) { historyPanel }
             .sheet(isPresented: $backupSheet, onDismiss: cleanupBackupExport) {
                 if let folder = backupFolder {
-                    BackupExportPicker(url: folder, onFinished: { backupSheet = false })
+                    BackupExportPicker(url: folder, onSaved: {
+                        lastBackup = Date().timeIntervalSince1970
+                        Haptics.success()
+                        showToast("Backup saved", symbol: "externaldrive.badge.checkmark")
+                    }, onFinished: { backupSheet = false })
                 }
             }
     }
@@ -2213,9 +2195,7 @@ struct DomainWorkspace: View {
                 .overlay(alignment: .bottomLeading) {
                     if !welcomeSeen && !focus { AnyView(WelcomeCard { welcomeSeen = true }.padding(16)) }
                 }
-                .overlay(alignment: .top) {
-                    if let toast { AnyView(toastView(toast)) }
-                }
+                .grimoireToast($toast)
         }
         .background(AnyView(workspaceKeyboardShortcuts))
         .onChange(of: page.id) { _, _ in endHighlighter() }
@@ -2702,6 +2682,7 @@ struct DomainWorkspace: View {
         list.append(PaletteCommand("notebook.recognize", "Recognize handwriting", section: "Notebook", symbol: "text.viewfinder", keywords: ["ocr", "text"]) { recognizing = true })
         list.append(PaletteCommand("notebook.library", "Library", section: "Notebook", symbol: "books.vertical", shortcut: "⇧⌘L", keywords: ["notebooks", "home"]) { openLibrary() })
         list.append(PaletteCommand("notebook.new", "New notebook", section: "Notebook", symbol: "book.closed", keywords: ["create"]) { openNotebookSetup() })
+        list.append(PaletteCommand("library.backup", "Back up all notebooks", section: "Notebook", symbol: "externaldrive.badge.plus", keywords: ["backup", "save copy", "files"]) { makeBackup() })
         list.append(PaletteCommand("app.settings", "Settings", section: "App", symbol: "gearshape", shortcut: "⌘,", keywords: ["preferences"]) { settingsOpen = true })
         return list
     }
@@ -3114,7 +3095,7 @@ struct DomainWorkspace: View {
         readingPosition.surface?.restoreReadingPosition()
     }
 
-    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary)}
+    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()})}
     func duplicateFromLibrary(_ id: UUID) {
         guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }
         if let folder = folders[id.uuidString], !folder.isEmpty { folderName = folder; assignFolder(copy) }
@@ -3669,21 +3650,33 @@ struct DomainWorkspace: View {
                     Button("Move page earlier") { movePage(-1) }.disabled(pageIndex == 0)
                     Button("Move page later") { movePage(1) }.disabled(pageIndex + 1 == model.document.pages.count)
                     Button("Duplicate page", action: duplicateCurrentPage)
-                    Button("Delete page", role: .destructive) { deletingPage = true }.disabled(model.document.pages.count < 2)
+                    Button("Delete page", role: .destructive) { deleteCurrentPage() }.disabled(model.document.pages.count < 2)
                 }
             }
             .scrollContentBackground(.hidden).grimoireSheetSurface()
             .navigationTitle("Page options")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { editingPageSettings = false } }
-            .confirmationDialog("Delete this page?", isPresented: $deletingPage, titleVisibility: .visible) {
-                Button("Delete page", role: .destructive) {
-                    model.execute([.removePage(page.id)])
-                    editingPageSettings = false
-                }
-                Button("Cancel", role: .cancel) {}
-            }
         }
+    }
+
+    /// Deletes at once and offers Undo, rather than asking first.
+    private func deleteCurrentPage() {
+        guard model.document.pages.count > 1 else { return }
+        let number = pageIndex + 1
+        model.execute([.removePage(page.id)])
+        editingPageSettings = false
+        Haptics.tap()
+        showToast("Page \(number) deleted", symbol: "trash") { model.undo() }
+    }
+
+    private func deleteLayer(_ id: UUID) {
+        let name = LayerTree.find(page.layers, id)?.name ?? "Layer"
+        model.execute([.removeLayer(page.id, id)])
+        if selected == id { selected = nil }
+        soloLayer = nil
+        Haptics.tap()
+        showToast("“" + name + "” deleted", symbol: "trash") { model.undo() }
     }
 
     private func setPageDPI(_ value: Int) {
@@ -3897,7 +3890,7 @@ struct DomainWorkspace: View {
                 Button("Flatten to image", systemImage: "square.stack.3d.down.right", role: .destructive) {
                     flatteningLayer = layer.id
                 }.disabled(layer.assetID != nil)
-                Button("Delete", systemImage: "trash", role: .destructive) { deletingLayer = layer.id }
+                Button("Delete", systemImage: "trash", role: .destructive) { deleteLayer(layer.id) }
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
             }.grimoireTip("Layer actions", detail: layer.name)
@@ -4596,14 +4589,16 @@ extension DomainWorkspace {
 
 struct BackupExportPicker:UIViewControllerRepresentable {
     let url:URL
+    var onSaved:()->Void = {}
     let onFinished:()->Void
     final class Coordinator:NSObject,UIDocumentPickerDelegate {
+        let onSaved:()->Void
         let onFinished:()->Void
-        init(_ onFinished:@escaping ()->Void){self.onFinished=onFinished}
+        init(_ onSaved:@escaping ()->Void, _ onFinished:@escaping ()->Void){self.onSaved=onSaved;self.onFinished=onFinished}
         func documentPickerWasCancelled(_ controller:UIDocumentPickerViewController){onFinished()}
-        func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]){onFinished()}
+        func documentPicker(_ controller:UIDocumentPickerViewController,didPickDocumentsAt urls:[URL]){onSaved();onFinished()}
     }
-    func makeCoordinator()->Coordinator{Coordinator(onFinished)}
+    func makeCoordinator()->Coordinator{Coordinator(onSaved, onFinished)}
     func makeUIViewController(context:Context)->UIDocumentPickerViewController{let picker=UIDocumentPickerViewController(forExporting:[url],asCopy:true);picker.delegate=context.coordinator;return picker}
     func updateUIViewController(_ uiViewController:UIDocumentPickerViewController,context:Context){}
 }

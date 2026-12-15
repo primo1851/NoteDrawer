@@ -2500,3 +2500,20 @@ func commandPaletteTest() {
     print("PASS: command palette ranks titles, other words and recent commands; daily note finds today's page")
 }
 commandPaletteTest()
+
+func backupReminderTest() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let now = Date(timeIntervalSince1970: 1_797_336_000) // 15 December 2026, 12:00 UTC
+    let day = 86_400.0
+    precondition(BackupReminder.text(last: nil, now: now, calendar: calendar) == "Not backed up yet")
+    precondition(BackupReminder.text(last: now.addingTimeInterval(-3_600), now: now, calendar: calendar) == "Backed up today")
+    precondition(BackupReminder.text(last: now.addingTimeInterval(-day), now: now, calendar: calendar) == "Backed up yesterday")
+    precondition(BackupReminder.text(last: now.addingTimeInterval(-5 * day), now: now, calendar: calendar) == "Backed up 5 days ago")
+    precondition(BackupReminder.isDue(last: nil, now: now, calendar: calendar))
+    precondition(!BackupReminder.isDue(last: now.addingTimeInterval(-13 * day), now: now, calendar: calendar))
+    precondition(BackupReminder.isDue(last: now.addingTimeInterval(-14 * day), now: now, calendar: calendar))
+    precondition(BackupReminder.date(stored: 0) == nil && BackupReminder.date(stored: 10) != nil)
+    print("PASS: backup reminder reads today, yesterday or days ago, and is due after two weeks")
+}
+backupReminderTest()

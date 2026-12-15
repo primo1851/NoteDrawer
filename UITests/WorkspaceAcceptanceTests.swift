@@ -294,15 +294,14 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(menu(for: renamed).exists, "The rename did not survive relaunch")
         menu(for: renamed + " copy").tap()
         app.buttons["Move to Recently Deleted"].tap()
-        let confirm = app.buttons.matching(NSPredicate(format: "label == 'Move to Recently Deleted'")).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        // Trashing happens at once and offers Undo instead of asking first.
+        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 5), "No Undo after moving to Recently Deleted")
         settle()
         XCTAssertFalse(menu(for: renamed + " copy").exists, "The copy was not moved to Recently Deleted")
         XCTAssertEqual(actions.count, count - 1)
         rename(renamed, to: original)
         XCTAssertTrue(menu(for: original).waitForExistence(timeout: 5))
-        record("GRI-601 · Library: Rename and Duplicate from Notebook actions; both survive relaunch; the copy moves to Recently Deleted on its own.")
+        record("GRI-601 · Library: Rename and Duplicate from Notebook actions; both survive relaunch; the copy moves to Recently Deleted on its own, with Undo.")
     }
 
     // MARK: GRI-1202 · First run
