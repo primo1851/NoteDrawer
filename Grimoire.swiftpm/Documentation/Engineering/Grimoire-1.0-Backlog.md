@@ -179,6 +179,8 @@ Audit page and notebook scope, transparency, resolution, P3 or sRGB handling whe
 
 **Accept when** reference files open in independent viewers, measured dimensions and page order match, and the output records expected raster or vector behavior. A canceled export leaves the notebook editable and cleans up temporary output.
 
+**Source audit, 15 December 2026.** Export offers a notebook PDF (whole notebook or a page range, with or without guides), page PNG at a chosen DPI, transparent PNG, 16-bit PNG, vector ink, imported-path and geometry SVG, the editable notebook, and stencil PNG from notebook tools. The SVG formats refuse masked or blended layers with a stated reason instead of silently rasterizing them, and geometry SVG keeps physical millimetres (`calibrationFixtureTest`). Exports are written in memory and handed to the system save dialog, so a canceled export leaves no temporary file and the notebook stays editable. Gaps fixed: every export was named after the notebook title alone, so a page PNG, a page range and the whole notebook collided, and a title with `/` or `:` produced an invalid name. Names now say what the file holds ("Herbarium – page 3 16-bit", "Herbarium – pages 2–5") and are cleaned for Files (`ExportNaming`, `exportNamingTest`). A failed save was ignored, and the exported bytes stayed in memory after the dialog closed. A failure now reports its reason, and the bytes are released on save, cancel or failure. Opening the reference files in independent viewers and measuring printed PDF dimensions need the iPad.
+
 ## GRI-1100 · Performance, storage, and reliability
 
 ### GRI-1101 · Set the physical-device benchmark baseline

@@ -522,6 +522,7 @@ struct DomainWorkspace: View {
     }
     @State private var colors=false
     @State private var exportType:UTType = .json
+    @State private var exportName = ExportNaming.fallback
     @AppStorage("grimoire.squeeze.mode.v2") private var squeezeAction="Quick actions"
     @AppStorage("grimoire.book.folders") private var folderData=""
     @State private var folderName=""
@@ -1814,7 +1815,14 @@ struct DomainWorkspace: View {
                 handleWorkspaceImport(result)
             }
             .fileExporter(isPresented: $exporting, document: export, contentType: exportType,
-                          defaultFilename: model.document.title) { _ in }
+                          defaultFilename: exportName) { result in
+                // Release the exported bytes whether it was saved, canceled or failed.
+                export = ExportFile(data: Data())
+                if case .failure(let error) = result {
+                    model.status = "Export was not saved. \(error.localizedDescription)"
+                    statusAlert = true
+                }
+            }
     }
 
     private var workspaceLookupSheets: some View {
@@ -3770,7 +3778,7 @@ extension DomainWorkspace {
                     Text("Threshold: \(Int(stencilThreshold)) / 255")
                     Slider(value:$stencilThreshold,in:1...255,step:1)
                     Toggle("Invert black and white",isOn:$stencilInvert)
-                    Button("Export stencil PNG"){if let data=ProofExport.stencil(page,threshold:UInt8(stencilThreshold),invert:stencilInvert){exportType = .png;export=ExportFile(data:data);notebookTools=false;exporting=true}else{model.status="Stencil export failed";statusAlert=true}}
+                    Button("Export stencil PNG"){if let data=ProofExport.stencil(page,threshold:UInt8(stencilThreshold),invert:stencilInvert){exportType = .png;exportName=ExportNaming.filename(title:model.document.title,scope:.page(pageIndex+1,variant:"stencil"));export=ExportFile(data:data);notebookTools=false;exporting=true}else{model.status="Stencil export failed";statusAlert=true}}
                     Text("A monochrome 300 DPI template when the page uses 300 DPI. No automatic bridges or STL generation.").font(.caption)
                 }
             }.scrollContentBackground(.hidden).grimoireSheetSurface().navigationTitle("Notebook tools").toolbar{Button("Done"){notebookTools=false}}
@@ -3900,11 +3908,26 @@ extension DomainWorkspace {
         }
         if let data {
             exportType = format.contentType
+            exportName = ExportNaming.filename(title: model.document.title, scope: exportScope(format, range: request.pageRange))
             export = ExportFile(data: data)
             exporting = true
         } else {
             model.status = format.failure
             statusAlert = true
+        }
+    }
+
+    private func exportScope(_ format: NotebookExportFormat, range: ClosedRange<Int>?) -> ExportNaming.Scope {
+        let number = pageIndex + 1
+        switch format {
+        case .pdf: return range.map { .pages($0) } ?? .notebook
+        case .editable: return .notebook
+        case .png: return .page(number, variant: nil)
+        case .transparent: return .page(number, variant: "transparent")
+        case .highDepth: return .page(number, variant: "16-bit")
+        case .ink: return .page(number, variant: "ink")
+        case .paths: return .page(number, variant: "paths")
+        case .geometry: return .page(number, variant: "geometry")
         }
     }
 

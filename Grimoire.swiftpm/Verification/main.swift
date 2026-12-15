@@ -2385,3 +2385,20 @@ func pencilCapabilityTest() {
     print("PASS: Pencil check reports pressure, tilt, roll, hover, gestures and finger arbitration, and marks missing sensors as not applicable")
 }
 pencilCapabilityTest()
+
+func exportNamingTest() {
+    precondition(ExportNaming.filename(title: "Herbarium", scope: .notebook) == "Herbarium")
+    precondition(ExportNaming.filename(title: "Herbarium", scope: .pages(2...5)) == "Herbarium – pages 2–5")
+    precondition(ExportNaming.filename(title: "Herbarium", scope: .pages(3...3)) == "Herbarium – page 3")
+    precondition(ExportNaming.filename(title: "Herbarium", scope: .page(3, variant: nil)) == "Herbarium – page 3")
+    precondition(ExportNaming.filename(title: "Herbarium", scope: .page(3, variant: "16-bit")) == "Herbarium – page 3 16-bit")
+    // Separators and reserved characters never reach the file system; hidden and empty names are avoided.
+    precondition(ExportNaming.clean("Notes 2026/12: draft?") == "Notes 2026-12- draft")
+    precondition(ExportNaming.clean("  ..hidden\tname\n.  ") == "hidden name")
+    precondition(ExportNaming.clean("<*>") == ExportNaming.fallback && ExportNaming.clean("") == ExportNaming.fallback)
+    // A long title is shortened, never the part that says what the file holds.
+    let long = ExportNaming.filename(title: String(repeating: "a", count: 300), scope: .page(12, variant: "geometry"))
+    precondition(long.count == ExportNaming.maximumLength && long.hasSuffix(" – page 12 geometry"))
+    print("PASS: export file names name the page or range and variant, and are safe for Files")
+}
+exportNamingTest()
