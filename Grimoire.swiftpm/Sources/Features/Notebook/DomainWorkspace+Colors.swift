@@ -92,6 +92,10 @@ extension DomainWorkspace {
                                    keywords: ["clipboard", "image", "text"]) { pasteClip() })
         list.append(PaletteCommand("edit.copy-layer", "Copy current layer", section: "Page", symbol: "doc.on.doc", shortcut: "⌘C",
                                    keywords: ["clipboard", "copy"], enabled: currentLayer != nil) { copySelection() })
+        list.append(PaletteCommand("notebook.calendar", "Moon calendar", section: "Notebook", symbol: "moon.stars",
+                                   keywords: ["moon", "sabbat", "calendar", "phase", "wheel of the year", "day"]) { showingCalendar = true })
+        list.append(PaletteCommand("notebook.correspondences", "Correspondence tables", section: "Notebook", symbol: "tablecells",
+                                   keywords: ["herbs", "crystals", "planets", "colours", "colors", "table", "csv"]) { showingCorrespondences = true })
         list.append(PaletteCommand("page.contents", "Contents", section: "Page", symbol: "list.bullet.indent",
                                    keywords: ["table of contents", "chapters", "index", "outline"]) { showingContents = true })
         list.append(PaletteCommand("page.chapter", page.headingLevel == 1 ? "Remove page from contents" : "Mark page as a chapter",

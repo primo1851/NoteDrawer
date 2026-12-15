@@ -105,11 +105,22 @@ struct TemplateField: Codable, Equatable {
     static let maxChoiceLength = 80
     var kind: Kind = .text
     var choices: [String]? = nil
+    /// A correspondence table whose entries are the choices too (E11).
+    var table: UUID? = nil
 
     var valid: Bool {
         let list = choices ?? []
-        return list.count <= Self.maxChoices && (kind != .choice || !list.isEmpty)
+        return list.count <= Self.maxChoices && (kind != .choice || !list.isEmpty || table != nil)
             && list.allSatisfy { !$0.isEmpty && $0.count <= Self.maxChoiceLength && $0 == $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+    }
+
+    /// The choices to offer: those typed, then the entries of its table, without repeats.
+    func offered(tables: [CorrespondenceTable]) -> [String] {
+        var out = choices ?? []
+        if let table, let found = tables.first(where: { $0.id == table }) {
+            for name in found.choices where !out.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { out.append(name) }
+        }
+        return out
     }
 
     /// Choices typed one per line or separated by commas, trimmed, without repeats.

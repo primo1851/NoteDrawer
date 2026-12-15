@@ -486,6 +486,8 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.welcome.seen") var welcomeSeen = false
     @AppStorage(WhatsNew.storageKey) var whatsNewSeen = ""
     @State var showingWhatsNew = false
+    @State var showingCalendar = false
+    @State var showingCorrespondences = false
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") var resumeInk = ""
     @AppStorage("grimoire.resume.tool") var resumeTool = ToolResume.Tool.pen.rawValue
@@ -593,6 +595,7 @@ struct DomainWorkspace: View {
                 restoreInkAndTool()
                 restorePassageAtLaunch()
                 resumeTemplateEdit(announce: true)
+                Correspondences.current = CorrespondenceLibrary(notebooks: model.root).load()
                 if whatsNewSeen != WhatsNew.edition {
                     // A first launch has the welcome card instead.
                     if welcomeSeen { showingWhatsNew = true }

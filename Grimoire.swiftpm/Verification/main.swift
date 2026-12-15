@@ -4178,3 +4178,102 @@ func pencilSensitivityTest() {
     print("PASS: each Pencil gesture has its own sensitivity")
 }
 pencilSensitivityTest()
+
+func moonCalendarTest() {
+    func utc(_ y: Int, _ m: Int, _ d: Int, _ h: Int, _ min: Int) -> Date {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!
+        return c.date(from: DateComponents(year: y, month: m, day: d, hour: h, minute: min))!
+    }
+    func near(_ a: Date, _ b: Date, minutes: Double) -> Bool { abs(a.timeIntervalSince(b)) <= minutes * 60 }
+    // Published times: new moon 6 Jan 2000 18:14, full moon 24 Feb 2024 12:30, new moon 29 Jan 2025 12:36 UTC.
+    precondition(near(LunarPhase.date(.new, cycle: 0), utc(2000, 1, 6, 18, 14), minutes: 5))
+    let full = LunarPhase.phases(from: utc(2024, 2, 20, 0, 0), to: utc(2024, 2, 28, 0, 0)).first { $0.phase == .full }
+    precondition(full.map { near($0.date, utc(2024, 2, 24, 12, 30), minutes: 5) } == true)
+    let new = LunarPhase.phases(from: utc(2025, 1, 25, 0, 0), to: utc(2025, 2, 2, 0, 0)).filter { $0.phase == .new }
+    precondition(new.count == 1 && near(new[0].date, utc(2025, 1, 29, 12, 36), minutes: 5))
+    // Equinoxes and solstices of 2026: 20 Mar 14:46, 21 Jun 08:24, 23 Sep 00:05, 21 Dec 20:50 UTC.
+    precondition(near(SabbatCalendar.season(0, year: 2026), utc(2026, 3, 20, 14, 46), minutes: 15))
+    precondition(near(SabbatCalendar.season(3, year: 2026), utc(2026, 12, 21, 20, 50), minutes: 15))
+    var calendar = Calendar(identifier: .gregorian); calendar.timeZone = TimeZone(identifier: "UTC")!
+    let north = SabbatCalendar.days(year: 2026, hemisphere: .northern, calendar: calendar)
+    let south = SabbatCalendar.days(year: 2026, hemisphere: .southern, calendar: calendar)
+    precondition(north.count == 8 && south.count == 8 && north.map(\.sabbat).first == .imbolc)
+    precondition(north.first { $0.sabbat == .samhain }?.day == utc(2026, 10, 31, 0, 0))
+    precondition(south.first { $0.sabbat == .samhain }?.day == utc(2026, 4, 30, 0, 0))
+    precondition(south.first { $0.sabbat == .yule }?.day == utc(2026, 6, 21, 0, 0))
+    // A month: every day, the full moon on its day, the sabbat and the pages made that day.
+    let page = UUID()
+    let month = MoonCalendar.month(containing: utc(2024, 2, 10, 0, 0), hemisphere: .northern, calendar: calendar,
+                                   pages: [(page, utc(2024, 2, 24, 9, 0)), (UUID(), utc(2024, 3, 1, 9, 0))])
+    precondition(month.count == 29)
+    let fullDay = month.first { $0.principal == .full }
+    precondition(fullDay?.day == utc(2024, 2, 24, 0, 0) && fullDay?.pages == [page] && fullDay!.illumination > 0.98)
+    precondition(month.first?.sabbat == .imbolc && month.filter { $0.sabbat != nil }.count == 1)
+    precondition(month.filter { $0.principal != nil }.count >= 3)
+    let afterFull = month.first { $0.day == utc(2024, 2, 26, 0, 0) }
+    precondition(afterFull?.phaseName == "Waning gibbous" && afterFull?.waxing == false)
+    precondition(MoonCalendar.symbol("Full moon") == "moonphase.full.moon")
+    // New pages are dated as the app adds them; dated ones keep their day.
+    let old = utc(2020, 1, 1, 0, 0)
+    var dated = DomainPage(); dated.created = old
+    let commands = DomainCommand.dating([.addPage(DomainPage()), .insertPage(dated, after: UUID()), .selectPage(UUID())], at: utc(2026, 1, 1, 0, 0))
+    if case .addPage(let a) = commands[0], case .insertPage(let b, _) = commands[1] {
+        precondition(a.created == utc(2026, 1, 1, 0, 0) && b.created == old)
+    } else { preconditionFailure("dating") }
+    print("PASS: the moon calendar times phases, places the sabbats for either hemisphere and finds each day's pages")
+}
+moonCalendarTest()
+
+func correspondenceTablesTest() throws {
+    let starters = CorrespondenceStarter.tables
+    precondition(starters.count == 4 && starters.allSatisfy(\.valid))
+    precondition(Set(starters.flatMap { $0.entries.map(\.id) }).count == starters.reduce(0) { $0 + $1.entries.count })
+    let herbs = starters[0]
+    precondition(herbs.entry(named: "  lavender ")?.value("planet") == "Mercury")
+    precondition(herbs.search("sleep").count >= 3 && herbs.search("").count == herbs.entries.count)
+    var odd = CorrespondenceTable(name: "Odd", columns: ["Note"])
+    odd.entries = [CorrespondenceEntry(name: "A, b", values: ["Note": "says \"hi\""])]
+    precondition(odd.csv == "Name,Note\n\"A, b\",\"says \"\"hi\"\"\"")
+    precondition(!CorrespondenceTable(name: "Dup", columns: ["X", "x"]).valid)
+    precondition(!CorrespondenceTable(name: " ", columns: []).valid)
+    // A page naming an herb shows the herb's planet as an index column, and can be chosen by table.
+    var document = DomainDocument()
+    document.pages[0].properties = ["Herb": "Rosemary"]
+    var other = DomainPage(); other.properties = ["Herb": "Nettle"]
+    document.pages.append(other)
+    let saved = Correspondences.current
+    Correspondences.current = starters
+    defer { Correspondences.current = saved }
+    precondition(Correspondences.lookup("Herb › Planet", in: document.pages[0]) == .some("Sun"))
+    precondition(Correspondences.lookup("Herb › Planet", in: other) == .some(nil))
+    precondition(Correspondences.lookup("Herb", in: other) == .none)
+    var query = PageIndexQuery(title: "Herbs")
+    query.conditions = [.init(key: "Herb", match: .inTable, value: herbs.id.uuidString)]
+    query.columns = ["Herb", PageIndexQuery.tableColumn("Herb", "Planet")]
+    precondition(query.valid && PageIndexQuery.validColumn("Herb › Planet") && !PageIndexQuery.validColumn("Herb › "))
+    let rows = PageIndex.rows(document, query)
+    precondition(rows.count == 1 && rows[0].values == ["Rosemary", "Sun"])
+    precondition(PageIndex.text(query, rows: rows).contains("Herb is in Herbs"))
+    // A choice field can take its choices from a table, after its own.
+    let field = TemplateField(kind: .choice, choices: ["Other herb"], table: herbs.id)
+    precondition(field.valid && TemplateField(kind: .choice, choices: nil, table: herbs.id).valid)
+    let offered = field.offered(tables: starters)
+    precondition(offered.first == "Other herb" && offered.contains("Basil") && offered.count == herbs.entries.count + 1)
+    precondition(TemplateField(kind: .choice, choices: ["Basil"], table: herbs.id).offered(tables: starters).filter { $0 == "Basil" }.count == 1)
+    // The library starts with the starters, then keeps what was saved.
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = CorrespondenceLibrary(notebooks: root)
+    precondition(library.load() == starters)
+    var mine = starters
+    mine[0].entries[0].pages = [PageAddress(notebookID: document.id, pageID: document.pages[0].id)]
+    mine.append(CorrespondenceTable(name: "Runes", columns: ["Meaning"], entries: [CorrespondenceEntry(name: "Fehu", values: ["Meaning": "Wealth"])]))
+    try library.save(mine)
+    precondition(library.load() == mine)
+    var bad = mine; bad[4].columns = ["", ""]
+    var refused = false
+    do { try library.save(bad) } catch { refused = true }
+    precondition(refused && library.load() == mine)
+    print("PASS: correspondence tables feed index columns, table conditions and choice fields, and save beside the notebooks")
+}
+try correspondenceTablesTest()

@@ -3,7 +3,8 @@ import Foundation
 /// What an index page lists: pages of this notebook chosen by template and properties.
 struct PageIndexQuery: Codable, Equatable {
     struct Condition: Codable, Equatable, Identifiable {
-        enum Match: String, Codable, CaseIterable { case equals, contains, present }
+        /// `inTable` holds a correspondence table's ID as its value (E11).
+        enum Match: String, Codable, CaseIterable { case equals, contains, present, inTable }
         var id = UUID()
         var key: String
         var match: Match
@@ -24,9 +25,20 @@ struct PageIndexQuery: Codable, Equatable {
         !title.trimmingCharacters(in: .whitespaces).isEmpty && title.count <= 120
             && conditions.count <= Self.maxConditions && columns.count <= Self.maxColumns
             && conditions.allSatisfy { TemplatePlaceholders.validName($0.key) && $0.value.count <= PageProperties.maxValueLength }
-            && columns.allSatisfy(TemplatePlaceholders.validName)
+            && columns.allSatisfy(Self.validColumn)
             && (sortBy.map(TemplatePlaceholders.validName) ?? true) && (groupBy.map(TemplatePlaceholders.validName) ?? true)
     }
+}
+
+extension PageIndexQuery {
+    /// A property name, or "Field › Column" for a column of the correspondence entry a field names.
+    static func validColumn(_ name: String) -> Bool {
+        if TemplatePlaceholders.validName(name) { return true }
+        let parts = name.components(separatedBy: " › ")
+        return parts.count == 2 && parts.allSatisfy(TemplatePlaceholders.validName)
+    }
+
+    static func tableColumn(_ field: String, _ column: String) -> String { field + " › " + column }
 }
 
 struct PageIndexRow: Equatable {
@@ -43,6 +55,12 @@ enum PageIndex {
         page.properties?.first { $0.key.caseInsensitiveCompare(key) == .orderedSame }?.value
     }
 
+    /// A column's value: a property, or a column of the correspondence entry a field names (E11).
+    static func column(_ key: String, in page: DomainPage) -> String {
+        if case .some(let found) = Correspondences.lookup(key, in: page) { return found ?? "" }
+        return value(key, in: page) ?? ""
+    }
+
     static func matches(_ page: DomainPage, _ query: PageIndexQuery) -> Bool {
         if let template = query.templateID, page.templateID != template { return false }
         for condition in query.conditions {
@@ -52,6 +70,8 @@ enum PageIndex {
             case .present: if found?.isEmpty != false { return false }
             case .equals: if found?.caseInsensitiveCompare(wanted) != .orderedSame { return false }
             case .contains: if !wanted.isEmpty && found?.range(of: wanted, options: [.caseInsensitive, .diacriticInsensitive]) == nil { return false }
+            case .inTable:
+                guard let table = UUID(uuidString: wanted), Correspondences.names(condition.key, in: page, table: table) else { return false }
             }
         }
         return query.templateID != nil || !query.conditions.isEmpty
@@ -60,7 +80,7 @@ enum PageIndex {
     /// The pages an index lists, in notebook order or sorted, never the index page itself.
     static func rows(_ document: DomainDocument, _ query: PageIndexQuery, excluding: UUID? = nil) -> [PageIndexRow] {
         var rows = document.pages.filter { $0.id != excluding && $0.indexQuery == nil && matches($0, query) }.map { page in
-            PageIndexRow(pageID: page.id, name: page.name, values: query.columns.map { value($0, in: page) ?? "" },
+            PageIndexRow(pageID: page.id, name: page.name, values: query.columns.map { column($0, in: page) },
                          group: query.groupBy.map { value($0, in: page) ?? "" })
         }
         if let key = query.sortBy {
@@ -106,6 +126,9 @@ enum PageIndex {
             case .present: summary.append("with \(c.key)")
             case .equals: summary.append("\(c.key) is \(c.value)")
             case .contains: summary.append("\(c.key) contains \(c.value)")
+            case .inTable:
+                let table = Correspondences.current.first { $0.id.uuidString == c.value }?.name ?? "a table"
+                summary.append("\(c.key) is in \(table)")
             }
         }
         lines.append("*" + summary.joined(separator: " · ") + "*")

@@ -420,6 +420,8 @@ extension DomainWorkspace {
                 }
                 Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
                 Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
+                Button("Moon calendar", systemImage: "moon.stars") { closePanels(); showingCalendar = true }
+                Button("Correspondences", systemImage: "tablecells") { closePanels(); showingCorrespondences = true }
                 if supportsMultipleWindows {
                     Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
                 }

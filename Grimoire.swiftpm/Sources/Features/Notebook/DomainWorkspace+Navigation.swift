@@ -222,6 +222,25 @@ extension DomainWorkspace {
     func navigate(_ delta:Int){let i=pageIndex+delta;guard model.document.pages.indices.contains(i) else{return};closePanels();model.execute([.selectPage(model.document.pages[i].id)])}
     func newPage() { appendPage() }
 
+    /// A page for a day of the moon calendar (E11), at the end of the notebook and dated that
+    /// day, so it shows under it. A template fills in that day's date, weekday and moon.
+    func newCalendarPage(_ template: PageTemplate?, on day: Date) {
+        let calendar = Calendar.current
+        let when = calendar.isDateInToday(day) ? Date() : day.addingTimeInterval(12 * 3600)
+        var made: DomainPage
+        if let template {
+            made = Self.writable(template.instantiate(context: TemplateClock.context(pageNumber: model.document.pages.count + 1,
+                                                                                    notebook: model.document.title, at: when),
+                                                      values: [:]))
+        } else {
+            made = model.document.newPage(following: model.document.pages.last ?? page, layers: writingLayersForNewPage()).page
+        }
+        made.created = when
+        model.execute([.addPage(made), .selectPage(made.id)])
+        model.synchronizeAssets()
+        Haptics.tap()
+    }
+
     var templateLibrary: TemplateLibrary { TemplateLibrary(notebooks: model.root) }
 
     /// A page from a template, after the current one. The template's own layers come first; the

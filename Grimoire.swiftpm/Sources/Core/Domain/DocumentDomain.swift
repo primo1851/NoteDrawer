@@ -90,6 +90,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var printDPI: Int? = 300
     var exportProfile: PageExportProfile? = nil
     var layers = [DomainLayer(name: "Paint", kind: .raster)]
+    /// When the page was made (E11), for the moon calendar and the weekly review.
+    var created: Date? = nil
 }
 struct LayerTransform: Codable, Equatable { var x = 0.0; var y = 0.0; var scale = 1.0; var rotation = 0.0 }
 struct DomainLayer: Codable, Equatable, Identifiable {
@@ -121,6 +123,24 @@ struct DomainLayer: Codable, Equatable, Identifiable {
     /// The text box an index page writes its list into; it is rewritten whenever the index refreshes.
     var indexText: Bool? = nil
 }
+extension DomainCommand {
+    /// Pages added by these commands, dated now where they have no date yet (E11).
+    static func dating(_ commands: [DomainCommand], at now: Date = Date()) -> [DomainCommand] {
+        commands.map { command in
+            switch command {
+            case .addPage(var page) where page.created == nil:
+                page.created = now
+                return .addPage(page)
+            case .insertPage(var page, let after) where page.created == nil:
+                page.created = now
+                return .insertPage(page, after: after)
+            default:
+                return command
+            }
+        }
+    }
+}
+
 enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
     case setCover(Data?)

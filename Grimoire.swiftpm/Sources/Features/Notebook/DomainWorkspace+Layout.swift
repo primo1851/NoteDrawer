@@ -535,6 +535,18 @@ extension DomainWorkspace {
             }
         }
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
+        .sheet(isPresented: $showingCalendar) {
+            MoonCalendarView(document: model.document, templates: templateLibrary.load(),
+                             open: { selectPage($0) }, newPage: { template, day in newCalendarPage(template, on: day) })
+        }
+        .sheet(isPresented: $showingCorrespondences) {
+            CorrespondenceTablesView(
+                library: CorrespondenceLibrary(notebooks: model.root),
+                currentPage: PageAddress(notebookID: model.document.id, pageID: page.id),
+                currentPageName: page.name.isEmpty ? "this page" : page.name,
+                pageName: { address in model.snapshot(address.notebookID)?.pages.first { $0.id == address.pageID }?.name },
+                open: { address in _ = followPage(address) })
+        }
         .sheet(isPresented: $showingContents) {
             ContentsSheet(contents: NotebookContents(model.document), current: page.id,
                           open: { id in showingContents = false; selectPage(id) },

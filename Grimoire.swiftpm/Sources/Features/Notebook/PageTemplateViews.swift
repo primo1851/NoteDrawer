@@ -242,7 +242,7 @@ struct ChoiceFieldMenu: View {
 enum TemplateFieldChoices {
     /// A choice field's choices, with a value already on the page kept even if no longer listed.
     static func list(_ type: TemplateField, keeping current: String?) -> [String] {
-        var list = type.choices ?? []
+        var list = type.offered(tables: Correspondences.current)
         if let current, !current.isEmpty, !list.contains(current) { list.append(current) }
         return list
     }
@@ -321,6 +321,7 @@ struct TemplateThumbnail: View {
     @State private var existing: [PageTemplate] = []
     @State private var kinds: [String: TemplateField.Kind] = [:]
     @State private var choiceText: [String: String] = [:]
+    @State private var choiceTables: [String: UUID] = [:]
 
     private var collections: [String] {
         var all = StarterTemplates.collections
@@ -353,13 +354,20 @@ struct TemplateThumbnail: View {
                                 if kinds[field] == .choice {
                                     TextField("Choices, separated by commas", text: Binding(get: { choiceText[field] ?? "" }, set: { choiceText[field] = $0 }), axis: .vertical)
                                         .font(.callout)
+                                    if !Correspondences.current.isEmpty {
+                                        Picker("And from a table", selection: Binding(get: { choiceTables[field] }, set: { choiceTables[field] = $0 })) {
+                                            Text("No table").tag(UUID?.none)
+                                            ForEach(Correspondences.current) { Text($0.name).tag(Optional($0.id)) }
+                                        }
+                                        .font(.callout)
+                                    }
                                 }
                             }
                         }
                     } header: {
                         Text("Fields")
                     } footer: {
-                        Text("A line or a long text is typed each time; a choice is picked from its list, such as Tarot, Runes or Pendulum.")
+                        Text("A line or a long text is typed each time; a choice is picked from its list, such as Tarot, Runes or Pendulum, or from the entries of a correspondence table.")
                     }
                 }
                 if let source = existing.first(where: { $0.id == page.templateID }) {
@@ -388,6 +396,7 @@ struct TemplateThumbnail: View {
                 for field in source.fields where source.field(field).kind != .text {
                     kinds[field] = source.field(field).kind
                     choiceText[field] = (source.field(field).choices ?? []).joined(separator: ", ")
+                    choiceTables[field] = source.field(field).table
                 }
             }
         }
@@ -400,7 +409,10 @@ struct TemplateThumbnail: View {
         for (field, kind) in kinds where kind != .text {
             if kind == .choice {
                 let choices = TemplateField.choices(from: choiceText[field] ?? "")
-                if !choices.isEmpty { types[field] = TemplateField(kind: .choice, choices: choices) }
+                let table = choiceTables[field]
+                if !choices.isEmpty || table != nil {
+                    types[field] = TemplateField(kind: .choice, choices: choices.isEmpty ? nil : choices, table: table)
+                }
             } else {
                 types[field] = TemplateField(kind: kind)
             }

@@ -16,8 +16,9 @@ extension DomainWorkspace {
         else { return nil }
         return PageCardTemplate(name: template.name, collection: template.collection,
                                 fields: template.fields,
-                                choices: Dictionary(uniqueKeysWithValues: template.fields.compactMap { field in
-                                    template.field(field).choices.map { (field, $0) }
+                                choices: Dictionary(uniqueKeysWithValues: template.fields.compactMap { field -> (String, [String])? in
+                                    let type = template.field(field)
+                                    return type.kind == .choice ? (field, type.offered(tables: Correspondences.current)) : nil
                                 }),
                                 longFields: Set(template.fields.filter { template.field($0).kind == .longText }),
                                 pagesMade: pagesMade(from: template))

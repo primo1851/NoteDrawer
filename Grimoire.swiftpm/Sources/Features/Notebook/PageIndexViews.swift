@@ -56,8 +56,16 @@ import SwiftUI
                                 Text("is").tag(PageIndexQuery.Condition.Match.equals)
                                 Text("contains").tag(PageIndexQuery.Condition.Match.contains)
                                 Text("is filled in").tag(PageIndexQuery.Condition.Match.present)
+                                if !Correspondences.current.isEmpty {
+                                    Text("is in table").tag(PageIndexQuery.Condition.Match.inTable)
+                                }
                             }.labelsHidden().fixedSize()
-                            if condition.match != .present {
+                            if condition.match == .inTable {
+                                Picker("Table", selection: $condition.value) {
+                                    Text("Choose a table").tag("")
+                                    ForEach(Correspondences.current) { Text($0.name).tag($0.id.uuidString) }
+                                }.labelsHidden()
+                            } else if condition.match != .present {
                                 TextField("Value", text: $condition.value)
                             }
                         }
@@ -87,10 +95,31 @@ import SwiftUI
                             query.columns.append(key); newColumn = ""
                         }.disabled(!TemplatePlaceholders.validName(newColumn.trimmingCharacters(in: .whitespaces)))
                     }
+                    ForEach(query.columns.filter { !keys.contains($0) }, id: \.self) { column in
+                        Toggle(column, isOn: Binding(get: { true }, set: { if !$0 { query.columns.removeAll { $0 == column } } }))
+                    }
+                    if !Correspondences.current.isEmpty && !keys.isEmpty {
+                        Menu {
+                            ForEach(keys, id: \.self) { key in
+                                Menu(key) {
+                                    ForEach(Correspondences.current) { table in
+                                        Section(table.name) {
+                                            ForEach(table.columns, id: \.self) { column in
+                                                Button(column) {
+                                                    let name = PageIndexQuery.tableColumn(key, column)
+                                                    if !query.columns.contains(name), query.columns.count < PageIndexQuery.maxColumns { query.columns.append(name) }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } label: { Label("Add a column from a table", systemImage: "tablecells") }
+                    }
                 } header: {
                     Text("Show")
                 } footer: {
-                    Text("Each page is listed by its name, followed by these properties in the order you switch them on.")
+                    Text("Each page is listed by its name, followed by these properties in the order you switch them on. A column from a table, such as Herb › Planet, shows that column of the entry the page's field names.")
                 }
                 Section("Order") {
                     Picker("Sort by", selection: $query.sortBy) {
