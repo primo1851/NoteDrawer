@@ -3,6 +3,8 @@ import UIKit
 
 enum ReleaseAppearance {
     static let accent = color(light: 0x6F478E, dark: 0xDCC0F1)
+    /// Fill for primary buttons with white text; darker than `accent` in dark mode so the text stays legible.
+    static let primaryFill = color(light: 0x6F478E, dark: 0x7A559A)
     static let chrome = color(light: 0xFBF6F2, dark: 0x2B2734)
     static let panel = color(light: 0xFFFAF7, dark: 0x302B38)
     static let shelf = color(light: 0xF3EAE4, dark: 0x26232E)
@@ -37,6 +39,11 @@ enum ReleaseAppearance {
 }
 
 extension View {
+    /// The filled button for a screen's main action, legible in light and dark mode.
+    func grimoirePrimaryButton() -> some View {
+        buttonStyle(.borderedProminent).tint(ReleaseAppearance.primaryFill)
+    }
+
     func grimoireSheetSurface() -> some View {
         background(ReleaseAppearance.shelf)
             .toolbarBackground(ReleaseAppearance.chrome, for: .navigationBar)

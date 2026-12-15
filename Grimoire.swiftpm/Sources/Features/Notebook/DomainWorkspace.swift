@@ -2237,7 +2237,7 @@ struct DomainWorkspace: View {
         let title = hasLayer ? "Select writing layer" : "Add writing layer"
         return VStack {
             Button(title, systemImage: "pencil.line") { activatePen() }
-                .buttonStyle(.borderedProminent)
+                .grimoirePrimaryButton()
                 .controlSize(.large)
             Spacer(minLength: 0)
         }
@@ -2564,7 +2564,7 @@ struct DomainWorkspace: View {
                     Slider(value:$lassoTransform.scale,in:0.1...3)
                     Text("Rotation: \(Int(lassoTransform.rotation))°")
                     Slider(value:$lassoTransform.rotation,in:-180...180)
-                    HStack{Button("Apply"){applyLasso()}.buttonStyle(.borderedProminent);Button("Clear"){clearLasso()}.buttonStyle(.bordered)}
+                    HStack{Button("Apply"){applyLasso()}.grimoirePrimaryButton();Button("Clear"){clearLasso()}.buttonStyle(.bordered)}
                     Button("Reset movement"){lassoTransform=LassoTransform()}
                     if !pixelMode && (currentLayer?.kind == .vectorInk || currentLayer?.kind == .vector) {
                         Button("Edit vector handles"){editingVectorHandles=true}.disabled(lassoTransform != LassoTransform() || vectorHandleIndices.isEmpty)
@@ -3086,7 +3086,7 @@ struct DomainWorkspace: View {
 
     private var addPageButton: some View {
         Button("Add page", systemImage: "plus") { newPage() }
-            .buttonStyle(.borderedProminent).frame(minHeight: 44)
+            .grimoirePrimaryButton().frame(minHeight: 44)
     }
 
     private var addPageTemplateMenu: some View {
@@ -4155,16 +4155,16 @@ private struct WelcomeCard: View {
     let dismiss: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Welcome to Grimoire").font(.system(.headline, design: .serif))
+            Text("Welcome to Grimoire").font(.system(.title3, design: .serif, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            Label("Apple Pencil writes and draws. Your finger never leaves ink.", systemImage: "applepencil")
-            Label("Pinch to zoom. Double-tap with a finger to fit the page.", systemImage: "hand.tap")
-            Label("Tap the page counter for pages, outline and paper. Notebooks live in the Library.", systemImage: "book")
-            Label("Settings › About shows the version and how to report a problem.", systemImage: "info.circle")
+            tip("Apple Pencil writes and draws. Your finger never leaves ink.", "applepencil")
+            tip("Pinch to zoom. Double-tap with a finger to fit the page.", "hand.tap")
+            tip("Tap the page counter for pages, outline and paper. Notebooks live in the Library.", "book")
+            tip("Settings › About shows the version and how to report a problem.", "info.circle")
             HStack {
                 Spacer()
                 Button("Got it", action: dismiss)
-                    .buttonStyle(.borderedProminent)
+                    .grimoirePrimaryButton()
                     .frame(minHeight: 44)
             }
         }
@@ -4176,5 +4176,13 @@ private struct WelcomeCard: View {
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Welcome to Grimoire")
+    }
+
+    private func tip(_ text: String, _ symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(ReleaseAppearance.accent).frame(width: 22)
+                .accessibilityHidden(true)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }

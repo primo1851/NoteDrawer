@@ -87,9 +87,33 @@ import UIKit
                            let recent = recentIDs.first,
                            let entry = entries.first(where: { $0.id.uuidString == recent }) {
                             Button { onOpen(entry.id) } label: {
-                                Label("Continue writing in \(entry.title)", systemImage: "pencil.line")
-                                    .frame(minHeight: 44)
-                            }.buttonStyle(.bordered)
+                                HStack(spacing: 12) {
+                                    Image(systemName: "book.closed.fill")
+                                        .font(.title3).foregroundStyle(Color.white)
+                                        .frame(width: 40, height: 50)
+                                        .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: 6))
+                                        .accessibilityHidden(true)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Continue writing").font(.caption.weight(.semibold))
+                                            .foregroundStyle(ReleaseAppearance.accent)
+                                        Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
+                                        Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 12)
+                                    Image(systemName: "arrow.right.circle.fill").font(.title2)
+                                        .foregroundStyle(ReleaseAppearance.accent)
+                                }
+                                .padding(10)
+                                .frame(maxWidth: 420)
+                                .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 12))
+                                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReleaseAppearance.border))
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Continue writing in \(entry.title)")
+                            .accessibilityAddTraits(.isButton)
                         }
                         if filter == "Recently Deleted" {
                             deletedNotebooks.task(id: model.books) {
@@ -171,28 +195,37 @@ import UIKit
 
     private func libraryActions(expanded: Bool) -> some View {
         HStack(spacing: 2) {
+            // Layout and order together, each showing its current choice.
             Menu {
-                Picker("Sort", selection: $sort) {
+                Picker("View", selection: $grid) {
+                    Label("Covers", systemImage: "square.grid.2x2").tag(true)
+                    Label("List", systemImage: "list.bullet").tag(false)
+                }
+                Picker("Sort by", selection: $sort) {
                     Text("Recently opened").tag("Recent")
                     Text("Name").tag("Name")
                     Text("Page count").tag("Pages")
                 }
-            } label: { Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44) }
-                .grimoireTip("Sort notebooks")
-            Button { grid.toggle() } label: {
-                Image(systemName: grid ? "list.bullet" : "square.grid.2x2").frame(width: 44, height: 44)
-            }.grimoireTip(grid ? "Show list" : "Show grid")
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: grid ? "square.grid.2x2" : "list.bullet")
+                    if expanded { Text("View") }
+                }.padding(.horizontal, expanded ? 8 : 0).frame(minWidth: 44, minHeight: 44)
+            }
+            .grimoireTip("View and sort", detail: "Show covers or a list, and choose the order.")
             Button(action: onImport) {
-                HStack { Image(systemName: "square.and.arrow.down"); if expanded { Text("Import") } }.frame(minWidth: 44, minHeight: 44)
+                HStack(spacing: 6) { Image(systemName: "square.and.arrow.down"); if expanded { Text("Import") } }
+                    .padding(.horizontal, expanded ? 8 : 0).frame(minWidth: 44, minHeight: 44)
             }.grimoireTip("Import notebook")
             Button(action: onSettings) {
                 Image(systemName: "gearshape").frame(width: 44, height: 44)
             }.grimoireTip("Settings")
             Button { onNew() } label: {
-                HStack { Image(systemName: "plus"); if expanded { Text("New notebook").fontWeight(.semibold) } }
-                    .padding(.horizontal, expanded ? 12 : 0).frame(minWidth: 44, minHeight: 44)
-                    .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: 9))
-            }.grimoireTip("New notebook")
+                HStack(spacing: 6) { Image(systemName: "plus"); if expanded { Text("New notebook").fontWeight(.semibold) } }
+                    .foregroundStyle(Color.white)
+                    .padding(.horizontal, expanded ? 14 : 0).frame(minWidth: 44, minHeight: 44)
+                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: 9))
+            }.grimoireTip("New notebook").padding(.leading, 6)
         }.buttonStyle(.plain)
     }
 
@@ -238,9 +271,13 @@ import UIKit
         if entries.isEmpty {
             ContentUnavailableView {
                 Label(query.isEmpty ? "No notebooks" : "No matching notebooks", systemImage: "books.vertical")
+            } description: {
+                Text(query.isEmpty
+                     ? (filter == "All notebooks" ? "Start a notebook for handwriting, calligraphy or drawing." : "No notebooks here yet.")
+                     : "Try another title, folder or tag.")
             } actions: {
                 if !query.isEmpty { Button("Clear search") { query = "" } }
-                else { Button("New notebook") { onNew() } }
+                else { Button("New notebook", systemImage: "plus") { onNew() }.grimoirePrimaryButton() }
             }
         } else {
             ScrollView {
