@@ -194,6 +194,8 @@ Use Instruments or equivalent native measurements on the oldest supported test i
 
 **Accept when** a benchmark report links repeatable fixtures, runs, raw measures, worst cases, and agreed budgets. These values are targets until a release build demonstrates them. [Existing verification benchmarks](VERIFICATION.md)
 
+**Progress, 15 December 2026.** Settings › About › **Performance benchmark** runs on the iPad itself. It builds repeatable notebooks of 10, 50 and 200 pages (`BenchmarkFixture`: seeded strokes; every tenth page dense at 36 strokes × 380 samples, others 12 × 120). It works in a temporary folder, never the library, and times ten runs each of saving a new notebook, saving one changed page (incremental), opening (package read, decode and validation, the data half of a cold open), and drawing a page at 1024 px (alternating typical and dense pages, the render half of a page turn). The report lists the device, iPadOS, build, thermal state at start and end, Low Power Mode, peak physical memory, and the median, p95, best, worst and raw values of each measure, with **Copy results**. Covered by `benchmarkFixtureTest`. Remaining: the first runs on the owner's iPad Air (M4) and on an older iPad; budgets agreed from those runs; frame-time and input-latency traces for writing and pan/zoom, which need Instruments on a Mac.
+
 ### GRI-1102 · Tune renderer, thumbnails, and long-document workloads
 **Task · P0 · Depends on GRI-1101**
 

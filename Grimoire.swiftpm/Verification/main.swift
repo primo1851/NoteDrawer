@@ -2294,3 +2294,46 @@ func assetRecoveryTest() throws {
     print("PASS: asset copy and linked instance survive backup restore; a missing master is reported and rebuilt from its instance")
 }
 try assetRecoveryTest()
+
+func benchmarkFixtureTest() throws {
+    // Same seed, same strokes: runs on different iPads and builds measure identical work.
+    let first = try BenchmarkFixture.notebook(pages: 10), second = try BenchmarkFixture.notebook(pages: 10)
+    precondition(first.pages.count == 10 && first.selectedPageID == first.pages[0].id)
+    for (a, b) in zip(first.pages, second.pages) {
+        let left = try VectorInkArtwork.decode(a.layers[0].payload), right = try VectorInkArtwork.decode(b.layers[0].payload)
+        precondition(left.strokes.map(\.samples) == right.strokes.map(\.samples))
+    }
+    let typical = try VectorInkArtwork.decode(first.pages[0].layers[0].payload)
+    let dense = try VectorInkArtwork.decode(first.pages[9].layers[0].payload)
+    precondition(typical.strokes.count == 12 && typical.strokes[0].samples.count == 120)
+    precondition(dense.strokes.count == 36 && dense.strokes[0].samples.count == 380)
+    let size = BenchmarkFixture.size(pages: 10)
+    precondition(size.strokes == 9 * 12 + 36 && size.samples == 9 * 12 * 120 + 36 * 380)
+    let other = try BenchmarkFixture.notebook(pages: 1, seed: 7)
+    let otherInk = try VectorInkArtwork.decode(other.pages[0].layers[0].payload)
+    precondition(otherInk.strokes[0].samples != typical.strokes[0].samples)
+
+    // An edit changes one page and bumps the revision, so the package saves incrementally.
+    var edited = first
+    try BenchmarkFixture.edit(&edited, page: 3, run: 5)
+    precondition(edited.revision == first.revision + 1)
+    precondition(edited.pages[3] != first.pages[3] && edited.pages[4] == first.pages[4])
+    try edited.validate()
+
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("benchmark-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    try package.save(first)
+    try package.save(edited)
+    let reopened = try package.load()
+    precondition(reopened == edited)
+
+    let measure = BenchmarkMeasure(name: "Open", milliseconds: [5, 1, 4, 2, 3, 10, 6, 8, 7, 9])
+    precondition(measure.median == 5.5 && measure.p95 == 10 && measure.best == 1 && measure.worst == 10)
+    precondition(BenchmarkMeasure(name: "Odd", milliseconds: [3, 1, 2]).median == 2)
+    precondition(BenchmarkMeasure(name: "None", milliseconds: []).median == 0)
+    precondition(measure.line == "Open: median 5.5 ms · p95 10.0 ms · best 1.0 ms · worst 10.0 ms · runs 10")
+    precondition(BenchmarkMeasure.format(1520) == "1.52 s")
+    print("PASS: benchmark fixtures are repeatable, save incrementally and summarize timings by median, p95 and worst")
+}
+try benchmarkFixtureTest()

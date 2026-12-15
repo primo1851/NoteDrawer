@@ -2807,6 +2807,17 @@ struct DomainWorkspace: View {
                 Text("Notebooks, brushes and settings stay on this iPad. Grimoire has no account and sends nothing over the network.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
+                NavigationLink {
+                    DeviceBenchmarkView(header: summary.text)
+                } label: {
+                    Label("Performance benchmark", systemImage: "stopwatch")
+                }
+            } header: {
+                Text("Performance")
+            } footer: {
+                Text("Times saving, opening and drawing test notebooks on this iPad, so speed can be compared across builds.")
+            }.listRowBackground(ReleaseAppearance.panel)
+            Section {
                 Button("Copy diagnostic summary", systemImage: "doc.on.doc") {
                     UIPasteboard.general.string = summary.text
                     model.status = "Diagnostic summary copied"
