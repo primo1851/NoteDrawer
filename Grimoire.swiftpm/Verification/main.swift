@@ -3620,3 +3620,27 @@ func bookSearchTest() {
     print("PASS: search inside a book ignores case and accents and gives positions the reader opens at")
 }
 bookSearchTest()
+
+func originalMarksTest() {
+    let pages: [(page: Int, text: String)] = [
+        (4, "Mugwort is laid under the pillow for dreams of the\nmoon. Rose-\nmary keeps"),
+        (5, "the house; Café blends call for\nthyme and sage.")
+    ]
+    // Same page, across a line break, with the case changed.
+    let one = PDFTextMatch.spans(of: "dreams of the Moon", in: pages)
+    precondition(one.count == 1 && one[0].page == 4)
+    let text4 = pages[0].text as NSString
+    precondition(text4.substring(with: NSRange(location: one[0].location, length: one[0].length)) == "dreams of the\nmoon")
+    // A hyphen at the line end and a page turn.
+    let two = PDFTextMatch.spans(of: "Rosemary keeps the house", in: pages)
+    precondition(two.count == 2 && two[0].page == 4 && two[1].page == 5)
+    precondition(text4.substring(with: NSRange(location: two[0].location, length: two[0].length)) == "Rose-\nmary keeps")
+    precondition((pages[1].text as NSString).substring(with: NSRange(location: two[1].location, length: two[1].length)) == "the house")
+    // Accents are ignored, and UTF-16 offsets are used.
+    let three = PDFTextMatch.spans(of: "cafe blends", in: pages)
+    precondition(three.count == 1 && (pages[1].text as NSString).substring(with: NSRange(location: three[0].location, length: three[0].length)) == "Café blends")
+    precondition(PDFTextMatch.spans(of: "lavender", in: pages).isEmpty)
+    precondition(PDFTextMatch.spans(of: "—", in: pages).isEmpty)
+    print("PASS: highlights from the reflowed text are found again on the original pages")
+}
+originalMarksTest()

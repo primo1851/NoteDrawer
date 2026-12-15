@@ -404,10 +404,21 @@ struct BookTextView: UIViewRepresentable {
     }
 }
 
+/// A highlight or underline to draw on the original pages, with the pages it was made on.
+struct OriginalMark: Equatable {
+    var id: UUID
+    var style: BookAnnotation.Style
+    var colorHex: String
+    var excerpt: String
+    var firstPage: Int
+    var lastPage: Int
+}
+
 /// The original pages of a book imported from PDF.
 struct BookOriginalView: UIViewRepresentable {
     let url: URL
     let page: Int
+    var marks: [OriginalMark] = []
     let onPage: (Int) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onPage: onPage) }
@@ -420,11 +431,24 @@ struct BookOriginalView: UIViewRepresentable {
         view.backgroundColor = .secondarySystemBackground
         view.document = PDFDocument(url: url)
         if let target = view.document?.page(at: max(0, page - 1)) { view.go(to: target) }
+        context.coordinator.shownPage = page
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.changed(_:)), name: .PDFViewPageChanged, object: view)
         return view
     }
 
-    func updateUIView(_ view: PDFView, context: Context) { context.coordinator.onPage = onPage }
+    func updateUIView(_ view: PDFView, context: Context) {
+        let c = context.coordinator
+        c.onPage = onPage
+        if c.marks != marks, let document = view.document {
+            c.marks = marks
+            c.draw(marks, in: document)
+        }
+        // A jump asked for from outside (search, a quote, a highlight in the list).
+        if c.shownPage != page, let target = view.document?.page(at: max(0, page - 1)) {
+            c.shownPage = page
+            view.go(to: target)
+        }
+    }
 
     static func dismantleUIView(_ view: PDFView, coordinator: Coordinator) {
         NotificationCenter.default.removeObserver(coordinator)
@@ -432,10 +456,51 @@ struct BookOriginalView: UIViewRepresentable {
 
     final class Coordinator: NSObject {
         var onPage: (Int) -> Void
+        var shownPage = 0
+        var marks: [OriginalMark] = []
+        private var drawn: [(PDFPage, PDFAnnotation)] = []
         init(onPage: @escaping (Int) -> Void) { self.onPage = onPage }
+
         @objc func changed(_ note: Notification) {
             guard let view = note.object as? PDFView, let page = view.currentPage, let index = view.document?.index(for: page) else { return }
+            shownPage = index + 1
             onPage(index + 1)
+        }
+
+        /// Draws the marks as annotations on the open document only; the file is never changed.
+        func draw(_ marks: [OriginalMark], in document: PDFDocument) {
+            for (page, annotation) in drawn { page.removeAnnotation(annotation) }
+            drawn = []
+            var texts: [Int: String] = [:]
+            func text(_ number: Int) -> String {
+                if let known = texts[number] { return known }
+                let value = document.page(at: number - 1)?.string ?? ""
+                texts[number] = value
+                return value
+            }
+            for mark in marks.prefix(BookState.maxAnnotations) {
+                let count = document.pageCount
+                let first = max(1, min(mark.firstPage, count)), last = max(first, min(mark.lastPage, count))
+                // The pages it was made on, then one page either side for text that runs over.
+                var spans = PDFTextMatch.spans(of: mark.excerpt, in: (first...last).map { ($0, text($0)) })
+                if spans.isEmpty {
+                    let wide = max(1, first - 1)...min(count, last + 1)
+                    spans = PDFTextMatch.spans(of: mark.excerpt, in: wide.map { ($0, text($0)) })
+                }
+                let color = BookTheme.color(hex: mark.colorHex)
+                for span in spans {
+                    guard let page = document.page(at: span.page - 1),
+                          let selection = page.selection(for: NSRange(location: span.location, length: span.length)) else { continue }
+                    for line in selection.selectionsByLine() {
+                        let bounds = line.bounds(for: page)
+                        guard bounds.width > 0, bounds.height > 0 else { continue }
+                        let annotation = PDFAnnotation(bounds: bounds, forType: mark.style == .underline ? .underline : .highlight, withProperties: nil)
+                        annotation.color = mark.style == .underline ? color : color.withAlphaComponent(0.55)
+                        page.addAnnotation(annotation)
+                        drawn.append((page, annotation))
+                    }
+                }
+            }
         }
     }
 }
@@ -490,7 +555,7 @@ struct BookReaderView: View {
                             if !message.isEmpty { Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
                         }.frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else if showsOriginal {
-                        BookOriginalView(url: library.originalURL(bookID), page: originalPage) { originalPage = $0 }
+                        BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks) { originalPage = $0 }
                     } else if let layout {
                         BookTextView(layout: layout, key: layoutKey, typography: typography, target: target,
                                      hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled)
@@ -536,7 +601,7 @@ struct BookReaderView: View {
                     .accessibilityLabel("Search in book")
                     .keyboardShortcut("f", modifiers: .command)
             }
-            if let book, !showsOriginal {
+            if let book {
                 Menu {
                     ForEach(book.chapters.indices, id: \.self) { i in
                         Button(book.chapters[i].title) { go(to: BookPosition(chapter: i, block: 0, offset: 0)) }
@@ -545,8 +610,10 @@ struct BookReaderView: View {
                     .accessibilityLabel("Contents")
                 Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
                     .accessibilityLabel("Highlights")
-                Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 40, height: 40) }
-                    .accessibilityLabel("Text and font")
+                if !showsOriginal {
+                    Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 40, height: 40) }
+                        .accessibilityLabel("Text and font")
+                }
             }
             Button(action: onClose) { Image(systemName: "xmark").frame(width: 40, height: 40) }
                 .accessibilityLabel("Close book")
@@ -554,6 +621,16 @@ struct BookReaderView: View {
         .padding(.horizontal, 10)
         .frame(height: 52)
         .background(ReleaseAppearance.chrome)
+    }
+
+    /// The marks made in the reflowed view, placed on the pages they came from.
+    private var originalMarks: [OriginalMark] {
+        guard let book else { return [] }
+        return state.annotations.compactMap { mark in
+            guard let first = book.sourcePage(at: mark.start) else { return nil }
+            let last = max(first, book.sourcePage(at: mark.end) ?? first)
+            return OriginalMark(id: mark.id, style: mark.style, colorHex: mark.colorHex, excerpt: mark.excerpt, firstPage: first, lastPage: last)
+        }
     }
 
     private var subtitle: String {
