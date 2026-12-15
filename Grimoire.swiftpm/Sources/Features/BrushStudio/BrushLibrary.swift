@@ -325,6 +325,9 @@ struct BrushLibraryView: View {
                     library = collection
                     krita = nil
                     importMessage = "Imported \(collection.brushes.count) brushes from \(collection.name)."
+                    if let report = BrushImportReport.summary(collection.brushes.map { BrushImportReport.procreate($0.properties) }) {
+                        importMessage += " " + report
+                    }
                 }
             } catch {
                 self.error = "Could not import \(url.lastPathComponent). \(error.localizedDescription)"

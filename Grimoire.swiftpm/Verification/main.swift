@@ -3004,3 +3004,54 @@ func unlinkedMentionsTest() {
     print("PASS: unlinked mentions find each page that names this one, once, with a snippet")
 }
 unlinkedMentionsTest()
+
+func brushImportReportTest() {
+    // Values from a set of parallel pens: three stacked shapes behind a thin nib, flow 0.9.
+    let parallel = ["shapeCount": "0.5", "shapeScatter": "0.0", "shapeCountJitter": "0.0", "shapeRandomise": "false",
+                    "dynamicsGlazedFlow": "0.9", "grainDepth": "0.607", "renderingMaxTransfer": "true",
+                    "textureContrast": "0.22", "blendMode": "0", "dynamicsMix": "0.0", "dynamicsLoad": "0.01",
+                    "minOpacity": "0.0", "maxOpacity": "1.0", "paintOpacity": "1.0"]
+    precondition(BrushImportReport.procreateStampCount(parallel) == 8 && BrushImportReport.stacksInPlace(parallel))
+    precondition(BrushImportReport.procreateFlow(parallel) == 0.9)
+    precondition(BrushImportReport.stackedFlow(0.9, count: 8) > 0.9999 && BrushImportReport.stackedFlow(0.5, count: 1) == 0.5)
+    precondition(BrushImportReport.procreateGrainDepth(parallel) == "0.607")
+    precondition(BrushImportReport.procreateGrainDepth(["textureDepth": "0.3", "grainDepth": "0.9"]) == "0.3")
+    // The older key still reads, and the newer one wins.
+    precondition(BrushImportReport.procreateFlow(["dynamicsGlazeFlow": "0.4"]) == 0.4)
+    precondition(BrushImportReport.procreateFlow(["dynamicsGlazeFlow": "0.4", "dynamicsGlazedFlow": "0.7"]) == 0.7)
+    precondition(BrushImportReport.procreateFlow([:]) == 1)
+    // Opacity sits between the brush's minimum and maximum.
+    let sketch = BrushImportReport.procreateOpacity(["minOpacity": "0.01", "maxOpacity": "0.698", "paintOpacity": "0.77"])
+    precondition(abs(sketch - (0.01 + 0.688 * 0.77)) < 1e-9)
+    precondition(BrushImportReport.procreateOpacity(parallel) == 1 && BrushImportReport.procreateOpacity(["minOpacity": "0", "maxOpacity": "0", "paintOpacity": "0"]) == 0.05)
+    let titles = BrushImportReport.procreate(parallel).map(\.title)
+    precondition(titles.contains("Rendering mode") && titles.contains("Grain brightness and contrast") && !titles.contains("Wet mixing"))
+    precondition(!titles.contains("Shape count") && !titles.contains("Blend mode"))
+    var scattered = parallel; scattered["shapeScatter"] = "0.4"; scattered["blendMode"] = "1"
+    let scatteredTitles = BrushImportReport.procreate(scattered).map(\.title)
+    precondition(scatteredTitles.contains("Shape count") && scatteredTitles.contains("Blend mode"))
+    precondition(BrushImportReport.procreate(["paintSize": "0.2", "dynamicsPressureHue": "0.0"]).isEmpty)
+    precondition(BrushImportReport.procreate(["dynamicsPressureHue": "0.3"]).map(\.title) == ["Colour dynamics"])
+    precondition(BrushImportReport.procreate(["dynamicsJitterHue": "0.2"]).map(\.title) == ["Colour dynamics"])
+    precondition(BrushImportReport.procreate(["dynamicsJitterSize": "0.2", "dynamicsJitterOpacity": "0.3"]).isEmpty)
+    let summary = BrushImportReport.summary([BrushImportReport.procreate(parallel), BrushImportReport.procreate(scattered), []])
+    precondition(summary?.hasPrefix("2 brushes use settings") == true && summary?.contains("rendering mode (2)") == true)
+    precondition(BrushImportReport.summary([[], []]) == nil)
+    print("PASS: brush import reads current flow and grain keys, stacks shape count, and reports what is not reproduced")
+}
+brushImportReportTest()
+
+func fillHelpersTest() {
+    // A 5×1 strip with the middle pixel set grows one pixel each side.
+    let grown = ReferenceFill.grow([0, 0, 255, 0, 0], width: 5, height: 1, by: 1)
+    precondition(grown == [0, 255, 255, 255, 0])
+    precondition(ReferenceFill.grow([0, 0, 255, 0, 0], width: 5, height: 1, by: 0) == [0, 0, 255, 0, 0])
+    let painted = ReferenceFill.paint([255, 0], red: 1, green: 0, blue: 0, alpha: 0.5)
+    precondition(painted == [128, 0, 0, 128, 0, 0, 0, 0])
+    let base: [UInt8] = [0, 0, 255, 255, 0, 0, 255, 255]
+    let over = ReferenceFill.over(painted, base)!
+    precondition(Array(over[0..<4]) == [128, 0, 127, 255] && Array(over[4..<8]) == [0, 0, 255, 255])
+    precondition(ReferenceFill.over([0, 0, 0, 0], base) == nil)
+    print("PASS: fill masks grow under line edges and composite over existing paint")
+}
+fillHelpersTest()

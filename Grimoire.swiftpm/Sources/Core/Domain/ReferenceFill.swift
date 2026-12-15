@@ -40,4 +40,46 @@ enum ReferenceFill {
         }
         return mask
     }
+
+    /// Grows a fill mask by whole pixels so it tucks under anti-aliased line edges.
+    static func grow(_ mask: [UInt8], width: Int, height: Int, by radius: Int) -> [UInt8] {
+        guard radius > 0, mask.count == width * height else { return mask }
+        var current = mask
+        for _ in 0..<min(radius, 16) {
+            var next = current
+            for y in 0..<height {
+                for x in 0..<width where current[y * width + x] == 0 {
+                    let near = (x > 0 && current[y * width + x - 1] != 0) || (x + 1 < width && current[y * width + x + 1] != 0)
+                        || (y > 0 && current[(y - 1) * width + x] != 0) || (y + 1 < height && current[(y + 1) * width + x] != 0)
+                    if near { next[y * width + x] = 255 }
+                }
+            }
+            current = next
+        }
+        return current
+    }
+
+    /// Premultiplied RGBA pixels of one colour wherever the mask is set; colour channels are 0...1.
+    static func paint(_ mask: [UInt8], red: Double, green: Double, blue: Double, alpha: Double) -> [UInt8] {
+        func byte(_ v: Double) -> UInt8 { UInt8((min(1, max(0, v.isFinite ? v : 0)) * 255).rounded()) }
+        let a = min(1, max(0, alpha))
+        let colour = [byte(red * a), byte(green * a), byte(blue * a), byte(a)]
+        var out = [UInt8](repeating: 0, count: mask.count * 4)
+        for i in mask.indices where mask[i] != 0 {
+            let m = Double(mask[i]) / 255
+            for c in 0..<4 { out[4 * i + c] = UInt8((Double(colour[c]) * m).rounded()) }
+        }
+        return out
+    }
+
+    /// Source-over compositing of premultiplied RGBA buffers of the same size.
+    static func over(_ top: [UInt8], _ bottom: [UInt8]) -> [UInt8]? {
+        guard top.count == bottom.count, top.count % 4 == 0 else { return nil }
+        var out = bottom
+        for p in stride(from: 0, to: top.count, by: 4) {
+            let keep = 255 - Int(top[p + 3])
+            for c in 0..<4 { out[p + c] = UInt8(min(255, Int(top[p + c]) + (Int(bottom[p + c]) * keep + 127) / 255)) }
+        }
+        return out
+    }
 }

@@ -349,6 +349,19 @@ struct BrushWorkspace: View {
                     Text(notes).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            if let properties = archiveProperties, !BrushImportReport.procreate(properties).isEmpty {
+                StudioGroup(title: "Not carried over",
+                            footer: "These settings from the original brush are not reproduced, so strokes can differ.") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(BrushImportReport.procreate(properties), id: \.self) { item in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(item.title).font(.subheadline.weight(.semibold))
+                                Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                            }.accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
             if let properties = archiveProperties {
                 StudioGroup(title: "Imported settings",
                             footer: "Archive values are not exact Procreate rendering instructions.") {
@@ -534,7 +547,7 @@ struct BrushWorkspace: View {
         var advanced = AdvancedDynamics()
         let range = BrushControlRange(minimum: number("minSize",0), maximum: number("maxSize",1))
         settings.size = range.value(number("paintSize",0.25))
-        settings.opacity = clamp(number("paintOpacity",1),0.05,1)
+        settings.opacity = archive ? BrushImportReport.procreateOpacity(properties) : clamp(number("paintOpacity",1),0.05,1)
         settings.spacing = clamp(number("plotSpacing",0.12),0,0.8)
         settings.scale = clamp(number("textureScale",1),0.1,32)
         settings.sizeResponse = clamp(number("dynamicsPressureSize",1),0,1)
@@ -560,7 +573,7 @@ struct BrushWorkspace: View {
         settings.grainInvert = ["true","1"].contains(properties["textureInverted"]?.lowercased() ?? "")
         settings.textured = hasGrain
         if archive {
-            settings.grainDepth = BrushCompatibility.importedGrainDepth(properties["textureDepth"], hasGrain: settings.textured)
+            settings.grainDepth = BrushCompatibility.importedGrainDepth(BrushImportReport.procreateGrainDepth(properties), hasGrain: settings.textured)
         }
         // Procreate's Apple Pencil tapers, in proportion to the brush size.
         if archive {
@@ -580,14 +593,17 @@ struct BrushWorkspace: View {
         advanced.shapeRotation = clamp(number("shapeRotation",0),-1,1)
         advanced.sizeJitter = clamp(number("dynamicsJitterSize",0),0,1)
         advanced.scatter = clamp(number("plotJitter",0),0,1)
-        advanced.flow = clamp(number("dynamicsGlazeFlow",1),0.05,1)
+        advanced.flow = BrushImportReport.procreateFlow(properties)
+        if archive, BrushImportReport.stacksInPlace(properties) {
+            advanced.flow = BrushImportReport.stackedFlow(advanced.flow, count: BrushImportReport.procreateStampCount(properties))
+        }
         advanced.tilt = clamp(number("dynamicsTiltSize",0),0,1)
         advanced.speed = clamp(number("dynamicsSpeedSize",0),0,1)
         settings.smoothing = clamp(number("plotSmoothing",0.15),0,0.85)
         settings.advanced = advanced
         return settings
     }
-    static let diagnosticKeys = ["paintSize", "minSize", "maxSize", "paintOpacity", "plotSpacing", "textureScale", "textureMovement", "textureRotation", "textureZoom", "shapeInverted", "textureOrientation", "shapeOrientation", "shapeRotation", "shapeScatter", "shapeFilterMode", "dynamicsRenderType", "blendMode", "blendGammaCorrect", "maxOpacity", "minOpacity", "dynamicsGlazeFlow", "dynamicsPressureSize", "dynamicsPressureOpacity", "dynamicsTiltOpacity", "dynamicsSpeedOpacity", "dynamicsSpeedSize", "dynamicsMix", "dynamicsLoad", "dynamicsPressureMix", "dynamicsWetAccumulation", "dynamicsSmudgeAccumulation", "smudgeOpacity", "dynamicsMixSoftening"]
+    static let diagnosticKeys = ["paintSize", "minSize", "maxSize", "paintOpacity", "plotSpacing", "textureScale", "textureMovement", "textureRotation", "textureZoom", "shapeInverted", "textureOrientation", "shapeOrientation", "shapeRotation", "shapeScatter", "shapeFilterMode", "dynamicsRenderType", "blendMode", "blendGammaCorrect", "maxOpacity", "minOpacity", "dynamicsGlazedFlow", "dynamicsGlazeFlow", "grainDepth", "textureBrightness", "textureContrast", "dynamicsPressureSmoothing", "dynamicsPressureSize", "dynamicsPressureOpacity", "dynamicsTiltOpacity", "dynamicsSpeedOpacity", "dynamicsSpeedSize", "dynamicsMix", "dynamicsLoad", "dynamicsPressureMix", "dynamicsWetAccumulation", "dynamicsSmudgeAccumulation", "smudgeOpacity", "dynamicsMixSoftening"]
     // Pad rectangular sources rather than stretching the nib geometry. Keep legacy native brushes unchanged.
     static func squareShape(_ image: UIImage, lightBackground: Bool) -> UIImage {
         guard let cg = image.cgImage, cg.width != cg.height else { return image }
