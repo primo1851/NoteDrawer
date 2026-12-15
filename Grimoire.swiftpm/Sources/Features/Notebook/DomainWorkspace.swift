@@ -241,6 +241,11 @@ struct DomainWorkspace: View {
     /// Command mode: the next Pencil stroke is read as a shortcut symbol or sigil.
     @State var drawingCommand = false
     @AppStorage("grimoire.pencil.flat-guides") var flatPencilGuides = true
+    @AppStorage("grimoire.pencil.air-gestures") var airGestures = true
+    @AppStorage("grimoire.pencil.hover-previews") var hoverPreviews = true
+    @State var hoverPreview: HoverPreviewCard?
+    /// The last book read for a quote preview, kept so hovering again is instant.
+    @State var hoverBook: ReflowBook?
     @State var editingSigils = false
     @AppStorage("grimoire.color.history") var colorHistory=""
     /// The drawing tools float over the page (E7) instead of sitting in the top bar.

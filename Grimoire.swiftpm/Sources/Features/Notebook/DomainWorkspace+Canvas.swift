@@ -142,6 +142,15 @@ extension DomainWorkspace {
             },
             commandCapture: drawingCommand,
             flatPencilGuides: flatPencilGuides,
+            airGestures: airGestures,
+            onAirGesture: { gesture, windowPoint in
+                guard model.document.id == documentID else { return }
+                runAirGesture(gesture, at: windowPoint, on: entry.id)
+            },
+            onHoverPreview: hoverPreviews ? { fraction, windowPoint in
+                guard model.document.id == documentID else { return }
+                showHoverPreview(fraction, at: windowPoint, on: entry.id)
+            } : nil,
             onCommandStroke: { points in
                 guard model.document.id == documentID else { return }
                 runCommandStroke(points, on: entry.id)

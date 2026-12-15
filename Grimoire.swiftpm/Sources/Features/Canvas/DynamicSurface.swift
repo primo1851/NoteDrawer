@@ -411,7 +411,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if point == nil { WritingSound.shared.lifted() }
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         pencilContact=point != nil
-        if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek()}
+        if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek();endHoverGestures()}
         PencilPreviewActivity.contact(point != nil)
         if effectsPage != nil {refreshEffectsPreview()}
         guard showContactCursor,let point else{hideCursor();return}
@@ -425,11 +425,12 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         // Hover termination can arrive just after contact starts. Never let
         // that event hide or reposition the contact cursor.
         guard !pencilContact else{return}
-        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();endGuidePeek();return}
+        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();endGuidePeek();endHoverGestures();return}
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         latestHover=recognizer.location(in:self)
         hoverHeight = recognizer.zOffset
         peekGuides(altitude: recognizer.altitudeAngle)
+        hoverGestures(at: recognizer.location(in: self), height: recognizer.zOffset)
         if showContactCursor {
             var roll: CGFloat?
             if #available(iOS 17.5, *) { roll = recognizer.rollAngle }
@@ -517,6 +518,48 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         guard Haptics.enabled else { return }
         if #available(iOS 17.5, *) { UICanvasFeedbackGenerator(view: self).alignmentOccurred(at: point) }
         else { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    // MARK: Hover previews and air gestures (E7)
+
+    /// Held high, a quick sideways sweep turns the page and a small loop opens quick actions.
+    var airGestures = false { didSet { if !airGestures { air.reset() } } }
+    /// The gesture and where it happened, in window coordinates.
+    var onAirGesture: ((AirGesture, CGPoint) -> Void)?
+    /// Hovering still asks what is under the tip: page fraction and window point, or nil to hide.
+    var onHoverPreview: ((SigilPoint?, CGPoint?) -> Void)?
+    private var dwell = HoverDwell()
+    private var air = AirGestureDetector()
+
+    private func hoverGestures(at point: CGPoint, height: CGFloat) {
+        let time = CACurrentMediaTime()
+        if airGestures, let gesture = air.update(x: Double(point.x), y: Double(point.y), height: Double(height), time: time) {
+            var at = point
+            if case .circle(let x, let y) = gesture { at = CGPoint(x: x, y: y) }
+            showDwell(dwell.end())
+            pencilSnapFeedback(at: at)
+            if let window { onAirGesture?(gesture, convert(at, to: window)) }
+            return
+        }
+        if onHoverPreview != nil { showDwell(dwell.update(x: Double(point.x), y: Double(point.y), time: time)) }
+    }
+
+    private func endHoverGestures() {
+        air.reset()
+        showDwell(dwell.end())
+    }
+
+    private func showDwell(_ change: HoverDwell.Change) {
+        switch change {
+        case .none: break
+        case .hide: onHoverPreview?(nil, nil)
+        case .show(let x, let y):
+            let point = CGPoint(x: x, y: y)
+            guard let window, paper.bounds.width > 0, paper.bounds.height > 0 else { return }
+            let q = paper.convert(point, from: self)
+            guard paper.bounds.contains(q) else { return }
+            onHoverPreview?(SigilPoint(Double(q.x / paper.bounds.width), Double(q.y / paper.bounds.height)), convert(point, to: window))
+        }
     }
 
     private func updateRuling(_ stored: CalligraphyRuling?) {

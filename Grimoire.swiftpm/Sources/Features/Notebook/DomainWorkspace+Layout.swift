@@ -602,6 +602,7 @@ extension DomainWorkspace {
                 }
             }
             .overlay(alignment: .topTrailing) { if !focus { AnyView(workspacePanelOverlay(dockedLayers: docked)) } }
+            .overlay { if hoverPreviews && hoverPreview != nil { AnyView(hoverPreviewOverlay(in: geometry.size)) } }
         }
     }
 

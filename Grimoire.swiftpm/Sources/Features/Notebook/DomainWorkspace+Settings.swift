@@ -165,10 +165,12 @@ extension DomainWorkspace {
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Hold the Pencil flat to see the guides", isOn: $flatPencilGuides)
+                Toggle("Preview quotes and index rows on hover", isOn: $hoverPreviews)
+                Toggle("Air gestures held high over the page", isOn: $airGestures)
             } header: {
                 Text("Hover")
             } footer: {
-                Text("Lay Apple Pencil almost flat over the page for a moment to show the writing guides; raise it to a writing angle to hide them again. The page is not changed. The hover cursor also grows clearer as the tip comes closer, and guided strokes tick when they settle on a snapped length or angle.")
+                Text("Lay Apple Pencil almost flat over the page for a moment to show the writing guides; raise it to a writing angle to hide them again. The page is not changed. Hover still over a quote for the passage around it, or over a line of an index page for that page's fields. Held high above the page, a quick sideways sweep turns the page and a small loop opens quick actions; lower hovering, as between words, is ignored. The hover cursor also grows clearer as the tip comes closer, and guided strokes tick when they settle on a snapped length or angle.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Shortcut strokes and sigils…", systemImage: "scribble.variable") {

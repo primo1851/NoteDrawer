@@ -3556,3 +3556,48 @@ func pencilHoverTest() {
     print("PASS: a flat Pencil shows guides, the hover cursor sharpens as it nears, and snaps tick once per step")
 }
 pencilHoverTest()
+
+func airGestureTest() {
+    var dwell = HoverDwell()
+    precondition(dwell.update(x: 100, y: 100, time: 0) == .none)
+    precondition(dwell.update(x: 102, y: 101, time: 0.2) == .none)
+    precondition(dwell.update(x: 103, y: 100, time: 0.4) == .show(x: 100, y: 100))
+    precondition(dwell.update(x: 110, y: 100, time: 0.6) == .none)
+    precondition(dwell.update(x: 140, y: 100, time: 0.7) == .hide)
+    precondition(dwell.update(x: 160, y: 100, time: 0.8) == .none)
+    precondition(dwell.end() == .none)
+
+    var air = AirGestureDetector()
+    // A sweep to the left held high turns to the next page; the same sweep low (writing) does nothing.
+    var got: AirGesture?
+    for i in 0...10 { got = air.update(x: 400 - Double(i) * 15, y: 300, height: 0.8, time: Double(i) * 0.02) ?? got }
+    precondition(got == .flick(1))
+    var low = AirGestureDetector()
+    var none: AirGesture?
+    for i in 0...10 { none = low.update(x: 400 - Double(i) * 15, y: 300, height: 0.2, time: Double(i) * 0.02) ?? none }
+    precondition(none == nil)
+    // A slow sweep is not a flick.
+    var slow = AirGestureDetector()
+    var slowGot: AirGesture?
+    for i in 0...30 { slowGot = slow.update(x: 400 - Double(i) * 5, y: 300, height: 0.8, time: Double(i) * 0.05) ?? slowGot }
+    precondition(slowGot == nil)
+    // A small loop in the air opens quick actions there.
+    var loop = AirGestureDetector()
+    var circle: AirGesture?
+    for i in 0...24 {
+        let t = Double(i) / 24 * 2 * .pi
+        circle = loop.update(x: 300 + 40 * cos(t), y: 200 + 40 * sin(t), height: 0.7, time: 1 + Double(i) * 0.025) ?? circle
+    }
+    if case .circle(let x, let y)? = circle { precondition(abs(x - 300) < 2 && abs(y - 200) < 2) } else { preconditionFailure("no circle") }
+
+    let text = "# Rituals\n*3 pages*\n\n- **Clear Speech** — Air\n- **Full Moon Water** — Water\n- **Ward** — Earth"
+    let size = 15.0
+    let head = IndexHover.lineHeight("# Rituals", size: size) + 2 * IndexHover.lineHeight("", size: size)
+    precondition(IndexHover.row(in: text, size: size, y: 1) == nil)
+    precondition(IndexHover.row(in: text, size: size, y: head + 2) == 0)
+    precondition(IndexHover.row(in: text, size: size, y: head + size * 1.45 + 2) == 1)
+    precondition(IndexHover.row(in: text, size: size, y: head + size * 1.45 * 3 + 2) == nil)
+    precondition(abs(IndexHover.height(of: text, size: size) - (head + size * 1.45 * 3)) < 1e-9)
+    print("PASS: hover dwell previews, air flicks and loops held high, and index rows under the tip")
+}
+airGestureTest()

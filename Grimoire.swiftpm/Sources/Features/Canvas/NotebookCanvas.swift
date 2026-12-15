@@ -60,6 +60,9 @@ struct NotebookCanvas: UIViewRepresentable {
     var commandCapture = false
     /// Holding the Pencil flat over the page shows the guides.
     var flatPencilGuides = false
+    var airGestures = false
+    var onAirGesture: ((AirGesture, CGPoint) -> Void)? = nil
+    var onHoverPreview: ((SigilPoint?, CGPoint?) -> Void)? = nil
     var onCommandStroke: (([SigilPoint]) -> Void)? = nil
     var onCommandCancel: (() -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
@@ -78,6 +81,9 @@ struct NotebookCanvas: UIViewRepresentable {
         view.onPencilLift = onPencilLift
         view.onPencilHold = onPencilHold
         view.flatPencilGuides = flatPencilGuides
+        view.airGestures = airGestures && onAirGesture != nil
+        view.onAirGesture = onAirGesture
+        view.onHoverPreview = onHoverPreview
         view.configureCommand(commandCapture && onCommandStroke != nil, tint: UIColor(ReleaseAppearance.accent),
                               onStroke: { onCommandStroke?($0) }, onCancel: { onCommandCancel?() })
         view.update(
