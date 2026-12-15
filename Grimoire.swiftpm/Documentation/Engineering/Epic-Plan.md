@@ -1,0 +1,50 @@
+# Grimoire · Epic plan to 1.0
+
+One TestFlight build per finished epic. Pushes during an epic run the domain harness and the
+unsigned iPad build (a few minutes, no upload); the epic's last commit carries `[testflight]` in
+its message and uploads. A manual run of the Build workflow always uploads.
+
+Ticket IDs refer to [Grimoire-1.0-Backlog.md](Grimoire-1.0-Backlog.md). Each epic ends with
+release notes, a "Please check" list for the iPad, and the backlog entries updated with evidence.
+
+## Done (builds up to 97.x, 15 December 2026)
+
+Interface epics (GRI-100 to GRI-300), Library and resume (601), page organization (602), source
+audits for 701, 702, 704, 803, 901 to 903, 1001, 1002, 1103 and 1104, 600 DPI and the sharper
+canvas, graph view, faster Library and saving, and the notebook feel set: paper finishes, page
+curl, ribbon, palm rest, sticky notes and paper clips, riffle, page edges, cover opening, drying
+ink, writing sounds, Procreate palettes and better Procreate brush import.
+
+## Order
+
+| # | Epic | What it delivers | Tickets |
+|---|---|---|---|
+| E1 | Everyday editing | Copy, cut and paste a selection between pages and notebooks; paste images and text from other apps; handles on a selection to resize, rotate, duplicate and delete without switching tools; highlighter erasing on any layer | new, GRI-803 |
+| E2 | Pages and paper | Custom paper: one image per notebook used by every page and export (for scanned or photographed paper); handwriting on sticky notes; text boxes with bold, italic, lists and headings; a table of contents from pages marked as headings | GRI-602, new |
+| E3 | Layouts and windows | Audit and finish continuous, spread and infinite pages (cross-gutter marks, hit testing, sparse pages, layout restored on reopen, Page only escape); two windows side by side with drag and drop between them | GRI-603, GRI-1104 |
+| E4 | Brushes and painting | An import report listing settings that did not carry over; brush fidelity checks against your sets (ballpoint, Perfect Combo, renasketch, parallel pens); fill on ordinary layers; layer colour adjustments (hue, saturation, brightness, curves, gradient map) | GRI-801, GRI-802, GRI-803 |
+| E5 | Precision | Editable Bézier curves and a grid tool, completing the measured-drawing set | GRI-704 |
+| E6 | Speed | Budgets agreed from your benchmark runs; fixes for whatever the runs show is slowest (page turn, open, memory, dense pages) | GRI-1101, GRI-1102 |
+| E7 | Reliability and accessibility | Low storage behaviour, moving notebooks from Swift Playgrounds, storage clean-up; VoiceOver, large text, Split View and both orientations across the new features | GRI-1103, GRI-1104 |
+| E8 | Release candidate | Onboarding refresh, store or TestFlight listing, screenshots, privacy review, the full acceptance run on one exact build | GRI-1201 to GRI-1203 |
+
+Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
+notes and paper work just finished. E3 changes how pages are laid out, so it comes before
+performance tuning in E6, which needs the layouts settled and your benchmark numbers. E7 and E8
+close out 1.0.
+
+## Decisions needed from the owner
+
+These were suggested but sit outside the agreed 1.0 scope in the backlog; each would be its own
+epic if approved:
+
+- **Audio recording tied to the page** (tap a word to hear what was said). Backlog: out of scope.
+- **Time-lapse replay and video export.** Backlog: deferred.
+- **iCloud sync between devices.** Backlog: deferred; large, and changes the offline-only promise.
+- **Presenting** (laser pointer, full-screen page for screen sharing). Not yet in the backlog.
+
+## Checks only the iPad can do
+
+Each epic's build lists its own checks. Standing items: rerun the performance benchmark on the
+current build; Apple Pencil check (Settings › About); try the notebook feel set (curl, riffle,
+cover, ribbon, palm rest, notes and clips, sounds); import the Procreate sets and the palette.
