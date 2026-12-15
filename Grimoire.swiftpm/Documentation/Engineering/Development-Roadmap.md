@@ -1,7 +1,7 @@
 # Grimoire · Development roadmap (15 December 2026)
 
 Built for three uses: work notes, reading notes on PDF and EPUB books, and a grimoire or book of
-shadows. One TestFlight build per finished epic. Epics E1 to E6 are done.
+shadows. One TestFlight build per finished epic. Epics E1 to E7 are done.
 
 1.0 is for the owner's own use through TestFlight, not the App Store: no store listing,
 review, support pages or privacy policy. Interface comes before polish, because the code split
@@ -36,7 +36,7 @@ polish matters.
 - System: widgets (today's moon, continue page), Shortcuts actions (new page from template),
   Apple Pencil Pro squeeze and barrel roll for tool switching, running on a Mac.
 
-## Pencil as a shortcut tool (E7, to be chosen)
+## Pencil as a shortcut tool (E7, built)
 
 Already there: squeeze (Apple Pencil Pro) opens six quick actions you choose; double-tap;
 barrel roll turns flat nibs. Candidates:

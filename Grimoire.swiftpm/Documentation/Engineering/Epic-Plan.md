@@ -36,6 +36,7 @@ Status: E3 finished on 15 December 2026 (endless pages and Add space below; seve
 Status: E4 finished on 15 December 2026 (Procreate flow, grain depth, opacity range and shape count fixed; flat nib angle no longer doubled; import report; hover tip preview; flat-nib vector ink; live vector erasing; fill on any layer; colour adjustments with curves and gradient map).
 Status: E5 finished on 15 December 2026 (page templates by collection, Save as template with Replace, fields and built-in placeholders including the moon phase, page properties in search and Properties…, nine starter templates).
 Status: E6 finished on 15 December 2026 (EPUB and PDF reflowed into books with your own fonts, highlights and underlines anchored to the text, Quote to notes and Open in book, Original layout for PDFs, index pages by template and property, updating pages from their template).
+Status: E7 finished on 15 December 2026, numbered as in Development-Roadmap.md (the notebook screen split into topic files; floating tool island; Page card; Library spaces, Continue cards, quick starts and today's moon; Apple Pencil Pro squeeze menus per context, squeeze-and-roll dial, sweeps, per-mode double-tap, shortcut strokes and sigils, flat-Pencil guides, hover previews, air gestures and snap haptics).
 
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before

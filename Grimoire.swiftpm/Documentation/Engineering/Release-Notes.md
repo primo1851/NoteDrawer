@@ -2,6 +2,36 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E7 interface and Pencil shortcuts
+
+**New in this build**
+- Floating tool island: pen, nib, highlighter, eraser, colours and recent inks float over the page. Drag the handle anywhere (it snaps to the edges); double-tap it to return. Touch and hold for bottom, left, right or back to the top bar (Settings › Workspace › Floating tools).
+- Page card (sidebar button in the top bar): page name, its template with Update from template, fields to edit, the date, weekday and moon it was made under, tags, the book, index settings and the pages that link here.
+- Library spaces: label a notebook Work, Reading or Grimoire from its ⋯ menu. Chips and a sidebar section filter by space; Continue cards show your latest notebooks; quick starts open a Daily log, a book to read or a Moon journal; today's moon sits by the title. Imported books are labelled Reading.
+- Squeeze menus per context: writing, drawing and reading a book each have six actions (Settings › Apple Pencil), including Page from template, Page card, Read the book and Draw a command.
+- Squeeze and hold: roll the Pencil like a dial for brush size or undo history, one tick per 15°; sweep sideways above the page to turn it.
+- Double-tap can be set separately for writing and drawing.
+- Draw a command: a square adds a checkbox, an arrow opens links, a loop selects, a crescent writes today's moon, a line starts a section, a zigzag undoes. Sigils: draw your own symbol two or three times and give it an action (a template page, a page such as an index, or a shortcut).
+- Hold the Pencil flat over the page to see the writing guides; the hover cursor sharpens as the tip nears.
+- Hover still over a quote for its paragraph in the book, or over an index line for that page's fields.
+- Air gestures, held high: a quick sideways sweep turns the page, a small loop opens quick actions.
+- Ticks in Apple Pencil Pro: dial steps, ruler and protractor snaps, lasso right angles, gestures.
+- Barrel roll now turns imported brushes whose tip follows the Pencil's direction; Brush Studio's roll toggle overrides it.
+
+**Known limits**
+- Roll, squeeze-hold sweeps, previews and air gestures need hovering; the dial works only within hover range.
+- Recognition, sweep and loop thresholds are tuned in tests, not yet on your hand.
+- Lasso by loop ignores a moved or rotated layer's transform. Index previews can be one row off after a wrapped line.
+- Spaces are stored on this iPad, not in exported notebooks. Ink does not snap to ruling, so there is no tick for it.
+
+**Please check on iPad**
+- Move the tool island around; open the Page card and edit a field and a tag.
+- Label notebooks and use the space chips, Continue cards and a quick start.
+- Squeeze-hold and roll to resize, and sweep to turn pages; try each squeeze menu.
+- Draw each built-in command, record a sigil for Spell or ritual and draw it.
+- Hold the Pencil flat; hover over a quote and an index line; try a high sweep and a loop.
+- Roll the Pencil with an imported textured brush and watch the hover tip.
+
 ## 0.2.0 · E6 books
 
 **New in this build**
