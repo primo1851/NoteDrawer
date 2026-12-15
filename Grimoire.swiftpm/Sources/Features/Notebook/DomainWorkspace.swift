@@ -1511,6 +1511,8 @@ struct DomainWorkspace: View {
             }
             Section("Notebook") {
                 Button("Go to notebook or page", systemImage: "arrow.right.circle") { closePanels(); switching = true }
+                Button("Today's page", systemImage: "calendar") { openTodayPage() }
+                Button("Command palette", systemImage: "command") { closePanels(); commandPaletteOpen = true }
                 Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
                 Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
                 Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
@@ -2048,6 +2050,16 @@ struct DomainWorkspace: View {
 
     private var workspaceConnectionSheets: some View {
         AnyView(workspaceEditingSheets)
+            .sheet(isPresented: $commandPaletteOpen, onDismiss: {
+                let action = pendingCommand
+                pendingCommand = nil
+                action?()
+            }) {
+                CommandPaletteView(commands: paletteCommands) { command in
+                    pendingCommand = command.run
+                    commandPaletteOpen = false
+                }
+            }
             .sheet(isPresented: $switching, onDismiss: {
                 if searchAfterSwitcher { searchAfterSwitcher = false; searching = true }
             }) {
@@ -2175,6 +2187,10 @@ struct DomainWorkspace: View {
                 .keyboardShortcut("f", modifiers: .command)
             Button("Go to notebook or page") { closePanels(); switching = true }
                 .keyboardShortcut("o", modifiers: .command)
+            Button("Command palette") { closePanels(); commandPaletteOpen = true }
+                .keyboardShortcut("p", modifiers: .command)
+            Button("Today's page") { openTodayPage() }
+                .keyboardShortcut("t", modifiers: [.command, .shift])
             Button("Export") { closePanels(); choosingExport = true }
                 .keyboardShortcut("e", modifiers: .command)
             Button("Library") { openLibrary() }
@@ -2600,6 +2616,95 @@ struct DomainWorkspace: View {
     @State private var colorSection: ColorSection = .wheel
     @State private var colorAtOpen: String? = nil
     @State private var switching = false
+    @State private var commandPaletteOpen = false
+    @State private var pendingCommand: (() -> Void)? = nil
+    @AppStorage("grimoire.daily.notebook") private var dailyNotebookID = ""
+
+    // MARK: Daily note
+
+    /// Opens today's page in the journal notebook, creating the notebook or the page when missing.
+    private func openTodayPage() {
+        closePanels()
+        let today = DailyNote.title(for: Date())
+        let remembered = UUID(uuidString: dailyNotebookID)
+        guard let journal = DailyNote.notebook(ids: model.books, remembered: remembered, title: { model.title($0) }) else {
+            guard model.newBook(title: DailyNote.notebookTitle, paper: "Ruled") else { return }
+            rememberToolMode(.write)
+            dailyNotebookID = model.document.id.uuidString
+            var first = model.document.pages[0]
+            first.name = today
+            model.execute([.replacePage(first)])
+            Haptics.tap()
+            showToast("New Journal · " + today, symbol: "calendar.badge.plus")
+            return
+        }
+        guard model.open(journal) else { return }
+        dailyNotebookID = journal.uuidString
+        if let existing = DailyNote.page(in: model.document, titled: today) {
+            if existing != page.id { model.execute([.selectPage(existing)]) }
+            showToast(today, symbol: "calendar")
+            return
+        }
+        guard let last = model.document.pages.last else { return }
+        var created = model.document.newPage(following: last, layers: [.vectorInk()]).page
+        created.name = today
+        model.execute([.addPage(created), .selectPage(created.id)])
+        Haptics.tap()
+        showToast("Today's page added", symbol: "calendar.badge.plus")
+    }
+
+    // MARK: Command palette
+
+    private func setPaper(_ style: NotebookPaperStyle) {
+        edit { $0.paperStyle = style.rawValue }
+    }
+
+    private var paletteCommands: [PaletteCommand] {
+        var list: [PaletteCommand] = []
+        // Page
+        list.append(PaletteCommand("page.add", "Add page", section: "Page", symbol: "plus", shortcut: "⇧⌘N", keywords: ["new page"]) { newPage() })
+        list.append(PaletteCommand("page.template", "Add page from template", section: "Page", symbol: "doc.on.doc", keywords: ["paper", "new page"]) { refreshPaperPresets(); choosingPaper = true })
+        list.append(PaletteCommand("page.today", "Today's page", section: "Page", symbol: "calendar", keywords: ["daily note", "journal", "diary", "today"]) { openTodayPage() })
+        list.append(PaletteCommand("page.previous", "Previous page", section: "Page", symbol: "chevron.left", shortcut: "⌘[", enabled: pageIndex > 0) { navigate(-1) })
+        list.append(PaletteCommand("page.next", "Next page", section: "Page", symbol: "chevron.right", shortcut: "⌘]", enabled: pageIndex + 1 < model.document.pages.count) { navigate(1) })
+        list.append(PaletteCommand("page.settings", "Page settings", section: "Page", symbol: "doc.badge.gearshape", keywords: ["size", "resolution", "dpi"]) { editingPageSettings = true })
+        list.append(PaletteCommand("page.setup", "Page setup", section: "Page", symbol: "doc.badge.gearshape", keywords: ["nib", "manuscript"]) { showingSetups = true })
+        list.append(PaletteCommand("page.guides", "Edit calligraphy guides", section: "Page", symbol: "ruler", keywords: ["ruling", "x-height", "lines"]) { editingRuling = true })
+        list.append(PaletteCommand("page.only", focus ? "Show toolbar" : "Page only", section: "Page", symbol: "viewfinder", shortcut: "⌃⌘F", keywords: ["focus", "full screen"]) { focus.toggle() })
+        list.append(PaletteCommand("page.zoom", "Writing zoom", section: "Page", symbol: "text.magnifyingglass", keywords: ["magnify"]) { openWritingZoom() })
+        // Paper
+        for style in NotebookPaperStyle.allCases {
+            list.append(PaletteCommand("paper." + style.rawValue.lowercased(), style.rawValue + " paper", section: "Paper",
+                                       symbol: "doc", keywords: ["paper", style.detail]) { setPaper(style) })
+        }
+        // Tools
+        list.append(PaletteCommand("tool.pen", "Pen", section: "Tools", symbol: "pencil.line", keywords: ["write", "ink"]) { endHighlighter(); resumeInking() })
+        list.append(PaletteCommand("tool.highlighter", highlighting ? "Stop highlighting" : "Highlighter", section: "Tools", symbol: "highlighter", keywords: ["marker"]) { if highlighting { endHighlighter() } else { startHighlighter() } })
+        list.append(PaletteCommand("tool.eraser", "Eraser", section: "Tools", symbol: "eraser") { endHighlighter(); eraseInk = true; smudgeInk = false })
+        list.append(PaletteCommand("tool.sample", "Sample a color from the page", section: "Tools", symbol: "eyedropper", keywords: ["eyedropper", "pick color"], enabled: !precisionMode) { pickingColor = true })
+        list.append(PaletteCommand("tool.colors", "Colors", section: "Tools", symbol: "paintpalette", keywords: ["palette", "ink color"]) { colorSection = .wheel; colors = true })
+        list.append(PaletteCommand("tool.brushes", "Brush Library", section: "Tools", symbol: "paintbrush.pointed", keywords: ["brushes", "procreate", "krita"]) { studio = true })
+        list.append(PaletteCommand("tool.controls", "Tool controls", section: "Tools", symbol: "slider.horizontal.3", keywords: ["size", "opacity"]) { showingToolControls = true })
+        list.append(PaletteCommand("tool.lasso", "Lasso", section: "Tools", symbol: "lasso", keywords: ["select"]) { toggleSelection(lasso: true) })
+        list.append(PaletteCommand("tool.transform", "Transform", section: "Tools", symbol: "arrow.up.left.and.arrow.down.right", keywords: ["move", "scale"]) { toggleSelection(lasso: false) })
+        list.append(PaletteCommand("tool.smudge", "Smudge", section: "Tools", symbol: "hand.draw", keywords: ["blend"]) { openSmudge() })
+        list.append(PaletteCommand("edit.undo", "Undo", section: "Edit", symbol: "arrow.uturn.backward", shortcut: "⌘Z", enabled: model.history.canUndo) { model.undo() })
+        list.append(PaletteCommand("edit.redo", "Redo", section: "Edit", symbol: "arrow.uturn.forward", shortcut: "⇧⌘Z", enabled: model.history.canRedo) { model.redo() })
+        // Panels
+        list.append(PaletteCommand("panel.layers", "Layers", section: "Panels", symbol: "square.on.square") { toggleLayers() })
+        list.append(PaletteCommand("panel.pages", "Page thumbnails", section: "Panels", symbol: "square.grid.2x2", keywords: ["pages", "overview"]) { panelPlacement = .toolbarLeft; pages = true })
+        list.append(PaletteCommand("panel.outline", "Notebook outline", section: "Panels", symbol: "list.bullet.indent", keywords: ["contents", "headings"]) { showingOutline = true })
+        list.append(PaletteCommand("panel.links", "Links and backlinks", section: "Panels", symbol: "link", keywords: ["connections", "references"]) { connectionsCategory = "Links"; connected = true })
+        // Notebook
+        list.append(PaletteCommand("notebook.goto", "Go to notebook or page", section: "Notebook", symbol: "arrow.right.circle", shortcut: "⌘O", keywords: ["open", "switch"]) { switching = true })
+        list.append(PaletteCommand("notebook.search", "Search notebooks", section: "Notebook", symbol: "magnifyingglass", shortcut: "⌘F", keywords: ["find"]) { searchSeed = ""; searching = true })
+        list.append(PaletteCommand("notebook.export", "Export notebook", section: "Notebook", symbol: "square.and.arrow.up", shortcut: "⌘E", keywords: ["share", "pdf", "png", "save"]) { choosingExport = true })
+        list.append(PaletteCommand("notebook.recognize", "Recognize handwriting", section: "Notebook", symbol: "text.viewfinder", keywords: ["ocr", "text"]) { recognizing = true })
+        list.append(PaletteCommand("notebook.library", "Library", section: "Notebook", symbol: "books.vertical", shortcut: "⇧⌘L", keywords: ["notebooks", "home"]) { openLibrary() })
+        list.append(PaletteCommand("notebook.new", "New notebook", section: "Notebook", symbol: "book.closed", keywords: ["create"]) { openNotebookSetup() })
+        list.append(PaletteCommand("app.settings", "Settings", section: "App", symbol: "gearshape", shortcut: "⌘,", keywords: ["preferences"]) { settingsOpen = true })
+        return list
+    }
     @State private var searchSeed = ""
     @State private var searchAfterSwitcher = false
 

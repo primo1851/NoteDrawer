@@ -26,8 +26,10 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Hold to pick a colour: keep one finger still on the page and a loupe shows the colour underneath (top half) beside your current ink (bottom half); lift to use it. Settings > Drawing > Touch can turn it off.
 - Highlighter: the new marker beside the pen draws on its own translucent layer below your writing, so highlights never cover ink. Touch and hold it for yellow, green, blue, pink or orange; tap the pen to go back to writing.
 - Haptics: a light tap for finger undo and redo and for a new page, a click when the loupe or highlighter starts, and a confirmation when a colour is picked or an export is saved. An "Exported" notice appears at the top. Settings > Drawing > Touch can turn haptics off.
+- Command palette (⌘P, or More > Command palette): type part of any action, such as "grid", "export", "lasso" or "today", and press Return. Each command shows its section and keyboard shortcut; the ones you use most recently come first.
+- Today's page (⇧⌘T, More > Today's page, or "today" in the command palette): opens today's dated page in your Journal notebook, adding the page, or the ruled Journal notebook itself, the first time.
 - Welcome card and main buttons are easier to read, including in dark mode.
-- Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, go to, search, export, Library, Settings, Page only).
+- Keyboard shortcuts: hold ⌘ to see them (undo, redo, pages, go to, command palette, today's page, search, export, Library, Settings, Page only).
 - Exports are named for what they hold, for example "Herbarium – page 3".
 - Settings > About: **Performance benchmark** and **Apple Pencil check**. Please run both and send the copied results.
 

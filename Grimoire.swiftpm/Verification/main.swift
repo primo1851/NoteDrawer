@@ -2464,3 +2464,39 @@ func highlighterTest() {
     print("PASS: highlighter layer sits below the ink, translucent and multiplied, and is reused")
 }
 highlighterTest()
+
+func commandPaletteTest() {
+    let entries = [
+        CommandEntry(id: "add", title: "Add page", section: "Page"),
+        CommandEntry(id: "export", title: "Export notebook", section: "Notebook", keywords: ["share", "pdf"]),
+        CommandEntry(id: "grid", title: "Grid paper", section: "Paper"),
+        CommandEntry(id: "layers", title: "Layers", section: "Panels"),
+    ]
+    // Titles match first; other words for an action find it too.
+    precondition(CommandRanking.rank("exp", entries, recent: []).first?.id == "export")
+    precondition(CommandRanking.rank("pdf", entries, recent: []).first?.id == "export")
+    precondition(CommandRanking.rank("paper grid", entries, recent: []).first?.id == "grid")
+    precondition(CommandRanking.rank("zzz", entries, recent: []).isEmpty)
+    // With no query, recent commands come first, most recent first.
+    precondition(CommandRanking.rank("", entries, recent: ["layers", "grid"]).map(\.id) == ["layers", "grid", "add", "export"])
+    precondition(CommandRanking.remember("add", in: ["grid", "add", "layers"]) == ["add", "grid", "layers"])
+
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    let date = Date(timeIntervalSince1970: 1_797_292_800) // 15 December 2026, 00:00 UTC
+    let title = DailyNote.title(for: date, calendar: calendar, locale: Locale(identifier: "en_GB"))
+    precondition(title.contains("Tuesday") && title.contains("15") && title.contains("December") && title.contains("2026"), title)
+    let a = UUID(), b = UUID(), gone = UUID()
+    let names = [a: "Herbarium", b: " journal "]
+    var reads = 0
+    let found = DailyNote.notebook(ids: [a, b], remembered: gone) { reads += 1; return names[$0] ?? "" }
+    precondition(found == b && reads == 2)
+    reads = 0
+    precondition(DailyNote.notebook(ids: [a, b], remembered: a) { _ in reads += 1; return "" } == a && reads == 0)
+    var document = DomainDocument()
+    document.pages[0].name = title
+    precondition(DailyNote.page(in: document, titled: title) == document.pages[0].id)
+    precondition(DailyNote.page(in: document, titled: "Monday") == nil)
+    print("PASS: command palette ranks titles, other words and recent commands; daily note finds today's page")
+}
+commandPaletteTest()
