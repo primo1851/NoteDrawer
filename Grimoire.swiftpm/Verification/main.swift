@@ -3804,3 +3804,27 @@ func templatePreviewTest() {
     print("PASS: template thumbnails draw the page with fields showing their names")
 }
 templatePreviewTest()
+
+func templateUpdateEverywhereTest() throws {
+    var source = DomainPage()
+    var heading = DomainLayer(name: "Heading", kind: .text, payload: Data("# {{Working}}".utf8))
+    heading.textBox = TextBoxStyle(x: 40, y: 40, width: 400, size: 20, face: .serif)
+    source.layers = [heading]
+    let template = PageTemplate(name: "Ritual", collection: "Grimoire", from: source)
+    let context: (Int) -> TemplateContext = { TemplateContext(date: Date(), dateText: "", timeText: "", weekdayText: "", pageNumber: $0, notebook: "") }
+    let made = template.instantiate(context: context(1), values: ["Working": "Warding"])
+    var document = DomainDocument()
+    document.pages = [DomainPage(), made]
+    precondition(TemplateUpdate.changedPages(template, in: document, context: context).isEmpty)
+    var editing = template.editingPage()
+    editing.layers[0].textBox?.size = 26
+    let restyled = template.edited(from: editing)
+    let changed = TemplateUpdate.changedPages(restyled, in: document, context: context)
+    precondition(changed.count == 1 && changed[0].id == made.id)
+    let saved = TemplateUpdate.updated(document, with: changed)
+    precondition(saved.pages[0] == document.pages[0] && saved.pages[1].layers[0].textBox?.size == 26)
+    precondition(saved.pages[1].layers[0].payload == Data("# Warding".utf8))
+    precondition(TemplateUpdate.changedPages(restyled, in: saved, context: context).isEmpty)
+    print("PASS: pages made from a template can be brought up to date in any notebook")
+}
+try templateUpdateEverywhereTest()

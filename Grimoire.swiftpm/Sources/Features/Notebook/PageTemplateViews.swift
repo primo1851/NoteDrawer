@@ -25,6 +25,8 @@ enum TemplateClock {
     var updatePages: (PageTemplate) -> Void = { _ in }
     /// Opens the template's own page to edit in the notebook.
     var edit: ((PageTemplate) -> Void)? = nil
+    /// Brings pages made from it up to date in every notebook.
+    var updateEverywhere: ((PageTemplate) -> Void)? = nil
     @State private var templates: [PageTemplate] = []
     @State private var query = ""
     @State private var chosen: PageTemplate?
@@ -134,6 +136,9 @@ enum TemplateClock {
                 Button("Update \(made) page\(made == 1 ? "" : "s") in this notebook", systemImage: "arrow.triangle.2.circlepath") {
                     updatePages(template); dismiss()
                 }
+            }
+            if let updateEverywhere {
+                Button("Update pages in every notebook", systemImage: "books.vertical") { updateEverywhere(template); dismiss() }
             }
             Button("Delete template", systemImage: "trash", role: .destructive) {
                 try? library.delete(template.id); reload()

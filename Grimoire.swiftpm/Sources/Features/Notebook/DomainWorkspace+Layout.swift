@@ -216,11 +216,12 @@ extension DomainWorkspace {
                                   insert: { template, values in insertTemplatePage(template, values: values) },
                                   madeCount: { template in pagesMade(from: template) },
                                   updatePages: { template in updatePages(from: template) },
-                                  edit: { template in editTemplate(template) })
+                                  edit: { template in editTemplate(template) },
+                                  updateEverywhere: { template in updatePagesEverywhere(from: template) })
                     .grimoireHoverHost()
             }
             .sheet(item: $savingTemplatePage, onDismiss: {
-                if let template = replacedTemplate, pagesMade(from: template) > 0 { offeringTemplateUpdate = template }
+                if let template = replacedTemplate { offeringTemplateUpdate = template }
                 replacedTemplate = nil
             }) { source in
                 SaveTemplateSheet(library: templateLibrary, page: source) { template, replaced in
@@ -231,7 +232,10 @@ extension DomainWorkspace {
                                 isPresented: Binding(get: { offeringTemplateUpdate != nil }, set: { if !$0 { offeringTemplateUpdate = nil } }),
                                 titleVisibility: .visible, presenting: offeringTemplateUpdate) { template in
                 let count = pagesMade(from: template)
-                Button("Update \(count) page\(count == 1 ? "" : "s")") { updatePages(from: template); offeringTemplateUpdate = nil }
+                if count > 0 {
+                    Button("Update \(count) page\(count == 1 ? "" : "s") in this notebook") { updatePages(from: template); offeringTemplateUpdate = nil }
+                }
+                Button("Update pages in every notebook") { updatePagesEverywhere(from: template); offeringTemplateUpdate = nil }
                 Button("Only new pages", role: .cancel) { offeringTemplateUpdate = nil }
             } message: { _ in
                 Text("Paper, where text boxes sit and how they look, parts added to the template and linked components follow it. Writing, drawing and field values stay as they are. Undo puts the pages back.")

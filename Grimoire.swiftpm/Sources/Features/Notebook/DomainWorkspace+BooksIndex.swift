@@ -177,6 +177,21 @@ extension DomainWorkspace {
         Haptics.tap()
     }
 
+    /// Brings pages made from the template up to date in every notebook (E8).
+    func updatePagesEverywhere(from template: PageTemplate) {
+        let result = model.updateEverywhere(template)
+        model.synchronizeAssets()
+        if result.failed > 0 {
+            model.status = "Updated \(result.pages) page\(result.pages == 1 ? "" : "s"); \(result.failed) notebook\(result.failed == 1 ? "" : "s") could not be updated."
+            statusAlert = true
+        } else if result.pages == 0 {
+            showToast("No pages needed updating", symbol: "checkmark")
+        } else {
+            showToast("Updated \(result.pages) page\(result.pages == 1 ? "" : "s") in \(result.notebooks) notebook\(result.notebooks == 1 ? "" : "s")", symbol: "arrow.triangle.2.circlepath")
+        }
+        Haptics.tap()
+    }
+
     /// Layers for the active tool on a new page.
     func writingLayersForNewPage() -> [DomainLayer] {
         var next = DomainPage()

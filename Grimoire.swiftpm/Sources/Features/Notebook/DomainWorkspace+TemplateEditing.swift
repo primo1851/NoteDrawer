@@ -44,7 +44,7 @@ extension DomainWorkspace {
         editingTemplateScaffold = []
         if let saved {
             showToast("“\(saved.name)” saved", symbol: "doc.on.doc")
-            if pagesMade(from: saved) > 0 { offeringTemplateUpdate = saved }
+            offeringTemplateUpdate = saved
         }
     }
 

@@ -418,6 +418,28 @@ struct PageTemplate: Codable, Equatable, Identifiable {
     }
 }
 
+/// Bringing pages made from a template up to date, in one notebook or in all of them (E8).
+enum TemplateUpdate {
+    /// The pages of a notebook made from the template that change when brought up to date.
+    /// `context` gives the built-in values for a page from its number (from 1).
+    static func changedPages(_ template: PageTemplate, in document: DomainDocument,
+                             context: (Int) -> TemplateContext) -> [DomainPage] {
+        var changed: [DomainPage] = []
+        for (index, page) in document.pages.enumerated() where page.templateID == template.id {
+            let updated = template.updating(page, context: context(index + 1))
+            if updated != page { changed.append(updated) }
+        }
+        return changed
+    }
+
+    /// The notebook with those pages replaced, ready to save.
+    static func updated(_ document: DomainDocument, with pages: [DomainPage]) -> DomainDocument {
+        var next = document
+        for page in pages { if let i = next.pages.firstIndex(where: { $0.id == page.id }) { next.pages[i] = page } }
+        return next
+    }
+}
+
 /// Templates are stored app-wide, one file each, so a large background does not slow the rest.
 struct TemplateLibrary {
     static let maxCount = 200

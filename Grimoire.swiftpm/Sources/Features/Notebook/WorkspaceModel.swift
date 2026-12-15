@@ -259,6 +259,45 @@ import UniformTypeIdentifiers
             return false
         }
     }
+    /// Brings pages made from a template up to date in every notebook (E8). The open notebook
+    /// changes in one undo step; one edited in another window changes there; the rest are saved.
+    func updateEverywhere(_ template: PageTemplate) -> (notebooks: Int, pages: Int, failed: Int) {
+        var notebooks = 0, pages = 0, failed = 0
+        func context(_ title: String) -> (Int) -> TemplateContext {
+            { TemplateClock.context(pageNumber: $0, notebook: title) }
+        }
+        refresh()
+        for id in books {
+            if id == document.id {
+                let changed = TemplateUpdate.changedPages(template, in: document, context: context(document.title))
+                if !changed.isEmpty { execute(changed.map { .replacePage($0) }); notebooks += 1; pages += changed.count }
+                continue
+            }
+            if let other = ownership.owner(of: id, besides: self) {
+                let changed = TemplateUpdate.changedPages(template, in: other.document, context: context(other.document.title))
+                if !changed.isEmpty { other.execute(changed.map { .replacePage($0) }); notebooks += 1; pages += changed.count }
+                continue
+            }
+            do {
+                if var cached = sessions[id] {
+                    let changed = TemplateUpdate.changedPages(template, in: cached.document, context: context(cached.document.title))
+                    guard !changed.isEmpty else { continue }
+                    try cached.execute(changed.map { .replacePage($0) })
+                    try package(id).save(cached.document)
+                    sessions[id] = cached
+                    notebooks += 1; pages += changed.count
+                } else {
+                    let stored = try package(id).load()
+                    let changed = TemplateUpdate.changedPages(template, in: stored, context: context(stored.title))
+                    guard !changed.isEmpty else { continue }
+                    try package(id).save(TemplateUpdate.updated(stored, with: changed))
+                    notebooks += 1; pages += changed.count
+                }
+            } catch { failed += 1 }
+        }
+        return (notebooks, pages, failed)
+    }
+
     func trashNotebook(_ id: UUID) {
         guard books.contains(id), save() else { return }
         if document.id == id {
