@@ -518,3 +518,33 @@ extension DomainPage {
         return copy
     }
 }
+
+/// Paper drawn from a precision grid (E10): triangle and polar paper as lines in page points,
+/// so they show on the page and in prints and exports. Other paper styles draw themselves.
+enum GridPaper {
+    static let styles = ["Triangle", "Polar"]
+    static let polarSpokes = 12
+
+    static func lines(style: String?, spacing: Double, width: Double, height: Double) -> [[LassoPoint]] {
+        let grid: PrecisionGrid
+        switch style {
+        case "Triangle":
+            grid = PrecisionGrid(kind: .triangle, spacing: spacing, origin: LassoPoint(x: 0, y: 0))
+        case "Polar":
+            grid = PrecisionGrid(kind: .polar, spacing: spacing, origin: LassoPoint(x: width / 2, y: height / 2),
+                                 divisions: polarSpokes)
+        default:
+            return []
+        }
+        return grid.lines(width: width, height: height)
+    }
+
+    /// The paper style for a precision grid kind.
+    static func style(for kind: PrecisionGrid.Kind) -> String {
+        switch kind {
+        case .square: return "Grid"
+        case .triangle: return "Triangle"
+        case .polar: return "Polar"
+        }
+    }
+}

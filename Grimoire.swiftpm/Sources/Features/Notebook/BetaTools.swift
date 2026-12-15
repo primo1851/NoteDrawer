@@ -233,6 +233,19 @@ struct BrightnessBar: View {
         if p.paperStyle == "Ruled" || p.paperStyle == "Grid" { for y in stride(from:CGFloat(p.guideSpacing),to:bounds.height,by:CGFloat(p.guideSpacing)){c.move(to:CGPoint(x:0,y:y));c.addLine(to:CGPoint(x:bounds.width,y:y))} }
         if p.paperStyle == "Grid" {for x in stride(from:CGFloat(p.guideSpacing),to:bounds.width,by:CGFloat(p.guideSpacing)){c.move(to:CGPoint(x:x,y:0));c.addLine(to:CGPoint(x:x,y:bounds.height))}};c.strokePath()
         if p.paperStyle == "Dotted" {c.setFillColor(UIColor.gray.withAlphaComponent(0.35).cgColor);for y in stride(from:CGFloat(p.guideSpacing),to:bounds.height,by:CGFloat(p.guideSpacing)){for x in stride(from:CGFloat(p.guideSpacing),to:bounds.width,by:CGFloat(p.guideSpacing)){c.fillEllipse(in:CGRect(x:x,y:y,width:1,height:1))}}}
+        if let style = p.paperStyle, GridPaper.styles.contains(style) {
+            // Triangle and polar paper (E10), clipped to the page, in prints and exports too.
+            c.saveGState(); c.clip(to: bounds)
+            c.translateBy(x: bounds.minX, y: bounds.minY)
+            c.scaleBy(x: bounds.width / CGFloat(p.width), y: bounds.height / CGFloat(p.height))
+            for line in GridPaper.lines(style: style, spacing: p.guideSpacing, width: p.width, height: p.height) {
+                guard let first = line.first else { continue }
+                c.move(to: first.cg)
+                for point in line.dropFirst() { c.addLine(to: point.cg) }
+            }
+            c.setStrokeColor(UIColor.gray.withAlphaComponent(0.24).cgColor); c.setLineWidth(0.7 * CGFloat(p.width) / max(1, bounds.width))
+            c.strokePath(); c.restoreGState()
+        }
         drawLayers(p.layers,page:p,context:c,previewPixels:previewPixels,highPrecision:highPrecision,onFailure:onFailure)
         // Sticky notes and clipped photos lie on top of the writing.
         if let attachments=p.attachments, !attachments.isEmpty {

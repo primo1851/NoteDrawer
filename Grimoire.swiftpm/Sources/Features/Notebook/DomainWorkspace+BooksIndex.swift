@@ -101,6 +101,26 @@ extension DomainWorkspace {
         }
     }
 
+    /// Opens a passage found by searching the Library (E10): beside its reading notebook, or in
+    /// a new one when the book has none.
+    func openBookHit(_ notebook: UUID?, _ link: BookLink) {
+        if let notebook, model.books.contains(notebook) {
+            if notebook != model.document.id { openFromLibrary(notebook) }
+            library = false
+        } else if model.document.bookID != link.bookID {
+            guard let book = BookLibrary(notebooks: model.root).load(link.bookID) else {
+                model.status = "This book could not be opened. It may have been removed."
+                statusAlert = true
+                return
+            }
+            openReadingNotebook(for: book)
+        }
+        library = false
+        guard model.document.bookID == link.bookID else { return }
+        readingBookID = link.bookID
+        bookJump = link
+    }
+
     /// Opens the book at the page of the PDF shown in the notebook.
     func openPageInBook() {
         guard let bookID = model.document.bookID, let number = NotebookBook.sourcePage(of: page.id, in: model.document),

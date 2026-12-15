@@ -19,6 +19,11 @@ import UIKit
     var onNewIn: ((LibrarySpace) -> Void)? = nil
     /// A labelled notebook on a starter page, or a book to read.
     var onQuickStart: ((LibrarySpace) -> Void)? = nil
+    /// Opens a passage found by searching inside books: the reading notebook if there is one,
+    /// the book, and where in it.
+    var onBookHit: ((UUID?, BookLink) -> Void)? = nil
+    @State private var bookResults: [LibraryBookResult] = []
+    @State private var searchedBooks: [ReflowBook]?
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
     private var spaces: [UUID: LibrarySpace] { LibrarySpace.decode(spaceData) }
     /// The space the Library is showing, if any.
@@ -134,6 +139,9 @@ import UIKit
                         if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
                             libraryHome
                         }
+                        if !bookResults.isEmpty && filter != "Recently Deleted" && onBookHit != nil {
+                            bookSearchResults
+                        }
                         if filter == "Recently Deleted" {
                             deletedNotebooks.task(id: model.books) {
                                 do { deletedTitles = try NotebookTrash(notebooks: model.root).titles() }
@@ -147,7 +155,8 @@ import UIKit
             }.background(ReleaseAppearance.panel)
         }
         .grimoireToast($toast)
-        .task(id:model.books){await reload()}.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
+        .task(id:model.books){await reload()}
+        .task(id: query) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
             Button("Cancel",role:.cancel){assigning=nil}
@@ -682,6 +691,58 @@ import UIKit
         .buttonStyle(.plain)
     }
 
+    /// Passages from inside the books (E10), a few per book, for searches of three letters or more.
+    private func searchBooks() async {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 3, onBookHit != nil else { bookResults = []; searchedBooks = nil; return }
+        do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
+        let library = BookLibrary(notebooks: model.root)
+        let known = searchedBooks
+        let (books, results) = await Task.detached(priority: .userInitiated) { () -> ([ReflowBook], [LibraryBookResult]) in
+            let books = known ?? library.ids().compactMap { library.load($0) }
+            return (books, BookSearch.library(books, for: text))
+        }.value
+        guard !Task.isCancelled else { return }
+        searchedBooks = books
+        bookResults = results
+    }
+
+    private var bookSearchResults: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("In books", systemImage: "text.book.closed").font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(bookResults) { result in
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(result.title).font(.subheadline.weight(.semibold))
+                                + Text(result.total > result.hits.count ? "  · \(result.total) places" : "").font(.caption).foregroundColor(.secondary)
+                            ForEach(result.hits) { hit in
+                                Button {
+                                    let notebook = entries.first { $0.bookID == result.bookID }?.id
+                                    onBookHit?(notebook, BookLink(bookID: result.bookID, start: hit.start, end: hit.end))
+                                } label: {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        (Text("…" + hit.before) + Text(hit.match).bold() + Text(hit.after + "…"))
+                                            .font(.system(.callout, design: .serif)).lineLimit(2)
+                                            .foregroundStyle(Color.primary)
+                                        Text(hit.chapterTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(8)
+                                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 280)
+        }
+        .padding(12)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 12))
+    }
+
     static func notebookCount(_ count: Int) -> String { count == 1 ? "1 notebook" : "\(count) notebooks" }
     func toggleFavorite(_ id:UUID){var set=favorites;if !set.insert(id.uuidString).inserted{set.remove(id.uuidString)};favoriteStorage=set.sorted().joined(separator:",")}
     /// Reads each notebook's title, page count and tags off the main thread, from the
@@ -705,11 +766,12 @@ import UIKit
         entries = ids.map { id in
             let summary = open[id] ?? read[id]
             return GalleryEntry(id: id, title: summary?.title ?? model.title(id), count: summary?.pageCount ?? 0,
-                                tags: summary?.tags ?? [], hasCustomCover: summary?.hasCustomCover ?? false)
+                                tags: summary?.tags ?? [], hasCustomCover: summary?.hasCustomCover ?? false,
+                                bookID: summary?.bookID)
         }
     }
 }
-struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool}
+struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool;var bookID:UUID? = nil}
 
 @MainActor struct ReleaseNotebookCover:View {
     @ObservedObject var model:WorkspaceModel

@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 enum NotebookPaperStyle: String, CaseIterable, Identifiable {
-    case blank = "Blank", ruled = "Ruled", grid = "Grid", dotted = "Dotted"
+    case blank = "Blank", ruled = "Ruled", grid = "Grid", dotted = "Dotted", triangle = "Triangle", polar = "Polar"
     var id: Self { self }
 }
 
@@ -15,6 +15,8 @@ extension NotebookPaperStyle {
         case .ruled: return "Writing and notes"
         case .grid: return "Diagrams and lettering"
         case .dotted: return "Journals and layouts"
+        case .triangle: return "Isometric drawing and patterns"
+        case .polar: return "Wheels, circles and sigils"
         }
     }
 }
@@ -71,6 +73,13 @@ struct PaperPreview: View {
                     }
                 }
                 context.fill(path, with: .color(ink))
+            case .triangle, .polar:
+                for line in GridPaper.lines(style: style.rawValue, spacing: spacing, width: 595, height: 842) {
+                    guard let first = line.first else { continue }
+                    path.move(to: CGPoint(x: first.x * scale, y: first.y * scale))
+                    for point in line.dropFirst() { path.addLine(to: CGPoint(x: point.x * scale, y: point.y * scale)) }
+                }
+                context.stroke(path, with: .color(ink), lineWidth: 0.5)
             }
         }
         .frame(width: height * 210 / 297, height: height)

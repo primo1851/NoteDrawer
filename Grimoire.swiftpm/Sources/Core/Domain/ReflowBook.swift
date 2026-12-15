@@ -188,6 +188,14 @@ struct BookLibrary {
         return book
     }
 
+    /// The books in the library, by the folders that hold a book file.
+    func ids() -> [UUID] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.compactMap(UUID.init(uuidString:)).filter {
+            FileManager.default.fileExists(atPath: directory($0).appendingPathComponent("book.json").path)
+        }.sorted { $0.uuidString < $1.uuidString }
+    }
+
     func state(_ id: UUID) -> BookState {
         guard let data = try? Data(contentsOf: directory(id).appendingPathComponent("state.json")),
               let state = try? JSONDecoder().decode(BookState.self, from: data) else { return BookState() }
@@ -727,6 +735,29 @@ struct BookSearchHit: Equatable, Identifiable {
     var match: String
     var after: String
     var id: String { "\(start.chapter).\(start.block).\(start.offset)" }
+}
+
+/// Search inside every book from the Library (E10): a few passages from each book that has
+/// the words, books with the most first.
+struct LibraryBookResult: Equatable, Identifiable {
+    var bookID: UUID
+    var title: String
+    var hits: [BookSearchHit]
+    var total: Int
+    var id: UUID { bookID }
+}
+
+extension BookSearch {
+    static func library(_ books: [ReflowBook], for query: String, perBook: Int = 3, maxBooks: Int = 20) -> [LibraryBookResult] {
+        var out: [LibraryBookResult] = []
+        for book in books {
+            let hits = BookSearch.hits(in: book, for: query, limit: 200)
+            guard !hits.isEmpty else { continue }
+            out.append(LibraryBookResult(bookID: book.id, title: book.title, hits: Array(hits.prefix(perBook)), total: hits.count))
+        }
+        out.sort { $0.total != $1.total ? $0.total > $1.total : $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return Array(out.prefix(maxBooks))
+    }
 }
 
 /// Search inside a book, ignoring case and accents (E8).

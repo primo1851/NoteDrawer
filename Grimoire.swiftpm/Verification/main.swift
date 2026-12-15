@@ -4111,3 +4111,44 @@ func indexRowByLineTest() {
     print("PASS: index rows are found by the line under the tip")
 }
 indexRowByLineTest()
+
+func gridPaperTest() {
+    precondition(GridPaper.lines(style: "Ruled", spacing: 20, width: 100, height: 100).isEmpty)
+    precondition(GridPaper.lines(style: nil, spacing: 20, width: 100, height: 100).isEmpty)
+    let triangle = GridPaper.lines(style: "Triangle", spacing: 20, width: 200, height: 100)
+    precondition(!triangle.isEmpty && triangle.allSatisfy { $0.count == 2 })
+    let polar = GridPaper.lines(style: "Polar", spacing: 20, width: 200, height: 100)
+    // Rings around the page centre, then twelve spokes from it.
+    let spokes = polar.filter { $0.count == 2 }
+    precondition(spokes.count == GridPaper.polarSpokes && spokes.allSatisfy { $0[0] == LassoPoint(x: 100, y: 50) })
+    precondition(polar.count > spokes.count)
+    precondition(GridPaper.style(for: .square) == "Grid" && GridPaper.style(for: .polar) == "Polar")
+    print("PASS: triangle and polar grids can be a page's paper")
+}
+gridPaperTest()
+
+func libraryBookSearchTest() throws {
+    func book(_ title: String, _ text: String) -> ReflowBook {
+        ReflowBook(title: title, source: .epub, chapters: [BookChapter(title: "One", blocks: [BookBlock(kind: .paragraph, runs: [BookRun(text: text)])])])
+    }
+    let herbal = book("Herbal", "Mugwort for dreams. Mugwort for travel. Mugwort by the door. Mugwort at the moon.")
+    let stones = book("Stones", "Moonstone and mugwort.")
+    let tides = book("Tides", "Nothing here.")
+    let results = BookSearch.library([stones, tides, herbal], for: "MUGWORT", perBook: 3)
+    precondition(results.map(\.title) == ["Herbal", "Stones"] && results[0].total == 4 && results[0].hits.count == 3)
+    precondition(BookSearch.library([herbal], for: "m").isEmpty)
+    // The Library lists the books on disk, not stray folders.
+    let fm = FileManager.default
+    let root = fm.temporaryDirectory.appendingPathComponent("grimoire-books-\(UUID().uuidString)")
+    defer { try? fm.removeItem(at: root) }
+    let library = BookLibrary(notebooks: root)
+    try library.save(herbal, images: [:])
+    try fm.createDirectory(at: library.folder.appendingPathComponent(UUID().uuidString), withIntermediateDirectories: true)
+    precondition(library.ids() == [herbal.id])
+    // A reading notebook's summary names its book.
+    var document = DomainDocument()
+    document.bookID = herbal.id
+    precondition(NotebookSummary(document).bookID == herbal.id)
+    print("PASS: the Library searches inside every book")
+}
+try libraryBookSearchTest()

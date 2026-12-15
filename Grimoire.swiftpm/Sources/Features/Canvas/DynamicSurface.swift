@@ -474,6 +474,10 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private lazy var lassoGesture=UIPanGestureRecognizer(target:self,action:#selector(handleLasso(_:)))
     private var lassoLayer:UUID?
     private var lassoRegion:LassoRegion?
+    /// Triangle and polar paper, built once per style, spacing and page size (E10).
+    private struct GridPaperKey: Equatable { var style: String; var spacing, width, height: Double }
+    private var guidesStyle: GridPaperKey?
+    private var guidesGrid: UIBezierPath?
     private var lassoTransform=LassoTransform()
     private var lassoPoints:[LassoPoint]=[]
     private var lassoStart=LassoTransform()
@@ -819,6 +823,18 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if p.paperStyle == "Ruled" || p.paperStyle == "Grid" { for y in stride(from: CGFloat(p.guideSpacing), to: paper.bounds.height, by: CGFloat(p.guideSpacing)) { path.move(to: CGPoint(x:0,y:y)); path.addLine(to:CGPoint(x:paper.bounds.width,y:y)) } }
         if p.paperStyle == "Grid" { for x in stride(from: CGFloat(p.guideSpacing), to: paper.bounds.width, by: CGFloat(p.guideSpacing)) { path.move(to:CGPoint(x:x,y:0)); path.addLine(to:CGPoint(x:x,y:paper.bounds.height)) } }
         if p.paperStyle == "Dotted" {for y in stride(from:CGFloat(p.guideSpacing),to:paper.bounds.height,by:CGFloat(p.guideSpacing)){for x in stride(from:CGFloat(p.guideSpacing),to:paper.bounds.width,by:CGFloat(p.guideSpacing)){path.append(UIBezierPath(ovalIn:CGRect(x:x,y:y,width:1,height:1)))}}}
+        if let style = p.paperStyle, GridPaper.styles.contains(style),
+           guidesStyle != GridPaperKey(style: style, spacing: p.guideSpacing, width: p.width, height: p.height) {
+            guidesStyle = GridPaperKey(style: style, spacing: p.guideSpacing, width: p.width, height: p.height)
+            let grid = UIBezierPath()
+            for line in GridPaper.lines(style: style, spacing: p.guideSpacing, width: p.width, height: p.height) {
+                guard let first = line.first else { continue }
+                grid.move(to: first.cg)
+                for point in line.dropFirst() { grid.addLine(to: point.cg) }
+            }
+            guidesGrid = grid
+        }
+        if let style = p.paperStyle, GridPaper.styles.contains(style), let grid = guidesGrid { path.append(grid) }
         updateRuling(p.ruling)
         guides.frame=paper.bounds; guides.path=path.cgPath
         let effectSource=LayerEffects.needsComposite(p.layers) ? p:nil

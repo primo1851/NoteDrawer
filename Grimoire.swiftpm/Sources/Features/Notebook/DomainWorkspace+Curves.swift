@@ -138,6 +138,18 @@ extension DomainWorkspace {
         .padding(.horizontal, 12)
     }
 
+    /// The grid becomes the page's paper (E10), so it shows outside precision mode and in prints
+    /// and exports. Polar paper is centred on the page.
+    func useGridAsPaper() {
+        let style = GridPaper.style(for: precisionGridKind)
+        let spacing = max(4, min(144, PhysicalLength.points(millimetres: gridMillimetres)))
+        let previous = (page.paperStyle, page.paperSpacing)
+        edit { $0.paperStyle = style; $0.paperSpacing = spacing }
+        showToast("Page paper is now \(style.lowercased()) grid", symbol: "grid") {
+            edit { $0.paperStyle = previous.0; $0.paperSpacing = previous.1 }
+        }
+    }
+
     @ViewBuilder var gridControls: some View {
         HStack(spacing: 12) {
             Picker("Grid", selection: $gridKindName) {
@@ -150,6 +162,9 @@ extension DomainWorkspace {
             if precisionGridKind == .polar {
                 Stepper("\(gridSpokes) spokes", value: $gridSpokes, in: 3...36).fixedSize()
             }
+            Spacer(minLength: 8)
+            Button("Use as paper") { useGridAsPaper() }
+                .grimoireTip("Draw this grid on the page itself, so it prints and exports")
         }
         .font(.caption)
         .padding(.horizontal, 12)
