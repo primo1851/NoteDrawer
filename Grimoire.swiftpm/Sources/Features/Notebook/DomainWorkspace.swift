@@ -2812,10 +2812,15 @@ struct DomainWorkspace: View {
                 } label: {
                     Label("Performance benchmark", systemImage: "stopwatch")
                 }
+                NavigationLink {
+                    PencilCheckView(header: summary.text)
+                } label: {
+                    Label("Apple Pencil check", systemImage: "applepencil")
+                }
             } header: {
                 Text("Performance")
             } footer: {
-                Text("Times saving, opening and drawing test notebooks on this iPad, so speed can be compared across builds.")
+                Text("The benchmark times saving, opening and drawing test notebooks, so speed can be compared across builds. The Pencil check lists what this iPad's Pencil reports: pressure, tilt, roll, hover, double-tap and squeeze.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Copy diagnostic summary", systemImage: "doc.on.doc") {

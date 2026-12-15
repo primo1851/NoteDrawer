@@ -96,6 +96,8 @@ Verify pressure, tilt, stabilization, predictive preview, touch arbitration, pal
 
 **Accept when** Pencil Pro, an older supported Pencil, and finger navigation each behave as their capability allows. On a supported Pencil, the preview follows the tip and aligns with the first mark against light and dark paper while zoomed and rotated. Gesture actions produce no stray ink.
 
+**Progress, 15 December 2026.** Settings › About › **Apple Pencil check** is a scratch pad that records what this iPad's Pencil reports and lists it as a checklist (`PencilCapabilityReport`). It covers pressure range, tilt range and directions, barrel roll, predicted-ink gap, hover heights, double-tap, squeeze, and finger touches leaving no ink. A missing sensor shows as not applicable with the hardware it needs, rather than as a failure, and the pad switches between light and dark paper. **Copy results** adds the device summary. Covered by `pencilCapabilityTest`. Remaining: runs with Apple Pencil Pro, an older Pencil and fingers; preview alignment while zoomed and rotated, and stabilization, in the notebook itself.
+
 ### GRI-704 · Complete precision and measured drawing
 **Story · P1 · Depends on GRI-603**
 

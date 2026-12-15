@@ -2337,3 +2337,51 @@ func benchmarkFixtureTest() throws {
     print("PASS: benchmark fixtures are repeatable, save incrementally and summarize timings by median, p95 and worst")
 }
 try benchmarkFixtureTest()
+
+func pencilCapabilityTest() {
+    var report = PencilCapabilityReport()
+    precondition(report.items.count == 9 && report.items.allSatisfy { if case .notSeen = $0.result { return true }; return false })
+
+    // A light-to-firm, upright-to-side stroke with roll passes pressure, tilt and roll.
+    report.beginPencilStroke()
+    for step in 0...10 {
+        let t = Double(step) / 10
+        report.pencilSample(pressure: 0.1 + 0.8 * t, altitude: 1.5 - 0.9 * t, azimuth: t * 2 * .pi - 0.01, roll: t)
+    }
+    report.pencilSample(pressure: .nan, altitude: 1, azimuth: 0, roll: nil)
+    precondition(report.pencilSamples == 11)
+    let byName = Dictionary(uniqueKeysWithValues: report.items.map { ($0.name, $0.result) })
+    precondition(byName["Pencil contact"] == .passed("1 strokes, 11 samples"))
+    precondition(byName["Pressure"] == .passed("10%–90% of full force"))
+    precondition(byName["Tilt"] == .passed("34°–86° from the screen, 4 of 4 directions"))
+    precondition(byName["Barrel roll"] == .passed("57° of rotation"))
+
+    // Narrow ranges guide the tester instead of passing.
+    var flat = PencilCapabilityReport()
+    flat.beginPencilStroke()
+    flat.pencilSample(pressure: 0.5, altitude: 1.0, azimuth: 0, roll: nil)
+    flat.pencilSample(pressure: 0.6, altitude: 1.1, azimuth: 0, roll: nil)
+    let flatItems = Dictionary(uniqueKeysWithValues: flat.items.map { ($0.name, $0.result) })
+    precondition(flatItems["Pressure"] == .notSeen("only 50%–60%; press lightly, then firmly"))
+    precondition(flatItems["Barrel roll"] == .notSeen("no roll reported; only Apple Pencil Pro reports it"))
+
+    // Hardware without a sensor is documented, not failed.
+    flat.rollAvailable = false
+    flat.squeezeAvailable = false
+    precondition(flat.items.first { $0.name == "Squeeze" }?.result == .unsupported("needs iPadOS 17.5 and Apple Pencil Pro"))
+    precondition(flat.text.contains("n/a Barrel roll: needs iPadOS 17.5 and Apple Pencil Pro"))
+
+    // Hover needs three heights; gestures count; any finger ink fails arbitration.
+    report.hover(height: 0.05); report.hover(height: 0.5)
+    precondition(report.items.first { $0.name == "Hover" }?.result == .notSeen("raise and lower the tip slowly above the screen"))
+    report.hover(height: 0.95)
+    precondition(report.items.first { $0.name == "Hover" }?.result == .passed("3 samples across 3 heights"))
+    report.doubleTap(); report.squeeze(); report.prediction(gap: 2.25)
+    report.fingerTouch(leftInk: false)
+    precondition(report.items.first { $0.name == "Finger leaves no ink" }?.result == .passed("1 finger touches, no ink"))
+    report.fingerTouch(leftInk: true)
+    precondition(report.items.first { $0.name == "Finger leaves no ink" }?.result == .notSeen("1 of 2 finger touches left ink"))
+    precondition(report.text.contains("✓ Predicted ink: 1 predictions, largest gap 2.2 pt") || report.text.contains("✓ Predicted ink: 1 predictions, largest gap 2.3 pt"))
+    print("PASS: Pencil check reports pressure, tilt, roll, hover, gestures and finger arbitration, and marks missing sensors as not applicable")
+}
+pencilCapabilityTest()
