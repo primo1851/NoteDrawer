@@ -199,13 +199,18 @@ jobs:
 
   testflight:
     name: TestFlight
-    # Only pushes and manual runs on the development branch, once the harness and device build
-    # passed and the simulator suite, when it ran, passed too.
+    # Only pushes and manual runs on the development branch, once the harness passed and the
+    # simulator suite, when it ran, passed too. It does not wait for the unsigned device build:
+    # the archive compiles the same app, so the two run side by side and the upload starts
+    # about four minutes sooner.
     if: >-
       always() && github.event_name != 'pull_request' &&
       github.ref == 'refs/heads/claude/vigilant-archimedes-7a83kc' &&
-      needs.domain-tests.result == 'success' && needs.ios-build.result == 'success' &&
+      needs.domain-tests.result == 'success' &&
       (needs.ios-simulator.result == 'success' || needs.ios-simulator.result == 'skipped')
-    needs: [domain-tests, ios-build, ios-simulator]
+    needs: [domain-tests, ios-simulator]
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/testflight.yml
     secrets: inherit

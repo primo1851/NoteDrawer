@@ -1,7 +1,7 @@
 name: TestFlight
 
 # Archives, signs and uploads Grimoire to TestFlight. Called by the Build
-# workflow after the domain harness, device build and simulator tests pass.
+# workflow after the domain harness (and the simulator tests, when they run) pass.
 # Signing is automatic: Xcode uses the App Store Connect API key to create the
 # distribution profile and signs with an Apple-managed (cloud) certificate, so
 # no certificate or profile is stored in this repository or its secrets.
@@ -23,6 +23,9 @@ jobs:
     name: Upload to TestFlight
     runs-on: macos-26
     timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
     env:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -51,10 +54,16 @@ jobs:
         id: changes
         if: steps.config.outputs.ready == 'true'
         env:
-          BEFORE: ${{ github.event.before }}
           FORCE: ${{ inputs.force || github.event_name == 'workflow_dispatch' }}
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          # Documentation-only pushes do not need a new TestFlight build.
+          # Documentation-only pushes do not need a new TestFlight build. Compare with the last
+          # build that passed, not the previous push: a push whose build failed was never
+          # uploaded, so its changes still need to go out with the next one.
+          BEFORE=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?branch=$BRANCH&event=push&status=success&per_page=1" \
+            --jq '.workflow_runs[0].head_sha // empty' 2>/dev/null || true)
+          echo "Last passing build: ${BEFORE:-none found}"
           if [ "$FORCE" = "true" ] || [ -z "$BEFORE" ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             echo "upload=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
