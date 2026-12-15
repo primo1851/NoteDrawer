@@ -440,20 +440,22 @@ import UIKit
                 }
                 Text(entry.count == 1 ? "1 page" : "\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
             }
-            if let progress = entry.progress { readingProgress(progress) }
+            if let progress = entry.progress { readingProgress(progress, lastRead: entry.lastRead) }
         }
     }
 
     /// How far through the book, as a thin bar and a percentage (E12).
-    private func readingProgress(_ fraction: Double) -> some View {
-        HStack(spacing: 6) {
+    private func readingProgress(_ fraction: Double, lastRead: Date?) -> some View {
+        // When the book was last opened (E13), as "2 days ago".
+        let when = lastRead.map { " · " + $0.formatted(.relative(presentation: .named)) } ?? ""
+        return HStack(spacing: 6) {
             ProgressView(value: min(1, max(0, fraction)))
                 .tint(ReleaseAppearance.accent)
                 .frame(maxWidth: 90)
-            Text(BookProgress.label(fraction)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+            Text(BookProgress.label(fraction) + when).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(BookProgress.label(fraction))
+        .accessibilityLabel(BookProgress.label(fraction) + (lastRead.map { ", last read " + $0.formatted(.relative(presentation: .named)) } ?? ""))
     }
 
     private func notebookActions(_ entry: GalleryEntry) -> some View {
@@ -650,7 +652,7 @@ import UIKit
                         .foregroundStyle(ReleaseAppearance.accent)
                     Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
                     if let progress = entry.progress {
-                        readingProgress(progress)
+                        readingProgress(progress, lastRead: entry.lastRead)
                     } else {
                         Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
                             .font(.caption).foregroundStyle(.secondary)
@@ -783,9 +785,12 @@ import UIKit
         if adopted != spaceData { spaceData = adopted }
         let books = BookLibrary(notebooks: model.root)
         let bookIDs = ids.compactMap { (open[$0] ?? read[$0])?.bookID }
-        let progress = await Task.detached(priority: .utility) { () -> [UUID: Double] in
-            var result: [UUID: Double] = [:]
-            for id in bookIDs { if let value = books.state(id).progress { result[id] = value } }
+        let reading = await Task.detached(priority: .utility) { () -> [UUID: GalleryReading] in
+            var result: [UUID: GalleryReading] = [:]
+            for id in bookIDs {
+                let state = books.state(id)
+                if state.progress != nil || state.lastRead != nil { result[id] = GalleryReading(progress: state.progress, lastRead: state.lastRead) }
+            }
             return result
         }.value
         guard ids == model.books else { return }
@@ -793,13 +798,22 @@ import UIKit
             let summary = open[id] ?? read[id]
             return GalleryEntry(id: id, title: summary?.title ?? model.title(id), count: summary?.pageCount ?? 0,
                                 tags: summary?.tags ?? [], hasCustomCover: summary?.hasCustomCover ?? false,
-                                bookID: summary?.bookID, progress: summary?.bookID.flatMap { progress[$0] })
+                                bookID: summary?.bookID, progress: summary?.bookID.flatMap { reading[$0]?.progress },
+                                lastRead: summary?.bookID.flatMap { reading[$0]?.lastRead })
         }
     }
 }
 struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool;var bookID:UUID? = nil
     /// How far through its book the reader is (E12), for a reading notebook.
     var progress: Double? = nil
+    /// When its book was last read (E13).
+    var lastRead: Date? = nil
+}
+
+/// How far through a book and when it was last read, for the Library's cards.
+struct GalleryReading {
+    var progress: Double?
+    var lastRead: Date?
 }
 
 @MainActor struct ReleaseNotebookCover:View {

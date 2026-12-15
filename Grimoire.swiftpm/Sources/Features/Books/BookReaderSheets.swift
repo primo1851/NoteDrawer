@@ -1,0 +1,112 @@
+import SwiftUI
+import UIKit
+
+/// A note shown over the text, from a note number in the book (E13).
+struct BookNotePopup: Identifiable {
+    let id = UUID()
+    let position: BookPosition
+    let text: String
+}
+
+/// A picture from the book, opened full screen.
+struct BookPicture: Identifiable {
+    let id = UUID()
+    let name: String
+}
+
+/// Pictures read once and kept while the book is open, so laying out the chapters either side
+/// does not read them from disk again.
+final class BookImageCache {
+    private let cache = NSCache<NSString, UIImage>()
+
+    init() { cache.countLimit = 60 }
+
+    func image(_ name: String, url: () -> URL?) -> UIImage? {
+        if let known = cache.object(forKey: name as NSString) { return known }
+        guard let file = url(), let image = UIImage(contentsOfFile: file.path) else { return nil }
+        cache.setObject(image, forKey: name as NSString)
+        return image
+    }
+}
+
+/// A picture on black, to pinch or double-tap to zoom (E13).
+struct BookPictureViewer: View {
+    let image: UIImage?
+    let onClose: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if let image {
+                BookZoomImage(image: image).ignoresSafeArea()
+                    .accessibilityLabel("Picture from the book")
+                    .accessibilityHint("Pinch or double-tap to zoom.")
+            } else {
+                Text("This picture could not be opened.")
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button(action: onClose) {
+                Image(systemName: "xmark")
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+            }
+            .padding(20)
+            .accessibilityLabel("Close picture")
+            .keyboardShortcut(.cancelAction)
+        }
+    }
+}
+
+struct BookZoomImage: UIViewRepresentable {
+    let image: UIImage
+    func makeUIView(context: Context) -> BookZoomView { BookZoomView(image: image) }
+    func updateUIView(_ view: BookZoomView, context: Context) {}
+}
+
+final class BookZoomView: UIScrollView, UIScrollViewDelegate {
+    private let imageView: UIImageView
+    private var laidOut = CGSize.zero
+
+    init(image: UIImage) {
+        imageView = UIImageView(image: image)
+        super.init(frame: .zero)
+        imageView.contentMode = .scaleAspectFit
+        addSubview(imageView)
+        delegate = self
+        minimumZoomScale = 1
+        maximumZoomScale = 6
+        showsHorizontalScrollIndicator = false
+        showsVerticalScrollIndicator = false
+        backgroundColor = .black
+        contentInsetAdjustmentBehavior = .never
+        let double = UITapGestureRecognizer(target: self, action: #selector(doubleTapped(_:)))
+        double.numberOfTapsRequired = 2
+        addGestureRecognizer(double)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard bounds.size != laidOut else { return }
+        laidOut = bounds.size
+        zoomScale = 1
+        imageView.frame = CGRect(origin: .zero, size: bounds.size)
+        contentSize = bounds.size
+    }
+
+    func viewForZooming(in scrollView: UIScrollView) -> UIView? { imageView }
+
+    @objc private func doubleTapped(_ gesture: UITapGestureRecognizer) {
+        if zoomScale > 1 {
+            setZoomScale(1, animated: true)
+        } else {
+            let p = gesture.location(in: imageView)
+            let width = bounds.width / 3, height = bounds.height / 3
+            zoom(to: CGRect(x: p.x - width / 2, y: p.y - height / 2, width: width, height: height), animated: true)
+        }
+    }
+}

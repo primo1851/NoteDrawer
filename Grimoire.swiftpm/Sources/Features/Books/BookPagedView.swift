@@ -19,12 +19,12 @@ enum BookMarkMenu {
 }
 
 /// The reflowed text laid out page by page and turned sideways, like a printed book (E8).
-/// Two pages sit side by side when the reader is wide and in landscape.
+/// Two pages sit side by side when the reader is wide and in landscape, or when asked for.
 struct BookPagedView: UIViewRepresentable {
     let layout: BookTextLayout
     let key: String
     let typography: BookTypography
-    let target: (location: Int, length: Int, token: UUID)?
+    let target: BookTarget?
     let hasMark: (NSRange) -> Bool
     let onMark: (NSRange, BookMarkAction) -> Void
     let onScroll: (Int) -> Void
@@ -32,6 +32,15 @@ struct BookPagedView: UIViewRepresentable {
     let onPage: (Int, Int) -> Void
     /// Turned before the first page (-1) or after the last (+1).
     let onPastEnd: (Int) -> Void
+    /// "slide", "curl" or "none" (E13).
+    var turnStyle = "slide"
+    /// Taps anywhere but the left edge go forward.
+    var tapForward = false
+    var onLink: (BookReaderLink) -> Void = { _ in }
+    /// A tap in the middle of the page (or along the top, when taps go forward).
+    var onTap: () -> Void = {}
+    /// A page was turned.
+    var onReading: () -> Void = {}
 
     func makeUIView(context: Context) -> PagedBookView { PagedBookView() }
 
@@ -41,11 +50,18 @@ struct BookPagedView: UIViewRepresentable {
         view.onScroll = onScroll
         view.onPage = onPage
         view.onPastEnd = onPastEnd
+        view.onLink = onLink
+        view.onTap = onTap
+        view.onReading = onReading
+        view.tapForward = tapForward
+        view.turnStyle = turnStyle
         let colors = BookTheme.colors(typography.theme)
         view.backgroundColor = colors.background
-        view.tintColor = UIColor(red: 0.44, green: 0.28, blue: 0.56, alpha: 1)
+        view.tintColor = BookTheme.tint
         let newTarget = target.map { $0.token != view.targetToken } ?? false
-        view.setText(layout.string, key: key, chapter: layout.chapter, margin: CGFloat(typography.margin),
+        view.setText(layout.string, key: key, chapter: layout.chapter,
+                     measure: PagedBookView.Measure(margin: CGFloat(typography.margin), lineLength: typography.lineLength,
+                                                    size: typography.size, columns: typography.columns),
                      keepsPlace: !newTarget)
         if let target, newTarget {
             view.targetToken = target.token
@@ -55,25 +71,44 @@ struct BookPagedView: UIViewRepresentable {
 }
 
 final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelegate {
+    /// What sets the page size: margins, line length, type size and columns.
+    struct Measure: Equatable {
+        var margin: CGFloat = 48
+        var lineLength: Double?
+        var size = 19.0
+        var columns: Int?
+    }
+
     var hasMark: (NSRange) -> Bool = { _ in false }
     var onMark: (NSRange, BookMarkAction) -> Void = { _, _ in }
     var onScroll: (Int) -> Void = { _ in }
     var onPage: (Int, Int) -> Void = { _, _ in }
     var onPastEnd: (Int) -> Void = { _ in }
+    var onLink: (BookReaderLink) -> Void = { _ in }
+    var onTap: () -> Void = {}
+    var onReading: () -> Void = {}
+    var tapForward = false
+    var turnStyle = "slide" {
+        didSet { if turnStyle != oldValue { applyTurnStyle() } }
+    }
     var targetToken: UUID?
 
     private static let maxPages = 2000
     private let scroll = UIScrollView()
+    private let swipeForward = UISwipeGestureRecognizer()
+    private let swipeBack = UISwipeGestureRecognizer()
     private var text = NSAttributedString()
     private var storage: NSTextStorage?
     private var manager: NSLayoutManager?
     private var pages: [UITextView] = []
     private var key = ""
     private var chapter = -1
-    private var margin: CGFloat = 48
+    private var measure = Measure()
     private var builtSize = CGSize.zero
     private var columns = 1
     private var pending: (location: Int, length: Int)?
+    private var selectionLength = 0
+    private var cleared = Date.distantPast
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -87,7 +122,15 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         tap.cancelsTouchesInView = false
         tap.delegate = self
         scroll.addGestureRecognizer(tap)
-        accessibilityHint = "Swipe or tap the page edges to turn pages."
+        let swipes: [(UISwipeGestureRecognizer, UISwipeGestureRecognizer.Direction)] = [(swipeForward, .left), (swipeBack, .right)]
+        for (swipe, direction) in swipes {
+            swipe.direction = direction
+            swipe.addTarget(self, action: #selector(swiped(_:)))
+            swipe.delegate = self
+            scroll.addGestureRecognizer(swipe)
+        }
+        applyTurnStyle()
+        accessibilityHint = "Swipe or tap the sides of the page to turn pages."
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
@@ -96,13 +139,21 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         didSet { scroll.backgroundColor = backgroundColor }
     }
 
-    func setText(_ newText: NSAttributedString, key newKey: String, chapter newChapter: Int, margin newMargin: CGFloat, keepsPlace: Bool) {
-        guard newKey != key || newMargin != margin else { return }
+    /// Sliding pages follow the finger; a curl or an instant turn comes from a swipe or a tap.
+    private func applyTurnStyle() {
+        let slides = turnStyle != "curl" && turnStyle != "none"
+        scroll.isScrollEnabled = slides
+        swipeForward.isEnabled = !slides
+        swipeBack.isEnabled = !slides
+    }
+
+    func setText(_ newText: NSAttributedString, key newKey: String, chapter newChapter: Int, measure newMeasure: Measure, keepsPlace: Bool) {
+        guard newKey != key || newMeasure != measure else { return }
         let place = keepsPlace && newChapter == chapter ? currentLocation : nil
         text = newText
         key = newKey
         chapter = newChapter
-        margin = newMargin
+        measure = newMeasure
         rebuild(at: place ?? 0)
     }
 
@@ -118,10 +169,13 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         pages = []
         guard bounds.width > 80, bounds.height > 80 else { builtSize = .zero; return }
         builtSize = bounds.size
-        columns = bounds.width > bounds.height && bounds.width >= 900 ? 2 : 1
+        let automatic = bounds.width > bounds.height && bounds.width >= 900 ? 2 : 1
+        columns = measure.columns.map { $0 == 2 && bounds.width < 600 ? 1 : max(1, min(2, $0)) } ?? automatic
         let pageWidth = bounds.width / CGFloat(columns)
-        let side = columns == 2 ? min(margin, 72) : margin
-        let inset = UIEdgeInsets(top: 28, left: side, bottom: 36, right: side)
+        let base = columns == 2 ? min(measure.margin, 72) : measure.margin
+        let side = CGFloat(BookTypesetting.margin(width: Double(pageWidth), size: measure.size, characters: measure.lineLength, margin: Double(base)))
+        // Room above and below for the header and footer, which float over the page.
+        let inset = UIEdgeInsets(top: 64, left: side, bottom: 76, right: side)
         let size = CGSize(width: max(60, pageWidth - inset.left - inset.right), height: max(60, bounds.height - inset.top - inset.bottom))
         let storage = NSTextStorage(attributedString: text)
         let manager = NSLayoutManager()
@@ -141,6 +195,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
             view.backgroundColor = .clear
             view.textContainerInset = inset
             view.adjustsFontForContentSizeCategory = false
+            view.linkTextAttributes = [.foregroundColor: BookTheme.tint]
             view.delegate = self
             view.tintColor = tintColor
             scroll.addSubview(view)
@@ -205,19 +260,55 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         }
     }
 
+    // MARK: Turning
+
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
-        let x = gesture.location(in: self).x
-        if x < bounds.width * 0.12 { step(-1) } else if x > bounds.width * 0.88 { step(1) }
+        guard gesture.state == .ended else { return }
+        _ = becomeFirstResponder()
+        // A tap that clears a selection or opens a link does not turn the page.
+        if Date().timeIntervalSince(cleared) < 0.35 || pages.contains(where: { $0.selectedRange.length > 0 }) { return }
+        let inScroll = gesture.location(in: scroll)
+        if let page = pages.first(where: { $0.frame.contains(inScroll) }), BookTextHits.isLink(at: gesture.location(in: page), in: page) { return }
+        let point = gesture.location(in: self)
+        let x = point.x / max(1, bounds.width), y = point.y / max(1, bounds.height)
+        if tapForward {
+            if y < 0.12 { onTap() } else if x < 0.25 { step(-1) } else { step(1) }
+        } else {
+            if x < 0.3 { step(-1) } else if x > 0.7 { step(1) } else { onTap() }
+        }
+    }
+
+    @objc private func swiped(_ gesture: UISwipeGestureRecognizer) {
+        step(gesture.direction == .left ? 1 : -1)
     }
 
     private func step(_ direction: Int) {
         let next = currentPage + direction * columns
-        if next < 0 { onPastEnd(-1) } else if next >= pages.count { onPastEnd(1) } else { turn(toPage: next, animated: true) }
+        if next < 0 { onPastEnd(-1); return }
+        if next >= pages.count { onPastEnd(1); return }
+        onReading()
+        switch turnStyle {
+        case "curl":
+            UIView.transition(with: self, duration: 0.45, options: direction > 0 ? .transitionCurlUp : .transitionCurlDown,
+                              animations: { self.turn(toPage: next, animated: false) })
+        case "none":
+            turn(toPage: next, animated: false)
+        default:
+            turn(toPage: next, animated: true)
+        }
     }
+
+    override var canBecomeFirstResponder: Bool { true }
 
     override var keyCommands: [UIKeyCommand]? {
         [UIKeyCommand(input: UIKeyCommand.inputRightArrow, modifierFlags: [], action: #selector(nextPage)),
-         UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(previousPage))]
+         UIKeyCommand(input: UIKeyCommand.inputLeftArrow, modifierFlags: [], action: #selector(previousPage)),
+         UIKeyCommand(input: UIKeyCommand.inputDownArrow, modifierFlags: [], action: #selector(nextPage)),
+         UIKeyCommand(input: UIKeyCommand.inputUpArrow, modifierFlags: [], action: #selector(previousPage)),
+         UIKeyCommand(input: UIKeyCommand.inputPageDown, modifierFlags: [], action: #selector(nextPage)),
+         UIKeyCommand(input: UIKeyCommand.inputPageUp, modifierFlags: [], action: #selector(previousPage)),
+         UIKeyCommand(input: " ", modifierFlags: [], action: #selector(nextPage)),
+         UIKeyCommand(input: " ", modifierFlags: .shift, action: #selector(previousPage))]
     }
     @objc private func nextPage() { step(1) }
     @objc private func previousPage() { step(-1) }
@@ -228,6 +319,24 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
 
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
         BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: hasMark, onMark: onMark)
+    }
+
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {
+        guard let link = BookTextHits.link(textItem) else { return defaultAction }
+        return UIAction { [weak self] _ in self?.onLink(link) }
+    }
+
+    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
+        BookTextHits.link(textItem) == nil ? UITextItem.MenuConfiguration(menu: defaultMenu) : nil
+    }
+
+    func textViewDidChangeSelection(_ textView: UITextView) {
+        if selectionLength > 0 && textView.selectedRange.length == 0 { cleared = Date() }
+        selectionLength = textView.selectedRange.length
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        if scrollView === scroll { onReading() }
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {

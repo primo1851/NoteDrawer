@@ -146,253 +146,13 @@ enum BookImport {
         if let styled = base.fontDescriptor.withSymbolicTraits(traits) { return UIFont(descriptor: styled, size: size) }
         return base
     }
-}
 
-// MARK: - Layout
-
-enum BookTheme {
-    static func colors(_ theme: BookTypography.Theme) -> (background: UIColor, text: UIColor, secondary: UIColor) {
-        func rgb(_ hex: UInt32) -> UIColor {
-            UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        }
-        switch theme {
-        case .paper: return (rgb(0xFAF2E6), rgb(0x2A2228), rgb(0x6B5E68))
-        case .white: return (rgb(0xFFFFFF), rgb(0x1C1A1D), rgb(0x66606A))
-        case .sepia: return (rgb(0xF4ECD8), rgb(0x4B3A2A), rgb(0x7A6650))
-        case .night: return (rgb(0x1E1B1F), rgb(0xDAD2CE), rgb(0x9C928F))
-        }
-    }
-
-    static func color(hex: String) -> UIColor {
-        let digits = hex.trimmingCharacters(in: CharacterSet(charactersIn: "#"))
-        guard digits.count == 6, let value = UInt32(digits, radix: 16) else { return .systemYellow }
-        return UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255, blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-    }
-}
-
-/// One chapter laid out as attributed text, with each block's place so selections map back into the book.
-struct BookTextLayout {
-    let chapter: Int
-    let string: NSAttributedString
-    /// UTF-16 start of each block's text in `string`.
-    let starts: [Int]
-    /// The text shown for each block (an image is one attachment character).
-    let shown: [String]
-
-    static func shownText(_ block: BookBlock) -> String {
-        switch block.kind {
-        case .image: return "\u{FFFC}"
-        case .separator: return "⁂"
-        default: return block.text
-        }
-    }
-
-    private static func utf16(_ text: String, characters: Int) -> Int { text.prefix(max(0, characters)).utf16.count }
-    private static func characters(_ text: String, utf16: Int) -> Int {
-        var count = 0, units = 0
-        for c in text {
-            let width = c.utf16.count
-            if units + width > utf16 { break }
-            units += width; count += 1
-        }
-        return count
-    }
-
-    func location(of p: BookPosition) -> Int? {
-        guard p.chapter == chapter, starts.indices.contains(p.block) else { return nil }
-        let text = shown[p.block]
-        return starts[p.block] + Self.utf16(text, characters: min(p.offset, text.count))
-    }
-
-    func position(at location: Int) -> BookPosition {
-        guard !starts.isEmpty else { return BookPosition(chapter: chapter, block: 0, offset: 0) }
-        var block = 0
-        for (i, start) in starts.enumerated() where start <= location { block = i }
-        let text = shown[block]
-        let within = max(0, location - starts[block])
-        return BookPosition(chapter: chapter, block: block, offset: min(text.count, Self.characters(text, utf16: within)))
-    }
-
-    /// The range an annotation covers in this chapter, clipped to it.
-    func range(from start: BookPosition, to end: BookPosition) -> NSRange? {
-        guard start.chapter <= chapter, end.chapter >= chapter, !starts.isEmpty else { return nil }
-        let a = start.chapter < chapter ? 0 : (location(of: start) ?? 0)
-        let lastBlock = starts.count - 1
-        let b = end.chapter > chapter ? starts[lastBlock] + shown[lastBlock].utf16.count : (location(of: end) ?? a)
-        return b > a ? NSRange(location: a, length: b - a) : nil
-    }
-
-    @MainActor static func make(book: ReflowBook, chapter index: Int, typography t: BookTypography, annotations: [BookAnnotation],
-                                image: (String) -> UIImage?, width: CGFloat) -> BookTextLayout {
-        let colors = BookTheme.colors(t.theme)
-        let size = CGFloat(t.size)
-        let out = NSMutableAttributedString()
-        var starts: [Int] = []
-        var shown: [String] = []
-        let blocks = book.chapters.indices.contains(index) ? book.chapters[index].blocks : []
-        for block in blocks {
-            let style = NSMutableParagraphStyle()
-            style.lineHeightMultiple = CGFloat(t.lineSpacing)
-            style.paragraphSpacing = size * 0.55
-            style.alignment = t.justified ? .justified : .natural
-            style.hyphenationFactor = t.justified ? 0.85 : 0.4
-            var fontSize = size
-            var color = colors.text
-            var headingBold = false
-            var forceItalic = false
-            switch block.kind {
-            case .heading:
-                fontSize = size * [1.55, 1.3, 1.12][max(0, min(2, (block.level ?? 1) - 1))]
-                headingBold = true
-                style.alignment = .natural
-                style.hyphenationFactor = 0
-                style.paragraphSpacingBefore = size * 1.1
-                style.paragraphSpacing = size * 0.7
-                style.lineHeightMultiple = 1.15
-            case .quote:
-                style.firstLineHeadIndent = size * 1.4
-                style.headIndent = size * 1.4
-                style.tailIndent = -size * 1.0
-                forceItalic = true
-                color = colors.secondary
-            case .separator, .image:
-                style.alignment = .center
-                style.paragraphSpacingBefore = size * 0.5
-                color = colors.secondary
-            case .paragraph, .listItem, .tableRow:
-                break
-            }
-            starts.append(out.length)
-            let text = shownText(block)
-            shown.append(text)
-            if block.kind == .image {
-                let attachment = NSTextAttachment()
-                if let name = block.image, let picture = image(name) {
-                    attachment.image = picture
-                    let scale = min(1, max(40, width) / max(1, picture.size.width), (size * 28) / max(1, picture.size.height))
-                    attachment.bounds = CGRect(x: 0, y: 0, width: picture.size.width * scale, height: picture.size.height * scale)
-                }
-                let piece = NSMutableAttributedString(attachment: attachment)
-                piece.addAttribute(.paragraphStyle, value: style, range: NSRange(location: 0, length: piece.length))
-                out.append(piece)
-            } else if block.kind == .separator {
-                out.append(NSAttributedString(string: text, attributes: [.font: BookFonts.font(t.family, size: size), .foregroundColor: color, .paragraphStyle: style]))
-            } else {
-                for run in block.runs {
-                    let font = BookFonts.font(t.family, size: fontSize, bold: headingBold || run.bold == true, italic: forceItalic != (run.italic == true))
-                    out.append(NSAttributedString(string: run.text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: style]))
-                }
-            }
-            out.append(NSAttributedString(string: "\n", attributes: [.font: BookFonts.font(t.family, size: fontSize), .paragraphStyle: style]))
-        }
-        if blocks.isEmpty {
-            out.append(NSAttributedString(string: " ", attributes: [.font: BookFonts.font(t.family, size: size)]))
-        }
-        let layout = BookTextLayout(chapter: index, string: out, starts: starts, shown: shown)
-        for mark in annotations {
-            guard let range = layout.range(from: mark.start, to: mark.end), NSMaxRange(range) <= out.length else { continue }
-            let tint = BookTheme.color(hex: mark.colorHex)
-            switch mark.style {
-            case .highlight:
-                out.addAttribute(.backgroundColor, value: tint.withAlphaComponent(t.theme == .night ? 0.35 : 0.55), range: range)
-            case .underline:
-                out.addAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue, range: range)
-                out.addAttribute(.underlineColor, value: tint, range: range)
-            }
-        }
-        return BookTextLayout(chapter: index, string: out, starts: starts, shown: shown)
-    }
-}
-
-// MARK: - Text view
-
-enum BookMarkAction { case highlight, underline, quote, remove }
-
-struct BookTextView: UIViewRepresentable {
-    let layout: BookTextLayout
-    /// Changes whenever the text must be replaced.
-    let key: String
-    let typography: BookTypography
-    /// A UTF-16 location to bring into view, with a token so the same place can be asked for again.
-    let target: (location: Int, length: Int, token: UUID)?
-    let hasMark: (NSRange) -> Bool
-    let onMark: (NSRange, BookMarkAction) -> Void
-    let onScroll: (Int) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> UITextView {
-        // TextKit 1: the layout manager places the reader at a passage.
-        let view = UITextView(usingTextLayoutManager: false)
-        view.isEditable = false
-        view.isSelectable = true
-        view.alwaysBounceVertical = true
-        view.delegate = context.coordinator
-        view.dataDetectorTypes = []
-        view.adjustsFontForContentSizeCategory = false
-        return view
-    }
-
-    func updateUIView(_ view: UITextView, context: Context) {
-        let c = context.coordinator
-        c.parent = self
-        let colors = BookTheme.colors(typography.theme)
-        view.backgroundColor = colors.background
-        view.tintColor = UIColor(red: 0.44, green: 0.28, blue: 0.56, alpha: 1)
-        view.indicatorStyle = typography.theme == .night ? .white : .black
-        let margin = CGFloat(typography.margin)
-        view.textContainerInset = UIEdgeInsets(top: 28, left: margin, bottom: 80, right: margin)
-        if c.key != key {
-            let sameChapter = c.chapter == layout.chapter
-            let offset = view.contentOffset
-            view.attributedText = layout.string
-            if sameChapter && c.target == target?.token {
-                view.layoutIfNeeded()
-                view.setContentOffset(CGPoint(x: 0, y: min(offset.y, max(0, view.contentSize.height - view.bounds.height))), animated: false)
-            } else if target == nil {
-                view.setContentOffset(.zero, animated: false)
-            }
-            c.key = key
-            c.chapter = layout.chapter
-        }
-        if let target, c.target != target.token {
-            c.target = target.token
-            let location = min(target.location, max(0, view.attributedText.length - 1))
-            DispatchQueue.main.async {
-                view.layoutManager.ensureLayout(for: view.textContainer)
-                let glyphs = view.layoutManager.glyphRange(forCharacterRange: NSRange(location: location, length: 0), actualCharacterRange: nil)
-                let rect = view.layoutManager.boundingRect(forGlyphRange: NSRange(location: glyphs.location, length: 1), in: view.textContainer)
-                let y = max(0, min(rect.minY, view.contentSize.height - view.bounds.height + view.textContainerInset.bottom))
-                view.setContentOffset(CGPoint(x: 0, y: location == 0 ? 0 : y), animated: false)
-                if target.length > 0 {
-                    // A search result: select the match so it stands out and can be marked at once.
-                    let length = min(target.length, view.attributedText.length - location)
-                    if length > 0 { view.selectedRange = NSRange(location: location, length: length) }
-                }
-            }
-        }
-    }
-
-    final class Coordinator: NSObject, UITextViewDelegate {
-        var parent: BookTextView?
-        var key = ""
-        var chapter = -1
-        var target: UUID?
-
-        func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-            guard let parent else { return UIMenu(children: suggestedActions) }
-            return BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: parent.hasMark, onMark: parent.onMark)
-        }
-
-        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { report(scrollView) }
-        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) { if !decelerate { report(scrollView) } }
-
-        private func report(_ scrollView: UIScrollView) {
-            guard let view = scrollView as? UITextView else { return }
-            let point = CGPoint(x: view.textContainerInset.left + 4, y: view.contentOffset.y + view.textContainerInset.top + 4)
-            guard let position = view.closestPosition(to: point) else { return }
-            parent?.onScroll(view.offset(from: view.beginningOfDocument, to: position))
-        }
+    /// Small capitals for lowercase letters, where the font has them (E13).
+    static func smallCaps(_ font: UIFont) -> UIFont {
+        // Lower case type 37, small caps selector 1, from the font feature registry.
+        let settings: [[UIFontDescriptor.FeatureKey: Int]] = [[.type: 37, .selector: 1]]
+        let descriptor = font.fontDescriptor.addingAttributes([.featureSettings: settings])
+        return UIFont(descriptor: descriptor, size: font.pointSize)
     }
 }
 
@@ -540,18 +300,25 @@ struct BookReaderView: View {
     var onNotesPages: ((String, [String]) -> Void)? = nil
 
     @AppStorage("grimoire.book.typography") private var defaultTypographyJSON = ""
+    @AppStorage("grimoire.book.paged") private var paged = false
+    @AppStorage("grimoire.book.turn") private var turnStyle = "slide"
+    @AppStorage("grimoire.book.tapForward") private var tapForward = false
+    @AppStorage("grimoire.book.autoHide") private var autoHide = true
+    /// The reading speed learned across books, for a book read for the first time.
+    @AppStorage("grimoire.book.pace") private var savedPace = 0.0
+    @AppStorage("grimoire.book.markColor") private var markColor = "#F3E2A6"
     @State private var book: ReflowBook?
     @State private var state = BookState()
     @State private var chapter = 0
     @State private var layout: BookTextLayout?
     @State private var layoutKey = ""
-    @State private var width: CGFloat = 600
-    @State private var target: (location: Int, length: Int, token: UUID)?
+    @State private var area = CGSize(width: 600, height: 800)
+    @State private var target: BookTarget?
     @State private var originalPage = 1
     @State private var originalSelection: OriginalSelection?
     @State private var showingType = false
     @State private var showingMarks = false
-    @AppStorage("grimoire.book.paged") private var paged = false
+    @State private var showingContents = false
     @State private var pageNumber = 1
     @State private var pageCount = 1
     @State private var showingSearch = false
@@ -560,10 +327,30 @@ struct BookReaderView: View {
     @State private var searching = false
     @State private var message = ""
     @State private var progressIndex: BookProgress?
+    @State private var contents: [BookContentsEntry] = []
+    @State private var chromeHidden = false
+    @State private var trail = BookTrail()
+    @State private var pace = ReadingPace()
+    @State private var paceMark: PaceMark?
+    @State private var scrubbing: Double?
+    @State private var note: BookNotePopup?
+    @State private var picture: BookPicture?
+    @State private var resume: String?
+    @State private var refreshing = false
+    @State private var working = false
+    @State private var images = BookImageCache()
 
     static let highlightColors = ["#F3E2A6", "#CDE7C4", "#F2C9C9", "#C9DDF2"]
     static let quoteColor = "#DCC8EC"
-    @AppStorage("grimoire.book.markColor") private var markColor = "#F3E2A6"
+    /// Space kept for the header and the footer over the text, which runs under them.
+    static let headerHeight: CGFloat = 52
+    static let footerHeight: CGFloat = 64
+
+    /// Where reading was, and when, to learn the reading pace.
+    private struct PaceMark {
+        var characters: Int
+        var time: Date
+    }
 
     private var defaultTypography: BookTypography {
         (try? JSONDecoder().decode(BookTypography.self, from: Data(defaultTypographyJSON.utf8))).flatMap { $0.valid ? $0 : nil } ?? BookTypography()
@@ -571,59 +358,138 @@ struct BookReaderView: View {
     private var typography: BookTypography { state.typography ?? defaultTypography }
     private var hasOriginal: Bool { book?.source == .pdf && FileManager.default.fileExists(atPath: library.originalURL(bookID).path) }
     private var showsOriginal: Bool { hasOriginal && state.showsOriginal == true }
+    private var themeColors: BookTheme.Colors { BookTheme.colors(typography.theme) }
+
+    /// Side margins of the scrolling text, wider on a wide screen when the line length is limited.
+    private var margin: CGFloat {
+        CGFloat(BookTypesetting.margin(width: Double(area.width), size: typography.size, characters: typography.lineLength, margin: typography.margin))
+    }
+
+    /// The width text is set in, for pictures and table columns.
+    private var textWidth: CGFloat {
+        if paged {
+            let automatic = area.width > area.height && area.width >= 900
+            let two = typography.columns.map { $0 == 2 && area.width >= 600 } ?? automatic
+            let page = two ? area.width / 2 : area.width
+            let base = two ? min(typography.margin, 72) : typography.margin
+            let side = BookTypesetting.margin(width: Double(page), size: typography.size, characters: typography.lineLength, margin: base)
+            return max(100, page - CGFloat(side) * 2 - 10)
+        }
+        return max(100, area.width - margin * 2 - 10)
+    }
+
+    private var place: BookPosition { state.position ?? BookPosition(chapter: chapter, block: 0, offset: 0) }
+    private var readCharacters: Int {
+        guard let book, let progressIndex else { return 0 }
+        return progressIndex.characters(at: place, in: book)
+    }
+    private var fraction: Double {
+        guard let progressIndex, progressIndex.total > 0 else { return 0 }
+        return min(1, Double(readCharacters) / Double(progressIndex.total))
+    }
+    private var leftInChapter: Int {
+        guard let progressIndex, progressIndex.chapterStarts.indices.contains(place.chapter) else { return 0 }
+        return max(0, progressIndex.chapterStarts[place.chapter] + progressIndex.chapterLength(place.chapter) - readCharacters)
+    }
+    private var leftInBook: Int { max(0, (progressIndex?.total ?? 0) - readCharacters) }
+    private var bookmarked: Bool { BookBookmarks.at(place, in: state.bookmarks ?? []) != nil }
+    private var percent: String { "\(Int((fraction * 100).rounded()))%" }
+    private var chapterTimeLeft: String { ReadingPace.label(minutes: pace.minutes(for: leftInChapter)) }
+    private var bookTimeLeft: String { ReadingPace.label(minutes: pace.minutes(for: leftInBook)) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            Divider()
-            GeometryReader { geometry in
-                Group {
-                    if book == nil {
-                        VStack(spacing: 12) {
-                            ProgressView()
-                            if !message.isEmpty { Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
-                        }.frame(maxWidth: .infinity, maxHeight: .infinity)
-                    } else if showsOriginal {
-                        BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks,
-                                         selection: originalSelection, onSelect: { originalSelection = $0 }) { originalPage = $0 }
-                            .overlay(alignment: .bottom) { if originalSelection != nil { originalMarkBar } }
-                    } else if let layout, paged {
-                        BookPagedView(layout: layout, key: layoutKey, typography: typography, target: target,
-                                      hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
-                                      onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter)
-                    } else if let layout {
-                        BookTextView(layout: layout, key: layoutKey, typography: typography, target: target,
-                                     hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled)
-                    }
-                }
-                .onAppear { width = geometry.size.width; rebuild() }
-                .onChange(of: geometry.size.width) { _, value in
-                    if abs(value - width) > 1 { width = value; rebuild() }
+        page
+            .sheet(isPresented: $showingType) {
+                BookTypographySheet(typography: typography, fontsRoot: fontsRoot,
+                                    markColor: $markColor, colors: Self.highlightColors) { updated, everywhere in
+                    state.typography = updated
+                    if everywhere, let data = try? JSONEncoder().encode(updated) { defaultTypographyJSON = String(decoding: data, as: UTF8.self) }
+                    persist(); rebuild()
                 }
             }
-            if book != nil && !showsOriginal { footer }
+            .sheet(isPresented: $showingMarks) { marksSheet }
+            .sheet(isPresented: $showingSearch) { searchSheet }
+            .sheet(isPresented: $showingContents) { contentsSheet }
+            .sheet(item: $note) { popup in noteSheet(popup) }
+            .fullScreenCover(item: $picture) { shown in
+                BookPictureViewer(image: library.imageURL(bookID, shown.name).flatMap { UIImage(contentsOfFile: $0.path) }) { picture = nil }
+            }
+            .fileImporter(isPresented: $refreshing, allowedContentTypes: [.epub]) { result in refresh(result) }
+            .alert("Book", isPresented: Binding(get: { book != nil && !message.isEmpty }, set: { if !$0 { message = "" } })) {
+                Button("OK") { message = "" }
+            } message: { Text(message) }
+            .task(id: bookID) { load() }
+            .onChange(of: jump) { _, link in if let link { go(to: link.start, remember: true); jump = nil } }
+            .onChange(of: showsOriginal) { _, _ in originalSelection = nil }
+    }
+
+    /// The text fills the pane; the header and footer float over it and can be hidden (E13).
+    private var page: some View {
+        GeometryReader { geometry in
+            reading
+                .onAppear { area = geometry.size; rebuild() }
+                .onChange(of: geometry.size) { _, value in
+                    let widthChanged = abs(value.width - area.width) > 1
+                    area = value
+                    if widthChanged { rebuild() }
+                }
         }
-        .background(Color(uiColor: BookTheme.colors(typography.theme).background))
-        .task(id: bookID) { load() }
-        .onChange(of: jump) { _, link in if let link { go(to: link.start); jump = nil } }
-        .sheet(isPresented: $showingType) {
-            BookTypographySheet(typography: typography, fontsRoot: fontsRoot,
-                                markColor: $markColor, colors: Self.highlightColors) { updated, everywhere in
-                state.typography = updated
-                if everywhere, let data = try? JSONEncoder().encode(updated) { defaultTypographyJSON = String(decoding: data, as: UTF8.self) }
-                persist(); rebuild()
+        .padding(.top, showsOriginal || book == nil ? Self.headerHeight + 1 : 0)
+        .overlay(alignment: .top) {
+            VStack(spacing: 0) {
+                if !chromeHidden || showsOriginal || book == nil {
+                    VStack(spacing: 0) { header; Divider() }
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+                if let resume, !showsOriginal { resumeBanner(resume) }
             }
         }
-        .sheet(isPresented: $showingMarks) { marksSheet }
-        .sheet(isPresented: $showingSearch) { searchSheet }
-        .alert("Book", isPresented: Binding(get: { book != nil && !message.isEmpty }, set: { if !$0 { message = "" } })) {
-            Button("OK") { message = "" }
-        } message: { Text(message) }
-        .onChange(of: showsOriginal) { _, _ in originalSelection = nil }
+        .overlay(alignment: .topTrailing) {
+            if chromeHidden && bookmarked && !showsOriginal { ribbon }
+        }
+        .overlay(alignment: .bottom) {
+            if book != nil && !showsOriginal {
+                if chromeHidden { quietProgress } else { footer.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            }
+        }
+        .overlay {
+            if working {
+                ProgressView("Refreshing the book…")
+                    .padding(20)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            }
+        }
+        .background(Color(uiColor: themeColors.background))
+        .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
+        .animation(.easeInOut(duration: 0.22), value: chromeHidden)
+        .animation(.easeInOut(duration: 0.22), value: resume)
+    }
+
+    @ViewBuilder private var reading: some View {
+        if book == nil {
+            VStack(spacing: 12) {
+                ProgressView()
+                if !message.isEmpty { Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if showsOriginal {
+            BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks,
+                             selection: originalSelection, onSelect: { originalSelection = $0 }) { originalPage = $0 }
+                .overlay(alignment: .bottom) { if originalSelection != nil { originalMarkBar } }
+        } else if let layout, paged {
+            BookPagedView(layout: layout, key: layoutKey, typography: typography, target: target,
+                          hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
+                          onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter,
+                          turnStyle: turnStyle, tapForward: tapForward,
+                          onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() })
+        } else if let layout {
+            BookTextView(layout: layout, key: layoutKey, typography: typography, margin: margin, target: target,
+                         hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
+                         onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() })
+        }
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(book?.title ?? "Book").font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -635,36 +501,46 @@ struct BookReaderView: View {
                     Text("Original").tag(true)
                 }.pickerStyle(.segmented).frame(width: 190)
             }
-            if book != nil {
+            if let book {
                 Button { showingSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 40, height: 40) }
                     .accessibilityLabel("Search in book")
                     .keyboardShortcut("f", modifiers: .command)
-            }
-            if let book {
-                Menu {
-                    ForEach(book.chapters.indices, id: \.self) { i in
-                        Button(book.chapters[i].title) { go(to: BookPosition(chapter: i, block: 0, offset: 0)) }
-                    }
-                } label: { Image(systemName: "list.bullet").frame(width: 40, height: 40) }
+                Button { showingContents = true } label: { Image(systemName: "list.bullet").frame(width: 40, height: 40) }
                     .accessibilityLabel("Contents")
-                Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
-                    .accessibilityLabel("Highlights")
                 if !showsOriginal {
-                    Button {
-                        paged.toggle()
-                        // Open the other view where the reader is now.
-                        if let p = state.position, let location = layout?.location(of: p) { target = (location, 0, UUID()) }
-                    } label: { Image(systemName: paged ? "scroll" : "book.pages").frame(width: 40, height: 40) }
-                        .accessibilityLabel(paged ? "Scroll the text" : "Read page by page")
+                    Button { toggleBookmark() } label: {
+                        Image(systemName: bookmarked ? "bookmark.fill" : "bookmark").frame(width: 40, height: 40)
+                    }
+                    .accessibilityLabel(bookmarked ? "Remove bookmark" : "Add bookmark")
+                    .keyboardShortcut("d", modifiers: .command)
+                }
+                Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
+                    .accessibilityLabel("Highlights and bookmarks")
+                if !showsOriginal {
                     Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 40, height: 40) }
                         .accessibilityLabel("Text and font")
+                    Menu {
+                        Button { togglePaged() } label: {
+                            Label(paged ? "Scroll the text" : "Read page by page", systemImage: paged ? "scroll" : "book.pages")
+                        }
+                        Button { chromeHidden = true } label: {
+                            Label("Hide controls", systemImage: "arrow.up.left.and.arrow.down.right")
+                        }
+                        if book.source == .epub {
+                            Divider()
+                            Button { refreshing = true } label: {
+                                Label("Refresh from the original file…", systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
+                    } label: { Image(systemName: "ellipsis.circle").frame(width: 40, height: 40) }
+                        .accessibilityLabel("More")
                 }
             }
             Button(action: onClose) { Image(systemName: "xmark").frame(width: 40, height: 40) }
                 .accessibilityLabel("Close book")
         }
         .padding(.horizontal, 10)
-        .frame(height: 52)
+        .frame(height: Self.headerHeight)
         .background(ReleaseAppearance.chrome)
     }
 
@@ -685,55 +561,279 @@ struct BookReaderView: View {
         return "\(chapter + 1) of \(book.chapters.count) · \(title)"
     }
 
+    private var progressLine: String {
+        var parts = [percent]
+        if paged { parts.append("page \(pageNumber) of \(pageCount)") }
+        parts.append("\(chapterTimeLeft) left in chapter")
+        parts.append("\(bookTimeLeft) in book")
+        return parts.joined(separator: " · ")
+    }
+
     private var footer: some View {
-        HStack {
-            Button { go(to: BookPosition(chapter: chapter - 1, block: 0, offset: 0)) } label: {
-                Label("Previous chapter", systemImage: "chevron.left")
-            }.disabled(chapter == 0)
-            Spacer()
-            if paged {
-                Text("Page \(pageNumber) of \(pageCount)").font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                Spacer()
+        VStack(spacing: 6) {
+            if let scrubbing { scrubPreview(scrubbing) }
+            VStack(spacing: 2) {
+                HStack(spacing: 8) {
+                    Button { go(to: BookPosition(chapter: chapter - 1, block: 0, offset: 0), remember: true) } label: {
+                        Image(systemName: "chevron.left").frame(width: 34, height: 34)
+                    }
+                    .disabled(chapter == 0)
+                    .accessibilityLabel("Previous chapter")
+                    if trail.last != nil {
+                        Button { goBack() } label: {
+                            Label("Back", systemImage: "arrow.uturn.backward").font(.caption.weight(.semibold))
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .controlSize(.small)
+                        .accessibilityLabel("Back to where you were")
+                    }
+                    Slider(value: Binding(get: { scrubbing ?? fraction }, set: { scrubbing = $0 }), in: 0...1,
+                           onEditingChanged: { editing in
+                               if !editing, let chosen = scrubbing { scrubbing = nil; scrub(to: chosen) }
+                           })
+                        .tint(ReleaseAppearance.accent)
+                        .accessibilityLabel("Place in book")
+                        .accessibilityValue(percent)
+                    Button { go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0), remember: true) } label: {
+                        Image(systemName: "chevron.right").frame(width: 34, height: 34)
+                    }
+                    .disabled(chapter + 1 >= (book?.chapters.count ?? 0))
+                    .accessibilityLabel("Next chapter")
+                }
+                Text(progressLine)
+                    .font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
-            Button { go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0)) } label: {
-                Label("Next chapter", systemImage: "chevron.right").labelStyle(TrailingIconLabel())
-            }.disabled(chapter + 1 >= (book?.chapters.count ?? 0))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity)
+            .frame(height: Self.footerHeight)
+            .background(ReleaseAppearance.chrome)
+            .overlay(alignment: .top) { Divider() }
         }
-        .font(.callout)
-        .padding(.horizontal, 16).frame(height: 44)
-        .background(ReleaseAppearance.chrome)
+    }
+
+    /// While dragging the scrubber: the chapter at that place.
+    private func scrubPreview(_ chosen: Double) -> some View {
+        var title = ""
+        if let book, let progressIndex {
+            let p = progressIndex.position(atFraction: chosen, in: book)
+            if book.chapters.indices.contains(p.chapter) { title = book.chapters[p.chapter].title }
+        }
+        return VStack(spacing: 2) {
+            Text(title).font(.callout.weight(.semibold)).lineLimit(1)
+            Text("\(Int((chosen * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
+        .padding(.horizontal, 20)
+    }
+
+    /// With the controls hidden: a thin line of progress and the time left.
+    private var quietProgress: some View {
+        VStack(spacing: 4) {
+            Text(paged ? "\(chapterTimeLeft) left in chapter · page \(pageNumber) of \(pageCount)" : "\(chapterTimeLeft) left in chapter · \(percent)")
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(Color(uiColor: themeColors.secondary))
+                .lineLimit(1)
+            GeometryReader { bar in
+                Capsule().fill(Color(uiColor: themeColors.secondary).opacity(0.22))
+                    .overlay(alignment: .leading) {
+                        Capsule().fill(Color(uiColor: themeColors.secondary).opacity(0.7)).frame(width: bar.size.width * fraction)
+                    }
+            }
+            .frame(height: 2)
+        }
+        .padding(.horizontal, 28)
+        .padding(.bottom, 12)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(percent) read, \(chapterTimeLeft) left in chapter")
+    }
+
+    private var ribbon: some View {
+        Image(systemName: "bookmark.fill")
+            .font(.title2)
+            .foregroundStyle(ReleaseAppearance.accent)
+            .padding(.trailing, 24)
+            .offset(y: -4)
+            .allowsHitTesting(false)
+            .accessibilityLabel("Bookmarked")
+    }
+
+    /// "You were here": the sentence where reading stopped, when coming back to the book (E13).
+    private func resumeBanner(_ sentence: String) -> some View {
+        Button { resume = nil } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                Label("You were here", systemImage: "bookmark").font(.caption.weight(.semibold)).foregroundStyle(ReleaseAppearance.accent)
+                Text(sentence).font(.callout).italic().lineLimit(3).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: 560, alignment: .leading)
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .transition(.move(edge: .top).combined(with: .opacity))
+        .accessibilityHint("Hides this reminder")
+        .task {
+            try? await Task.sleep(nanoseconds: 9_000_000_000)
+            guard !Task.isCancelled else { return }
+            resume = nil
+        }
+    }
+
+    // MARK: Sheets
+
+    private var contentsSheet: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List {
+                    ForEach(contents.indices, id: \.self) { i in contentsRow(i) }
+                }
+                .listStyle(.plain)
+                .onAppear { if let current = currentEntry { proxy.scrollTo(current, anchor: .center) } }
+            }
+            .navigationTitle("Contents")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingContents = false } } }
+        }
+    }
+
+    private var currentEntry: Int? { BookContents.current(contents, at: place) }
+
+    private func contentsRow(_ i: Int) -> some View {
+        let entry = contents[i]
+        let current = i == currentEntry
+        return Button {
+            showingContents = false
+            go(to: entry.position, remember: true)
+        } label: {
+            HStack(spacing: 10) {
+                Text(entry.title)
+                    .font(entry.level == 1 ? Font.body.weight(current ? .semibold : .regular) : Font.callout)
+                    .foregroundStyle(entry.level == 1 ? Color.primary : Color.secondary)
+                    .lineLimit(2)
+                    .padding(.leading, CGFloat(entry.level - 1) * 18)
+                Spacer(minLength: 8)
+                if entry.level == 1 { chapterRead(entry.position.chapter) }
+                if current {
+                    Image(systemName: "location.fill").font(.caption).foregroundStyle(ReleaseAppearance.accent)
+                        .accessibilityLabel("You are here")
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .id(i)
+    }
+
+    /// How much of a chapter has been read: a tick when finished.
+    @ViewBuilder private func chapterRead(_ c: Int) -> some View {
+        if let book, let progressIndex {
+            let read = progressIndex.chapterRead(c, furthest: state.furthest, in: book)
+            if read >= 0.98 {
+                Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Read")
+            } else if read >= 0.01 {
+                Text("\(Int((read * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func noteSheet(_ popup: BookNotePopup) -> some View {
+        NavigationStack {
+            ScrollView {
+                Text(popup.text)
+                    .font(Font(BookFonts.font(typography.family, size: CGFloat(max(15, typography.size - 2))) as CTFont))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(20)
+            }
+            .navigationTitle("Note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { note = nil } }
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Go to note") {
+                        let p = popup.position
+                        note = nil
+                        go(to: p, remember: true)
+                    }
+                }
+            }
+        }
+        .presentationDetents([.fraction(0.35), .large])
+    }
+
+    private func chapterTitle(_ c: Int) -> String {
+        guard let book, book.chapters.indices.contains(c) else { return "" }
+        return book.chapters[c].title
     }
 
     private var marksSheet: some View {
         NavigationStack {
             List {
-                if state.annotations.isEmpty {
-                    Text("Select text to highlight, underline or quote it to your notes.").foregroundStyle(.secondary)
-                }
-                ForEach(state.annotations.sorted { $0.start < $1.start }) { mark in
-                    Button {
-                        showingMarks = false
-                        go(to: mark.start)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(mark.excerpt)
-                                .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex)))
-                                .lineLimit(3)
-                                .padding(.horizontal, 4)
-                                .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
-                            Text(book.map { $0.chapters.indices.contains(mark.start.chapter) ? $0.chapters[mark.start.chapter].title : "" } ?? "")
-                                .font(.caption).foregroundStyle(.secondary)
+                if let bookmarks = state.bookmarks, !bookmarks.isEmpty {
+                    Section("Bookmarks") {
+                        ForEach(bookmarks) { mark in
+                            Button {
+                                showingMarks = false
+                                go(to: mark.position, remember: true)
+                            } label: {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Label {
+                                        Text(mark.excerpt.isEmpty ? "Bookmark" : mark.excerpt).lineLimit(2)
+                                    } icon: {
+                                        Image(systemName: "bookmark.fill").foregroundStyle(ReleaseAppearance.accent)
+                                    }
+                                    Text(chapterTitle(mark.position.chapter)).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }.buttonStyle(.plain)
                         }
-                    }.buttonStyle(.plain)
+                        .onDelete { offsets in
+                            var kept = state.bookmarks ?? []
+                            kept.remove(atOffsets: offsets)
+                            state.bookmarks = kept.isEmpty ? nil : kept
+                            persist()
+                        }
+                    }
                 }
-                .onDelete { offsets in
-                    let sorted = state.annotations.sorted { $0.start < $1.start }
-                    let ids = Set(offsets.map { sorted[$0].id })
-                    state.annotations.removeAll { ids.contains($0.id) }
-                    persist(); rebuild()
+                Section {
+                    if state.annotations.isEmpty {
+                        Text("Select text to highlight, underline or quote it to your notes.").foregroundStyle(.secondary)
+                    }
+                    ForEach(state.annotations.sorted { $0.start < $1.start }) { mark in
+                        Button {
+                            showingMarks = false
+                            go(to: mark.start, remember: true)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(mark.excerpt)
+                                    .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex)))
+                                    .lineLimit(3)
+                                    .padding(.horizontal, 4)
+                                    .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
+                                Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.buttonStyle(.plain)
+                    }
+                    .onDelete { offsets in
+                        let sorted = state.annotations.sorted { $0.start < $1.start }
+                        let ids = Set(offsets.map { sorted[$0].id })
+                        state.annotations.removeAll { ids.contains($0.id) }
+                        persist(); rebuild()
+                    }
+                } header: {
+                    if state.bookmarks?.isEmpty == false { Text("Highlights") }
                 }
             }
-            .navigationTitle("Highlights")
+            .navigationTitle("Highlights and bookmarks")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { showingMarks = false } }
@@ -833,7 +933,7 @@ struct BookReaderView: View {
 
     private func openSearchHit(_ hit: BookSearchHit) {
         showingSearch = false
-        go(to: hit.start)
+        go(to: hit.start, remember: true)
         guard !showsOriginal, let layout, let range = layout.range(from: hit.start, to: hit.end) else { return }
         target = (range.location, range.length, UUID())
     }
@@ -848,26 +948,45 @@ struct BookReaderView: View {
         }
         book = loaded
         state = library.state(bookID)
+        progressIndex = BookProgress(loaded)
+        contents = BookContents.entries(loaded)
+        pace = ReadingPace(charactersPerMinute: state.pace ?? (savedPace > 0 ? savedPace : nil))
         let start = state.position.flatMap { loaded.clamped($0) } ?? BookPosition(chapter: 0, block: 0, offset: 0)
         chapter = start.chapter
         if let page = loaded.sourcePage(at: start) { originalPage = page }
         rebuild()
-        if let link = jump { go(to: link.start); jump = nil }
-        else if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
+        if let link = jump {
+            go(to: link.start, remember: true)
+            jump = nil
+        } else {
+            if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
+            // Coming back after a while: show the sentence where reading stopped.
+            let away = state.lastRead.map { Date().timeIntervalSince($0) > 600 } ?? true
+            if away && (start.chapter > 0 || start.block > 0) && !showsOriginal { resume = loaded.sentence(at: start) }
+        }
     }
 
+    /// Lays out the chapter, with the chapters either side when scrolling, so reading runs on.
     private func rebuild() {
-        guard let book else { return }
-        let marks = state.annotations.filter { $0.start.chapter <= chapter && $0.end.chapter >= chapter }
-        let made = BookTextLayout.make(book: book, chapter: chapter, typography: typography, annotations: marks,
-                                       image: { name in library.imageURL(bookID, name).flatMap { UIImage(contentsOfFile: $0.path) } },
-                                       width: max(100, width - CGFloat(typography.margin) * 2 - 10))
-        layout = made
-        layoutKey = "\(chapter)-\(UUID().uuidString)"
+        guard let book, !book.chapters.isEmpty else { return }
+        let center = min(max(0, chapter), book.chapters.count - 1)
+        let low = paged ? center : max(0, center - 1)
+        let high = paged ? center : min(book.chapters.count - 1, center + 1)
+        let marks = state.annotations.filter { $0.start.chapter <= high && $0.end.chapter >= low }
+        let cache = images
+        let library = library, bookID = bookID
+        layout = BookTextLayout.make(book: book, chapters: low...high, center: center, typography: typography, annotations: marks,
+                                     image: { name in cache.image(name) { library.imageURL(bookID, name) } },
+                                     width: textWidth)
+        layoutKey = "\(center)-\(UUID().uuidString)"
     }
 
-    private func go(to position: BookPosition) {
+    private func go(to position: BookPosition, remember: Bool = false) {
         guard let book, let p = book.clamped(position) else { return }
+        if remember, let from = state.position { trail.leave(from, for: p) }
+        // A jump is not reading, so the pace starts again from here.
+        paceMark = nil
+        resume = nil
         if showsOriginal {
             if let page = book.sourcePage(at: p) { originalPage = page }
             state.position = p; persist()
@@ -877,6 +996,15 @@ struct BookReaderView: View {
         if let location = layout?.location(of: p) { target = (location, 0, UUID()) }
         state.position = p
         persist()
+    }
+
+    private func goBack() {
+        if let p = trail.back() { go(to: p) }
+    }
+
+    private func scrub(to chosen: Double) {
+        guard let book, let progressIndex else { return }
+        go(to: progressIndex.position(atFraction: chosen, in: book), remember: true)
     }
 
     /// Turning past the first or last page goes on to the chapter before, at its end, or the next.
@@ -890,6 +1018,62 @@ struct BookReaderView: View {
             let blocks = book.chapters[chapter - 1].blocks.count
             go(to: BookPosition(chapter: chapter - 1, block: max(0, blocks - 1), offset: blocks > 0 ? Int.max / 2 : 0))
         }
+    }
+
+    private func togglePaged() {
+        paged.toggle()
+        // Open the other view where the reader is now.
+        rebuild()
+        if let location = layout?.location(of: place) { target = (location, 0, UUID()) }
+    }
+
+    private func toggleChrome() {
+        resume = nil
+        chromeHidden.toggle()
+    }
+
+    /// Scrolling or turning a page: the controls step aside when the person asked for that.
+    private func readingMoved() {
+        resume = nil
+        if autoHide && !chromeHidden { chromeHidden = true }
+    }
+
+    private func follow(_ link: BookReaderLink) {
+        switch link {
+        case .go(let p): go(to: p, remember: true)
+        case .note(let p): showNote(p)
+        case .picture(let name): picture = BookPicture(name: name)
+        }
+    }
+
+    /// A note opens over the text; its paragraph, with the next ones when it is only a number.
+    private func showNote(_ p: BookPosition) {
+        guard let book, let start = book.clamped(p) else { return }
+        let blocks = book.chapters[start.chapter].blocks
+        var parts: [String] = []
+        var b = start.block
+        while b < blocks.count && parts.count < 3 {
+            if !parts.isEmpty && blocks[b].kind == .heading { break }
+            let text = blocks[b].text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !text.isEmpty { parts.append(text) }
+            if parts.joined().count >= 25 { break }
+            b += 1
+        }
+        note = BookNotePopup(position: start, text: parts.isEmpty ? "This note is empty." : parts.joined(separator: "\n\n"))
+    }
+
+    private func toggleBookmark() {
+        guard let book else { return }
+        let p = place
+        let marks = BookBookmarks.toggled(state.bookmarks ?? [], at: p,
+                                          excerpt: book.snippet(at: BookPosition(chapter: p.chapter, block: p.block, offset: 0)))
+        if marks.count == (state.bookmarks ?? []).count {
+            message = "This book has the most bookmarks it can hold."
+            return
+        }
+        state.bookmarks = marks.isEmpty ? nil : marks
+        persist()
+        Haptics.tap()
     }
 
     private func switchLayout(_ original: Bool) {
@@ -909,9 +1093,30 @@ struct BookReaderView: View {
     }
 
     private func scrolled(_ location: Int) {
-        guard let layout else { return }
-        state.position = layout.position(at: location)
+        guard let layout, let book else { return }
+        let p = layout.position(at: location)
+        state.position = p
+        if let progressIndex {
+            // Moving on through the text teaches the pace and the furthest place read.
+            let now = Date()
+            let at = progressIndex.characters(at: p, in: book)
+            if let mark = paceMark, at > mark.characters {
+                pace.record(characters: at - mark.characters, seconds: now.timeIntervalSince(mark.time))
+                if at - mark.characters < 20_000, state.furthest.map({ p > $0 }) ?? true { state.furthest = p }
+            }
+            paceMark = PaceMark(characters: at, time: now)
+            if let speed = pace.charactersPerMinute {
+                state.pace = speed
+                savedPace = speed
+            }
+        }
         persist()
+        // Scrolling ran into the chapter before or after: centre the text on it again.
+        if !paged && p.chapter != chapter {
+            chapter = p.chapter
+            rebuild()
+            if let location = self.layout?.location(of: p) { target = (location, 0, UUID()) }
+        }
     }
 
     private func hasMark(in range: NSRange) -> Bool {
@@ -977,18 +1182,75 @@ struct BookReaderView: View {
         rebuild()
     }
 
-    private func persist() {
-        if let book, let position = state.position {
-            if progressIndex == nil { progressIndex = BookProgress(book) }
-            if let fraction = progressIndex?.fraction(at: position, in: book) { state.progress = fraction }
-        }
-        do { try library.saveState(state, for: bookID) } catch { message = "Your place and marks could not be saved." }
-    }
-}
+    // MARK: Refreshing from the file
 
-private struct TrailingIconLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) { configuration.title; configuration.icon }
+    /// Reads the EPUB again with the newer reader (lists, tables, links and notes), keeping the
+    /// book's marks, bookmarks and place by finding their words in the new text (E13).
+    private func refresh(_ result: Result<URL, Error>) {
+        guard let old = book, case .success(let url) = result else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        let data = try? Data(contentsOf: url)
+        if accessed { url.stopAccessingSecurityScopedResource() }
+        guard let data else { message = "That file could not be read."; return }
+        working = true
+        let fallback = old.title
+        Task {
+            do {
+                let made: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
+                    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("epub")
+                    try data.write(to: temporary)
+                    defer { try? FileManager.default.removeItem(at: temporary) }
+                    return try BookImport.epub(temporary, fallback: fallback)
+                }.value
+                applyRefresh(made.book, images: made.images, replacing: old)
+            } catch {
+                message = "That file could not be read as an EPUB book. \(error.localizedDescription)"
+            }
+            working = false
+        }
+    }
+
+    private func applyRefresh(_ fresh: ReflowBook, images newImages: [String: Data], replacing old: ReflowBook) {
+        var updated = fresh
+        updated.id = old.id
+        let before = state
+        do {
+            try library.save(updated, images: newImages)
+        } catch {
+            message = "The refreshed book could not be saved, so the earlier one is kept."
+            return
+        }
+        // The marks as they were, kept beside the book in case any cannot be found again.
+        if let data = try? JSONEncoder().encode(before) {
+            try? data.write(to: library.directory(bookID).appendingPathComponent("state-before-refresh.json"), options: .atomic)
+        }
+        let moved = BookReanchor.annotations(state.annotations, in: updated)
+        state.annotations = moved.kept
+        if let marks = state.bookmarks { state.bookmarks = BookReanchor.bookmarks(marks, in: updated) }
+        if let p = state.position { state.position = BookReanchor.place(p, from: old, to: updated) }
+        if let p = state.furthest { state.furthest = BookReanchor.place(p, from: old, to: updated) }
+        book = updated
+        images = BookImageCache()
+        progressIndex = BookProgress(updated)
+        contents = BookContents.entries(updated)
+        trail.clear()
+        paceMark = nil
+        let start = state.position ?? BookPosition(chapter: 0, block: 0, offset: 0)
+        chapter = start.chapter
+        persist()
+        rebuild()
+        if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
+        message = moved.lost == 0
+            ? "The book was read again from the file. Your marks and place were kept."
+            : "The book was read again from the file. \(moved.lost) of your marks could not be found in the new text and were left out; a copy of the earlier marks is kept with the book."
+    }
+
+    private func persist() {
+        if let book, let position = state.position, let progressIndex {
+            state.progress = progressIndex.fraction(at: position, in: book)
+        }
+        state.lastRead = Date()
+        do { try library.saveState(state, for: bookID) } catch { message = "Your place and marks could not be saved." }
     }
 }
 
@@ -1004,6 +1266,9 @@ struct BookTypographySheet: View {
     @State private var families: [String] = []
     @State private var importing = false
     @State private var message = ""
+    @AppStorage("grimoire.book.turn") private var turnStyle = "slide"
+    @AppStorage("grimoire.book.tapForward") private var tapForward = false
+    @AppStorage("grimoire.book.autoHide") private var autoHide = true
 
     init(typography: BookTypography, fontsRoot: URL, markColor: Binding<String>, colors: [String], apply: @escaping (BookTypography, Bool) -> Void) {
         _typography = State(initialValue: typography)
@@ -1044,13 +1309,61 @@ struct BookTypographySheet: View {
                     }
                     Toggle("Justify", isOn: $typography.justified)
                 }
+                Section("Paragraphs") {
+                    Picker("Paragraphs", selection: Binding(get: { typography.indented == true },
+                                                            set: { typography.indented = $0 ? true : nil })) {
+                        Text("Space between").tag(false)
+                        Text("First line indented").tag(true)
+                    }
+                    LabeledContent("Hyphenation") {
+                        Slider(value: Binding(get: { typography.hyphenation ?? (typography.justified ? 0.85 : 0.4) },
+                                              set: { typography.hyphenation = $0 }), in: 0...1).frame(maxWidth: 260)
+                    }
+                    Toggle("Large first letter in each chapter", isOn: Binding(get: { typography.largeInitial == true },
+                                                                              set: { typography.largeInitial = $0 ? true : nil }))
+                    Toggle("Curly quotes and dashes", isOn: Binding(get: { typography.curlyQuotes != false },
+                                                                    set: { typography.curlyQuotes = $0 ? nil : false }))
+                }
+                Section {
+                    Toggle("Limit line length", isOn: Binding(get: { typography.lineLength != nil },
+                                                              set: { typography.lineLength = $0 ? 70 : nil }))
+                    if let length = typography.lineLength {
+                        LabeledContent("About \(Int(length)) letters a line") {
+                            Slider(value: Binding(get: { typography.lineLength ?? 70 }, set: { typography.lineLength = $0 }),
+                                   in: BookTypography.lineLengths, step: 5).frame(maxWidth: 260)
+                        }
+                    }
+                } footer: {
+                    Text("On a wide screen the margins grow so lines stay easy to follow.")
+                }
                 Section("Page") {
                     Picker("Colour", selection: $typography.theme) {
                         Text("Paper").tag(BookTypography.Theme.paper)
                         Text("White").tag(BookTypography.Theme.white)
                         Text("Sepia").tag(BookTypography.Theme.sepia)
+                        Text("Dusk").tag(BookTypography.Theme.dusk)
                         Text("Night").tag(BookTypography.Theme.night)
+                        Text("System").tag(BookTypography.Theme.system)
                     }.pickerStyle(.segmented)
+                    Picker("Pages side by side", selection: Binding(get: { typography.columns ?? 0 },
+                                                                    set: { typography.columns = $0 == 0 ? nil : $0 })) {
+                        Text("Automatic").tag(0)
+                        Text("One page").tag(1)
+                        Text("Two pages").tag(2)
+                    }
+                }
+                Section {
+                    Picker("Page turn", selection: $turnStyle) {
+                        Text("Slide").tag("slide")
+                        Text("Curl").tag("curl")
+                        Text("Instant").tag("none")
+                    }
+                    Toggle("Tap anywhere to go forward", isOn: $tapForward)
+                    Toggle("Hide controls while reading", isOn: $autoHide)
+                } header: {
+                    Text("Turning pages")
+                } footer: {
+                    Text("Tap the middle of the page to show or hide the controls. When taps go forward, tap the left edge to go back and the top of the page for the controls. Arrow keys, the space bar and Page Up and Down turn pages with a keyboard. The volume buttons cannot turn pages: iPadOS keeps them for the volume.")
                 }
                 Section("Highlighter") {
                     HStack(spacing: 14) {

@@ -56,7 +56,11 @@ struct GestureCheatSheet: View {
         GestureGroup(title: "Reading", symbol: "book", entries: [
             Entry(gesture: "Select text", does: "Highlight, Underline, Quote to notes or Remove mark"),
             Entry(gesture: "Select on an Original PDF page", does: "The same marks, from the bar under the page"),
-            Entry(gesture: "Swipe, or tap an edge (page by page)", does: "Turns the page; pull past the end for the next chapter"),
+            Entry(gesture: "Swipe, or tap a side (page by page)", does: "Turns the page; pull past the end for the next chapter"),
+            Entry(gesture: "Tap the middle of the text", does: "Shows or hides the reader's controls"),
+            Entry(gesture: "Tap a note number, link or picture", does: "Shows the note, goes there, or opens the picture to zoom"),
+            Entry(gesture: "Drag the scrubber", does: "Shows the chapter at that place; let go to go there"),
+            Entry(gesture: "Arrow keys, space, Page Up and Down", does: "Turn pages with a keyboard"),
         ]),
     ]
 
@@ -85,7 +89,7 @@ struct GestureCheatSheet: View {
 /// A short tour of what is new, shown once after an update (E10) and kept in Settings › About.
 enum WhatsNew {
     /// Changes when a build brings new things worth a tour.
-    static let edition = "E10-E12"
+    static let edition = "E10-E13"
     static let storageKey = "grimoire.whatsnew.seen"
 
     struct Page: Identifiable {
@@ -96,6 +100,14 @@ enum WhatsNew {
     }
 
     static let pages: [Page] = [
+        Page(symbol: "book.pages", title: "Reading without the frame",
+             text: "Tap the middle of a page to hide the controls, or let them step aside as you read. Scrolling runs on into the next chapter, and page by page can slide, curl or turn at once, with wider tap zones and keys."),
+        Page(symbol: "clock", title: "Where you are in a book",
+             text: "The footer shows how far through the book you are and the time left in the chapter and the book, from your own pace. Drag the scrubber to see the chapter, and Back returns you after any jump."),
+        Page(symbol: "list.bullet.indent", title: "Contents, notes and bookmarks",
+             text: "Contents shows sections, where you are and how much of each chapter you have read. Notes open over the text, links and pictures work, and bookmarks sit beside your highlights."),
+        Page(symbol: "textformat", title: "Set the text your way",
+             text: "Indented paragraphs, hyphenation, a line length, a large first letter, curly quotes, Dusk and System colours, and one or two pages side by side. Refresh an EPUB from its file to gain lists, tables and notes."),
         Page(symbol: "applepencil.and.scribble", title: "Tune the Pencil to your hand",
              text: "Settings › Apple Pencil › Pencil practice shows what the Pencil just did, how close a shape came, and a sensitivity for each gesture. The gesture cheat sheet lists them all."),
         Page(symbol: "moon.stars", title: "Moon and sabbat calendar",
