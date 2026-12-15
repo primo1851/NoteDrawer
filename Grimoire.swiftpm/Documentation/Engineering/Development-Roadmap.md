@@ -15,9 +15,12 @@ polish matters.
 | E7 | Interface and Pencil shortcuts | Floating tool island you can place anywhere; Page card on the right (template, fields, moon and date, tags, backlinks); Library with Work, Reading and Grimoire labels, Continue cards, quick-start templates and today's moon; the Apple Pencil as a shortcut tool (see below). First, the notebook screen's 5,000-line file is split so later work stays safe. | Changes how every page feels; decided in the mockups |
 | E8 | Books and templates polish | Reader: search inside a book, highlights shown on Original pages, a page-by-page mode; books and fonts in portable backups; turn an existing PDF notebook into a reflowed book. Templates: choice and long-text fields, editing a template directly, thumbnails with drawings and components, updating pages in every notebook. | Rough edges of E5 and E6 found in daily use |
 | E9 | Precision | Editable Bézier curves and a grid tool, completing measured drawing (sigils, diagrams, layouts) | Was E7 |
-| E10 | Speed | Budgets from your benchmark runs; fixes for page turn, opening, memory and dense pages | Needs the benchmark rerun on a current build |
-| E11 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader and index pages | Was E9 |
-| E12 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | Was E10; no App Store work |
+| E10 | Grimoire extras | A moon and sabbat calendar: months with each day's moon phase and the eight sabbats of the Wheel of the Year (northern or southern hemisphere), the pages made on each day, and a tap to open them or start the day's page from a template. Correspondence tables: herbs, crystals, planets, colours and your own tables as linked data with their columns (element, planet, uses), entries linked to pages, index pages that draw from them, and template choice fields that take their choices from a table. A sacred-geometry set on the Pen and Grid: regular polygons and star polygons, circle constructions (vesica piscis, seed and flower of life), planetary magic squares with a sigil traced from a word, and a letter wheel for sigils. | Owner decision: open ideas join 1.0 |
+| E11 | Work and reading extras | Action items: every checkbox on meeting pages gathered into one actions page across notebooks, ticked off there or on the page. A weekly review index: the week's pages, open actions and moon phases. Reading: a book's highlights and quotes exported as one notes page or as Markdown, and reading progress (how far, last read) on the book card and the Continue cards. | Owner decision: open ideas join 1.0 |
+| E12 | System | Widgets for today's moon and for continuing the last page; Shortcuts actions (new page from a template, open a notebook, today's moon); running the iPad app on an Apple silicon Mac through TestFlight, with pointer, keyboard and window sizes checked. Widgets need an extension target, so they live in the Xcode project, not the Swift Playgrounds package. | Owner decision: open ideas join 1.0 |
+| E13 | Speed | Budgets from your benchmark runs; fixes for page turn, opening, memory and dense pages | Needs the benchmark rerun on a current build; after E10 to E12 so it measures the finished feature set |
+| E14 | Reliability and accessibility | Low storage, storage clean-up, moving notebooks from Swift Playgrounds; VoiceOver, large text, Split View and portrait across templates, reader, index pages, calendar, tables and widgets | Was E11; covers the new epics too |
+| E15 | Release candidate | Full acceptance run on one TestFlight build, data safety checks, release notes; onboarding refresh if wanted | Was E12; no App Store work |
 
 ## Phase 2 · After 1.0 (owner decision: out of 1.0)
 
@@ -27,14 +30,9 @@ polish matters.
 
 ## Ideas to decide on
 
-- Grimoire extras: a moon and sabbat calendar view that opens the day's pages; correspondence
-  tables as linked data (herbs, crystals, planets) that index pages can draw from; a sigil and
-  sacred-geometry tool set on top of E9.
-- Work extras: action items gathered across meeting pages; a weekly review index.
-- Reading extras: export a book's highlights and quotes as one page or Markdown; reading
-  progress on the book card.
-- System: widgets (today's moon, continue page), Shortcuts actions (new page from template),
-  Apple Pencil Pro squeeze and barrel roll for tool switching, running on a Mac.
+All open ideas were planned into E10 to E12 on 15 December 2026. Apple Pencil Pro squeeze and
+barrel roll for tool switching were already built in E7 (squeeze menus per context, the
+squeeze-and-roll dial). New ideas go here until they are planned.
 
 ## Pencil as a shortcut tool (E7, built)
 
@@ -75,3 +73,6 @@ the air), Find My, and custom haptic patterns.
 3. Pencil shortcuts join E7; the other ideas wait.
 4. Using other hardware as controls (AirPods, Watch, iPhone, voice, controllers, camera) is set
    aside for now.
+5. Every open idea joins 1.0 as E10 Grimoire extras, E11 Work and reading extras and E12 System,
+   before Speed (E13), Reliability and accessibility (E14) and the release candidate (E15), so the
+   last three measure and check the finished feature set (15 December 2026).

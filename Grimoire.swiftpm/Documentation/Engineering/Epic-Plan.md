@@ -42,6 +42,19 @@ Status: E8 finished on 15 December 2026, numbered as in Development-Roadmap.md (
 
 Status: E9 finished on 15 December 2026, numbered as in Development-Roadmap.md (Pen tool with editable Bézier points and handles, smooth and corner points, closing and splitting; any stroke edited as a curve, freehand simplified to a few points; square, triangle and polar grids with snapping and ring arcs).
 
+## Order from E10 (numbered as in Development-Roadmap.md)
+
+| # | Epic | What it delivers |
+|---|---|---|
+| E10 | Grimoire extras | Moon and sabbat calendar; correspondence tables as linked data; sacred-geometry set on the Pen and Grid |
+| E11 | Work and reading extras | Actions gathered across meeting pages; weekly review index; highlights and quotes exported; reading progress |
+| E12 | System | Widgets (today's moon, continue page); Shortcuts actions; the iPad app on an Apple silicon Mac |
+| E13 | Speed | Budgets from your benchmark runs and fixes for what is slowest (GRI-1101, GRI-1102) |
+| E14 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
+| E15 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
+
+The table above under Order keeps its original numbering for the epics already done.
+
 Why this order: E1 is what people reach for every day and is missing today. E2 builds on the
 notes and paper work just finished. E3 changes how pages are laid out, so it comes before
 performance tuning in E8, which needs the layouts settled and your benchmark numbers. E9 and E10
