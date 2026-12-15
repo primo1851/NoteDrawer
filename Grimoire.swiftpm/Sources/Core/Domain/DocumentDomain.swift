@@ -124,6 +124,8 @@ enum DomainCommand {
     case setRibbon(UUID?), setPaperFinish(String?)
     /// One paper image for every page of the notebook; nil removes custom paper from all pages.
     case setNotebookPaper(Data?)
+    /// Links the notebook to a reflowed book it is read beside (E8); nil unlinks it.
+    case setBook(UUID?)
     func apply(to document: inout DomainDocument) throws {
         switch self {
         case let .restoreDocument(snapshot):
@@ -152,6 +154,7 @@ enum DomainCommand {
         case let .setNotebookPaper(image):
             guard (image?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
             for index in document.pages.indices { document.pages[index].paperBackground = image }
+        case let .setBook(id): document.bookID = id
         case let .selectPage(id): document.selectedPageID = id
         case let .renamePage(id, name):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].name = name

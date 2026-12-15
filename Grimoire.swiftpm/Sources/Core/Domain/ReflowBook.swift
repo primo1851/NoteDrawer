@@ -764,3 +764,22 @@ enum BookSearch {
         return hits
     }
 }
+
+/// A PDF notebook read as a reflowed book (E8). Its PDF pages, in order, are the book's
+/// source pages: written pages added between them are left out.
+enum NotebookBook {
+    static func pdfPages(_ document: DomainDocument) -> [UUID] {
+        document.pages.filter { $0.pdfBackground != nil }.map(\.id)
+    }
+
+    /// The book's source page (from 1) for a notebook page, when it is a PDF page.
+    static func sourcePage(of pageID: UUID, in document: DomainDocument) -> Int? {
+        pdfPages(document).firstIndex(of: pageID).map { $0 + 1 }
+    }
+
+    /// The notebook page showing a source page of the book.
+    static func page(forSourcePage number: Int, in document: DomainDocument) -> UUID? {
+        let pages = pdfPages(document)
+        return pages.indices.contains(number - 1) ? pages[number - 1] : nil
+    }
+}

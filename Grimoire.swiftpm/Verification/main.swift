@@ -3688,3 +3688,23 @@ func bookBackupTest() throws {
     print("PASS: portable backups carry books, their reading state and imported fonts")
 }
 try bookBackupTest()
+
+func notebookBookTest() throws {
+    var document = DomainDocument()
+    var first = DomainPage(); first.pdfBackground = Data("%PDF-a".utf8)
+    let notes = DomainPage()
+    var second = DomainPage(); second.pdfBackground = Data("%PDF-b".utf8)
+    document.pages = [first, notes, second]
+    precondition(NotebookBook.pdfPages(document) == [first.id, second.id])
+    precondition(NotebookBook.sourcePage(of: second.id, in: document) == 2)
+    precondition(NotebookBook.sourcePage(of: notes.id, in: document) == nil)
+    precondition(NotebookBook.page(forSourcePage: 1, in: document) == first.id)
+    precondition(NotebookBook.page(forSourcePage: 3, in: document) == nil)
+    let book = UUID()
+    try DomainCommand.setBook(book).apply(to: &document)
+    precondition(document.bookID == book)
+    try DomainCommand.setBook(nil).apply(to: &document)
+    precondition(document.bookID == nil)
+    print("PASS: a PDF notebook maps its PDF pages to the pages of its reflowed book")
+}
+try notebookBookTest()

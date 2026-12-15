@@ -58,6 +58,12 @@ extension DomainWorkspace {
         if model.document.bookID != nil {
             list.append(PaletteCommand("book.read", readingBookID == nil ? "Read the book" : "Close the book", section: "Book", symbol: "book", keywords: ["read", "epub", "pdf", "reader"]) { toggleBook() })
         }
+        if canReflowNotebook {
+            list.append(PaletteCommand("book.reflow", "Read this PDF reflowed", section: "Book", symbol: "text.book.closed", keywords: ["reflow", "pdf", "book", "font", "reader"]) { reflowNotebook() })
+        }
+        if model.document.bookID != nil, page.pdfBackground != nil {
+            list.append(PaletteCommand("book.this-page", "Open this page in the book", section: "Book", symbol: "book.pages", keywords: ["reflow", "page", "reader"]) { openPageInBook() })
+        }
         if let link = currentLayer?.bookLink {
             list.append(PaletteCommand("book.open-quote", "Open quote in the book", section: "Book", symbol: "text.quote", keywords: ["quote", "source", "passage"]) {
                 bookJump = link

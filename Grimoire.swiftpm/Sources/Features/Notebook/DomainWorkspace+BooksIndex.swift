@@ -3,6 +3,7 @@ import PhotosUI
 import UIKit
 import CryptoKit
 import UniformTypeIdentifiers
+import PDFKit
 
 // Index pages, books, template updates and new pages, split from DomainWorkspace.swift.
 extension DomainWorkspace {
@@ -57,6 +58,55 @@ extension DomainWorkspace {
                 statusAlert = true
             }
         }
+    }
+
+    /// Whether this notebook holds PDF pages that could be read as a reflowed book.
+    var canReflowNotebook: Bool {
+        model.document.bookID == nil && model.document.pages.contains { $0.pdfBackground != nil }
+    }
+
+    /// Turns this PDF notebook's pages into a reflowed book read beside it (E8). The notebook
+    /// keeps its pages and writing; the book is linked to it like any imported book.
+    func reflowNotebook() {
+        let sources = model.document.pages.compactMap(\.pdfBackground)
+        guard !sources.isEmpty, model.document.bookID == nil else { return }
+        let title = model.document.title
+        showToast("Converting “\(title)”…", symbol: "book")
+        let books = BookLibrary(notebooks: model.root)
+        let notebookID = model.document.id
+        Task {
+            do {
+                let made: (book: ReflowBook, original: Data) = try await Task.detached(priority: .userInitiated) {
+                    let merged = PDFDocument()
+                    for data in sources {
+                        guard let one = PDFDocument(data: data) else { continue }
+                        for index in 0..<one.pageCount { if let page = one.page(at: index) { merged.insert(page, at: merged.pageCount) } }
+                    }
+                    guard merged.pageCount > 0, let bytes = merged.dataRepresentation() else { throw BookImport.Failure.invalid }
+                    return (try BookImport.pdf(bytes, title: title), bytes)
+                }.value
+                try books.save(made.book, images: [:], original: made.original)
+                guard model.document.id == notebookID else { return }
+                model.execute([.setBook(made.book.id)])
+                readingBookID = made.book.id
+                if let p = NotebookBook.sourcePage(of: page.id, in: model.document),
+                   let position = made.book.position(forSourcePage: p) {
+                    bookJump = BookLink(bookID: made.book.id, start: position, end: position)
+                }
+                showToast("“\(title)” can now be read reflowed", symbol: "book")
+            } catch {
+                model.status = "This notebook could not be turned into a book. Scanned pages without text cannot be reflowed yet. \(error.localizedDescription)"
+                statusAlert = true
+            }
+        }
+    }
+
+    /// Opens the book at the page of the PDF shown in the notebook.
+    func openPageInBook() {
+        guard let bookID = model.document.bookID, let number = NotebookBook.sourcePage(of: page.id, in: model.document),
+              let book = BookLibrary(notebooks: model.root).load(bookID), let position = book.position(forSourcePage: number) else { return }
+        bookJump = BookLink(bookID: bookID, start: position, end: position)
+        readingBookID = bookID
     }
 
     func openReadingNotebook(for book: ReflowBook) {

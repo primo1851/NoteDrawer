@@ -652,6 +652,8 @@ extension DomainWorkspace {
                 tool("sidebar.right", "Page card", active: pageCardOpen) { pageCardOpen.toggle() }
                 if model.document.bookID != nil {
                     tool("book", readingBookID == nil ? "Read" : "Close book", active: readingBookID != nil) { toggleBook() }
+                } else if canReflowNotebook {
+                    tool("text.book.closed", "Read reflowed") { reflowNotebook() }
                 }
                 if showsPageArrows {
                     tool("chevron.left", "Previous page") { navigate(-1) }.disabled(pageIndex == 0)
