@@ -2711,9 +2711,10 @@ struct DomainWorkspace: View {
                 }
             }
             .grimoireSheetSurface()
+            .tint(ReleaseAppearance.accent)
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { settingsOpen = false } }
+            .toolbar { Button("Done") { settingsOpen = false }.fontWeight(.semibold) }
         }
     }
 
@@ -2722,7 +2723,13 @@ struct DomainWorkspace: View {
             VStack(spacing: 6) {
                 ForEach(SettingsCategory.allCases) { category in
                     Button { settingsCategory = category } label: {
-                        Label(category.rawValue, systemImage: category.symbol)
+                        Label {
+                            Text(category.rawValue)
+                        } icon: {
+                            Image(systemName: category.symbol)
+                                .foregroundStyle(settingsCategory == category ? ReleaseAppearance.accent : Color.secondary)
+                                .frame(width: 24)
+                        }
                             .font(.subheadline.weight(settingsCategory == category ? .semibold : .regular))
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .padding(.horizontal, 10)
@@ -2908,27 +2915,55 @@ struct DomainWorkspace: View {
     }
 
     private var drawingSettings: some View {
-        Section("Drawing") {
-            Toggle("Predictive preview", isOn: $predictivePreview)
-            Toggle("Responsive stroke tracking", isOn: $limitStrokeLag)
-            Toggle("Two/three finger undo and redo", isOn: $touchUndo)
-            Toggle("Pencil cursor (hover and contact)", isOn: $hoverOutline)
-            Button("Center drawing sidebar") { sidebarPosition = 0.5 }
-            Button("Create drawing test notebook") {
-                if model.makeValidationNotebook(brush: activeBrush) { settingsOpen = false }
-                else { statusAlert = true }
+        Group {
+            Section {
+                Picker("Pressure", selection: $globalPressure) {
+                    Text("Very light").tag(0.65)
+                    Text("Light").tag(0.8)
+                    Text("Neutral").tag(1.0)
+                    Text("Firm").tag(1.3)
+                    Text("Very firm").tag(1.6)
+                }
+                Picker("Squeeze", selection: $squeezeAction) {
+                    ForEach(["Colors", "Brushes", "Eraser", "Undo", "Quick actions"], id: \.self) { Text($0) }
+                }
+                Toggle("Pencil cursor (hover and contact)", isOn: $hoverOutline)
+            } header: {
+                Text("Apple Pencil")
+            } footer: {
+                Text("Pressure sets how hard you press for a full-width line. The cursor shows the brush size under the tip.")
             }
-            Toggle("Wide-gamut high precision preview", isOn: $wideGamut)
-            Toggle("Experimental live masks and clipping", isOn: $liveMasks)
-            Picker("Pencil pressure", selection: $globalPressure) {
-                Text("Very light").tag(0.65)
-                Text("Light").tag(0.8)
-                Text("Neutral").tag(1.0)
-                Text("Firm").tag(1.3)
-                Text("Very firm").tag(1.6)
+            Section {
+                Toggle("Predictive preview", isOn: $predictivePreview)
+                Toggle("Responsive stroke tracking", isOn: $limitStrokeLag)
+            } header: {
+                Text("Stroke")
+            } footer: {
+                Text("Predictive preview draws slightly ahead of the tip to hide latency; the stroke settles to the real path when you lift.")
             }
-            Picker("Pencil squeeze", selection: $squeezeAction) {
-                ForEach(["Colors", "Brushes", "Eraser", "Undo", "Quick actions"], id: \.self) { Text($0) }
+            Section {
+                Toggle("Two- and three-finger tap to undo and redo", isOn: $touchUndo)
+                Button("Center the drawing sidebar") { sidebarPosition = 0.5 }
+            } header: {
+                Text("Touch")
+            }
+            Section {
+                Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)
+                Toggle("Live masks and clipping", isOn: $liveMasks)
+            } header: {
+                Text("Display")
+            } footer: {
+                Text("Live masks and clipping is experimental and uses more power while drawing.")
+            }
+            Section {
+                Button("Create drawing test notebook", systemImage: "testtube.2") {
+                    if model.makeValidationNotebook(brush: activeBrush) { settingsOpen = false }
+                    else { statusAlert = true }
+                }
+            } header: {
+                Text("Testing")
+            } footer: {
+                Text("Adds a notebook of fixed strokes and layers for checking ink and export on this iPad.")
             }
         }
     }
@@ -3025,7 +3060,9 @@ struct DomainWorkspace: View {
                     }.grimoireTip("Close pages")
                 }
             }
-        }.task { refreshPaperPresets() }
+        }
+        .tint(ReleaseAppearance.accent)
+        .task { refreshPaperPresets() }
     }
 
     private var pageBrowserControls: some View {
@@ -3048,15 +3085,16 @@ struct DomainWorkspace: View {
     }
 
     private var addPageButton: some View {
-        Button("Add page", systemImage: "plus") { newPage() }.frame(minHeight: 44)
+        Button("Add page", systemImage: "plus") { newPage() }
+            .buttonStyle(.borderedProminent).frame(minHeight: 44)
     }
 
     private var addPageTemplateMenu: some View {
-        Button("Templates", systemImage: "doc.on.doc") {
+        Button("From template", systemImage: "doc.on.doc") {
             refreshPaperPresets()
             closePanels()
             choosingPaper = true
-        }.frame(minHeight: 44)
+        }.buttonStyle(.bordered).frame(minHeight: 44)
     }
 
     private var pageBrowserGrid: some View {
@@ -3070,42 +3108,80 @@ struct DomainWorkspace: View {
     private func pageBrowserCard(_ entry: DomainPage) -> some View {
         let index = model.document.pages.firstIndex { $0.id == entry.id } ?? 0
         let selected = entry.id == page.id
-        return VStack(spacing: 2) {
+        let count = model.document.pages.count
+        return VStack(spacing: 4) {
             Button {
                 selectPage(entry.id)
                 closePanels()
             } label: {
-                VStack(spacing: 4) {
-                    PagePreview23(page: entry, maxWidth: 108, maxDimension: 220).accessibilityHidden(true)
-                    Text("\(index + 1) · \(entry.name)").font(.caption).lineLimit(2)
-                }.frame(maxWidth: .infinity, minHeight: 44)
-            }.buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            HStack(spacing: 0) {
-                Button {
-                    var updated = entry
-                    updated.bookmarked = !entry.hasBookmark
-                    model.execute([.replacePage(updated)])
-                } label: {
-                    Image(systemName: entry.hasBookmark ? "bookmark.fill" : "bookmark")
-                        .frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .grimoireTip(entry.hasBookmark ? "Remove bookmark" : "Bookmark page")
-                Spacer(minLength: 0)
-                Button {
-                    selectPage(entry.id)
-                    closePanels()
-                    editingPageSettings = true
-                } label: {
-                    Image(systemName: "ellipsis").frame(width: 44, height: 44)
-                }
-                .buttonStyle(.plain)
-                .grimoireTip("Page options")
+                PagePreview23(page: entry, maxWidth: 108, maxDimension: 220)
+                    .overlay(alignment: .bottomLeading) {
+                        // The page number sits on the page, as in a printed book's margin.
+                        Text("\(index + 1)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(selected ? Color.white : Color.primary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(selected ? ReleaseAppearance.accent : ReleaseAppearance.panel.opacity(0.92), in: Capsule())
+                            .padding(5)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if entry.hasBookmark {
+                            Image(systemName: "bookmark.fill")
+                                .font(.caption)
+                                .foregroundStyle(ReleaseAppearance.accent)
+                                .padding(.trailing, 6)
+                                .offset(y: -1)
+                        }
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 3)
+                            .strokeBorder(selected ? ReleaseAppearance.accent : ReleaseAppearance.border,
+                                          lineWidth: selected ? 2 : 1)
+                    }
+                    .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
             }
-        }.padding(6)
-            .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                        in: RoundedRectangle(cornerRadius: 10))
+            .buttonStyle(.plain)
+            .accessibilityLabel("Page \(index + 1), \(entry.name)")
+            .accessibilityValue(entry.hasBookmark ? "Bookmarked" : "")
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            HStack(spacing: 0) {
+                Text(entry.name).font(.caption).lineLimit(1)
+                    .foregroundStyle(selected ? ReleaseAppearance.accent : Color.primary)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 2)
+                Menu {
+                    Button(entry.hasBookmark ? "Remove bookmark" : "Bookmark page",
+                           systemImage: entry.hasBookmark ? "bookmark.slash" : "bookmark") {
+                        var updated = entry
+                        updated.bookmarked = !entry.hasBookmark
+                        model.execute([.replacePage(updated)])
+                    }
+                    Divider()
+                    Button("Move earlier", systemImage: "arrow.left") { model.execute([.movePage(entry.id, -1)]) }
+                        .disabled(index == 0)
+                    Button("Move later", systemImage: "arrow.right") { model.execute([.movePage(entry.id, 1)]) }
+                        .disabled(index + 1 >= count)
+                    Button("Duplicate", systemImage: "plus.square.on.square") {
+                        let copy = entry.duplicated()
+                        model.execute([.insertPage(copy, after: entry.id)])
+                    }
+                    Divider()
+                    Button("Page settings", systemImage: "slider.horizontal.3") {
+                        selectPage(entry.id)
+                        closePanels()
+                        editingPageSettings = true
+                    }
+                } label: {
+                    Image(systemName: "ellipsis").frame(width: 36, height: 36).contentShape(Rectangle())
+                }
+                .grimoireTip("Page options", detail: entry.name)
+            }
+        }
+        .padding(6)
+        .background(selected ? ReleaseAppearance.selection : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 10))
     }
 
     private var pageSettingsPanel: some View {

@@ -33,10 +33,28 @@ import UIKit
     @State private var nameDraft = ""
     var favorites:Set<String>{Set(favoriteStorage.split(separator:",").map(String.init))}
     var folderNames:[String]{InterfaceLibrary.folderTree(Array(folders.values))}
+    /// Whether a notebook belongs under a sidebar filter, ignoring the search text.
+    func includes(_ entry: GalleryEntry, in name: String) -> Bool {
+        let folder = folders[entry.id.uuidString] ?? ""
+        switch name {
+        case "All notebooks": return true
+        case "Favorites": return favorites.contains(entry.id.uuidString)
+        case "Open notebooks": return model.tabs.ids.contains(entry.id)
+        case "Unfiled": return folder.isEmpty
+        case "Recent": return recentIDs.contains(entry.id.uuidString)
+        default:
+            if name.hasPrefix("Tag: ") { return entry.tags.contains(String(name.dropFirst(5))) }
+            if name.hasPrefix("Folder: ") { return InterfaceLibrary.contains(folder: String(name.dropFirst(8)), path: folder) }
+            return false
+        }
+    }
+    private func filterCount(_ name: String) -> Int {
+        name == "Recently Deleted" ? deletedTitles.count : entries.filter { includes($0, in: name) }.count
+    }
     var filtered:[GalleryEntry]{
         let matches=entries.filter{entry in
             let folder=folders[entry.id.uuidString] ?? ""
-            let included=filter=="All notebooks" || (filter=="Favorites" && favorites.contains(entry.id.uuidString)) || (filter=="Open notebooks" && model.tabs.ids.contains(entry.id)) || (filter=="Unfiled" && folder.isEmpty) || (filter=="Recent" && recentIDs.contains(entry.id.uuidString)) || (filter.hasPrefix("Tag: ") && entry.tags.contains(String(filter.dropFirst(5)))) || (filter.hasPrefix("Folder: ") && InterfaceLibrary.contains(folder:String(filter.dropFirst(8)),path:folder))
+            let included=includes(entry, in: filter)
             return included && (query.isEmpty || entry.title.localizedCaseInsensitiveContains(query) || folder.localizedCaseInsensitiveContains(query) || entry.tags.contains(where:{$0.localizedCaseInsensitiveContains(query)}))
         }
         return matches.sorted{a,b in if sort=="Recent" {let x=recentIDs.firstIndex(of:a.id.uuidString) ?? Int.max;let y=recentIDs.firstIndex(of:b.id.uuidString) ?? Int.max;if x != y{return x<y}};if sort=="Pages" && a.count != b.count{return a.count>b.count};return a.title.localizedStandardCompare(b.title) == .orderedAscending}
@@ -261,16 +279,48 @@ import UIKit
     }
 
     @ViewBuilder var filterChoices:some View {ForEach(["All notebooks","Favorites","Recent","Open notebooks","Unfiled","Recently Deleted"]+folderNames.map{"Folder: "+$0}+tags.map{"Tag: "+$0},id:\.self){Text($0.replacingOccurrences(of:"Folder: ",with:"")).tag($0)}}
-    var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:8){
-        Text("LIBRARY").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+    var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
+        sidebarHeading("Library")
         filterRow("All notebooks","books.vertical");filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
-        Divider();Text("FOLDERS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+        sidebarHeading("Folders").padding(.top, 10)
+        if folderNames.isEmpty {
+            Text("Use Move to folder in a notebook's ⋯ menu to start one.")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(.horizontal, 10).padding(.vertical, 4)
+        }
         ForEach(folderNames.filter{path in !collapsedFolders.contains(where:{path.hasPrefix($0+"/")})},id:\.self){path in
             HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:8))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
         }
-        if !tags.isEmpty {Divider();Text("TAGS").font(.caption2.weight(.semibold)).foregroundStyle(.secondary);ForEach(tags,id:\.self){filterRow("Tag: "+$0,"tag")}}
+        if !tags.isEmpty {sidebarHeading("Tags").padding(.top, 10);ForEach(tags,id:\.self){filterRow("Tag: "+$0,"tag")}}
     }.padding(12)}.background(ReleaseAppearance.chrome)}
-    func filterRow(_ name:String,_ icon:String)->some View{Button{filter=name}label:{Label(name.replacingOccurrences(of:"Folder: ",with:""),systemImage:icon).font(.subheadline).frame(maxWidth:.infinity,alignment:.leading).padding(10).background(filter==name ? ReleaseAppearance.selection:Color.clear,in:RoundedRectangle(cornerRadius:8))}.buttonStyle(.plain).accessibilityAddTraits(filter == name ? .isSelected : [])}
+    private func sidebarHeading(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            .padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
+    }
+    func filterRow(_ name:String,_ icon:String)->some View{
+        let selected = filter == name
+        let count = filterCount(name)
+        return Button{filter=name}label:{
+            HStack(spacing: 8) {
+                Image(systemName: icon).frame(width: 22)
+                    .foregroundStyle(selected ? ReleaseAppearance.accent : Color.secondary)
+                Text(name.replacingOccurrences(of:"Tag: ",with:"")).lineLimit(1)
+                Spacer(minLength: 4)
+                if count > 0 {
+                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .font(.subheadline.weight(selected ? .semibold : .regular))
+            .padding(.horizontal, 10).frame(minHeight: 40)
+            .background(selected ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name.replacingOccurrences(of:"Tag: ",with:"Tag "))
+        .accessibilityValue(count == 1 ? "1 notebook" : "\(count) notebooks")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
     private func card(_ entry: GalleryEntry) -> some View {
         Group {
             if grid {
