@@ -78,16 +78,33 @@ struct DomainPackage {
         let previousPages=Dictionary(uniqueKeysWithValues:(previous?.pages ?? []).map{($0.id,$0)})
         let references=Dictionary(uniqueKeysWithValues:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
         var refs:[PageReference]=[]
+        var fresh=Set<UUID>()
         for (i,page) in stored.pages.enumerated() {
             if previousPages[page.id] == document.pages[i],let ref=references[page.id] {refs.append(ref);continue}
-            let file=UUID();try JSONEncoder().encode(page).write(to:pageURL(file),options:.atomic);refs.append(PageReference(id:page.id,file:file))
+            let file=UUID();try JSONEncoder().encode(page).write(to:pageURL(file),options:.atomic);refs.append(PageReference(id:page.id,file:file));fresh.insert(file)
         }
         var metadata=stored;metadata.pages=[]
         let data = try JSONEncoder().encode(IncrementalRevision(metadata: metadata, pageReferences: refs,
                                                                parentRevision: previous?.revision))
         let destination = revisions.appendingPathComponent("\(document.revision).json")
         try data.write(to: destination, options: .atomic)
-        guard try readRevision(document.revision) == document else { throw DomainError.invalid }
+        // Read back what this save wrote: the revision index and every new page file. Pages
+        // reused from the previous revision were checked when they were written, so only
+        // their files' presence is confirmed; a large notebook no longer re-reads every page.
+        let written = try JSONDecoder().decode(IncrementalRevision.self, from: Data(contentsOf: destination))
+        guard written.metadata == metadata, written.parentRevision == previous?.revision,
+              written.pageReferences.map(\.id) == refs.map(\.id),
+              written.pageReferences.map(\.file) == refs.map(\.file) else { throw DomainError.invalid }
+        for (i, ref) in refs.enumerated() {
+            if fresh.contains(ref.file) {
+                let page = try JSONDecoder().decode(DomainPage.self, from: Data(contentsOf: pageURL(ref.file)))
+                guard page == stored.pages[i] else { throw DomainError.invalid }
+            } else {
+                guard fm.fileExists(atPath: pageURL(ref.file).path) else { throw DomainError.invalid }
+            }
+        }
+        if let id = stored.coverAssetID { guard fm.fileExists(atPath: cover(id).path) else { throw DomainError.invalid } }
+        for page in stored.pages { if let id = page.pdfAssetID { guard fm.fileExists(atPath: asset(id).path) else { throw DomainError.invalid } } }
         try JSONEncoder().encode(Pointer(id: document.id, revision: document.revision)).write(to: manifest, options: .atomic)
         if let stamp = PackageCache.stamp(manifest: manifest, revision: document.revision) {
             PackageCache.shared.store(document, root: root, stamp: stamp)

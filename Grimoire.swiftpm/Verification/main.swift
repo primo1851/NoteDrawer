@@ -749,6 +749,56 @@ do {
     print("PASS: adaptive screen preview preserves full-resolution export and restores detail at high zoom")
 }
 do {
+    // Fewer join discs, same coverage: every point of every sample disc stays filled.
+    func covered(_ x: Double, _ y: Double, _ points: [VectorInkSample], discs: [Int]) -> Bool {
+        let tolerance = VectorInkStroke.joinTolerance * 2
+        for i in discs where hypot(x - points[i].x, y - points[i].y) <= points[i].radius + tolerance { return true }
+        var inside = false
+        VectorInkStroke.quads(points) { quad in
+            guard !inside else { return }
+            var sign = 0.0, ok = true
+            for k in 0..<4 {
+                let a = quad[k], b = quad[(k + 1) % 4]
+                let ex = b.x - a.x, ey = b.y - a.y, length = max(1e-9, hypot(ex, ey))
+                let cross = (ex * (y - a.y) - ey * (x - a.x)) / length
+                if sign == 0 && abs(cross) > tolerance { sign = cross > 0 ? 1 : -1 }
+                if sign != 0 && cross * sign < -tolerance { ok = false; break }
+            }
+            if ok { inside = true }
+        }
+        return inside
+    }
+    func check(_ points: [VectorInkSample]) -> Int {
+        let discs = VectorInkStroke.joinDiscs(points)
+        precondition(discs.first == 0 && discs.last == points.count - 1 && discs == discs.sorted())
+        for sample in points {
+            for k in 0..<16 {
+                let angle = Double(k) * Double.pi / 8, r = sample.radius * 0.999
+                precondition(covered(sample.x + cos(angle) * r, sample.y + sin(angle) * r, points, discs: discs))
+            }
+        }
+        return discs.count
+    }
+    let wave = (0..<380).map { i -> VectorInkSample in
+        let t = Double(i) / 379
+        return VectorInkSample(x: 48 + t * 500, y: 200 + sin(t * 4 * Double.pi) * 8, radius: 0.35 + (0.2 + 0.8 * t) * 3.5)
+    }
+    let waveDiscs = check(wave)
+    precondition(waveDiscs < 60)
+    let line = (0..<50).map { VectorInkSample(x: Double($0) * 2, y: 10, radius: 2) }
+    precondition(VectorInkStroke.joinDiscs(line) == [0, 49])
+    _ = check(line)
+    let zigzag = (0..<40).map { VectorInkSample(x: Double($0) * 6, y: $0 % 2 == 0 ? 0 : 6, radius: 1.5) }
+    precondition(check(zigzag) == 40)
+    let pause = [VectorInkSample(x: 0, y: 0, radius: 1), VectorInkSample(x: 5, y: 0, radius: 1), VectorInkSample(x: 5, y: 0, radius: 2), VectorInkSample(x: 10, y: 0, radius: 1)]
+    precondition(VectorInkStroke.joinDiscs(pause) == [0, 1, 2, 3])
+    _ = check(pause)
+    let swell = [VectorInkSample(x: 0, y: 0, radius: 1), VectorInkSample(x: 1, y: 0, radius: 4), VectorInkSample(x: 2, y: 0, radius: 1)]
+    precondition(VectorInkStroke.joinDiscs(swell) == [0, 1, 2])
+    precondition(VectorInkStroke.joinDiscs([VectorInkSample(x: 1, y: 1, radius: 1)]) == [0])
+    print("PASS: stroke outlines keep only needed join discs (\(waveDiscs) of 380 on a dense stroke) with full coverage")
+}
+do {
     // Ribbon bookmark and paper finish are notebook properties with undo.
     var doc = DomainDocument(); doc.pages.append(DomainPage()); doc.pages.append(DomainPage())
     var history = try DomainHistory(document: doc)

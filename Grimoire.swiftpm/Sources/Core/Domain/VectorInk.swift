@@ -23,8 +23,29 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
     var valid:Bool{!samples.isEmpty && samples.count<=200000 && samples.allSatisfy(\.valid) && (handles?.allSatisfy{(0..<max(0,samples.count-1)).contains($0.key) && $0.value.valid} ?? true) && rgba.count==4 && rgba.allSatisfy{$0.isFinite && (0...1).contains($0)}}
     // Each swept segment is an oriented quadrilateral; round sample discs close joins.
     // All subpaths use matching winding so overlap is filled once, not accumulated.
-    func quads(_ visit:([LassoPoint])->Void) {
-        let points=renderedSamples
+    func quads(_ visit:([LassoPoint])->Void) { Self.quads(renderedSamples, visit) }
+    /// Outline depth, in points, that may be left unfilled at a join; well under a pixel at 600 DPI.
+    static let joinTolerance = 0.01
+    /// The samples whose round disc the outline needs: both ends, turns sharp enough to leave a
+    /// visible notch between segments, steep width changes, and ends of skipped segments.
+    /// Dense, gently curving strokes need few discs, which keeps their outline fast to fill.
+    static func joinDiscs(_ p:[VectorInkSample]) -> [Int] {
+        guard p.count > 2 else { return Array(p.indices) }
+        var needed = [0]
+        for i in 1..<(p.count - 1) {
+            let ax = p[i].x - p[i-1].x, ay = p[i].y - p[i-1].y, bx = p[i+1].x - p[i].x, by = p[i+1].y - p[i].y
+            let da = hypot(ax, ay), db = hypot(bx, by)
+            if da <= 0.000001 || db <= 0.000001 { needed.append(i); continue }
+            let cosine = max(-1, min(1, (ax * bx + ay * by) / (da * db)))
+            // Depth of the notch on the outside of the turn: r(1 - cos(θ/2)).
+            let notch = p[i].radius * (1 - sqrt((1 + cosine) / 2))
+            let steep = abs(p[i].radius - p[i-1].radius) > 0.3 * da || abs(p[i+1].radius - p[i].radius) > 0.3 * db
+            if notch > joinTolerance || steep { needed.append(i) }
+        }
+        needed.append(p.count - 1)
+        return needed
+    }
+    static func quads(_ points:[VectorInkSample], _ visit:([LassoPoint])->Void) {
         for (a,b) in zip(points,points.dropFirst()) {
             let dx=b.x-a.x,dy=b.y-a.y,d=hypot(dx,dy);guard d>0.000001 else{continue}
             let nx = -dy/d, ny=dx/d
@@ -131,8 +152,9 @@ enum VectorInkSVG {
                 let clip=l.vectorMask == nil ? "":" clip-path=\"url(#mask-\(l.id.uuidString))\""
                 out += "<g\(clip) opacity=\"\(n(l.opacity))\" transform=\"translate(\(n(cx+t.x)) \(n(cy+t.y))) rotate(\(n(t.rotation))) scale(\(n(t.scale))) translate(\(n(-cx)) \(n(-cy)))\">\n"
             for stroke in a.strokes {
-                var d="";stroke.quads{q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}
-                for s in stroke.renderedSamples {let r=n(s.radius),y=n(s.y),right=n(s.x+s.radius),left=n(s.x-s.radius);d += "M \(right) \(y) A \(r) \(r) 0 1 1 \(left) \(y) A \(r) \(r) 0 1 1 \(right) \(y) Z "}
+                let rendered=stroke.renderedSamples
+                var d="";VectorInkStroke.quads(rendered){q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}
+                for s in VectorInkStroke.joinDiscs(rendered).map({ rendered[$0] }) {let r=n(s.radius),y=n(s.y),right=n(s.x+s.radius),left=n(s.x-s.radius);d += "M \(right) \(y) A \(r) \(r) 0 1 1 \(left) \(y) A \(r) \(r) 0 1 1 \(right) \(y) Z "}
                 let rgb=stroke.rgba.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")
                 out += "<path id=\"stroke-\(stroke.id.uuidString)\" fill=\"rgb(\(rgb))\" fill-opacity=\"\(n(stroke.rgba[3]))\" fill-rule=\"nonzero\" d=\"\(d)\"/>\n";count += 1
             };out += "</g>\n"

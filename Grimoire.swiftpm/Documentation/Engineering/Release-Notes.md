@@ -17,6 +17,10 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Ribbon bookmark: a red ribbon hangs from the top of the page. Tap it to jump to the page it marks; pull it down to mark this page, push it up to take it off; touch and hold for all three. The marked page shows the ribbon in the Pages panel, and the command palette has "Go to the ribbon".
 - Rest your hand on the page: Apple Pencil is the only thing that writes. Large touches (a palm), and fingers while the Pencil is writing or has just lifted, no longer undo, open the color loupe or move the page. One finger moves a zoomed-in page. Settings > Drawing > Touch has switches for the palm guard, one-finger page moves and the ribbon.
 
+- Faster dense pages: pen strokes are outlined with round joins only where a stroke bends or ends, instead of at every sample, so pages with lots of writing draw, turn and export much faster (the benchmark's dense page took about 930 ms to draw at 1024 px on iPad Air M4).
+- Faster saving in long notebooks: a save now checks the files it wrote instead of re-reading the whole notebook, so saving one page no longer slows down as a notebook grows (it took 104 ms in a 200-page notebook).
+- Less memory: notebooks kept in memory are capped at 160 MB together, and the benchmark releases its test notebooks when it finishes (about 240 MB stayed in use before).
+
 **Please check:** with your hand resting on the page, write a few lines and confirm nothing else happens; turn pages by dragging the corner and by flicking. Set a page to 600 DPI, paint on several layers, zoom in close, and export a PNG. Tell us if anything feels slow, if the app closes, or if strokes look soft.
 
 ## 0.2.0 (97) · December 15 update

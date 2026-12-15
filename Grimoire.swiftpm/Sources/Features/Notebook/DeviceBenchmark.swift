@@ -76,6 +76,7 @@ import UIKit
                 try DomainPackage(root: folder).save(document)
                 fresh.append(Date().timeIntervalSince(started) * 1_000)
                 try? fm.removeItem(at: folder)
+                PackageCache.shared.forget(folder)
                 done += 1
             }
             let package = DomainPackage(root: root.appendingPathComponent("working", isDirectory: true))
@@ -110,6 +111,8 @@ import UIKit
                 done += 1
             }
             let bytes = DiagnosticSummary.bytes(under: package.root)
+            // Test notebooks must not stay in memory after their run.
+            PackageCache.shared.forget(package.root)
             lines.append("")
             lines.append("\(size) pages · \(counts.strokes) strokes · \(counts.samples) samples · \(DiagnosticSummary.size(bytes)) on disk · built in \(BenchmarkMeasure.format(build))")
             for measure in [BenchmarkMeasure(name: "Save new notebook", milliseconds: fresh),

@@ -3,9 +3,11 @@ import UIKit
 extension VectorInkStroke {
     var outline:CGPath {
         let p=CGMutablePath()
-        quads { q in p.addLines(between:q.map(\.cg));p.closeSubpath() }
-        // Explicit clockwise circles, matching segment winding in page coordinates.
-        for s in renderedSamples {let center=CGPoint(x:s.x,y:s.y);p.move(to:CGPoint(x:s.x+s.radius,y:s.y));p.addArc(center:center,radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);p.closeSubpath()}
+        let points=renderedSamples
+        Self.quads(points) { q in p.addLines(between:q.map(\.cg));p.closeSubpath() }
+        // Explicit clockwise circles, matching segment winding in page coordinates; only
+        // where a join needs one, so dense strokes stay fast to fill.
+        for s in Self.joinDiscs(points).map({ points[$0] }) {let center=CGPoint(x:s.x,y:s.y);p.move(to:CGPoint(x:s.x+s.radius,y:s.y));p.addArc(center:center,radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);p.closeSubpath()}
         return p
     }
     var ink:CGColor {UIColor(red:CGFloat(rgba[0]),green:CGFloat(rgba[1]),blue:CGFloat(rgba[2]),alpha:CGFloat(rgba[3])).cgColor}
