@@ -4418,7 +4418,8 @@ func workAndReadingTest() throws {
     precondition(BookProgress.label(0.421) == "42% read" && BookProgress.label(0.99) == "Finished")
     var state = BookState(); state.progress = 0.5
     let decoded = try JSONDecoder().decode(BookState.self, from: JSONEncoder().encode(state))
-    let blank = try JSONDecoder().decode(BookState.self, from: Data("{}".utf8))
+    // A state saved before E12 has no progress.
+    let blank = try JSONDecoder().decode(BookState.self, from: Data("{\"annotations\":[]}".utf8))
     precondition(decoded.progress == 0.5 && blank.progress == nil)
     print("PASS: actions gather from every notebook and tick on their page; the weekly review, highlights export and reading progress add up")
 }
