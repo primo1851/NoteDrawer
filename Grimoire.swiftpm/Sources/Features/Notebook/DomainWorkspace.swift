@@ -489,6 +489,8 @@ struct DomainWorkspace: View {
     @State var showingCalendar = false
     @State var showingCorrespondences = false
     @State var showingFigures = false
+    @State var showingActions = false
+    @State var showingReview = false
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") var resumeInk = ""
     @AppStorage("grimoire.resume.tool") var resumeTool = ToolResume.Tool.pen.rawValue

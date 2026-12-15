@@ -536,6 +536,8 @@ struct BookReaderView: View {
     @Binding var jump: BookLink?
     let onQuote: (BookQuote) -> Void
     let onClose: () -> Void
+    /// Adds the highlights as notes pages (E12): the book's title and each page's text.
+    var onNotesPages: ((String, [String]) -> Void)? = nil
 
     @AppStorage("grimoire.book.typography") private var defaultTypographyJSON = ""
     @State private var book: ReflowBook?
@@ -557,6 +559,7 @@ struct BookReaderView: View {
     @State private var searchHits: [BookSearchHit] = []
     @State private var searching = false
     @State private var message = ""
+    @State private var progressIndex: BookProgress?
 
     static let highlightColors = ["#F3E2A6", "#CDE7C4", "#F2C9C9", "#C9DDF2"]
     static let quoteColor = "#DCC8EC"
@@ -732,7 +735,28 @@ struct BookReaderView: View {
             }
             .navigationTitle("Highlights")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showingMarks = false } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { showingMarks = false } }
+                ToolbarItem(placement: .primaryAction) {
+                    if let book, !state.annotations.isEmpty {
+                        let entries = BookNotesExport.entries(book: book, annotations: state.annotations, quoteColor: Self.quoteColor)
+                        Menu {
+                            ShareLink(item: BookNotesExport.markdown(book: book, entries: entries),
+                                      preview: SharePreview(book.title + " highlights")) {
+                                Label("Share as Markdown", systemImage: "square.and.arrow.up")
+                            }
+                            if let onNotesPages {
+                                Button("Add as notes pages", systemImage: "doc.text") {
+                                    showingMarks = false
+                                    onNotesPages(book.title, BookNotesExport.notePages(book: book, entries: entries))
+                                }
+                            }
+                        } label: {
+                            Label("Export", systemImage: "square.and.arrow.up")
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -954,6 +978,10 @@ struct BookReaderView: View {
     }
 
     private func persist() {
+        if let book, let position = state.position {
+            if progressIndex == nil { progressIndex = BookProgress(book) }
+            if let fraction = progressIndex?.fraction(at: position, in: book) { state.progress = fraction }
+        }
         do { try library.saveState(state, for: bookID) } catch { message = "Your place and marks could not be saved." }
     }
 }

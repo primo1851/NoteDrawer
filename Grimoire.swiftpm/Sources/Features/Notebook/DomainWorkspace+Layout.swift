@@ -539,6 +539,13 @@ extension DomainWorkspace {
             MoonCalendarView(document: model.document, templates: templateLibrary.load(),
                              open: { selectPage($0) }, newPage: { template, day in newCalendarPage(template, on: day) })
         }
+        .sheet(isPresented: $showingActions) {
+            ActionItemsView(model: model, open: { address in _ = followPage(address) })
+        }
+        .sheet(isPresented: $showingReview) {
+            WeeklyReviewView(model: model, open: { address in _ = followPage(address) },
+                             addPage: { name, text in addNotesPages([text], name: name, properties: nil) })
+        }
         .sheet(isPresented: $showingFigures) {
             SacredGeometrySheet { options, millimetres in addSacredFigure(options, millimetres: millimetres) }
         }

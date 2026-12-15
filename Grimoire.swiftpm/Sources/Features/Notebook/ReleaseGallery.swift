@@ -440,7 +440,20 @@ import UIKit
                 }
                 Text(entry.count == 1 ? "1 page" : "\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
             }
+            if let progress = entry.progress { readingProgress(progress) }
         }
+    }
+
+    /// How far through the book, as a thin bar and a percentage (E12).
+    private func readingProgress(_ fraction: Double) -> some View {
+        HStack(spacing: 6) {
+            ProgressView(value: min(1, max(0, fraction)))
+                .tint(ReleaseAppearance.accent)
+                .frame(maxWidth: 90)
+            Text(BookProgress.label(fraction)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(BookProgress.label(fraction))
     }
 
     private func notebookActions(_ entry: GalleryEntry) -> some View {
@@ -636,8 +649,12 @@ import UIKit
                     Text(space == .reading ? "Continue reading" : "Continue writing").font(.caption.weight(.semibold))
                         .foregroundStyle(ReleaseAppearance.accent)
                     Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
-                    Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
-                        .font(.caption).foregroundStyle(.secondary)
+                    if let progress = entry.progress {
+                        readingProgress(progress)
+                    } else {
+                        Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 }
                 Spacer(minLength: 12)
                 Image(systemName: "arrow.right.circle.fill").font(.title2)
@@ -651,7 +668,8 @@ import UIKit
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((space == .reading ? "Continue reading " : "Continue writing in ") + entry.title)
+        .accessibilityLabel((space == .reading ? "Continue reading " : "Continue writing in ") + entry.title
+                            + (entry.progress.map { ", " + BookProgress.label($0) } ?? ""))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -763,15 +781,26 @@ import UIKit
         for id in ids { if let space = (open[id] ?? read[id])?.space { stored[id] = space } }
         let adopted = LibrarySpace.adopting(spaceData, from: stored)
         if adopted != spaceData { spaceData = adopted }
+        let books = BookLibrary(notebooks: model.root)
+        let bookIDs = ids.compactMap { (open[$0] ?? read[$0])?.bookID }
+        let progress = await Task.detached(priority: .utility) { () -> [UUID: Double] in
+            var result: [UUID: Double] = [:]
+            for id in bookIDs { if let value = books.state(id).progress { result[id] = value } }
+            return result
+        }.value
+        guard ids == model.books else { return }
         entries = ids.map { id in
             let summary = open[id] ?? read[id]
             return GalleryEntry(id: id, title: summary?.title ?? model.title(id), count: summary?.pageCount ?? 0,
                                 tags: summary?.tags ?? [], hasCustomCover: summary?.hasCustomCover ?? false,
-                                bookID: summary?.bookID)
+                                bookID: summary?.bookID, progress: summary?.bookID.flatMap { progress[$0] })
         }
     }
 }
-struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool;var bookID:UUID? = nil}
+struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let tags:[String];let hasCustomCover:Bool;var bookID:UUID? = nil
+    /// How far through its book the reader is (E12), for a reading notebook.
+    var progress: Double? = nil
+}
 
 @MainActor struct ReleaseNotebookCover:View {
     @ObservedObject var model:WorkspaceModel

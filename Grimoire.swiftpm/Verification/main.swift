@@ -4334,3 +4334,92 @@ func sacredGeometryTest() {
     print("PASS: sacred geometry draws polygons, stars, circles of life, planetary squares and sigils as curves")
 }
 sacredGeometryTest()
+
+func workAndReadingTest() throws {
+    // Checkboxes in both styles, ticked or not; empty boxes and index pages are left out.
+    precondition(ActionItems.parse("  - [ ] Call Sam")! == (false, "Call Sam") && ActionItems.parse("☑ Sent")! == (true, "Sent"))
+    precondition(ActionItems.parse("- not a box") == nil && ActionItems.parse("* [X] done")?.done == true)
+    precondition(ActionItems.toggled("  - [ ] Call Sam") == "  - [x] Call Sam" && ActionItems.toggled("- [X] a") == "- [ ] a")
+    precondition(ActionItems.toggled("☐ Buy candles") == "☑ Buy candles" && ActionItems.toggled("☒ x") == "☐ x" && ActionItems.toggled("plain") == nil)
+    var document = DomainDocument()
+    document.title = "Work"
+    var meeting = DomainPage(); meeting.name = "Standup"
+    var notes = DomainLayer(name: "Actions", kind: .text, payload: Data("## Actions\n- [ ] Call Sam\n- [x] Book room\n- [ ] ".utf8))
+    let notesID = notes.id
+    var group = DomainLayer(name: "Group", kind: .group)
+    group.children = [DomainLayer(name: "Box", kind: .text, payload: Data("☐ Order ink".utf8))]
+    notes.textBox = nil
+    meeting.layers = [notes, group]
+    var index = DomainPage(); index.indexQuery = PageIndexQuery(title: "All"); index.layers = [DomainLayer(name: "I", kind: .text, payload: Data("- [ ] echo".utf8))]
+    document.pages = [meeting, index]
+    let items = ActionItems.items(in: document)
+    precondition(items.map(\.text) == ["Call Sam", "Book room", "Order ink"] && items.map(\.done) == [false, true, false])
+    precondition(items[0].line == 1 && items[0].layerID == notesID && items[0].pageName == "Standup" && items[0].notebookTitle == "Work")
+    precondition(Set(items.map(\.id)).count == 3)
+    // Ticking on the actions list changes that line of the page, and nothing else.
+    guard let ticked = ActionItems.toggling(items[0], in: document) else { preconditionFailure("tick") }
+    let text = ticked.layers[0].payload.flatMap { String(data: $0, encoding: .utf8) }
+    precondition(text == "## Actions\n- [x] Call Sam\n- [x] Book room\n- [ ] ")
+    guard let nested = ActionItems.toggling(items[2], in: document) else { preconditionFailure("nested") }
+    precondition(nested.layers[1].children[0].payload == Data("☑ Order ink".utf8))
+    var stale = document; stale.pages[0] = ticked
+    precondition(ActionItems.toggling(items[0], in: stale) == nil)
+    // The weekly review: the week's pages from every notebook, open actions everywhere, the moons.
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "UTC")!
+    calendar.firstWeekday = 2
+    func utc(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 12) -> Date { calendar.date(from: DateComponents(year: y, month: m, day: d, hour: h))! }
+    document.pages[0].created = utc(2024, 2, 21)
+    var other = DomainDocument(); other.title = "Grimoire"
+    other.pages[0].name = "Full moon ritual"; other.pages[0].created = utc(2024, 2, 24, 21)
+    var older = DomainPage(); older.created = utc(2024, 2, 10); other.pages.append(older)
+    let week = WeeklyReviewBuilder.week(containing: utc(2024, 2, 22), calendar: calendar)
+    precondition(week.start == utc(2024, 2, 19, 0) && week.duration == 7 * 86_400)
+    let review = WeeklyReviewBuilder.review(week: week, documents: [document, other], hemisphere: .northern, calendar: calendar)
+    precondition(review.pages.map(\.name) == ["Standup", "Full moon ritual"] && review.openActions.count == 2 && review.doneActions == 1)
+    precondition(review.days.count == 7 && review.days.contains { $0.principal == .full })
+    let reviewText = WeeklyReviewBuilder.text(review, calendar: calendar)
+    precondition(reviewText.hasPrefix("# Week of 19 February 2024") && reviewText.contains("Sat 24 Feb — Full moon"))
+    precondition(reviewText.contains("- **Full moon ritual** — Grimoire · Sat 24 Feb") && reviewText.contains("- Call Sam — *Standup*"))
+    precondition(!reviewText.contains("[ ]"))
+    // A month boundary: the week of 26 Feb 2024 runs into March.
+    let split = WeeklyReviewBuilder.review(week: WeeklyReviewBuilder.week(containing: utc(2024, 2, 28), calendar: calendar),
+                                           documents: [], hemisphere: .northern, calendar: calendar)
+    precondition(split.days.count == 7 && split.days.last?.day == utc(2024, 3, 3, 0))
+    // A book's highlights in reading order, as Markdown and as notes pages.
+    func paragraph(_ text: String) -> BookBlock { BookBlock(kind: .paragraph, runs: [BookRun(text: text)]) }
+    var book = ReflowBook(title: "Herbal", author: "A. Herbalist", source: .epub, chapters: [
+        BookChapter(title: "Mugwort", blocks: [paragraph("Mugwort is gathered at the full moon."), paragraph("Dreams follow.")]),
+        BookChapter(title: "Rosemary", blocks: [paragraph("Rosemary for remembrance.")]),
+    ])
+    book.chapters[1].blocks[0].sourcePage = 12
+    let at = { (c: Int, b: Int, o: Int) in BookPosition(chapter: c, block: b, offset: o) }
+    let marks = [
+        BookAnnotation(style: .highlight, colorHex: "#DCC8EC", start: at(1, 0, 0), end: at(1, 0, 8), excerpt: "Rosemary", created: Date()),
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 0, 0), end: at(0, 0, 7), excerpt: "Mugwort", created: Date()),
+        BookAnnotation(style: .underline, colorHex: "#F3E2A6", start: at(0, 1, 0), end: at(0, 1, 6), excerpt: "Dreams\nfollow", created: Date()),
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 1, 0), end: at(0, 1, 0), excerpt: "  ", created: Date()),
+    ]
+    let entries = BookNotesExport.entries(book: book, annotations: marks, quoteColor: "#dcc8ec")
+    precondition(entries.map(\.kind) == [.highlight, .underline, .quote] && entries[2].sourcePage == 12 && entries[0].chapterTitle == "Mugwort")
+    let markdown = BookNotesExport.markdown(book: book, entries: entries)
+    precondition(markdown.hasPrefix("# Herbal\n*A. Herbalist*\n\n1 highlight · 1 underline · 1 quote\n\n## Mugwort\n\n> Mugwort\n"))
+    precondition(markdown.contains("> Dreams\n> follow\n> — Underline") && markdown.contains("## Rosemary\n\n> Rosemary\n> — Quote, p. 12"))
+    let pages = BookNotesExport.notePages(book: book, entries: entries, perPage: 2)
+    precondition(pages.count == 2 && pages[0].hasPrefix("# Herbal\n*A. Herbalist · 1 highlight") && pages[1].hasPrefix("# Herbal (continued)"))
+    precondition(pages[0].contains("- “Dreams follow” *underline*") && pages[1].contains("- “Rosemary” *quote, p. 12*"))
+    precondition(BookNotesExport.notePages(book: book, entries: []).count == 1)
+    // Progress is measured in characters through the whole book.
+    let progress = BookProgress(book)
+    let total = 37 + 14 + 25
+    precondition(progress.total == total && progress.fraction(at: at(0, 0, 0), in: book) == 0)
+    precondition(abs(progress.fraction(at: at(1, 0, 0), in: book) - Double(51) / Double(total)) < 1e-9)
+    precondition(progress.fraction(at: at(1, 0, 999), in: book) == 1 && progress.fraction(at: at(5, 0, 0), in: book) == 0)
+    precondition(BookProgress.label(0.421) == "42% read" && BookProgress.label(0.99) == "Finished")
+    var state = BookState(); state.progress = 0.5
+    let decoded = try JSONDecoder().decode(BookState.self, from: JSONEncoder().encode(state))
+    let blank = try JSONDecoder().decode(BookState.self, from: Data("{}".utf8))
+    precondition(decoded.progress == 0.5 && blank.progress == nil)
+    print("PASS: actions gather from every notebook and tick on their page; the weekly review, highlights export and reading progress add up")
+}
+try workAndReadingTest()

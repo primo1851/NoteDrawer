@@ -30,7 +30,10 @@ extension DomainWorkspace {
 
     func bookPane(_ id: UUID) -> some View {
         BookReaderView(library: BookLibrary(notebooks: model.root), fontsRoot: model.root, bookID: id, jump: $bookJump,
-                       onQuote: { addQuote($0) }, onClose: { readingBookID = nil })
+                       onQuote: { addQuote($0) }, onClose: { readingBookID = nil },
+                       onNotesPages: { title, texts in
+                           addNotesPages(texts, name: "Highlights · " + title, properties: ["Book": String(title.prefix(PageProperties.maxValueLength))])
+                       })
             .id(id)
     }
 
@@ -147,6 +150,33 @@ extension DomainWorkspace {
     }
 
     /// Puts a quoted passage on the current page below what is already written, linked to its place in the book.
+    /// Pages of generated notes after the current page (E12), such as a book's highlights or a
+    /// weekly review, in one undo step. Each holds one text box; the first is opened.
+    func addNotesPages(_ texts: [String], name: String, properties: [String: String]?) {
+        var commands: [DomainCommand] = []
+        var after = page.id
+        var first: UUID?
+        for (i, text) in texts.prefix(60).enumerated() {
+            var made = DomainPage().inheritPaper(from: page)
+            made.name = String((i == 0 ? name : name + " (\(i + 1))").prefix(120))
+            made.width = page.width
+            made.height = page.height
+            made.printDPI = page.printDPI
+            var layer = DomainLayer(name: "Notes", kind: .text, payload: Data(text.utf8))
+            layer.textBox = TextBoxStyle.standard(on: made)
+            made.layers = [layer]
+            if let properties, PageProperties.valid(properties) { made.properties = properties }
+            commands.append(.insertPage(made, after: after))
+            after = made.id
+            if first == nil { first = made.id }
+        }
+        guard let first else { return }
+        model.execute(commands)
+        selectPage(first)
+        Haptics.tap()
+        showToast(commands.count == 1 ? "Page added" : "\(commands.count) pages added", symbol: "doc.text", undo: { model.undo() })
+    }
+
     func addQuote(_ quote: BookQuote) {
         guard var updated = model.document.pages.first(where: { $0.id == page.id }) else { return }
         var bottom = 0.0

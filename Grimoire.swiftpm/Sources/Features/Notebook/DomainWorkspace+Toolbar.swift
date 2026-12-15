@@ -422,6 +422,8 @@ extension DomainWorkspace {
                 Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
                 Button("Moon calendar", systemImage: "moon.stars") { closePanels(); showingCalendar = true }
                 Button("Correspondences", systemImage: "tablecells") { closePanels(); showingCorrespondences = true }
+                Button("Actions", systemImage: "checklist") { closePanels(); showingActions = true }
+                Button("Weekly review", systemImage: "calendar.badge.checkmark") { closePanels(); showingReview = true }
                 if supportsMultipleWindows {
                     Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
                 }

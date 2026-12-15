@@ -79,6 +79,8 @@ struct BookState: Codable, Equatable {
     var position: BookPosition? = nil
     /// Reflowed or Original layout, for books from PDF.
     var showsOriginal: Bool? = nil
+    /// How far through the book the reader is, 0 to 1 (E12), for the Library's cards.
+    var progress: Double? = nil
 }
 
 struct ReflowBook: Codable, Equatable, Identifiable {

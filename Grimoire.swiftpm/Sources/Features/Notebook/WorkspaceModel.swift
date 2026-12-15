@@ -292,6 +292,42 @@ import UniformTypeIdentifiers
         } catch { status = "The space could not be saved in the notebook. \(error.localizedDescription)" }
     }
 
+    /// Replaces a page of any notebook (E12): the open one in an undo step, one edited in another
+    /// window there, and the rest in their open tab or on disk, as a new revision.
+    @discardableResult func replacePage(_ page: DomainPage, in id: UUID) -> Bool {
+        if id == document.id { execute([.replacePage(page)]); return true }
+        if let other = ownership.owner(of: id, besides: self) { other.execute([.replacePage(page)]); return true }
+        do {
+            if var cached = sessions[id] {
+                try cached.execute([.replacePage(page)])
+                try package(id).save(cached.document)
+                sessions[id] = cached
+            } else {
+                var stored = try DomainHistory(document: package(id).load())
+                try stored.execute([.replacePage(page)])
+                try package(id).save(stored.document)
+            }
+            return true
+        } catch {
+            status = "The page could not be saved in its notebook. \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    /// Every notebook: those open as they are now, the rest read from disk away from the main thread.
+    func allDocuments() async -> [DomainDocument] {
+        let ids = books
+        var open: [UUID: DomainDocument] = [:]
+        for id in ids { if let doc = openDocument(id) ?? ownership.owner(of: id, besides: self)?.document { open[id] = doc } }
+        let packages = ids.filter { open[$0] == nil }.map { ($0, package($0)) }
+        let read = await Task.detached(priority: .userInitiated) { () -> [UUID: DomainDocument] in
+            var result: [UUID: DomainDocument] = [:]
+            for (id, package) in packages { result[id] = try? package.load() }
+            return result
+        }.value
+        return ids.compactMap { open[$0] ?? read[$0] }
+    }
+
     struct TemplateUpdateResult {
         var notebooks = 0, pages = 0, failed = 0
         /// Safety copies of the notebooks changed on disk, to put them back.
