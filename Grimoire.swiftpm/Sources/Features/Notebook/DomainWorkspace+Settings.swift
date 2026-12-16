@@ -392,11 +392,12 @@ extension DomainWorkspace {
                 Toggle("Page edges", isOn: $showPageEdges)
                 Toggle("Open the cover", isOn: $coverOpening)
                 Toggle("Ink settles as it dries", isOn: $inkDrying)
+                Toggle("Dip pen runs dry", isOn: $dipRunsDry)
                 Toggle("Writing sounds", isOn: $writingSounds)
             } header: {
                 Text("Notebook feel")
             } footer: {
-                Text("Reduce Motion skips the cover, and writing sounds follow the silent switch.")
+                Text("A dip pen fades as its ink runs low; lift it for two seconds to dip again. Reduce Motion skips the cover, and writing sounds follow the silent switch.")
             }
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)

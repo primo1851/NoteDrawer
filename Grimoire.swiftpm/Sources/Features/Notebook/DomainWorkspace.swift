@@ -204,6 +204,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.pages.edges") var showPageEdges = true
     @AppStorage("grimoire.cover.opening") var coverOpening = true
     @AppStorage("grimoire.ink.drying") var inkDrying = true
+    @AppStorage("grimoire.dip.runsDry") var dipRunsDry = true
     @AppStorage("grimoire.sound.writing") var writingSounds = false
     @AppStorage("grimoire.haptics") var hapticsEnabled = true
     @AppStorage("grimoire.responsiveStrokeTracking") var limitStrokeLag=true

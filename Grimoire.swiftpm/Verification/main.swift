@@ -2532,6 +2532,9 @@ func guideGeometryTest() {
         precondition(hidden.segments(width: width, height: height) == segments)
     }
     // Pitch in nib widths: Textura 5+2+2 plus gap 3 = 12 nib widths.
+    precondition(PracticeHand.allCases.map(\.rawValue) == ["Textura", "Rotunda", "Fraktur", "Uncial", "Carolingian minuscule"])
+    var parallelGuides = base; parallelGuides.nibWidth = 3.8 * PenFeel.pointsPerMillimetre
+    precondition(parallelGuides.valid, "a 3.8 mm nib sizes the guides")
     precondition(PracticeHand.textura.applying(to: base).linePitch == 36 && PracticeHand.uncial.applying(to: base).linePitch == 27)
     // Slanted guides lean right and stay inside the margins.
     var slanted = PracticeHand.carolingian.applying(to: base); slanted.slant = 12
@@ -4931,6 +4934,16 @@ func penFeelTest() {
         if i > 20 { lag = max(lag, x - out.x) }
     }
     precondition(lag < 6, "fast writing trailed by \(lag) pt")
-    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines")
+    // A dip pen runs dry as it writes and is full again after a pause.
+    let words = (0..<200).map { i in VectorInkSample(x: Double(i), y: 0, radius: 2, time: Double(i) / 200) }
+    let left = PenFeel.inkLeft(1, after: words)
+    precondition(left < 0.8 && left > 0.5, "\(left)")
+    precondition(PenFeel.inkLeft(0.1, after: words) == 0)
+    precondition(PenFeel.dipOpacity(load: 0) < PenFeel.dipOpacity(load: 1) && PenFeel.dipOpacity(load: 1) == 1)
+    precondition(PenFeel.inkAtStart(left: 0.2, pause: 0.5) == 0.2 && PenFeel.inkAtStart(left: 0.2, pause: 3) == 1)
+    // Pencil: graphite widens a little with pressure and never pools.
+    precondition(PenFeel.radius(.pencil, diameter: 4, pressure: 1, speed: 0) > PenFeel.radius(.pencil, diameter: 4, pressure: 0, speed: 0))
+    precondition(PenFeel.pooling(.pencil, dwell: 2) == 1)
+    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil")
 }
 penFeelTest()

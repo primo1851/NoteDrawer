@@ -197,7 +197,7 @@ struct WritingNibPicker: View {
         .presentationBackground(ReleaseAppearance.panel)
     }
 
-    static let realPens: [(kind: PenKind, width: Double)] = [(.fineliner, 1.4), (.fountain, 2.6), (.dip, 3.6)]
+    static let realPens: [(kind: PenKind, width: Double)] = [(.pencil, 2.2), (.fineliner, 1.4), (.fountain, 2.6), (.dip, 3.6)]
 
     private func chipBackground(_ selected: Bool) -> some View {
         RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)

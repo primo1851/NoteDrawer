@@ -16,6 +16,34 @@ extension VectorInkStroke {
     }
     var ink:CGColor {UIColor(red:CGFloat(rgba[0]),green:CGFloat(rgba[1]),blue:CGFloat(rgba[2]),alpha:CGFloat(rgba[3])).cgColor}
 }
+/// Graphite on the paper's tooth: a fixed speckled tile in the ink's colour. Fixed to the page,
+/// as paper grain is, so strokes that cross share the same tooth.
+enum PencilGrain {
+    private static var tiles:[String:CGColor]=[:]
+    static func color(_ rgba:[Double])->CGColor {
+        let key=rgba.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")
+        if let tile=tiles[key] {return tile}
+        let size=96
+        var bytes=[UInt8](repeating:0,count:size*size*4)
+        var seed:UInt64=0x9E3779B97F4A7C15
+        func next()->Double {seed ^= seed<<13;seed ^= seed>>7;seed ^= seed<<17;return Double(seed%10000)/10000}
+        let r=rgba.count>2 ? rgba[0]:0, g=rgba.count>2 ? rgba[1]:0, b=rgba.count>2 ? rgba[2]:0
+        for i in 0..<(size*size) {
+            // Most of the tooth takes graphite; some pits stay pale.
+            let tooth=next()
+            let alpha=tooth<0.18 ? 0.25+tooth : 0.72+0.28*next()
+            bytes[i*4]=UInt8(r*alpha*255);bytes[i*4+1]=UInt8(g*alpha*255);bytes[i*4+2]=UInt8(b*alpha*255);bytes[i*4+3]=UInt8(alpha*255)
+        }
+        let made:CGColor=bytes.withUnsafeMutableBytes { raw in
+            guard let context=CGContext(data:raw.baseAddress,width:size,height:size,bitsPerComponent:8,bytesPerRow:size*4,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let image=context.makeImage() else {return UIColor(red:r,green:g,blue:b,alpha:0.85).cgColor}
+            return UIColor(patternImage:UIImage(cgImage:image,scale:2,orientation:.up)).cgColor
+        }
+        tiles[key]=made
+        return made
+    }
+}
+
 final class VectorInkView:UIView {
     var artwork=VectorInkArtwork()
     var changed:((Data)->Void)?
@@ -33,6 +61,16 @@ final class VectorInkView:UIView {
     private let committed=CALayer()
     /// Finished sections of the stroke being written, so a long stroke is not redrawn whole each frame.
     private let sections=CALayer()
+    /// The stroke being written: its sections, the live path and the prediction.
+    private let live=CALayer()
+    /// Grain the live stroke shows through when writing with the pencil.
+    private let liveGrain=CALayer()
+    /// Pencil strokes, one grain layer per colour masked by its strokes.
+    private let pencils=CALayer()
+    private var pencilGroups:[String:CALayer]=[:]
+    /// A dip pen's ink, shared by every page: it runs down as you write and fills on a pause.
+    private static var dipInk=1.0
+    private static var dipLifted=0.0
     private let preview=CAShapeLayer()
     /// Where the Pencil is about to be, drawn ahead of the ink and replaced every frame.
     private let predicted=CAShapeLayer()
@@ -49,18 +87,50 @@ final class VectorInkView:UIView {
 
     override init(frame:CGRect){
         super.init(frame:frame);isOpaque=false;backgroundColor = .clear;isMultipleTouchEnabled=true
-        layer.addSublayer(committed);layer.addSublayer(sections);layer.addSublayer(preview);layer.addSublayer(predicted)
+        layer.addSublayer(committed);layer.addSublayer(pencils);layer.addSublayer(live);layer.addSublayer(liveGrain)
+        live.addSublayer(sections);live.addSublayer(preview);live.addSublayer(predicted)
+        liveGrain.isHidden=true
         preview.fillRule = .nonZero;predicted.fillRule = .nonZero
     }
     required init?(coder:NSCoder){fatalError()}
-    override func layoutSubviews(){super.layoutSubviews();for l in [committed,sections,preview,predicted]{l.frame=bounds}}
+    override func layoutSubviews(){
+        super.layoutSubviews()
+        for l in [committed,pencils,live,liveGrain,sections,preview,predicted]{l.frame=bounds}
+        for g in pencilGroups.values {g.frame=bounds;g.mask?.frame=bounds;for m in g.mask?.sublayers ?? [] {m.frame=bounds}}
+    }
     func restore(_ data:Data?){guard let decoded=try? VectorInkArtwork.decode(data) else{artworkValid=false;artwork=VectorInkArtwork();rebuild();return};artworkValid=true;artwork=decoded;rebuild()}
     private func shape(_ s:VectorInkStroke)->CAShapeLayer {let l=CAShapeLayer();l.name=s.id.uuidString;l.frame=bounds;l.path=s.outline;l.fillColor=s.ink;l.fillRule = .nonZero;return l}
-    private func rebuild(){CATransaction.begin();CATransaction.setDisableActions(true);committed.sublayers=artwork.strokes.map(shape);CATransaction.commit()}
+    private static func isPencil(_ s:VectorInkStroke)->Bool {s.brushProfile?.pen == .pencil}
+    /// Puts a finished stroke where it draws: pencil strokes mask their colour's grain.
+    private func place(_ s:VectorInkStroke){
+        guard Self.isPencil(s) else {committed.addSublayer(shape(s));return}
+        let key=s.rgba.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")
+        let group:CALayer
+        if let existing=pencilGroups[key] {
+            group=existing
+        } else {
+            group=CALayer();group.frame=bounds;group.backgroundColor=PencilGrain.color(s.rgba)
+            let m=CALayer();m.frame=bounds;group.mask=m
+            pencils.addSublayer(group);pencilGroups[key]=group
+        }
+        let mask=shape(s);mask.fillColor=UIColor(white:0,alpha:CGFloat(s.rgba[3])).cgColor
+        group.mask?.addSublayer(mask)
+    }
+    /// Every finished stroke's layer, wherever it draws.
+    private var strokeLayers:[CALayer] {(committed.sublayers ?? [])+pencilGroups.values.flatMap{$0.mask?.sublayers ?? []}}
+    private func rebuild(){
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        committed.sublayers=nil;pencils.sublayers=nil;pencilGroups=[:]
+        for s in artwork.strokes {place(s)}
+        CATransaction.commit()
+    }
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
     private func width(pressure:Double,speed:Double)->Double {
-        if let pen=brushProfile?.pen {return PenFeel.radius(pen,diameter:diameter,pressure:pressure,speed:speed)}
+        if let pen=brushProfile?.pen {
+            let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
+            return PenFeel.radius(pen,diameter:diameter,pressure:pressure,speed:speed)*thinning
+        }
         let gamma=UserDefaults.standard.object(forKey:"grimoire.pressureGamma") as? Double ?? 1
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? max(0.05,diameter/2*(0.25+0.75*pow(pressure,max(0.25,min(4,gamma)))))
     }
@@ -123,9 +193,9 @@ final class VectorInkView:UIView {
         let hit=artwork.erase(path:recent,radius:max(0.1,diameter/2))
         guard !hit.isEmpty else{return}
         CATransaction.begin();CATransaction.setDisableActions(true)
-        var layers:[UUID:CALayer]=[:]
-        for l in committed.sublayers ?? [] { if let id=l.name.flatMap(UUID.init(uuidString:)), !hit.contains(id) { layers[id]=l } else { l.removeFromSuperlayer() } }
-        committed.sublayers=artwork.strokes.map{ layers[$0.id] ?? shape($0) }
+        var kept=Set<UUID>()
+        for l in strokeLayers { if let id=l.name.flatMap(UUID.init(uuidString:)), !hit.contains(id) { kept.insert(id) } else { l.removeFromSuperlayer() } }
+        for s in artwork.strokes where !kept.contains(s.id) { place(s) }
         CATransaction.commit()
     }
     private func refreshPreview(predictions:[UITouch]=[]){
@@ -147,13 +217,35 @@ final class VectorInkView:UIView {
         guard artworkValid,touch==nil,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
         stabilizer=InkStabilizer();speeds=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
-        if !erasing {var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a);active=VectorInkStroke(samples:[],rgba:[r,g,b,a*CGFloat(opacity)].map{max(0,min(1,Double($0)))},brushProfile:brushProfile)}
+        if !erasing {
+            var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a)
+            var alpha=Double(a)*opacity
+            if brushProfile?.pen == .dip && Self.dipRunsDry {
+                Self.dipInk=PenFeel.inkAtStart(left:Self.dipInk,pause:t.timestamp-Self.dipLifted)
+                alpha*=PenFeel.dipOpacity(load:Self.dipInk)
+            }
+            active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:brushProfile)
+            showGrain(brushProfile?.pen == .pencil ? active?.rgba : nil)
+        }
         append(t);refreshPreview()
     }
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){
         guard let t=touch,touches.contains(t) else{return}
         for s in event?.coalescedTouches(for:t) ?? [t]{append(s)}
         refreshPreview(predictions:erasing ? []:(event?.predictedTouches(for:t) ?? []))
+    }
+    /// Whether a dip pen runs dry as it writes (Settings › Drawing).
+    static var dipRunsDry:Bool {UserDefaults.standard.object(forKey:"grimoire.dip.runsDry") as? Bool ?? true}
+
+    /// The live stroke shows through graphite grain for the pencil, or draws plainly.
+    private func showGrain(_ rgba:[Double]?){
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        if let rgba {
+            live.removeFromSuperlayer();liveGrain.backgroundColor=PencilGrain.color(rgba);liveGrain.mask=live;liveGrain.isHidden=false
+        } else if liveGrain.mask != nil {
+            liveGrain.mask=nil;liveGrain.isHidden=true;layer.insertSublayer(live,below:liveGrain)
+        }
+        CATransaction.commit()
     }
     /// The Pencil reports its true pressure a moment after a touch; the start of a stroke is
     /// drawn again with it, so strokes do not begin with a blob or a thin hook.
@@ -190,12 +282,16 @@ final class VectorInkView:UIView {
         } else if var stroke = active, stroke.valid {
             if let pen = stroke.brushProfile?.pen {
                 stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen)
+                if pen == .dip {
+                    Self.dipInk = PenFeel.inkLeft(Self.dipInk, after: stroke.samples)
+                    Self.dipLifted = touch.timestamp
+                }
             } else {
                 stroke.curveFit = true
             }
             artwork.strokes.append(stroke)
-            committed.addSublayer(shape(stroke))
-            wet = stroke
+            place(stroke)
+            if !Self.isPencil(stroke) { wet = stroke }
         }
         clear()
         CATransaction.commit()

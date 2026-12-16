@@ -11,6 +11,8 @@ enum PenKind: String, Codable, CaseIterable, Identifiable {
     case dip
     /// A flat parallel or broad-edge nib held at a fixed angle, for blackletter and italic.
     case parallel
+    /// Graphite: grainy on the paper's tooth, a little wider and darker when pressed.
+    case pencil
 
     var id: String { rawValue }
 
@@ -20,6 +22,7 @@ enum PenKind: String, Codable, CaseIterable, Identifiable {
         case .fountain: return "Fountain pen"
         case .dip: return "Dip pen"
         case .parallel: return "Parallel pen"
+        case .pencil: return "Pencil"
         }
     }
 }
@@ -65,6 +68,8 @@ enum PenFeel {
             return max(0.05, half * (0.06 + 0.94 * pow(p, 1.6)) * (1 - 0.18 * fast))
         case .parallel:
             return half
+        case .pencil:
+            return max(0.05, half * (0.6 + 0.4 * p))
         }
     }
 
@@ -75,8 +80,34 @@ enum PenFeel {
         switch kind {
         case .dip: return 1 + 0.55 * soaked
         case .fountain: return 1 + 0.3 * soaked
-        case .fineliner, .parallel: return 1
+        case .fineliner, .parallel, .pencil: return 1
         }
+    }
+
+    // MARK: A dip pen's ink
+
+    /// A full nib after resting this long: lifting the pen for a moment is the dip.
+    static let redipPause = 2.0
+    /// Ink a full dip lays down, as stroke area in square points.
+    static let dipCapacity = 2600.0
+
+    /// How dark a dip pen writes with `load` of its ink left (1 full, 0 dry).
+    static func dipOpacity(load: Double) -> Double { 0.5 + 0.5 * max(0, min(1, load)) }
+    /// A drying nib also writes a little thinner.
+    static func dipWidth(load: Double) -> Double { 0.85 + 0.15 * max(0, min(1, load)) }
+
+    /// The ink left after writing `samples`, starting from `load`.
+    static func inkLeft(_ load: Double, after samples: [VectorInkSample]) -> Double {
+        var area = 0.0
+        for (a, b) in zip(samples, samples.dropFirst()) {
+            area += hypot(b.x - a.x, b.y - a.y) * (a.radius + b.radius)
+        }
+        return max(0, min(1, load) - area / dipCapacity)
+    }
+
+    /// The ink at the start of a stroke: full again after a pause, otherwise what was left.
+    static func inkAtStart(left: Double, pause: Double) -> Double {
+        pause.isFinite && pause >= redipPause ? 1 : max(0, min(1, left))
     }
 
     /// A quick lift leaves a tail, as a nib does leaving the paper; a slow lift ends square.

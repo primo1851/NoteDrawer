@@ -318,7 +318,8 @@ extension DomainWorkspace {
                 )
             }
             .sheet(isPresented: $editingRuling) {
-                CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling()) { ruling in
+                CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling(),
+                                      penNib: parallelNibWidth) { ruling in
                     edit { $0.ruling = ruling }
                 }
             }

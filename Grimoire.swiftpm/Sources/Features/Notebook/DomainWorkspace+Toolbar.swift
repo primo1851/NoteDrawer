@@ -299,6 +299,12 @@ extension DomainWorkspace {
         Haptics.selection()
     }
 
+    /// The Parallel pen's width in points, when it is the pen in use.
+    var parallelNibWidth: Double? {
+        guard let layer = currentLayer, layer.vectorBrushProfile?.pen == .parallel else { return nil }
+        return layer.brushSize
+    }
+
     /// A new nib angle, or barrel turning, applies to the parallel pen in use at once.
     func refreshParallelNib() {
         guard let id = selected, let profile = currentLayer?.vectorBrushProfile, profile.pen == .parallel else { return }

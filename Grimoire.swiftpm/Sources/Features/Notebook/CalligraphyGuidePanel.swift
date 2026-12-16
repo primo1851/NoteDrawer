@@ -15,6 +15,8 @@ extension CalligraphyRuling {
 
 struct CalligraphyGuidePanel: View {
     @State var draft: CalligraphyRuling
+    /// The width of the flat nib in use, in points, when a Parallel pen is chosen.
+    var penNib: Double? = nil
     let save: (CalligraphyRuling) -> Void
     @Environment(\.dismiss) private var dismiss
 
@@ -41,7 +43,15 @@ struct CalligraphyGuidePanel: View {
                         LabeledContent("Practice hand", value: practiceHandLabel)
                     }
                     .accessibilityHint("Sets letter proportions and slant. You can adjust each value below.")
-                    step("Nib width", $draft.nibWidth, 1...12, 0.5, "pt")
+                    if let penNib {
+                        let millimetres = (penNib / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))
+                        Button("Match the pen (\(millimetres) mm)", systemImage: "pencil.tip") {
+                            draft.nibWidth = min(20, max(1, (penNib * 2).rounded() / 2))
+                        }
+                        .disabled(abs(draft.nibWidth - penNib) < 0.26)
+                        .accessibilityHint("Sizes the guides in widths of the Parallel pen you are writing with.")
+                    }
+                    step("Nib width", $draft.nibWidth, 1...20, 0.5, "pt")
                     step("Letter height", $draft.xHeight, 2...10, 0.5, "nibs")
                     step("Ascender", $draft.ascender, 0...6, 0.5, "nibs")
                     step("Descender", $draft.descender, 0...6, 0.5, "nibs")

@@ -46,8 +46,8 @@ enum HelpGuide {
         ]),
         Topic(title: "Writing and drawing", symbol: "pencil.tip", intro: "Writing and drawing are Apple Pencil only; fingers move, zoom and select.", items: [
             Item(name: "Pen or brush", place: "Tool island, tap the pen while it is in use", how: "Writing brushes, painting brushes and presets; Brush Library and Manage presets at the bottom."),
-            Item(name: "Real pens", place: "Pen › Real pens", how: "Fineliner (even), Fountain pen (wider when slow), Dip pen (hairlines, a strong swell, ink pooling where the nib rests). Quick lifts leave a tail."),
-            Item(name: "Parallel pen", place: "Pen › Parallel pen", how: "A flat nib in 1.5, 2.4, 3.8 or 6.0 mm for blackletter and italic. Nib angle 30°, 40° or 45°; with Apple Pencil Pro, turn on Turn the nib with the barrel and twist while writing."),
+            Item(name: "Real pens", place: "Pen › Real pens", how: "Pencil (graphite on the paper's grain), Fineliner (even), Fountain pen (wider when slow), Dip pen (hairlines, a strong swell, ink pooling where the nib rests; it fades as the ink runs low, and lifting it for two seconds dips it again). Quick lifts leave a tail."),
+            Item(name: "Parallel pen", place: "Pen › Parallel pen", how: "A flat nib in 1.5, 2.4, 3.8 or 6.0 mm for blackletter and italic. Nib angle 30°, 40° or 45°; with Apple Pencil Pro, turn on Turn the nib with the barrel and twist while writing. Guides › Match the pen sizes the guides in nib widths; Textura, Rotunda and Fraktur set the proportions."),
             Item(name: "Brush Library", place: "Pen › Brush Library", how: "Your brushes; import brush files from other apps, with a report of what carried over."),
             Item(name: "Size and opacity", place: "More › Tools › Tool controls", how: "Sliders for the current tool, and the Insert menu. The squeeze dial also changes size."),
             Item(name: "Colour", place: "Tool island, colour dot", how: "Wheel and brightness, palettes, Add current color, Previous color and recent inks."),
