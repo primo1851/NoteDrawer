@@ -489,7 +489,7 @@ struct BookTextLayout {
 
 // MARK: - Text view
 
-enum BookMarkAction { case highlight, underline, quote, remove }
+enum BookMarkAction { case highlight, underline, quote, remove, openNote }
 
 /// A place to bring into view, with a token so the same place can be asked for again.
 typealias BookTarget = (location: Int, length: Int, token: UUID)
@@ -504,6 +504,7 @@ struct BookTextView: UIViewRepresentable {
     let target: BookTarget?
     let hasMark: (NSRange) -> Bool
     let onMark: (NSRange, BookMarkAction) -> Void
+    var isQuoted: (NSRange) -> Bool = { _ in false }
     let onScroll: (Int) -> Void
     var onLink: (BookReaderLink) -> Void = { _ in }
     /// A tap on the text that is not on a link or clearing a selection.
@@ -588,7 +589,7 @@ struct BookTextView: UIViewRepresentable {
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard let parent else { return UIMenu(children: suggestedActions) }
-            return BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: parent.hasMark, onMark: parent.onMark)
+            return BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: parent.hasMark, isQuoted: parent.isQuoted, onMark: parent.onMark)
         }
 
         func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {

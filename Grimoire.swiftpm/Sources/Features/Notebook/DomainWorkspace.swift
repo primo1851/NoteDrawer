@@ -258,6 +258,8 @@ struct DomainWorkspace: View {
     @State var keepBookOnSwitch = false
     @State var notesAfterSwitch = false
     @AppStorage("grimoire.reading.notesWidth") var notesFraction = 0.45
+    @AppStorage("grimoire.reading.notesBelow") var notesBelow = false
+    @AppStorage("grimoire.reading.notesHeight") var notesHeightFraction = 0.5
     /// The open book's paper theme, kept by the reader, for the notes beside it (E16).
     @AppStorage("grimoire.reading.paper") var readingPaper = ""
     /// The index page whose query is being edited, or a new one (nil page).

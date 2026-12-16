@@ -4,6 +4,7 @@ import UIKit
 /// The edit menu for selected book text, shared by the scrolling and the page-by-page views.
 enum BookMarkMenu {
     static func menu(for range: NSRange, suggested: [UIMenuElement], hasMark: (NSRange) -> Bool,
+                     isQuoted: (NSRange) -> Bool = { _ in false },
                      onMark: @escaping (NSRange, BookMarkAction) -> Void) -> UIMenu {
         guard range.length > 0 else { return UIMenu(children: suggested) }
         var actions: [UIMenuElement] = [
@@ -11,6 +12,10 @@ enum BookMarkMenu {
             UIAction(title: "Underline", image: UIImage(systemName: "underline")) { _ in onMark(range, .underline) },
             UIAction(title: "Quote to notes", image: UIImage(systemName: "text.quote")) { _ in onMark(range, .quote) },
         ]
+        // A passage quoted to the notes opens its note.
+        if isQuoted(range) {
+            actions.insert(UIAction(title: "Open note", image: UIImage(systemName: "note.text")) { _ in onMark(range, .openNote) }, at: 0)
+        }
         if hasMark(range) {
             actions.append(UIAction(title: "Remove mark", image: UIImage(systemName: "eraser"), attributes: .destructive) { _ in onMark(range, .remove) })
         }
@@ -27,6 +32,7 @@ struct BookPagedView: UIViewRepresentable {
     let target: BookTarget?
     let hasMark: (NSRange) -> Bool
     let onMark: (NSRange, BookMarkAction) -> Void
+    var isQuoted: (NSRange) -> Bool = { _ in false }
     let onScroll: (Int) -> Void
     /// The page shown (from 1) and how many pages the chapter has.
     let onPage: (Int, Int) -> Void
@@ -52,6 +58,7 @@ struct BookPagedView: UIViewRepresentable {
 
     func updateUIView(_ view: PagedBookView, context: Context) {
         view.hasMark = hasMark
+        view.isQuoted = isQuoted
         view.onMark = onMark
         view.onScroll = onScroll
         view.onPage = onPage
@@ -88,6 +95,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     }
 
     var hasMark: (NSRange) -> Bool = { _ in false }
+    var isQuoted: (NSRange) -> Bool = { _ in false }
     var onMark: (NSRange, BookMarkAction) -> Void = { _, _ in }
     var onScroll: (Int) -> Void = { _ in }
     var onPage: (Int, Int) -> Void = { _, _ in }
@@ -486,7 +494,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     // MARK: Text and scrolling
 
     func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
-        BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: hasMark, onMark: onMark)
+        BookMarkMenu.menu(for: range, suggested: suggestedActions, hasMark: hasMark, isQuoted: isQuoted, onMark: onMark)
     }
 
     func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? {

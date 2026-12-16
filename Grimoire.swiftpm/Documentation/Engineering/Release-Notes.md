@@ -36,6 +36,13 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - See-through inks (highlighter, a dip pen running dry) no longer show dark spots along a long stroke or at the tip.
 - Smoothing follows the hand's speed on the glass, so the small page beside a book is as steady as a full page, and zooming in no longer adds lag.
 - Settings › Drawing › Steadiness sets how much slow, careful lines are steadied.
+- Settings › About › Smoothness check now also reports pen lifts: how long each lift of the Pencil kept the app busy (median and slowest), and how much of that was saving. Under 8 ms is within one frame.
+
+**Quotes, the book and the notes**
+- The notes bar has a quote button listing the quotes on the page; tap one to turn the book back to its passage.
+- In the book, quoted passages keep their soft purple mark. Select one and choose **Open note** (or Open note in Marks) to show the page with the quote.
+- **Endless notes page:** + in the notes bar offers Page or Endless page, and Aa has an Endless page switch. Quotes on an endless page make it longer instead of starting a new page.
+- **Notes below the book** (Aa in the notes bar): with the iPad upright, the book sits on top at full width and the notes below; drag the top edge for the height. The notes page fits its width, so it stays large enough to write on.
 
 **Notes beside the book**
 - The notes panel's bar has Adjust page (Aa): zoom out, fit and zoom in, the paper (Blank, Ruled, Grid, Dotted) and the size of its lines, with − and + or Narrow, Standard and Wide. Calligraphy guides and Page setup open from it too. Pinching zooms the notes page as well.

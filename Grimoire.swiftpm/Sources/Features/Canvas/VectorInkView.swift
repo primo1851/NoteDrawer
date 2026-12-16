@@ -350,6 +350,7 @@ final class VectorInkView:UIView {
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
+        let liftStarted = CACurrentMediaTime()
         for sample in event?.coalescedTouches(for: touch) ?? [touch] {
             append(sample)
         }
@@ -384,9 +385,13 @@ final class VectorInkView:UIView {
         CATransaction.commit()
         if let wet { settle(wet) }
 
+        let saveStarted = CACurrentMediaTime()
         if before != artwork, let data = encodedArtwork() {
             changed?(data)
         }
+        // Settings › About › Smoothness check reports how long lifting the Pencil takes.
+        let finished = CACurrentMediaTime()
+        FrameMonitor.shared.notePenLift(total: (finished - liftStarted) * 1_000, saving: (finished - saveStarted) * 1_000)
     }
     /// Each stroke's saved form, kept so that lifting the Pencil encodes only the new stroke,
     /// not every stroke on the page again.

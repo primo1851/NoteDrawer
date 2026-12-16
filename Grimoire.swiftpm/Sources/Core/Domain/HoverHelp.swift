@@ -61,6 +61,7 @@ enum HoverHelp {
         "Previous page": "Go to the preceding page.", "Next page": "Go to the following page.",
         "Add page": "Create a page using the current paper settings.",
         "Adjust page": "Zoom the notes page, change its paper and the size of its lines.",
+        "Quotes on this page": "Go back to the place in the book that a quote on this page came from.",
         "Brush size": "Change the size of the active drawing tool.", "Brush opacity": "Change opacity or smudge strength for the active tool.",
         "Insert": "Add a drawing, handwriting, image, text or geometry layer.",
         "Close actions": "Dismiss the workspace actions panel.", "Close colors": "Dismiss the color panel.",

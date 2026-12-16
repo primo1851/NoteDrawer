@@ -335,6 +335,8 @@ struct BookReaderView: View {
     let onClose: () -> Void
     /// Adds the highlights as notes pages (E12): the book's title and each page's text.
     var onNotesPages: ((String, [String]) -> Void)? = nil
+    /// Opens the note a quoted passage was sent to, on the notes beside the book.
+    var onOpenNote: ((BookLink) -> Void)? = nil
 
     @AppStorage("grimoire.book.typography") private var defaultTypographyJSON = ""
     @AppStorage("grimoire.book.paged") private var paged = true
@@ -534,7 +536,7 @@ struct BookReaderView: View {
                 .overlay(alignment: .bottom) { if originalSelection != nil { originalMarkBar } }
         } else if let layout, paged {
             BookPagedView(layout: layout, key: layoutKey, typography: typography, target: target,
-                          hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
+                          hasMark: { hasMark(in: $0) }, onMark: mark, isQuoted: { isQuoted($0) }, onScroll: scrolled,
                           onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter,
                           turnStyle: turnStyle, tapForward: tapForward,
                           onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() },
@@ -551,7 +553,7 @@ struct BookReaderView: View {
                           edgeProgress: typography.oldBook == true ? fraction : nil)
         } else if let layout {
             BookTextView(layout: layout, key: layoutKey, typography: typography, margin: margin, target: target,
-                         hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
+                         hasMark: { hasMark(in: $0) }, onMark: mark, isQuoted: { isQuoted($0) }, onScroll: scrolled,
                          onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() })
         }
     }
@@ -984,7 +986,19 @@ struct BookReaderView: View {
                                     .lineLimit(3)
                                     .padding(.horizontal, 4)
                                     .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
-                                Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
+                                HStack {
+                                    Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
+                                    Spacer()
+                                    if mark.colorHex == Self.quoteColor && onOpenNote != nil {
+                                        Button {
+                                            showingMarks = false
+                                            openNote(mark)
+                                        } label: {
+                                            Label("Open note", systemImage: "note.text").font(.caption)
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                }
                             }
                         }.buttonStyle(.plain)
                     }
@@ -1348,11 +1362,31 @@ struct BookReaderView: View {
         }
     }
 
+    /// A quote mark the range touches, for Open note.
+    private func quoteMark(in range: NSRange) -> BookAnnotation? {
+        guard let layout else { return nil }
+        return state.annotations.first { mark in
+            guard mark.colorHex == Self.quoteColor, let r = layout.range(from: mark.start, to: mark.end) else { return false }
+            return NSIntersectionRange(r, range).length > 0 || NSLocationInRange(range.location, r)
+        }
+    }
+
+    private func isQuoted(_ range: NSRange) -> Bool { onOpenNote != nil && quoteMark(in: range) != nil }
+
     private func mark(_ range: NSRange, _ action: BookMarkAction) {
+        if action == .openNote {
+            if let quoted = quoteMark(in: range) { openNote(quoted) }
+            return
+        }
         guard let layout else { return }
         let start = layout.position(at: range.location)
         let end = layout.position(at: range.location + range.length)
         mark(from: start, to: end, action)
+    }
+
+    private func openNote(_ quoted: BookAnnotation) {
+        guard let book else { return }
+        onOpenNote?(BookLink(bookID: book.id, start: quoted.start, end: quoted.end))
     }
 
     /// The bar over a selection on the Original (E10): the mark is kept in the reflowed text,
@@ -1386,6 +1420,8 @@ struct BookReaderView: View {
     private func mark(from start: BookPosition, to end: BookPosition, _ action: BookMarkAction) {
         guard let book, start < end else { return }
         switch action {
+        case .openNote:
+            return
         case .remove:
             state.annotations.removeAll { mark in mark.start < end && start < mark.end }
         case .highlight, .underline, .quote:

@@ -37,6 +37,17 @@ import QuartzCore
     private var peak: UInt64 = 0
     private var frameCount = 0
     private var resign: NSObjectProtocol?
+    /// Time spent on the main thread when the Pencil lifts: finishing the stroke, and the
+    /// part of that spent saving it. Kept only while a check runs.
+    private var lifts: [Double] = []
+    private var saves: [Double] = []
+
+    /// Called by the ink view each time a stroke ends.
+    func notePenLift(total: Double, saving: Double) {
+        guard recording, lifts.count < 2_000 else { return }
+        lifts.append(total)
+        saves.append(saving)
+    }
 
     /// Starts after a short pause, so closing Settings is not measured.
     func start(header: String, activity: String, seconds: Int) {
@@ -57,6 +68,8 @@ import QuartzCore
         self.activity = activity
         intervals = []
         budgets = []
+        lifts = []
+        saves = []
         last = 0
         frameCount = 0
         ends = Date().addingTimeInterval(TimeInterval(seconds))
@@ -106,13 +119,26 @@ import QuartzCore
         let lines = [header,
                      "Smoothness check · \(activity) · \(Self.timeFormatter.string(from: Date()))",
                      "Thermal \(startThermal) to \(DeviceBenchmark.thermal), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off"), peak memory \(DeviceBenchmark.megabytes(peak))"]
-            + stats.report
+            + stats.report + Self.liftReport(lifts, saves)
         let result = Result(activity: activity, stats: stats, text: lines.joined(separator: "\n"))
         results.insert(result, at: 0)
         if results.count > 12 { results.removeLast() }
         unseen = result
         intervals = []
         budgets = []
+        lifts = []
+        saves = []
+    }
+
+    /// One line on pen lifts, when there were any: under a frame (8 ms at 120 Hz) the next
+    /// stroke can start without a stall.
+    static func liftReport(_ lifts: [Double], _ saves: [Double]) -> [String] {
+        guard !lifts.isEmpty else { return [] }
+        let median = BenchmarkMeasure.percentile(lifts, 0.5)
+        let slowest = lifts.max() ?? 0
+        let saving = saves.isEmpty ? 0 : BenchmarkMeasure.percentile(saves, 0.5)
+        let numbers = String(format: "median %.1f ms, slowest %.1f ms, saving median %.1f ms", median, slowest, saving)
+        return ["Pen lifts \(lifts.count): \(numbers)"]
     }
 
     private static let timeFormatter: DateFormatter = {

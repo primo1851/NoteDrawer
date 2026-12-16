@@ -34,7 +34,8 @@ extension DomainWorkspace {
                        onQuote: { addQuote($0) }, onClose: { readingBookID = nil },
                        onNotesPages: { title, texts in
                            addNotesPages(texts, name: "Highlights · " + title, properties: ["Book": String(title.prefix(PageProperties.maxValueLength))])
-                       })
+                       },
+                       onOpenNote: { openQuotedNote($0) })
             .id(id)
     }
 
@@ -200,6 +201,10 @@ extension DomainWorkspace {
             let top = lowest + 24
             if top + needed <= updated.height - box.x {
                 box.y = top
+            } else if updated.kind == .infinite, let grown = Self.grown(updated, by: top + needed + box.x - updated.height) {
+                // An endless page grows to hold the quote rather than starting another.
+                updated = grown
+                box.y = top
             } else {
                 let created = model.document.newPage(following: updated, layers: writingLayersForNewPage())
                 if let nib = created.setupNib { writingLayers[created.page.id] = nib }
@@ -226,6 +231,46 @@ extension DomainWorkspace {
             model.execute([.replacePage(updated)])
             showToast("Quote added to the page", symbol: "text.quote")
         }
+        Haptics.tap()
+    }
+
+    /// An endless page made longer by at least `extra` points, nothing on it moving; nil when
+    /// it cannot grow.
+    static func grown(_ page: DomainPage, by extra: Double) -> DomainPage? {
+        var sizes: [UUID: (width: Double, height: Double)] = [:]
+        for row in LayerTree.rows(page.layers) where row.layer.kind == .image {
+            if let data = row.layer.payload, let image = UIImage(data: data) {
+                sizes[row.layer.id] = (Double(image.size.width * image.scale), Double(image.size.height * image.scale))
+            }
+        }
+        return try? page.extended(by: max(EndlessPage.step(for: page), extra.rounded(.up)), imageSizes: sizes)
+    }
+
+    /// The quotes on a page that point back into a book, in page order, top to bottom.
+    static func quotes(on page: DomainPage) -> [(id: UUID, text: String, link: BookLink)] {
+        LayerTree.rows(page.layers).compactMap { row -> (id: UUID, text: String, link: BookLink, y: Double)? in
+            guard row.layer.kind == .text, let link = row.layer.bookLink else { return nil }
+            let text = row.layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            let y: Double = row.layer.textBox?.y ?? 0
+            return (id: row.layer.id, text: text, link: link, y: y)
+        }
+        .sorted { $0.y < $1.y }
+        .map { (id: $0.id, text: $0.text, link: $0.link) }
+    }
+
+    /// From a quoted passage in the book to its note: the page holding the quote, beside the book.
+    func openQuotedNote(_ link: BookLink) {
+        let found = model.document.pages.first { candidate in
+            Self.quotes(on: candidate).contains { quote in
+                quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
+            }
+        }
+        guard let found else {
+            showToast("This passage's note is not in \(model.document.title)", symbol: "note.text")
+            return
+        }
+        model.execute([.selectPage(found.id)])
+        notesOpen = true
         Haptics.tap()
     }
 

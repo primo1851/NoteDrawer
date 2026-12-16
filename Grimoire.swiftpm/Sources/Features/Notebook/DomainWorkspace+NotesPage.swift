@@ -23,6 +23,13 @@ extension DomainWorkspace {
             if NotebookPaperStyle(stored: page.paperStyle) != .blank {
                 notesLineRow
             }
+            Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite },
+                                                 set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
+            Text("An endless page grows as you write near its foot.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Notes below the book", isOn: $notesBelow)
+            Text("When the iPad is upright, the book sits on top and the notes below it.")
+                .font(.caption).foregroundStyle(.secondary)
             Divider()
             notesPageLinks
         }
@@ -93,6 +100,64 @@ extension DomainWorkspace {
         }
         .buttonStyle(.bordered)
         .accessibilityLabel(title)
+    }
+
+    /// Add page beside a book: a page like this one, or an endless page that grows as you
+    /// write, for notes that run on through a chapter.
+    var notesAddPageMenu: some View {
+        Menu {
+            Button("Page", systemImage: "doc") { newPage() }
+            Button("Endless page", systemImage: "arrow.down.doc") { newEndlessPage() }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 19, weight: .medium))
+                .frame(width: 44, height: 44)
+                .foregroundStyle(Color.primary)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Add page")
+        .grimoireTip("Add page")
+    }
+
+    func newEndlessPage() {
+        newPage()
+        // One undo step: the new page is endless from the start.
+        var endless = page
+        endless.kind = .infinite
+        model.amend([.replacePage(endless)])
+    }
+
+    /// The quotes on the notes page, each a way back to its passage in the book.
+    @ViewBuilder var notesQuotesMenu: some View {
+        let quotes = Self.quotes(on: page)
+        if !quotes.isEmpty {
+            Menu {
+                Section("Back to the book") {
+                    ForEach(quotes, id: \.id) { quote in
+                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") { bookJump = quote.link }
+                    }
+                }
+            } label: {
+                Image(systemName: "text.quote")
+                    .font(.system(size: 19, weight: .medium))
+                    .frame(width: 44, height: 44)
+                    .foregroundStyle(Color.primary)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Quotes on this page")
+            .grimoireTip("Quotes on this page")
+        }
+    }
+
+    /// A quote's first words and where it came from, for the menu.
+    static func quoteTitle(_ text: String) -> String {
+        let lines = text.split(separator: "\n")
+        let passage = lines.first.map(String.init) ?? text
+        let trimmed = passage.trimmingCharacters(in: CharacterSet(charactersIn: "“”\" "))
+        let start = trimmed.count > 48 ? String(trimmed.prefix(48)) + "…" : trimmed
+        let source = lines.count > 1 ? String(lines[1]).replacingOccurrences(of: "*", with: "") : ""
+        let page = source.range(of: "p. ").map { " · " + String(source[$0.lowerBound...]) } ?? ""
+        return start + page
     }
 
     func zoomNotes(_ factor: Double) {

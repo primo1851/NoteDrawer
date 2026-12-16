@@ -7,7 +7,82 @@ import SwiftUI
 extension DomainWorkspace {
     static let notesWidths: ClosedRange<Double> = 0.25...0.8
 
+    static let notesHeights: ClosedRange<Double> = 0.3...0.75
+
     func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
+        let below = notesBelow && size.height > size.width && size.height > 600
+        return Group {
+            if below {
+                readingStacked(bookID, in: size)
+            } else {
+                readingSideBySide(bookID, in: size)
+            }
+        }
+        .animation(.snappy(duration: 0.28), value: notesOpen)
+        .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
+            notesChoices(bookID)
+        } message: {
+            Text(below ? "Choose the notebook to slide in below the book." : "Choose the notebook to slide in beside the book.")
+        }
+    }
+
+    /// In portrait, when chosen in the notes' Aa panel: the book on top, the notes below it,
+    /// both at full width. The book is set again in the height left once the edge is dropped.
+    func readingStacked(_ bookID: UUID, in size: CGSize) -> some View {
+        let height = notesPanelHeight(in: size.height)
+        let bookHeight = notesOpen ? max(240, size.height - height) : size.height
+        return ZStack(alignment: .bottom) {
+            AnyView(bookPane(bookID))
+                .frame(height: bookHeight)
+                .frame(maxHeight: .infinity, alignment: .top)
+            if notesOpen {
+                AnyView(notesPanelBelow(height: height, total: size.height))
+                    .transition(.move(edge: .bottom))
+            } else {
+                notesTab
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+            }
+        }
+    }
+
+    func notesPanelHeight(in total: CGFloat) -> CGFloat {
+        let fraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction))
+        return min(total - 240, max(260, total * CGFloat(fraction)))
+    }
+
+    func notesPanelBelow(height: CGFloat, total: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            // Drag the top edge to choose how much of the screen the notes take.
+            Capsule()
+                .fill(Color.secondary.opacity(0.45))
+                .frame(width: 48, height: 5)
+                .frame(height: 20)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 2)
+                    .onChanged { value in notesDrag = min(total - 240, max(260, height - value.translation.height)) }
+                    .onEnded { value in
+                        let chosen = min(total - 240, max(260, height - value.translation.height))
+                        let fraction = Double(chosen / max(1, total))
+                        notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, fraction))
+                        notesDrag = nil
+                    })
+                .accessibilityLabel("Notes height")
+                .accessibilityAdjustableAction { direction in
+                    let step = direction == .increment ? 0.05 : -0.05
+                    notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction + step))
+                }
+            notesBar
+            Divider()
+            AnyView(workspaceCanvas)
+                .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+        }
+        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+        .frame(height: notesDrag ?? height)
+        .shadow(color: .black.opacity(0.2), radius: 16, y: -4)
+    }
+
+    func readingSideBySide(_ bookID: UUID, in size: CGSize) -> some View {
         let width = notesPanelWidth(in: size.width)
         // The book makes room for the notes rather than sitting under them: it is set again in
         // the space left, at the same place, as turning the iPad does. While the edge is dragged
@@ -23,12 +98,6 @@ extension DomainWorkspace {
             } else {
                 notesTab
             }
-        }
-        .animation(.snappy(duration: 0.28), value: notesOpen)
-        .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
-            notesChoices(bookID)
-        } message: {
-            Text("Choose the notebook to slide in beside the book.")
         }
     }
 
@@ -178,8 +247,9 @@ extension DomainWorkspace {
             workspaceUndoTool
             if full { workspaceRedoTool }
             workspacePagesMenu
+            if full { notesQuotesMenu }
             notesPageButton
-            tool("plus", "Add page") { newPage() }
+            notesAddPageMenu
             tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }

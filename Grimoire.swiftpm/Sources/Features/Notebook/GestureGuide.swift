@@ -109,7 +109,7 @@ enum WhatsNew {
         Page(symbol: "photo.on.rectangle", title: "Cleaner PDF books",
              text: "PDF books keep their pictures and symbols, leave out running heads and page numbers, and set footnotes apart. In a PDF book already in the Library, More › Read the PDF again remakes it and keeps your highlights and place."),
         Page(symbol: "gauge.with.dots.needle.67percent", title: "How smooth is it",
-             text: "Settings › About › Smoothness check times writing, drawing, reading or turning pages for as long as you choose, and the Performance benchmark now times the book reader too."),
+             text: "Settings › About › Smoothness check times writing, drawing, reading or turning pages for as long as you choose, with how long each lift of the Pencil takes, and the Performance benchmark now times the book reader too."),
         Page(symbol: "moonphase.waxing.gibbous", title: "Moon widgets",
              text: "Add Grimoire's Moon widget to the Home or Lock Screen: today's moon, how much is lit, the next full or new moon and the next sabbat. Hold it and choose Edit Widget for the southern hemisphere. The Continue widget opens the page you were on."),
         Page(symbol: "square.stack.3d.up", title: "Shortcuts and Siri",

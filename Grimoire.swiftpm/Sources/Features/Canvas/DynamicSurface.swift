@@ -807,6 +807,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         apply();applyWritingWindow();previous=nil;refreshPreviewResolution()}
     /// The whole page in view.
     private var fitScale: CGFloat { min(bounds.width/paper.bounds.width,bounds.height/paper.bounds.height)*(embedded ? 1 : 0.96) }
+    /// Notes fit the page's width, not the whole page: below a book in portrait the panel is
+    /// wide and short, and the whole page would be too small to write on.
+    private var notesFitScale: CGFloat { bounds.width/paper.bounds.width*(embedded ? 1 : 0.96) }
     /// Notes beside a book keep the zoom they were given, as a multiple of the whole page in
     /// view, across page turns, new pages and the panel's width; a page wider than the panel
     /// starts at its left edge, where writing starts.
@@ -816,15 +819,15 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         set { UserDefaults.standard.set(Double(max(1, min(6, newValue))), forKey: Self.notesZoomKey) }
     }
     private func placeNotesPage() {
-        scale = fitScale * notesZoom
+        scale = notesFitScale * notesZoom
         let width = paper.bounds.width * scale, height = paper.bounds.height * scale
         let x = width > bounds.width ? bounds.minX + width / 2 : bounds.midX
         paper.center = CGPoint(x: x, y: min(bounds.midY, 12 + height / 2))
     }
     /// After a pinch or a zoom button in the notes panel, that zoom is the one kept.
     private func rememberNotesZoom() {
-        guard alignsPageToTop, fitScale > 0 else { return }
-        notesZoom = scale / fitScale
+        guard alignsPageToTop, notesFitScale > 0 else { return }
+        notesZoom = scale / notesFitScale
     }
     private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
     func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
