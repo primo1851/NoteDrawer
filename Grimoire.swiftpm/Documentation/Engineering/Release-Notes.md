@@ -25,6 +25,9 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The widget cannot list today's tasks (it cannot see the notebooks); Now opens the list in the app.
 - Move the page pans and flicks pages; pinching still needs two fingers.
 
+**Notes beside the book**
+- The notes panel's bar has Adjust page (Aa): zoom out, fit and zoom in, the paper (Blank, Ruled, Grid, Dotted) and the size of its lines, with − and + or Narrow, Standard and Wide. Calligraphy guides and Page setup open from it too. Pinching zooms the notes page as well.
+
 **Parallel pen and guides**
 - Turn the nib with the barrel now works between strokes and in the hover preview: the nib starts at its chosen angle as you hold the Pencil when you pick the pen, and turns as you twist. Before, only a twist during a stroke counted, and the hover never turned.
 - The calligraphy guides follow the Parallel pen: picking another size resizes them in nib widths. Guides › Follow the Parallel pen turns this off.

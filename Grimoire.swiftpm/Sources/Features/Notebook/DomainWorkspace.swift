@@ -254,6 +254,7 @@ struct DomainWorkspace: View {
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
     @State var notesDrag: CGFloat?
+    @State var adjustingNotesPage = false
     @State var keepBookOnSwitch = false
     @State var notesAfterSwitch = false
     @AppStorage("grimoire.reading.notesWidth") var notesFraction = 0.45

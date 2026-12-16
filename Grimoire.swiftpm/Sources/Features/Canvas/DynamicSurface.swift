@@ -739,6 +739,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         fingerPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         fingerPan.cancelsTouchesInView = false; fingerPan.delegate = self; addGestureRecognizer(fingerPan)
         NotificationCenter.default.addObserver(self, selector: #selector(padZoomed(_:)), name: Self.padZoom, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(fitRequested(_:)), name: Self.fitPage, object: nil)
         for guide in [rulingBaseline, rulingDetails] {
             guide.fillColor = nil
             guide.strokeColor = UIColor(red: 0.36, green: 0.23, blue: 0.41, alpha: 1).cgColor
@@ -1197,6 +1198,12 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     /// The companion pad's dial (E20) zooms the page in the key window about its middle; the
     /// notification's object is the factor.
     static let padZoom = Notification.Name("grimoire.pad.zoom")
+    /// Fits the page in the key window back to the view, as the notes panel's page button does.
+    static let fitPage = Notification.Name("grimoire.page.fit")
+    @objc private func fitRequested(_ note: Notification) {
+        guard window?.isKeyWindow == true, writingWindow == nil else { return }
+        reset()
+    }
     @objc private func padZoomed(_ note: Notification) {
         guard window?.isKeyWindow == true, writingWindow == nil, let factor = note.object as? Double, factor > 0 else { return }
         let centre = CGPoint(x: bounds.midX, y: bounds.midY)

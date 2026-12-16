@@ -171,6 +171,7 @@ extension DomainWorkspace {
             workspaceUndoTool
             if full { workspaceRedoTool }
             workspacePagesMenu
+            notesPageButton
             tool("plus", "Add page") { newPage() }
             tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
