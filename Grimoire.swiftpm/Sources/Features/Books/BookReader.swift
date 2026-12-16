@@ -516,14 +516,19 @@ struct BookReaderView: View {
         }
     }
 
+    /// The header fits any width (E16): in a narrow pane the layout switch and the marks list
+    /// move into More, so nothing is pushed off the edges.
     private var header: some View {
-        HStack(spacing: 4) {
+        let wide = area.width >= 640
+        return HStack(spacing: 4) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(book?.title ?? "Book").font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
+            .layoutPriority(1)
+            .frame(minWidth: 60, alignment: .leading)
             Spacer(minLength: 8)
-            if hasOriginal {
+            if hasOriginal && wide {
                 Picker("Layout", selection: Binding(get: { showsOriginal }, set: switchLayout)) {
                     Text("Reflowed").tag(false)
                     Text("Original").tag(true)
@@ -542,22 +547,38 @@ struct BookReaderView: View {
                     .accessibilityLabel(bookmarked ? "Remove bookmark" : "Add bookmark")
                     .keyboardShortcut("d", modifiers: .command)
                 }
-                Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
-                    .accessibilityLabel("Highlights and bookmarks")
+                if wide {
+                    Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
+                        .accessibilityLabel("Highlights and bookmarks")
+                }
                 if !showsOriginal {
                     Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 40, height: 40) }
                         .accessibilityLabel("Text and font")
+                }
+                if !showsOriginal || !wide {
                     Menu {
-                        Button { togglePaged() } label: {
-                            Label(paged ? "Scroll the text" : "Read page by page", systemImage: paged ? "scroll" : "book.pages")
+                        if hasOriginal && !wide {
+                            Picker("Layout", selection: Binding(get: { showsOriginal }, set: switchLayout)) {
+                                Label("Reflowed", systemImage: "text.alignleft").tag(false)
+                                Label("Original", systemImage: "doc.richtext").tag(true)
+                            }
                         }
-                        Button { chromeHidden = true } label: {
-                            Label("Hide controls", systemImage: "arrow.up.left.and.arrow.down.right")
+                        if !wide {
+                            Button { showingMarks = true } label: { Label("Highlights and bookmarks", systemImage: "highlighter") }
                         }
-                        if book.source == .epub {
+                        if !showsOriginal {
                             Divider()
-                            Button { refreshing = true } label: {
-                                Label("Refresh from the original file…", systemImage: "arrow.triangle.2.circlepath")
+                            Button { togglePaged() } label: {
+                                Label(paged ? "Scroll the text" : "Read page by page", systemImage: paged ? "scroll" : "book.pages")
+                            }
+                            Button { chromeHidden = true } label: {
+                                Label("Hide controls", systemImage: "arrow.up.left.and.arrow.down.right")
+                            }
+                            if book.source == .epub {
+                                Divider()
+                                Button { refreshing = true } label: {
+                                    Label("Refresh from the original file…", systemImage: "arrow.triangle.2.circlepath")
+                                }
                             }
                         }
                     } label: { Image(systemName: "ellipsis.circle").frame(width: 40, height: 40) }

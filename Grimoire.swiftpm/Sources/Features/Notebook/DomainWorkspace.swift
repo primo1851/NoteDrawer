@@ -225,6 +225,15 @@ struct DomainWorkspace: View {
     @State var importFormat: NotebookImportFormat?
     /// The book open beside the page, and a passage to open it at.
     @State var readingBookID: UUID?
+    /// While reading, the notebook slid in over the book (E16), the book's own notes notebook,
+    /// and the chooser that asks which notebook to open.
+    @State var notesOpen = false
+    @State var choosingNotes = false
+    @State var readingNotesID: UUID?
+    @State var notesDrag: CGFloat?
+    @State var keepBookOnSwitch = false
+    @State var notesAfterSwitch = false
+    @AppStorage("grimoire.reading.notesWidth") var notesFraction = 0.45
     /// The index page whose query is being edited, or a new one (nil page).
     @State var editingIndex: IndexEdit?
     @State var listingIndex = false
@@ -591,8 +600,27 @@ struct DomainWorkspace: View {
                 }
             }
             .onChange(of: model.document.id) { _, _ in
-                // A book stays open only beside its own notes.
-                if readingBookID != model.document.bookID { readingBookID = nil; bookJump = nil }
+                // A book stays open beside its own notes, or beside a notebook chosen for notes
+                // while reading (E16).
+                if keepBookOnSwitch {
+                    keepBookOnSwitch = false
+                    if notesAfterSwitch { notesAfterSwitch = false; notesOpen = true }
+                } else if readingBookID != model.document.bookID {
+                    readingBookID = nil
+                    bookJump = nil
+                }
+            }
+            .onChange(of: readingBookID) { _, id in
+                if let id {
+                    if model.document.bookID == id { readingNotesID = model.document.id }
+                } else {
+                    notesOpen = false
+                    readingNotesID = nil
+                }
+            }
+            .onChange(of: library) { _, open in
+                // Leaving the Library without choosing a notebook forgets the choice.
+                if !open { DispatchQueue.main.async { keepBookOnSwitch = false; notesAfterSwitch = false } }
             }
             .onAppear {
                 restoreNotebookLayout()

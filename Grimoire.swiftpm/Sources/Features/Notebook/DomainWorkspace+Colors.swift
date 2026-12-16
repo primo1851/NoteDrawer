@@ -68,6 +68,7 @@ extension DomainWorkspace {
             list.append(PaletteCommand("book.open-quote", "Open quote in the book", section: "Book", symbol: "text.quote", keywords: ["quote", "source", "passage"]) {
                 bookJump = link
                 readingBookID = link.bookID
+                notesOpen = true
             })
         }
         list.append(PaletteCommand("pencil.command", "Draw a command", section: "Pencil", symbol: "scribble.variable", keywords: ["sigil", "gesture", "symbol", "stroke", "shortcut"]) { drawingCommand = true })

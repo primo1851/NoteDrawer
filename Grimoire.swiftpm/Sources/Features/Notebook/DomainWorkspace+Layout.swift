@@ -509,7 +509,8 @@ extension DomainWorkspace {
 
     var workspaceLayout: some View {
         VStack(spacing: 0) {
-            if !focus { AnyView(workspaceHeader) }
+            // While reading, the book has its own floating controls and the notes their own bar.
+            if !focus && readingBookID == nil { AnyView(workspaceHeader) }
             AnyView(workspacePageArea)
                 .overlay(alignment: .bottomLeading) {
                     if !welcomeSeen && !focus { AnyView(WelcomeCard { welcomeSeen = true }.padding(16)) }
@@ -526,7 +527,7 @@ extension DomainWorkspace {
                 TextBoxEditor(text: layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? "",
                               style: layer.textBox ?? TextBoxStyle.standard(on: source),
                               pageWidth: source.width,
-                              openInBook: layer.bookLink.map { link -> () -> Void in { bookJump = link; readingBookID = link.bookID } },
+                              openInBook: layer.bookLink.map { link -> () -> Void in { bookJump = link; readingBookID = link.bookID; notesOpen = true } },
                               note: layer.indexText == true ? "The index writes this list and rewrites it when it refreshes. Change what it lists with Edit on the index banner; the box's size and place are yours." : nil) { text, style in
                     guard var updated = model.document.pages.first(where: { $0.id == target.pageID }),
                           LayerTree.edit(&updated.layers, target.layerID, { $0.payload = Data(text.utf8); $0.textBox = style }) else { return }
@@ -603,15 +604,21 @@ extension DomainWorkspace {
 
     var workspacePageArea: some View {
         GeometryReader { geometry in
+            if let bookID = readingBookID, !focus {
+                AnyView(readingArea(bookID, in: geometry.size))
+            } else {
+                AnyView(notebookPageArea(in: geometry))
+            }
+        }
+    }
+
+    func notebookPageArea(in geometry: GeometryProxy) -> some View {
+        Group {
             let docked = layers && dockLayersInLandscape && !focus &&
                 geometry.size.width >= 980 && geometry.size.width > geometry.size.height
             HStack(spacing: 0) {
                 let hasRailSpace = toolMode != .write || geometry.size.width >= 980
                 let showsPages = showPageRail && !focus && horizontalSizeClass == .regular && hasRailSpace
-                if let bookID = readingBookID, !focus {
-                    AnyView(bookPane(bookID)).frame(width: max(360, geometry.size.width * 0.48))
-                    Divider()
-                }
                 if showsPages && docked { AnyView(pageRail) }
                 AnyView(workspaceCanvas)
                 if showsPages && !docked { AnyView(pageRail) }
