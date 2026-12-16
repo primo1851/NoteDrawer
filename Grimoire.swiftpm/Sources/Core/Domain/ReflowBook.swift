@@ -80,7 +80,8 @@ struct BookLink: Codable, Equatable {
 
 struct BookTypography: Codable, Equatable {
     /// Dusk is a warmer night; System follows the iPad's light and dark appearance (E13).
-    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night, dusk, system }
+    /// Old paper is a warm aged page with a faint grain (E16).
+    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night, dusk, system, vellum }
     var family = "New York"
     var size = 19.0
     var lineSpacing = 1.45
@@ -100,6 +101,24 @@ struct BookTypography: Codable, Equatable {
     var curlyQuotes: Bool? = nil
     /// Pages side by side in landscape: nil chooses by width, or 1 or 2.
     var columns: Int? = nil
+    /// Set like an old volume (E16): an ornament at each chapter's opening, a red first letter,
+    /// ornaments at breaks, old-style numbers, and the chapter at the head of each page with
+    /// its number at the foot.
+    var oldBook: Bool? = nil
+
+    /// The old-volume look in one step: old paper, an old-style face, indented paragraphs and
+    /// a large first letter.
+    func asOldBook() -> BookTypography {
+        var t = self
+        t.theme = .vellum
+        t.family = "Hoefler Text"
+        t.oldBook = true
+        t.largeInitial = true
+        t.indented = true
+        t.justified = true
+        t.curlyQuotes = nil
+        return t
+    }
 
     static let lineLengths = 45.0...110.0
 

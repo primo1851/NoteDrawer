@@ -148,6 +148,16 @@ enum BookImport {
     }
 
     /// Small capitals for lowercase letters, where the font has them (E13).
+    /// Old-style numbers, which sit among lower-case letters like an old book's (E16).
+    static func oldStyle(_ font: UIFont) -> UIFont {
+        // Number case type 21, lower-case numbers selector 0, from the font feature registry.
+        let settings: [[UIFontDescriptor.FeatureKey: Int]] = [[.type: 21, .selector: 0]]
+        var attributes = font.fontDescriptor.fontAttributes
+        let existing = attributes[.featureSettings] as? [[UIFontDescriptor.FeatureKey: Int]] ?? []
+        attributes[.featureSettings] = existing + settings
+        return UIFont(descriptor: UIFontDescriptor(fontAttributes: attributes), size: font.pointSize)
+    }
+
     static func smallCaps(_ font: UIFont) -> UIFont {
         // Lower case type 37, small caps selector 1, from the font feature registry.
         let settings: [[UIFontDescriptor.FeatureKey: Int]] = [[.type: 37, .selector: 1]]
@@ -492,7 +502,13 @@ struct BookReaderView: View {
                               guard size != pageArea else { return }
                               pageArea = size
                               countPages()
-                          })
+                          },
+                          furniture: typography.oldBook == true
+                              ? PagedBookView.Furniture(title: book?.title ?? "", chapter: chapterTitle(chapter),
+                                                        firstPage: pageMap?.firstPage(ofChapter: chapter),
+                                                        family: typography.family, color: themeColors.secondary)
+                              : nil,
+                          edgeProgress: typography.oldBook == true ? fraction : nil)
         } else if let layout {
             BookTextView(layout: layout, key: layoutKey, typography: typography, margin: margin, target: target,
                          hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
@@ -1442,7 +1458,11 @@ struct BookTypographySheet: View {
                         Text("Dusk").tag(BookTypography.Theme.dusk)
                         Text("Night").tag(BookTypography.Theme.night)
                         Text("System").tag(BookTypography.Theme.system)
+                        Text("Old paper").tag(BookTypography.Theme.vellum)
                     }.pickerStyle(.segmented)
+                    Toggle("Old book details", isOn: Binding(get: { typography.oldBook == true },
+                                                             set: { typography.oldBook = $0 ? true : nil }))
+                    Button("Set like an old book", systemImage: "book.closed") { typography = typography.asOldBook() }
                     Picker("Pages side by side", selection: Binding(get: { typography.columns ?? 0 },
                                                                     set: { typography.columns = $0 == 0 ? nil : $0 })) {
                         Text("Automatic").tag(0)

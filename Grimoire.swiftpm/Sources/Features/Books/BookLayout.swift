@@ -8,6 +8,42 @@ enum BookTheme {
 
     /// Links, note numbers and the selection.
     static let tint = UIColor(red: 0.44, green: 0.28, blue: 0.56, alpha: 1)
+    /// The red of rubricated first letters and ornaments in the old-volume look (E16).
+    static let rubric = UIColor(red: 0.55, green: 0.17, blue: 0.11, alpha: 1)
+
+    /// The page itself: old paper has a faint grain, made here from a fixed seed.
+    static func page(_ theme: BookTypography.Theme) -> UIColor {
+        theme == .vellum ? grain : colors(theme).background
+    }
+
+    private static let grain: UIColor = {
+        let base = colors(.vellum).background
+        let side = 192
+        var random = SeededRandom(seed: 1_601)
+        func next(_ n: Int) -> CGFloat { CGFloat(random.next() % UInt64(n)) }
+        let image = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            base.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: side, height: side))
+            // Specks, darker and lighter than the page.
+            for _ in 0..<3_200 {
+                let dark = random.next() % 3 != 0
+                let alpha = 0.015 + next(100) / 100 * 0.045
+                (dark ? UIColor(red: 0.36, green: 0.25, blue: 0.12, alpha: alpha) : UIColor(white: 1, alpha: alpha)).setFill()
+                context.fill(CGRect(x: next(side), y: next(side), width: 1 + next(2), height: 1))
+            }
+            // A few faint fibres.
+            UIColor(red: 0.42, green: 0.3, blue: 0.16, alpha: 0.05).setStroke()
+            for _ in 0..<26 {
+                let path = UIBezierPath()
+                let x = next(side), y = next(side)
+                path.move(to: CGPoint(x: x, y: y))
+                path.addQuadCurve(to: CGPoint(x: x + 6 + next(14), y: y + next(5) - 2), controlPoint: CGPoint(x: x + 5, y: y + next(4) - 2))
+                path.lineWidth = 0.6
+                path.stroke()
+            }
+        }
+        return UIColor(patternImage: image)
+    }()
 
     private static func rgb(_ hex: UInt32) -> UIColor {
         UIColor(red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
@@ -24,6 +60,7 @@ enum BookTheme {
         case .sepia: return (rgb(0xF4ECD8), rgb(0x4B3A2A), rgb(0x7A6650))
         case .night: return (rgb(0x1E1B1F), rgb(0xDAD2CE), rgb(0x9C928F))
         case .dusk: return (rgb(0x2A231F), rgb(0xE6D2BA), rgb(0xA8937C))
+        case .vellum: return (rgb(0xF0E3C8), rgb(0x2B2016), rgb(0x7A6249))
         case .system:
             let light = colors(.paper), dark = colors(.night)
             return (dynamic(light: light.background, dark: dark.background), dynamic(light: light.text, dark: dark.text),
@@ -236,7 +273,16 @@ struct BookTextLayout {
         let colors = BookTheme.colors(t.theme)
         let size = CGFloat(t.size)
         let curly = t.curlyQuotes != false
-        let hyphenation = Float(min(1, max(0, t.hyphenation ?? (t.justified ? 0.85 : 0.4))))
+        var hyphenation = Float(min(1, max(0, t.hyphenation ?? (t.justified ? 0.85 : 0.4))))
+        let old = t.oldBook == true
+        // About how many letters fit a line. A narrow column cannot be justified without wide
+        // gaps between words, so it is set ragged; a fairly narrow one hyphenates more (E16).
+        let perLine = width / max(1, size * 0.5)
+        let justified = t.justified && perLine >= 45
+        if t.justified && perLine < 62 { hyphenation = max(hyphenation, 0.95) }
+        func face(_ font: UIFont) -> UIFont { old ? BookFonts.oldStyle(font) : font }
+        // Red reads poorly on a dark page; there the ornaments take the quieter colour.
+        let rubric = t.dark == true ? colors.secondary : BookTheme.rubric
         let out = NSMutableAttributedString()
         var pieces: [Piece] = []
         for c in window where book.chapters.indices.contains(c) {
@@ -249,7 +295,7 @@ struct BookTextLayout {
                 let style = NSMutableParagraphStyle()
                 style.lineHeightMultiple = CGFloat(t.lineSpacing)
                 style.paragraphSpacing = size * 0.55
-                style.alignment = t.justified ? .justified : .natural
+                style.alignment = justified ? .justified : .natural
                 style.hyphenationFactor = hyphenation
                 var fontSize = size
                 var color = colors.text
@@ -310,8 +356,18 @@ struct BookTextLayout {
                     color = colors.secondary
                 }
                 // A chapter that follows another in the same scroll starts well clear of it.
-                if b == 0 && c != window.lowerBound {
+                if b == 0 && c != window.lowerBound && !old {
                     style.paragraphSpacingBefore = max(style.paragraphSpacingBefore, size * 4)
+                }
+                // An old volume opens each chapter lower on the page, under an ornament.
+                if b == 0 && old {
+                    let head = NSMutableParagraphStyle()
+                    head.alignment = .center
+                    head.paragraphSpacingBefore = c != window.lowerBound ? size * 6 : size * 2.5
+                    head.paragraphSpacing = size * 1.4
+                    out.append(NSAttributedString(string: "\u{2766}\n", attributes: [.font: BookFonts.font(t.family, size: size * 1.7),
+                                                                                    .foregroundColor: rubric, .paragraphStyle: head]))
+                    if block.kind == .heading { style.alignment = .center; style.paragraphSpacingBefore = 0 }
                 }
 
                 let lead = out.length
@@ -338,7 +394,9 @@ struct BookTextLayout {
                     }
                     out.append(piece)
                 } else if block.kind == .separator {
-                    out.append(NSAttributedString(string: text, attributes: [.font: BookFonts.font(t.family, size: size),
+                    // The old volume's break is a leaf; one character for one, so places hold.
+                    let mark = old && text.utf16.count == 1 ? "\u{2766}" : text
+                    out.append(NSAttributedString(string: mark, attributes: [.font: BookFonts.font(t.family, size: size),
                                                                              .foregroundColor: color, .paragraphStyle: style]))
                 } else {
                     let blockStart = out.length
@@ -352,6 +410,7 @@ struct BookTextLayout {
                         var font = BookFonts.font(t.family, size: raised ? fontSize * 0.68 : fontSize,
                                                   bold: bold || run.bold == true, italic: italic != (run.italic == true))
                         if run.smallCaps == true { font = BookFonts.smallCaps(font) }
+                        font = face(font)
                         var attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .paragraphStyle: style]
                         if raised { attributes[.baselineOffset] = fontSize * 0.34 }
                         if let url = linkURL(run) { attributes[.link] = url }
@@ -359,7 +418,8 @@ struct BookTextLayout {
                     }
                     if b == initialBlock, out.length > blockStart {
                         let first = out.mutableString.rangeOfComposedCharacterSequence(at: blockStart)
-                        out.addAttribute(.font, value: BookFonts.font(t.family, size: fontSize * 2.6), range: first)
+                        out.addAttribute(.font, value: face(BookFonts.font(t.family, size: fontSize * 2.6)), range: first)
+                        if old { out.addAttribute(.foregroundColor, value: rubric, range: first) }
                     }
                 }
                 out.append(NSAttributedString(string: "\n", attributes: [.font: BookFonts.font(t.family, size: fontSize), .paragraphStyle: style]))

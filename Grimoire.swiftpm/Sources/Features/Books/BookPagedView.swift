@@ -43,6 +43,10 @@ struct BookPagedView: UIViewRepresentable {
     var onReading: () -> Void = {}
     /// The size pages are cut for.
     var onPageSize: (CGSize) -> Void = { _ in }
+    /// Running heads and page numbers, in the old-volume look (E16).
+    var furniture: PagedBookView.Furniture? = nil
+    /// How far through the book, for the edges of the page stack; nil hides them.
+    var edgeProgress: Double? = nil
 
     func makeUIView(context: Context) -> PagedBookView { PagedBookView() }
 
@@ -58,8 +62,7 @@ struct BookPagedView: UIViewRepresentable {
         view.onPageSize = onPageSize
         view.tapForward = tapForward
         view.turnStyle = turnStyle
-        let colors = BookTheme.colors(typography.theme)
-        view.backgroundColor = colors.background
+        view.backgroundColor = BookTheme.page(typography.theme)
         view.tintColor = BookTheme.tint
         let newTarget = target.map { $0.token != view.targetToken } ?? false
         view.setText(layout.string, key: key, chapter: layout.chapter,
@@ -70,6 +73,8 @@ struct BookPagedView: UIViewRepresentable {
             view.targetToken = target.token
             view.show(location: target.location, length: target.length)
         }
+        view.furniture = furniture
+        view.edgeProgress = edgeProgress
     }
 }
 
@@ -117,6 +122,31 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     private var anchor: Int?
     /// A pull past the first or last page, carried out once the bounce has settled.
     private var pastEnd: Int?
+
+    /// The old volume's page furniture (E16): the book's title or the chapter at the head of
+    /// each page (not on a chapter's opening page) and the page's number at the foot.
+    struct Furniture: Equatable {
+        var title: String
+        var chapter: String
+        /// The whole book's number for the chapter's first page, once the pages are counted.
+        var firstPage: Int?
+        var family: String
+        var color: UIColor
+    }
+
+    var furniture: Furniture? {
+        didSet { if furniture != oldValue { placeFurniture() } }
+    }
+    var edgeProgress: Double? {
+        didSet { if edgeProgress != oldValue { layoutDecor() } }
+    }
+    private var furnitureViews: [UIView] = []
+    private let spine = GradientView()
+    private let edges = CAShapeLayer()
+
+    private final class GradientView: UIView {
+        override class var layerClass: AnyClass { CAGradientLayer.self }
+    }
     private var selectionLength = 0
     private var cleared = Date.distantPast
 
@@ -139,6 +169,13 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
             swipe.delegate = self
             scroll.addGestureRecognizer(swipe)
         }
+        spine.isUserInteractionEnabled = false
+        spine.isHidden = true
+        addSubview(spine)
+        edges.fillColor = nil
+        edges.lineWidth = 0.75
+        edges.isHidden = true
+        layer.addSublayer(edges)
         applyTurnStyle()
         accessibilityHint = "Swipe or tap the sides of the page to turn pages."
     }
@@ -172,6 +209,84 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         super.layoutSubviews()
         scroll.frame = bounds
         if bounds.size != builtSize { rebuild(at: anchor ?? currentLocation ?? 0) }
+        layoutDecor()
+    }
+
+    /// The shadow at the spine and, below the text's margins, the edges of the pages read and
+    /// still to read.
+    private func layoutDecor() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let furniture else {
+            spine.isHidden = true
+            edges.isHidden = true
+            return
+        }
+        spine.isHidden = false
+        guard let gradient = spine.layer as? CAGradientLayer else { return }
+        let shade = UIColor(red: 0.25, green: 0.17, blue: 0.08, alpha: 1)
+        gradient.startPoint = CGPoint(x: 0, y: 0.5)
+        gradient.endPoint = CGPoint(x: 1, y: 0.5)
+        if columns == 2 {
+            spine.frame = CGRect(x: bounds.midX - 30, y: 0, width: 60, height: bounds.height)
+            gradient.colors = [shade.withAlphaComponent(0).cgColor, shade.withAlphaComponent(0.11).cgColor, shade.withAlphaComponent(0).cgColor]
+            gradient.locations = [0, 0.5, 1]
+        } else {
+            spine.frame = CGRect(x: 0, y: 0, width: 28, height: bounds.height)
+            gradient.colors = [shade.withAlphaComponent(0.10).cgColor, shade.withAlphaComponent(0).cgColor]
+            gradient.locations = [0, 1]
+        }
+        guard let progress = edgeProgress, progress.isFinite else { edges.isHidden = true; return }
+        edges.isHidden = false
+        edges.frame = bounds
+        edges.strokeColor = furniture.color.withAlphaComponent(0.3).cgColor
+        let read = Int((min(1, max(0, progress)) * 6).rounded())
+        let path = UIBezierPath()
+        for i in 0..<max(0, 6 - read) {
+            let x = bounds.width - 1.5 - CGFloat(i) * 2.2
+            path.move(to: CGPoint(x: x, y: 16 + CGFloat(i) * 1.5))
+            path.addLine(to: CGPoint(x: x, y: bounds.height - 16 - CGFloat(i) * 1.5))
+        }
+        for i in 0..<read {
+            let x = 1.5 + CGFloat(i) * 2.2
+            path.move(to: CGPoint(x: x, y: 16 + CGFloat(i) * 1.5))
+            path.addLine(to: CGPoint(x: x, y: bounds.height - 16 - CGFloat(i) * 1.5))
+        }
+        edges.path = path.cgPath
+    }
+
+    private func placeFurniture() {
+        furnitureViews.forEach { $0.removeFromSuperview() }
+        furnitureViews = []
+        layoutDecor()
+        guard let furniture else { return }
+        for (i, page) in pages.enumerated() {
+            let inset = page.textContainerInset
+            let width = max(40, page.bounds.width - inset.left - inset.right)
+            // Facing pages: the book's title on the left, the chapter on the right.
+            let headText = columns == 2 && i % 2 == 0 ? furniture.title : furniture.chapter
+            if i > 0 && !headText.isEmpty {
+                let head = UILabel(frame: CGRect(x: inset.left, y: 24, width: width, height: 18))
+                head.attributedText = NSAttributedString(string: headText, attributes: [
+                    .font: BookFonts.smallCaps(BookFonts.font(furniture.family, size: 12.5)), .kern: 0.9,
+                    .foregroundColor: furniture.color])
+                head.textAlignment = .center
+                head.lineBreakMode = .byTruncatingTail
+                head.isAccessibilityElement = false
+                page.addSubview(head)
+                furnitureViews.append(head)
+            }
+            if let first = furniture.firstPage {
+                let folio = UILabel(frame: CGRect(x: inset.left, y: page.bounds.height - 48, width: width, height: 18))
+                folio.attributedText = NSAttributedString(string: "\(first + i)", attributes: [
+                    .font: BookFonts.oldStyle(BookFonts.font(furniture.family, size: 13)), .foregroundColor: furniture.color])
+                folio.textAlignment = .center
+                folio.isAccessibilityElement = false
+                page.addSubview(folio)
+                furnitureViews.append(folio)
+            }
+        }
     }
 
     /// The page shape for a view size: columns, each page's width, the room around the text
@@ -253,6 +368,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
             scroll.addSubview(view)
             pages.append(view)
         }
+        placeFurniture()
         let screens = Int((Double(pages.count) / Double(columns)).rounded(.up))
         scroll.contentSize = CGSize(width: CGFloat(max(1, screens)) * bounds.width, height: bounds.height)
         turn(toPage: page(containing: location), animated: false, moved: false)

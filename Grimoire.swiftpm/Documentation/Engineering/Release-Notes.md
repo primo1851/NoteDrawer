@@ -9,12 +9,15 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Your place no longer creeps back when the page changes size: rotating, Split View, notes beside the book, and font or margin changes all return to the exact place you were reading.
 - Real pages for the whole book: pages are now the default, and once Grimoire has counted the book's pages for your type and screen (a few seconds, in the background, the first time), the footer reads "page 112 of 384". The numbers stay until you change the type or the page size, and are kept for next time.
 - The contents show each chapter's and section's page, and Go to page takes you straight there. While scrubbing, the preview shows the page too.
+- The old volume: in Type, **Set like an old book** turns on Old paper (a warm page with a faint grain), Hoefler Text, indented paragraphs and **Old book details**: each chapter opens lower under an ornament with a red first letter, breaks are marked with a leaf, numbers are old-style, and in pages the chapter sits at the head of each page with the page number at the foot, a soft shadow at the spine and the edges of the pages read and still to read. Each part can also be set on its own.
+- A narrow column is no longer stretched to justify: below about 45 letters a line it is set ragged, and up to about 60 it hyphenates more, so words are not spread apart.
 
 **Please check on iPad**
 - In page-by-page reading with Slide turns, pull past the end of a chapter and back again a few times.
 - Rotate the iPad and change the type size a few times on one page; you should stay on the same passage.
 - Open a long PDF book in pages: after a moment the footer should show the page in the whole book. Close and reopen it: the number should appear at once.
 - Compare the page number in the contents with the footer after going to that chapter.
+- Try Set like an old book in portrait and landscape; hide the controls to see the running head and page number. Check the red first letter and the ornaments on Night.
 
 ## 0.2.0 · E15 speed measurements
 

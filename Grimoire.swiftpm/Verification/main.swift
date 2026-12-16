@@ -4688,3 +4688,23 @@ func bookPagesTest() throws {
     print("PASS: the whole book as pages, their numbers and their key")
 }
 try bookPagesTest()
+
+func oldBookTest() throws {
+    // The old-volume look (E16) in one step, and settings saved before it still read.
+    var type = BookTypography()
+    type.size = 21
+    let old = type.asOldBook()
+    precondition(old.theme == .vellum && old.family == "Hoefler Text" && old.oldBook == true && old.largeInitial == true)
+    precondition(old.indented == true && old.justified && old.size == 21 && old.valid && old.dark == false)
+    let saved = try JSONDecoder().decode(BookTypography.self, from: Data(#"{"family":"Georgia","size":18,"lineSpacing":1.4,"margin":40,"justified":true,"theme":"sepia"}"#.utf8))
+    precondition(saved.oldBook == nil && saved.theme == .sepia)
+    precondition(try JSONDecoder().decode(BookTypography.self, from: JSONEncoder().encode(old)) == old)
+    // Old book details change where pages break, so the page numbers are counted again.
+    let book = ReflowBook(title: "Leaves", source: .pdf, chapters: [BookChapter(title: "I", blocks: [BookBlock(kind: .paragraph, runs: [BookRun(text: "Ash.")])])])
+    var details = type
+    details.oldBook = true
+    precondition(BookPageMap.key(book: book, typography: type, textWidth: 500, pageWidth: 600, pageHeight: 900, columns: 1)
+                 != BookPageMap.key(book: book, typography: details, textWidth: 500, pageWidth: 600, pageHeight: 900, columns: 1))
+    print("PASS: the old-book look and settings saved before it")
+}
+try oldBookTest()
