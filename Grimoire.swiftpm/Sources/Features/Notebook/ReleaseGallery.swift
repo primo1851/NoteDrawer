@@ -46,25 +46,26 @@ import UIKit
     @State private var entries:[GalleryEntry]=[]
     @State private var toast: GrimoireToast? = nil
 
-    /// Where the notebooks are and when they were last backed up, with a nudge after two weeks.
+    /// Whether the two-week backup nudge is showing (E17: the footer appears only then).
+    private var backupDue: Bool {
+        onBackup != nil && BackupReminder.isDue(last: BackupReminder.date(stored: lastBackup), now: Date())
+    }
+
+    /// A quiet nudge to back up, shown only when the last backup is two weeks old or missing.
     private var libraryFooter: some View {
         let last = BackupReminder.date(stored: lastBackup)
-        let due = BackupReminder.isDue(last: last, now: Date())
         return HStack(spacing: 10) {
-            Label("Saved on this iPad · " + Self.notebookCount(model.books.count), systemImage: "internaldrive")
+            Label(BackupReminder.text(last: last, now: Date()), systemImage: "exclamationmark.circle")
                 .lineLimit(1)
             Spacer(minLength: 8)
-            Label(BackupReminder.text(last: last, now: Date()),
-                  systemImage: due ? "exclamationmark.circle" : "checkmark.circle")
-                .foregroundStyle(due ? Color.orange : Color.secondary)
-                .lineLimit(1)
             if let onBackup {
-                Button(due ? "Back up now" : "Back up", action: onBackup)
+                Button("Back up now", action: onBackup)
                     .buttonStyle(.bordered).controlSize(.small)
             }
         }
-        .font(.caption).foregroundStyle(.secondary)
-        .padding(.horizontal, 12).padding(.vertical, 8)
+        .font(.footnote).foregroundStyle(.secondary)
+        .padding(.horizontal, 24).padding(.vertical, 8)
+        .background(ReleaseAppearance.chrome)
         .accessibilityElement(children: .contain)
     }
 
@@ -113,29 +114,15 @@ import UIKit
     }
     var body:some View {
         GeometryReader{proxy in
+            let wide = proxy.size.width >= 680
             VStack(spacing:0){
-                documentTabs(wide: proxy.size.width >= 680)
-                Divider()
-                libraryToolbar
+                libraryToolbar(wide: wide)
                 Divider()
                 HStack(spacing:0){
-                    if proxy.size.width >= 680 && foldersVisible { sidebar.frame(width: 208); Divider() }
-                    VStack(alignment:.leading,spacing:10){
-                        if proxy.size.width<680 {Picker("Library filter",selection:$filter){filterChoices}.pickerStyle(.menu)}
-                        HStack {
-                            if proxy.size.width >= 680 {
-                                Button { foldersVisible.toggle() } label: {
-                                    Image(systemName: "sidebar.left").frame(width: 44, height: 44)
-                                }.accessibilityLabel(foldersVisible ? "Hide folders" : "Show folders")
-                            }
-                            Text(filterTitle).font(.system(.largeTitle, design: .serif))
-                                .accessibilityAddTraits(.isHeader)
-                            Spacer()
-                            todayMoon
-                            Text(Self.notebookCount(filter == "Recently Deleted" ? matchingDeleted.count : filtered.count)).font(.caption)
-                                .padding(.horizontal, 10).padding(.vertical, 5)
-                                .background(ReleaseAppearance.tile, in: Capsule())
-                        }
+                    if wide && foldersVisible { sidebar.frame(width: 220); Divider() }
+                    VStack(alignment:.leading,spacing:16){
+                        if !wide {Picker("Library filter",selection:$filter){filterChoices}.pickerStyle(.menu)}
+                        libraryHeader
                         if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
                             libraryHome
                         }
@@ -148,10 +135,14 @@ import UIKit
                                 catch { model.status = error.localizedDescription }
                             }
                         } else { notebookResults }
-                    }.padding(18).frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
+                    }
+                    .padding(.horizontal, wide ? 28 : 16).padding(.top, 20)
+                    .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
                 }
-                Divider()
-                libraryFooter
+                if backupDue {
+                    Divider()
+                    libraryFooter
+                }
             }.background(ReleaseAppearance.panel)
         }
         .grimoireToast($toast)
@@ -175,33 +166,20 @@ import UIKit
             .replacingOccurrences(of: "Space: ", with: "")
     }
 
-    private func documentTabs(wide: Bool) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: "book").font(.title3).accessibilityHidden(true)
-            if wide { Text("Grimoire").font(.system(.title3, design: .serif).weight(.semibold)) }
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    Text("Library").font(.subheadline.bold())
-                        .padding(.horizontal, 16).frame(minHeight: 42)
-                        .foregroundStyle(Color.primary)
-                        .background(ReleaseAppearance.chrome, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
-                        .accessibilityAddTraits(.isSelected)
-                    ForEach(model.tabs.ids, id: \.self) { id in
-                        Button { onOpen(id) } label: {
-                            Text(model.title(id)).lineLimit(1)
-                                .padding(.horizontal, 12).frame(minHeight: 44)
-                                .background(ReleaseAppearance.inactiveTab, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
-                        }.buttonStyle(.plain)
-                    }
-                }
+    /// The shelf's name, how many notebooks it holds and today's moon, in one quiet line.
+    private var libraryHeader: some View {
+        let count = filter == "Recently Deleted" ? matchingDeleted.count : filtered.count
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(filterTitle).font(.system(.largeTitle, design: .serif).weight(.semibold))
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+            HStack(spacing: 6) {
+                Text(Self.notebookCount(count))
+                Text("·").accessibilityHidden(true)
+                todayMoon
             }
-            Button(action: onClose) {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
-            }.buttonStyle(.plain).grimoireTip("Return to notebook")
+            .font(.subheadline).foregroundStyle(.secondary)
         }
-        .foregroundStyle(ReleaseAppearance.tabInk)
-        .padding(.horizontal, 14).padding(.vertical, 5)
-        .background(ReleaseAppearance.tabStrip)
     }
 
     private var queryField: some View {
@@ -218,48 +196,76 @@ import UIKit
         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
-    private func libraryActions(expanded: Bool) -> some View {
-        HStack(spacing: 2) {
-            // Layout and order together, each showing its current choice.
-            Menu {
-                Picker("View", selection: $grid) {
-                    Label("Covers", systemImage: "square.grid.2x2").tag(true)
-                    Label("List", systemImage: "list.bullet").tag(false)
-                }
-                Picker("Sort by", selection: $sort) {
-                    Text("Recently opened").tag("Recent")
-                    Text("Name").tag("Name")
-                    Text("Page count").tag("Pages")
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: grid ? "square.grid.2x2" : "list.bullet")
-                    if expanded { Text("View") }
-                }.padding(.horizontal, expanded ? 8 : 0).frame(minWidth: 44, minHeight: 44)
+    /// Covers or a list, and the order, each showing its current choice.
+    private var viewMenu: some View {
+        Menu {
+            Picker("View", selection: $grid) {
+                Label("Covers", systemImage: "square.grid.2x2").tag(true)
+                Label("List", systemImage: "list.bullet").tag(false)
             }
-            .grimoireTip("View and sort", detail: "Show covers or a list, and choose the order.")
-            Button(action: onImport) {
-                HStack(spacing: 6) { Image(systemName: "square.and.arrow.down"); if expanded { Text("Import") } }
-                    .padding(.horizontal, expanded ? 8 : 0).frame(minWidth: 44, minHeight: 44)
-            }.grimoireTip("Import notebook")
+            Picker("Sort by", selection: $sort) {
+                Text("Recently opened").tag("Recent")
+                Text("Name").tag("Name")
+                Text("Page count").tag("Pages")
+            }
+        } label: {
+            Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+        }
+        .grimoireTip("View and sort", detail: "Show covers or a list, and choose the order.")
+    }
+
+    /// Everything that adds to the Library in one place (E17): a blank notebook, the
+    /// one-tap starts for each space, and Import.
+    private func newMenu(expanded: Bool) -> some View {
+        let shown = currentSpace.map { [$0] } ?? LibrarySpace.allCases
+        return Menu {
+            Button("Blank notebook", systemImage: "book.closed") { newNotebook() }
+            if let onQuickStart {
+                Section("Start from") {
+                    ForEach(shown) { space in
+                        Button(Self.quickStartTitle(space), systemImage: space.symbol) { onQuickStart(space) }
+                    }
+                }
+            }
+            Section {
+                Button("Import…", systemImage: "square.and.arrow.down", action: onImport)
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "plus")
+                if expanded { Text("New").fontWeight(.semibold) }
+            }
+            .foregroundStyle(Color.white)
+            .padding(.horizontal, expanded ? 16 : 0).frame(minWidth: 44, minHeight: 40)
+            .background(ReleaseAppearance.primaryFill, in: Capsule())
+        }
+        .grimoireTip("New", detail: "A blank notebook, a daily log, a book to read, a moon journal, or Import.")
+        .padding(.leading, 4)
+    }
+
+    /// One light bar (E17): folders, search, view, Settings, New, and back to the notebook.
+    private func libraryToolbar(wide: Bool) -> some View {
+        HStack(spacing: 4) {
+            if wide {
+                Button { withAnimation(.snappy(duration: 0.25)) { foldersVisible.toggle() } } label: {
+                    Image(systemName: "sidebar.left").frame(width: 44, height: 44)
+                }.grimoireTip(foldersVisible ? "Hide folders" : "Show folders")
+            }
+            queryField.foregroundStyle(Color.primary).frame(maxWidth: 400)
+            Spacer(minLength: 8)
+            viewMenu
             Button(action: onSettings) {
                 Image(systemName: "gearshape").frame(width: 44, height: 44)
             }.grimoireTip("Settings")
-            Button { newNotebook() } label: {
-                HStack(spacing: 6) { Image(systemName: "plus"); if expanded { Text("New notebook").fontWeight(.semibold) } }
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, expanded ? 14 : 0).frame(minWidth: 44, minHeight: 44)
-                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
-            }.grimoireTip("New notebook").padding(.leading, 6)
-        }.buttonStyle(.plain)
-    }
-
-    private var libraryToolbar: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack { queryField.frame(minWidth: 180); libraryActions(expanded: true).fixedSize() }
-            HStack { queryField.frame(minWidth: 150); libraryActions(expanded: false).fixedSize() }
-            VStack(alignment: .trailing, spacing: 5) { queryField; libraryActions(expanded: false) }
-        }.padding(.horizontal, 12).padding(.vertical, 7).background(ReleaseAppearance.chrome)
+            newMenu(expanded: wide)
+            Button(action: onClose) {
+                Image(systemName: "xmark").frame(width: 44, height: 44)
+            }.grimoireTip("Return to notebook")
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(ReleaseAppearance.accent)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(ReleaseAppearance.chrome)
     }
 
     private var childFolders: [String] {
@@ -308,15 +314,17 @@ import UIKit
             ScrollView {
                 if !childFolders.isEmpty { folderShelf.padding(.bottom, 12) }
                 if grid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 182, maximum: 292), spacing: 18)], spacing: 16) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 28, alignment: .top)], spacing: 26) {
                         ForEach(entries) { entry in card(entry) }
                     }
                 } else {
-                    LazyVStack(spacing: 7) {
+                    LazyVStack(spacing: 8) {
                         ForEach(entries) { entry in card(entry) }
                     }
                 }
-            }.padding(.vertical, 4)
+            }
+            .padding(.bottom, 24)
+            .scrollIndicators(.hidden)
         }
     }
 
@@ -355,18 +363,12 @@ import UIKit
         ForEach(filterNames, id: \.self) { name in Text(Self.filterLabel(name)).tag(name) }
     }
     var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
-        sidebarHeading("Library")
         filterRow("All notebooks","books.vertical")
         sidebarHeading("Spaces").padding(.top, 10)
         ForEach(LibrarySpace.allCases) { space in filterRow("Space: " + space.rawValue, space.symbol) }
         sidebarHeading("Collections").padding(.top, 10)
         filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
-        sidebarHeading("Folders").padding(.top, 10)
-        if folderNames.isEmpty {
-            Text("Use Move to folder in a notebook's ⋯ menu to start one.")
-                .font(.caption).foregroundStyle(.secondary)
-                .padding(.horizontal, 10).padding(.vertical, 4)
-        }
+        if !folderNames.isEmpty { sidebarHeading("Folders").padding(.top, 10) }
         ForEach(folderNames.filter{path in !collapsedFolders.contains(where:{path.hasPrefix($0+"/")})},id:\.self){path in
             HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
         }
@@ -403,45 +405,46 @@ import UIKit
     private func card(_ entry: GalleryEntry) -> some View {
         Group {
             if grid {
-                VStack(alignment: .leading, spacing: 3) {
+                // A cover and its name, nothing else (E17): the name opens the notebook's menu,
+                // and touching and holding the cover shows the same menu.
+                VStack(spacing: 2) {
                     Button { onOpen(entry.id) } label: { cover(entry) }
                         .buttonStyle(.plain).accessibilityLabel(entry.title)
-                    HStack(spacing: 0) {
-                        notebookCaption(entry)
-                        Spacer(minLength: 0)
-                        notebookActions(entry)
-                    }
-                }.padding(5)
+                        .contextMenu { notebookMenuItems(entry) }
+                    notebookActions(entry, showsTitle: true)
+                    notebookDetails(entry, centered: true)
+                }
             } else {
-                HStack(spacing: 12) {
+                HStack(spacing: 14) {
                     Button { onOpen(entry.id) } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: 14) {
                             cover(entry)
-                            notebookCaption(entry)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(entry.title).font(.body.weight(.medium)).lineLimit(1)
+                                notebookDetails(entry, centered: false)
+                            }
                             Spacer(minLength: 0)
                         }.contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                    notebookActions(entry)
-                }.padding(8).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu { notebookMenuItems(entry) }
+                    notebookActions(entry, showsTitle: false)
+                }
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             }
         }
     }
 
-    private func notebookCaption(_ entry: GalleryEntry) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(grid ? 2 : 1)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                if let space = spaces[entry.id] {
-                    Label(space.rawValue, systemImage: space.symbol)
-                        .labelStyle(.titleAndIcon)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(ReleaseAppearance.accent)
-                }
-                Text(entry.count == 1 ? "1 page" : "\(entry.count) pages").font(.caption).foregroundStyle(.secondary)
-            }
+    /// Pages, the space and, for a book, how far through it: one quiet line under the name.
+    private func notebookDetails(_ entry: GalleryEntry, centered: Bool) -> some View {
+        var parts: [String] = [entry.count == 1 ? "1 page" : "\(entry.count) pages"]
+        if let space = spaces[entry.id] { parts.append(space.rawValue) }
+        return VStack(alignment: centered ? .center : .leading, spacing: 4) {
+            Text(parts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let progress = entry.progress { readingProgress(progress, lastRead: entry.lastRead) }
         }
+        .frame(maxWidth: centered ? .infinity : nil, alignment: centered ? .center : .leading)
     }
 
     /// How far through the book, as a thin bar and a percentage (E12).
@@ -451,78 +454,107 @@ import UIKit
         return HStack(spacing: 6) {
             ProgressView(value: min(1, max(0, fraction)))
                 .tint(ReleaseAppearance.accent)
-                .frame(maxWidth: 90)
+                .frame(maxWidth: 70)
             Text(BookProgress.label(fraction) + when).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BookProgress.label(fraction) + (lastRead.map { ", last read " + $0.formatted(.relative(presentation: .named)) } ?? ""))
     }
 
-    private func notebookActions(_ entry: GalleryEntry) -> some View {
+    /// The notebook's menu. Under a cover it is the name with a small chevron, as in other
+    /// notebook apps; in the list it is the ⋯ button at the end of the row.
+    private func notebookActions(_ entry: GalleryEntry, showsTitle: Bool) -> some View {
+        Menu { notebookMenuItems(entry) } label: {
+            if showsTitle {
+                HStack(spacing: 4) {
+                    Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .foregroundStyle(Color.primary)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 6)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .contentShape(Rectangle())
+            } else {
+                Image(systemName: "ellipsis").frame(width: 44, height: 44)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(entry.title))
+        .grimoireTip("Notebook actions")
+    }
+
+    @ViewBuilder private func notebookMenuItems(_ entry: GalleryEntry) -> some View {
         let favorite = favorites.contains(entry.id.uuidString)
-        return HStack(spacing: 0) {
-            Button { toggleFavorite(entry.id) } label: {
-                Image(systemName: favorite ? "star.fill" : "star")
-                    .foregroundStyle(ReleaseAppearance.accent).frame(width: 44, height: 44)
-                    // The whole square takes the tap, not only the star's lines.
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).grimoireTip(favorite ? "Remove from favorites" : "Add to favorites")
-            Menu {
-                Button("Rename", systemImage: "pencil") {
-                    nameDraft = entry.title; renaming = entry.id
+        Button("Open", systemImage: "book") { onOpen(entry.id) }
+        if let onNewWindow {
+            Button("Open in new window", systemImage: "rectangle.split.2x1") { onNewWindow(entry.id) }
+        }
+        Section {
+            Button(favorite ? "Remove from Favorites" : "Add to Favorites",
+                   systemImage: favorite ? "star.slash" : "star") { toggleFavorite(entry.id) }
+            Button("Rename", systemImage: "pencil") {
+                nameDraft = entry.title; renaming = entry.id
+            }
+            Button("Duplicate", systemImage: "plus.square.on.square") { onDuplicate(entry.id) }
+        }
+        Section {
+            Picker(selection: Binding(get: { spaces[entry.id] }, set: { space in
+                model.assignSpace(entry.id, to: space)
+            })) {
+                Text("None").tag(LibrarySpace?.none)
+                ForEach(LibrarySpace.allCases) { space in
+                    Label(space.rawValue, systemImage: space.symbol).tag(Optional(space))
                 }
-                Button("Duplicate", systemImage: "plus.square.on.square") { onDuplicate(entry.id) }
-                if let onNewWindow {
-                    Button("Open in new window", systemImage: "rectangle.split.2x1") { onNewWindow(entry.id) }
-                }
-                Picker(selection: Binding(get: { spaces[entry.id] }, set: { space in
-                    model.assignSpace(entry.id, to: space)
-                })) {
-                    Text("None").tag(LibrarySpace?.none)
-                    ForEach(LibrarySpace.allCases) { space in
-                        Label(space.rawValue, systemImage: space.symbol).tag(Optional(space))
-                    }
-                } label: { Label("Space", systemImage: "square.stack") }
-                .pickerStyle(.menu)
-                Button("Move to folder", systemImage: "folder") {
-                    folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
-                }
-                if !entry.hasCustomCover {
-                    Menu("Cover") {
-                        ForEach(["First page", "Lavender", "Forest", "Midnight", "Parchment"], id: \.self) { style in
-                            Button(style) { setCover(style, id: entry.id) }
-                        }
+            } label: { Label("Space", systemImage: "square.stack") }
+            .pickerStyle(.menu)
+            Button("Move to folder", systemImage: "folder") {
+                folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
+            }
+            if !entry.hasCustomCover {
+                Menu("Cover") {
+                    ForEach(["First page", "Lavender", "Forest", "Midnight", "Parchment"], id: \.self) { style in
+                        Button(style) { setCover(style, id: entry.id) }
                     }
                 }
-                Button("Move to Recently Deleted", systemImage: "trash", role: .destructive) { trash(entry) }
-                Button("Recover a separate copy", systemImage: "clock.arrow.circlepath") { onRecover(entry.id) }
-            } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
-                .accessibilityValue(Text(entry.title))
-                .grimoireTip("Notebook actions")
+            }
+        }
+        Section {
+            Button("Recover a separate copy", systemImage: "clock.arrow.circlepath") { onRecover(entry.id) }
+            Button("Move to Recently Deleted", systemImage: "trash", role: .destructive) { trash(entry) }
         }
     }
 
     private func cover(_ entry: GalleryEntry) -> some View {
-        ZStack(alignment: .leading) {
+        let favorite = favorites.contains(entry.id.uuidString)
+        return ZStack(alignment: .leading) {
             ReleaseAppearance.paper
             if !entry.hasCustomCover, case let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
                 legacyCover(style, title: entry.title)
             } else {
                 ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
             }
-            LinearGradient(colors: [.black.opacity(0.25), .white.opacity(0.16), .clear],
+            // The spine's shade, as on a bound book.
+            LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.10), .clear],
                            startPoint: .leading, endPoint: .trailing)
-                .frame(width: grid ? 19 : 5)
-            if grid {
-                RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)
-                    .strokeBorder(.white.opacity(0.34), lineWidth: 1)
-                    .padding(8)
+                .frame(width: grid ? 14 : 4)
+        }
+        .aspectRatio(grid ? 0.75 : nil, contentMode: .fit)
+        .frame(width: grid ? nil : 42, height: grid ? nil : 56)
+        .frame(maxWidth: grid ? .infinity : nil)
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08)))
+        .overlay(alignment: .topTrailing) {
+            if favorite && grid {
+                Image(systemName: "star.fill").font(.caption2.weight(.bold))
+                    .foregroundStyle(Color.white)
+                    .padding(6)
+                    .background(Color.black.opacity(0.28), in: Circle())
+                    .padding(7)
             }
         }
-        .frame(width: grid ? nil : 52, height: grid ? 202 : 64)
-        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
-        .shadow(color: .black.opacity(0.14), radius: 4, y: 3)
+        .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
+        .shadow(color: .black.opacity(0.10), radius: 10, y: 6)
         .accessibilityHidden(true)
     }
 
@@ -590,35 +622,10 @@ import UIKit
         let now = Date()
         let phase = MoonPhase.name(at: now)
         let lit = Int((MoonPhase.illumination(at: now) * 100).rounded())
-        return Label("\(phase) · \(lit)%", systemImage: PageCardView.moonSymbol(phase))
-            .font(.caption)
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(ReleaseAppearance.tile, in: Capsule())
+        return Label("\(phase), \(lit)% lit", systemImage: PageCardView.moonSymbol(phase))
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
             .accessibilityLabel("Moon today: \(phase), \(lit) percent lit")
-    }
-
-    private var spaceChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                spaceChip("All", symbol: "books.vertical", tag: "All notebooks")
-                ForEach(LibrarySpace.allCases) { space in
-                    spaceChip(space.rawValue, symbol: space.symbol, tag: "Space: " + space.rawValue)
-                }
-            }
-        }
-    }
-
-    private func spaceChip(_ title: String, symbol: String, tag: String) -> some View {
-        let selected = filter == tag
-        return Button { filter = tag } label: {
-            Label(title, systemImage: symbol)
-                .font(.subheadline.weight(selected ? .semibold : .regular))
-                .padding(.horizontal, 12).frame(minHeight: 36)
-                .foregroundStyle(selected ? Color.white : Color.primary)
-                .background(selected ? AnyShapeStyle(ReleaseAppearance.primaryFill) : AnyShapeStyle(ReleaseAppearance.tile), in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 
     private var continuing: [GalleryEntry] {
@@ -626,33 +633,40 @@ import UIKit
             .compactMap { id in entries.first { $0.id == id } }
     }
 
+    /// Where you left off, above the shelf; nothing else (E17: the space chips live in the
+    /// sidebar and the one-tap starts in New).
     @ViewBuilder private var libraryHome: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            spaceChips
-            let recent = continuing
-            if !recent.isEmpty {
+        let recent = continuing
+        if !recent.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                sectionHeading("Continue")
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) { ForEach(recent) { entry in continueCard(entry) } }
+                    HStack(spacing: 12) { ForEach(recent) { entry in continueCard(entry) } }
+                        .padding(.vertical, 2)
                 }
+                sectionHeading("Notebooks").padding(.top, 10)
             }
-            if onQuickStart != nil || onNewIn != nil { quickStarts }
         }
-        .padding(.bottom, 4)
+    }
+
+    private func sectionHeading(_ title: String) -> some View {
+        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+            .textCase(.uppercase).accessibilityAddTraits(.isHeader)
     }
 
     private func continueCard(_ entry: GalleryEntry) -> some View {
         let space = spaces[entry.id]
         return Button { onOpen(entry.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: space?.symbol ?? "book.closed.fill")
-                    .font(.title3).foregroundStyle(Color.white)
-                    .frame(width: 40, height: 50)
-                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                Image(systemName: space?.symbol ?? "book.closed")
+                    .font(.title3).foregroundStyle(ReleaseAppearance.accent)
+                    .frame(width: 40, height: 48)
+                    .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(space == .reading ? "Continue reading" : "Continue writing").font(.caption.weight(.semibold))
-                        .foregroundStyle(ReleaseAppearance.accent)
-                    Text(entry.title).font(.system(.headline, design: .serif)).lineLimit(1)
+                    Text(space == .reading ? "Continue reading" : "Continue writing").font(.caption)
+                        .foregroundStyle(.secondary)
+                    Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if let progress = entry.progress {
                         readingProgress(progress, lastRead: entry.lastRead)
                     } else {
@@ -660,14 +674,12 @@ import UIKit
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Spacer(minLength: 12)
-                Image(systemName: "arrow.right.circle.fill").font(.title2)
-                    .foregroundStyle(ReleaseAppearance.accent)
+                Spacer(minLength: 8)
             }
             .padding(10)
-            .frame(width: 280)
+            .frame(width: 260)
             .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border.opacity(0.6)))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -677,40 +689,12 @@ import UIKit
         .accessibilityAddTraits(.isButton)
     }
 
-    /// One-tap starts: a work log, a book to read, a moon journal; in a space, just that space's.
-    private var quickStarts: some View {
-        let shown = currentSpace.map { [$0] } ?? LibrarySpace.allCases
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                if let onQuickStart {
-                    ForEach(shown) { space in
-                        quickStartButton(Self.quickStartTitle(space), symbol: space.symbol) { onQuickStart(space) }
-                    }
-                }
-                if let space = currentSpace, let onNewIn {
-                    quickStartButton("New \(space.rawValue.lowercased()) notebook", symbol: "plus") { onNewIn(space) }
-                }
-            }
-        }
-    }
-
     static func quickStartTitle(_ space: LibrarySpace) -> String {
         switch space {
         case .work: return "Daily log"
         case .reading: return "Read a book"
         case .grimoire: return "Moon journal"
         }
-    }
-
-    private func quickStartButton(_ title: String, symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.subheadline)
-                .padding(.horizontal, 12).frame(minHeight: 40)
-                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
-                .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
-        }
-        .buttonStyle(.plain)
     }
 
     /// Passages from inside the books (E10), a few per book, for searches of three letters or more.

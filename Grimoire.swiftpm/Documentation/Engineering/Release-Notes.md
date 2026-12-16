@@ -21,6 +21,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - What's new has pages for the book and the speed checks.
 - **Settings › Help:** where everything is and how it works, by topic (the Library, writing and drawing, pages and paper, books, grimoire and work tools, Apple Pencil, keyboard, backups), with a search for the words on screen. Also in the command palette as Help.
 - Polish: the same four corner roundings everywhere.
+- **A calmer Library:** one light bar (folders, search, view and sort, Settings, + New, ×) instead of the dark tab strip and a second toolbar. The shelf shows its name, a line with the count and today's moon, Continue, then portrait covers with just the name under each. Tap a name, or touch and hold a cover, for its menu; Favorites moved into that menu and a small star marks the cover. + New holds Blank notebook, Daily log, Read a book, Moon journal and Import. The space chips (also in the sidebar) and the storage line are gone; the backup line appears only when a backup is due.
 
 **Known limits**
 - A highlight whose words changed in the new reading (not only a symbol) cannot be found again; how many were left out is shown, and a copy of the earlier marks is kept with the book.

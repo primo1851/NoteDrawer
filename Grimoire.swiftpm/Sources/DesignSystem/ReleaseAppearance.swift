@@ -11,9 +11,6 @@ enum ReleaseAppearance {
     static let tile = color(light: 0xF1E8E5, dark: 0x3A3243)
     static let border = color(light: 0xE3D5DA, dark: 0x574A60)
     static let selection = color(light: 0xE9DCF0, dark: 0x594566)
-    static let tabStrip = color(light: 0x52414D, dark: 0x211E2A)
-    static let inactiveTab = color(light: 0x695662, dark: 0x393242)
-    static let tabInk = Color(red: 0.98, green: 0.94, blue: 0.97)
     static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
     static let desk = UIColor { traits in
         rgb(traits.userInterfaceStyle == .dark ? 0x201D26 : 0xEDE4DE)

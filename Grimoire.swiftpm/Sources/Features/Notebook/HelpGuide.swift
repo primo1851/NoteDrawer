@@ -20,7 +20,7 @@ enum HelpGuide {
 
     static let topics: [Topic] = [
         Topic(title: "Quick map", symbol: "map", intro: "The page fills the screen under one top bar, with the tools floating over it.", items: [
-            Item(name: "Library", place: "Top bar, far left (shelf icon)", how: "Every notebook and book, spaces, search, new and import, Settings."),
+            Item(name: "Library", place: "Top bar, far left (shelf icon)", how: "Every notebook and book, spaces, search, + New (with Import), Settings."),
             Item(name: "Notebook menu", place: "Top bar, the notebook's title", how: "Switch notebook, New notebook, close the current tab, Backup and restore."),
             Item(name: "Undo and Redo", place: "Top bar, beside the title", how: "Also a two-finger tap to undo and a three-finger tap to redo."),
             Item(name: "Page card", place: "Top bar, sidebar icon", how: "The page's template and fields, moon and date, tags and backlinks, Update from template and Save as template."),
@@ -31,16 +31,16 @@ enum HelpGuide {
             Item(name: "Tool island", place: "Floating, bottom of the page", how: "Pen, pen or brush picker, highlighter, eraser, colour and recent inks."),
             Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Pencil quick actions, Notebook, Storage, About and Help."),
         ]),
-        Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. Return to notebook goes back.", items: [
-            Item(name: "Spaces", place: "Library, the list of spaces", how: "Work, Reading and Grimoire, plus Recently Deleted. Change a notebook's space in its actions."),
-            Item(name: "Continue cards", place: "Library, top", how: "Reopen the last pages you were on, with reading progress for books."),
-            Item(name: "Favourites", place: "The star on a card", how: "Keeps the notebook at the front."),
+        Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. The × at the top right goes back to your notebook.", items: [
+            Item(name: "Spaces", place: "Library sidebar", how: "Work, Reading and Grimoire, plus Favorites, Recent, Open notebooks, Unfiled and Recently Deleted. The sidebar icon at the top left hides or shows it."),
+            Item(name: "Continue", place: "Library, top", how: "Reopen the last pages you were on, with reading progress for books."),
+            Item(name: "Notebook menu in the Library", place: "Tap a notebook's name under its cover, or touch and hold the cover", how: "Open, Open in new window, Add to Favorites, Rename, Duplicate, Space, Move to folder, Cover, Recover a separate copy, Move to Recently Deleted (with Undo)."),
+            Item(name: "Favorites", place: "A notebook's menu › Add to Favorites", how: "A small star marks the cover; Favorites in the sidebar lists them."),
             Item(name: "Search", place: "Library, search field", how: "Finds notebooks by name; In books also searches inside every book."),
-            Item(name: "View and sort", place: "Library, top right", how: "Covers or a list, by recently opened, name or page count."),
-            Item(name: "Notebook actions", place: "… on a card", how: "Rename, Duplicate, Open in new window, Move to folder, Move to Recently Deleted (with Undo)."),
+            Item(name: "View and sort", place: "Library, the arrows icon at the top right", how: "Covers or a list, by recently opened, name or page count."),
             Item(name: "Restore", place: "Library › Recently Deleted", how: "Brings a deleted notebook back."),
-            Item(name: "New notebook", place: "Library, the purple + button", how: "Starts a notebook in the space you are viewing."),
-            Item(name: "Import", place: "Library, arrow-into-tray icon", how: "Editable notebook, Book to read (EPUB or PDF), PDF pages to write on, SVG paths, or a Portable backup."),
+            Item(name: "New", place: "Library, the purple + New button", how: "Blank notebook (in the space you are viewing), Daily log, Read a book, Moon journal, or Import."),
+            Item(name: "Import", place: "Library › + New › Import…", how: "Editable notebook, Book to read (EPUB or PDF), PDF pages to write on, SVG paths, or a Portable backup."),
             Item(name: "Export notebook", place: "More › Export notebook (⌘E)", how: "PDF of the notebook or a page range, PNG of the page (also transparent or 16-bit), SVG, or an editable notebook."),
         ]),
         Topic(title: "Writing and drawing", symbol: "pencil.tip", intro: "Writing and drawing are Apple Pencil only; fingers move, zoom and select.", items: [
@@ -77,7 +77,7 @@ enum HelpGuide {
             Item(name: "Reference window", place: "More › Reference window…", how: "Another page or picture in a window you can move."),
         ]),
         Topic(title: "Books", symbol: "book", intro: "A book is an EPUB or PDF set in your own type, read beside a notes notebook of its own.", items: [
-            Item(name: "Book to read", place: "Library › Import", how: "Makes the book and its notes notebook in the Reading space."),
+            Item(name: "Book to read", place: "Library › + New › Import…", how: "Makes the book and its notes notebook in the Reading space."),
             Item(name: "Read reflowed", place: "Top bar of a PDF notebook (closed-book icon)", how: "Turns a PDF notebook you write on into a book read beside it."),
             Item(name: "Read", place: "Top bar of the book's notes notebook", how: "Opens the book full screen. Tap the middle of the page to show or hide its controls."),
             Item(name: "Search in book", place: "Reader, magnifier", how: "Finds words; tap a result to go there."),
@@ -134,8 +134,8 @@ enum HelpGuide {
             Item(name: "Turn pages in a book", place: "Arrows, space, Page Up and Down", how: ""),
         ]),
         Topic(title: "Your notes and backups", symbol: "externaldrive", intro: "Everything stays on this iPad, saved as you write, with no sync. A backup is the only copy anywhere else.", items: [
-            Item(name: "Back up everything", place: "Notebook menu › Backup and restore", how: "Save the folder to Files or iCloud Drive. The Library reminds you after 14 days."),
-            Item(name: "Restore", place: "Library › Import › Portable backup", how: "Never overwrites a notebook you have; a clash becomes a separate copy."),
+            Item(name: "Back up everything", place: "Notebook menu › Backup and restore", how: "Save the folder to Files or iCloud Drive. After 14 days a Back up now line appears at the foot of the Library."),
+            Item(name: "Restore", place: "Library › + New › Import… › Portable backup", how: "Never overwrites a notebook you have; a clash becomes a separate copy."),
             Item(name: "Undo a deletion", place: "Library › Recently Deleted › Restore", how: ""),
             Item(name: "Recover a separate copy", place: "A notebook's card", how: "When a notebook will not open, recovers its last good save as a copy."),
             Item(name: "Before reinstalling", place: "Back up first", how: "Deleting the app deletes its notebooks."),
