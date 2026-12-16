@@ -17,7 +17,11 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(read.waitForExistence(timeout: 10), "The Read button is missing", file: file, line: line)
         // The first launch opens the test book's notebook with its cover animation.
         tapWhenReady(read, file: file, line: line)
-        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 20), "The book did not open", file: file, line: line)
+        if !app.buttons["Close book"].waitForExistence(timeout: 20) {
+            capture("1601-book-did-not-open", hierarchy: true)
+            record("- The book did not open from the first tap on Read")
+        }
+        XCTAssertTrue(app.buttons["Close book"].exists, "The book did not open", file: file, line: line)
         settle(2)
     }
 
@@ -65,8 +69,15 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         go.tap()
         let field = app.textFields["Page"]
         XCTAssertTrue(field.waitForExistence(timeout: 5), "The page field did not appear", file: file, line: line)
-        field.tap()
-        field.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "\(number)")
+        // The field opens with the current page; the cursor goes to its end before clearing.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        settle(0.3)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "\(number)")
+        let typed = (field.value as? String) ?? ""
+        if typed != "\(number)" {
+            capture("1602-go-to-page-typed-\(number)")
+            record("- Go to page \(number): the field reads '\(typed)'")
+        }
         app.alerts.buttons["Go"].tap()
         settle(1.5)
     }
@@ -80,7 +91,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
 
     func test1601_BookFillsScreen() throws {
         openBook()
-        XCTAssertFalse(app.buttons["Library"].exists, "The notebook toolbar stays on screen while reading")
+        XCTAssertFalse(isOnScreen("Library"), "The notebook toolbar stays on screen while reading")
         XCTAssertTrue(app.buttons["Open notes"].exists, "The Open notes tab is missing")
         let window = app.windows.firstMatch.frame
         let close = app.buttons["Close book"]
@@ -88,7 +99,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         let contents = app.buttons["Contents"]
         XCTAssertTrue(contents.exists && window.contains(contents.frame), "Contents is cut off or missing")
         capture("1601-book-portrait", hierarchy: true)
-        record("- 1601 book fills the screen: Library hidden \(!app.buttons["Library"].exists), Open notes \(app.buttons["Open notes"].exists)")
+        record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Library")), Open notes \(app.buttons["Open notes"].exists)")
     }
 
     func test1601_NotesSlideInAndHide() throws {
@@ -202,7 +213,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         pageMiddle.tap()
         settle(1.5)
         capture("1603-old-book-page")
-        XCTAssertTrue(app.buttons["Close book"].exists || !app.buttons["Library"].exists, "Leaving the type sheet closed the book")
+        XCTAssertFalse(isOnScreen("Library"), "Leaving the type sheet closed the book")
         record("- 1603 old-book look applied (see screenshots)")
     }
 }

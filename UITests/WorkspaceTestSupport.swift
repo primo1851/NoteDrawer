@@ -32,7 +32,7 @@ class WorkspaceTestCase: XCTestCase {
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")
-        XCTAssertTrue(library.waitForExistence(timeout: 30), "Workspace toolbar did not appear")
+        XCTAssertTrue(waitOnScreen("Library", timeout: 30), "Workspace toolbar did not appear")
         settle(2)
         return app
     }
@@ -46,15 +46,41 @@ class WorkspaceTestCase: XCTestCase {
 
     // MARK: Toolbar
 
-    var library: XCUIElement { app.buttons["Library"] }
-    var pen: XCUIElement { app.buttons["Pen"] }
-    var picker: XCUIElement { app.buttons["Choose pen or brush"] }
-    var eraser: XCUIElement { app.buttons["Eraser"] }
-    var undo: XCUIElement { app.buttons["Undo"] }
-    var inkColor: XCUIElement { app.buttons["Ink color"] }
-    var pages: XCUIElement { app.buttons["Pages"] }
-    var addPage: XCUIElement { app.buttons["Add page"] }
-    var more: XCUIElement { app.buttons["More"] }
+    // The workspace's keyboard shortcuts are zero-size buttons that SwiftUI keeps in the
+    // accessibility tree; VoiceOver cannot land on them, and these find the button on screen.
+    var library: XCUIElement { onScreenButton("Library") }
+    var pen: XCUIElement { onScreenButton("Pen") }
+    var picker: XCUIElement { onScreenButton("Choose pen or brush") }
+    var eraser: XCUIElement { onScreenButton("Eraser") }
+    var undo: XCUIElement { onScreenButton("Undo") }
+    var inkColor: XCUIElement { onScreenButton("Ink color") }
+    var pages: XCUIElement { onScreenButton("Pages") }
+    var addPage: XCUIElement { onScreenButton("Add page") }
+    var more: XCUIElement { onScreenButton("More") }
+
+    /// The first match with a size, or the first match when none is on screen yet.
+    func onScreen(_ query: XCUIElementQuery) -> XCUIElement {
+        for element in query.allElementsBoundByIndex where element.exists {
+            let frame = element.frame
+            if frame.width > 0 && frame.height > 0 { return element }
+        }
+        return query.firstMatch
+    }
+
+    func onScreenButton(_ label: String) -> XCUIElement { onScreen(app.buttons.matching(identifier: label)) }
+
+    func isOnScreen(_ label: String) -> Bool {
+        app.buttons.matching(identifier: label).allElementsBoundByIndex.contains { $0.exists && $0.frame.width > 0 && $0.frame.height > 0 }
+    }
+
+    func waitOnScreen(_ label: String, timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if isOnScreen(label) { return true }
+            settle(0.5)
+        }
+        return isOnScreen(label)
+    }
 
     /// Core controls named by GRI-102, GRI-104 and GRI-106.
     var coreControls: [(String, XCUIElement)] {
@@ -72,7 +98,7 @@ class WorkspaceTestCase: XCTestCase {
     }
 
     func button(startingWith label: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+        onScreen(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)))
     }
 
     /// Closes menus and popovers without touching the page.

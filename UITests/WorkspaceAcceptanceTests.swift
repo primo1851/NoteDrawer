@@ -142,12 +142,14 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         var tries = 0
         while !(swatch.exists && swatch.isHittable) && tries < 4 {
             guard panel.exists else { break }
-            // Along the right edge, clear of the wheel and the brightness slider.
-            panel.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.8))
-                .press(forDuration: 0.05, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.1)))
+            // Along the left edge, clear of the wheel, the brightness slider and the scroll bar.
+            panel.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
+                .press(forDuration: 0.1, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.05)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
             settle(0.5)
             tries += 1
         }
+        if !swatch.exists { capture("105-swatch-not-found-\(hex.dropFirst())", hierarchy: true) }
         return swatch
     }
 
@@ -313,7 +315,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         menu(for: renamed + " copy").tap()
         app.buttons["Move to Recently Deleted"].tap()
         // Trashing happens at once and offers Undo instead of asking first.
-        XCTAssertTrue(app.buttons["Undo"].firstMatch.waitForExistence(timeout: 5), "No Undo after moving to Recently Deleted")
+        XCTAssertTrue(waitOnScreen("Undo", timeout: 5), "No Undo after moving to Recently Deleted")
         settle()
         XCTAssertFalse(menu(for: renamed + " copy").exists, "The copy was not moved to Recently Deleted")
         XCTAssertEqual(actions.count, count - 1)
