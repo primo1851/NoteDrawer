@@ -121,8 +121,8 @@ import UIKit
                 Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 36, height: 36)
             }
             .buttonStyle(.bordered)
-            .accessibilityLabel("Open the graph full screen")
             .grimoireTip("Full screen")
+            .accessibilityLabel("Open the graph full screen")
         }
     }
 
@@ -203,8 +203,8 @@ import UIKit
                         .frame(width: 40, height: 40).background(ReleaseAppearance.panel, in: Circle())
                 }
                 .buttonStyle(.plain).padding(8)
-                .accessibilityLabel("Fit the graph and put pages back")
                 .grimoireTip("Fit graph")
+                .accessibilityLabel("Fit the graph and put pages back")
             }
         }
         .accessibilityElement(children: .contain)

@@ -230,7 +230,6 @@ struct WritingNibPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(kind.name)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -251,7 +250,6 @@ struct WritingNibPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("Parallel pen \(label) millimetres")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -312,7 +310,6 @@ struct WritingNibPicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) pen")
         .accessibilityValue("\(width.formatted(.number.precision(.fractionLength(0...1)))) points")
         .accessibilityAddTraits(selected ? .isSelected : [])

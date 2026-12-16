@@ -98,8 +98,8 @@ extension DomainWorkspace {
             }
             Button("Hide the pad", systemImage: "eye.slash") { padShown = false }
         }
-        .accessibilityLabel(layoutLocked ? "Companion pad is locked in place" : "Move the companion pad")
         .grimoireTip("Companion pad", detail: "Drag to move. Touch and hold for its buttons, the lock, or to hide it.")
+        .accessibilityLabel(layoutLocked ? "Companion pad is locked in place" : "Move the companion pad")
     }
 
     private func padDragGesture(in bounds: CGSize) -> some Gesture {

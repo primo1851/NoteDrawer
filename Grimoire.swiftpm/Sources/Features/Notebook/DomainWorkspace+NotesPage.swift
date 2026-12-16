@@ -115,8 +115,8 @@ extension DomainWorkspace {
                 .foregroundStyle(Color.primary)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel("Add page")
         .grimoireTip("Add page")
+        .accessibilityLabel("Add page")
     }
 
     func newEndlessPage() {
@@ -144,8 +144,8 @@ extension DomainWorkspace {
                     .foregroundStyle(Color.primary)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Quotes on this page")
             .grimoireTip("Quotes on this page")
+            .accessibilityLabel("Quotes on this page")
         }
     }
 

@@ -60,6 +60,20 @@ final class FeaturePassTests: WorkspaceTestCase {
 
     /// A chip in the open pen menu, scrolled into view inside the menu (never on the page,
     /// where a drag would write).
+    /// A template card in Page templates. The grid makes cards only as they scroll into view.
+    private func templateCard(_ name: String) -> XCUIElement {
+        var card = app.buttons[name]
+        let list = app.scrollViews.containing(NSPredicate(format: "placeholderValue == %@", "Search templates")).firstMatch
+        var tries = 0
+        while !(card.exists && card.isHittable) && tries < 10 && list.exists {
+            if tries < 6 { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+            settle(0.4)
+            tries += 1
+            card = app.buttons[name]
+        }
+        return card
+    }
+
     private func penItem(_ label: String) -> XCUIElement {
         var item = onScreenButton(label)
         let list = app.scrollViews.containing(.button, identifier: "Medium pen").firstMatch
@@ -209,10 +223,10 @@ final class FeaturePassTests: WorkspaceTestCase {
             if add.exists { tapCenter(add); settle(1.2) }
             for name in ["Meeting", "Stand-up", "Daily log", "Weekly plan", "Brain dump", "One thing today", "Habit tracker",
                          "Book card", "Chapter notes", "Quote", "Spell or ritual", "Correspondence", "Divination", "Moon journal"] {
-                check(app.buttons[name].exists || menuItem(name).exists, "Starter template \(name) is offered")
+                check(templateCard(name).exists, "Starter template \(name) is offered")
             }
             capture("2204-templates-added")
-            let standUp = menuItem("Stand-up")
+            let standUp = templateCard("Stand-up")
             if standUp.exists {
                 tapCenter(standUp)
                 settle(1)
@@ -235,11 +249,19 @@ final class FeaturePassTests: WorkspaceTestCase {
     func test2205_EveryMoreItemOpens() throws {
         record("### Feature pass · More")
         launch()
+        // Notebook, View and Knowledge are the tabs at the top of More.
+        openMore()
+        for tab in ["Notebook", "View", "Knowledge"] {
+            let button = onScreenButton(tab)
+            check(button.waitForExistence(timeout: 3), "More has the \(tab) tab")
+            if button.exists { tapCenter(button); settle(0.8); capture("2205-tab-\(slug(tab))") }
+        }
+        dismissTransientUI()
         // Left out: modes and actions covered elsewhere (Transform, Smudge, Paste, Capture,
         // Companion pad, Focus timer, Recognize handwriting, Today's page, Switch notebook).
         let items = ["Page setup", "Calligraphy guides", "Add sticky note", "Links and backlinks", "Contents", "Reference window",
                      "Tool controls", "Layers", "Moon calendar", "Correspondences", "Actions", "Weekly review", "Now",
-                     "Go to notebook or page", "Search notebooks", "Notebook panel", "View panel", "Knowledge panel"]
+                     "Go to notebook or page", "Search notebooks"]
         for name in items {
             let item = moreItem(name, startingWith: name.hasSuffix("window"))
             guard item.exists else { capture("2205-missing-\(slug(name))", hierarchy: true); check(false, "More has \(name)"); backToPage(); continue }
@@ -317,6 +339,11 @@ final class FeaturePassTests: WorkspaceTestCase {
         guard settings.exists else { return }
         tapCenter(settings)
         settle(1.5)
+        if !onScreenButton("Appearance").exists && !onScreenButton("Settings category").exists {
+            // The first tap can land on the New menu closing; tap once more.
+            tapCenter(settings)
+            settle(1.5)
+        }
         capture("2207-settings-open", hierarchy: true)
         for section in ["Appearance", "Drawing", "Pencil quick actions", "Organising and calm", "Notebook", "Storage", "About", "Help"] {
             var row = onScreenButton(section)

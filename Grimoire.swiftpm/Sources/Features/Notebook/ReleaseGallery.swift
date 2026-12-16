@@ -250,18 +250,18 @@ import UIKit
         HStack(spacing: 4) {
             if wide {
                 Button { withAnimation(.snappy(duration: 0.25)) { foldersVisible.toggle() } } label: {
-                    Image(systemName: "sidebar.left").frame(width: 44, height: 44)
+                    Image(systemName: "sidebar.left").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.grimoireTip(foldersVisible ? "Hide folders" : "Show folders")
             }
             queryField.foregroundStyle(Color.primary).frame(maxWidth: 400)
             Spacer(minLength: 8)
             viewMenu
             Button(action: onSettings) {
-                Image(systemName: "gearshape").frame(width: 44, height: 44)
+                Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Rectangle())
             }.grimoireTip("Settings")
             newMenu(expanded: wide)
             Button(action: onClose) {
-                Image(systemName: "xmark").frame(width: 44, height: 44)
+                Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
             }.grimoireTip("Return to notebook")
         }
         .buttonStyle(.plain)

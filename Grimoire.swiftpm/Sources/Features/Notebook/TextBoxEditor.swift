@@ -90,8 +90,8 @@ struct TextBoxEditor: View {
 
     private func formatButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: { Haptics.selection(); action() }) { Image(systemName: symbol).frame(width: 22, height: 22) }
-            .accessibilityLabel(title)
             .grimoireTip(title)
+            .accessibilityLabel(title)
     }
 
     private func wrap(_ marker: String) {
