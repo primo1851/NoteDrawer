@@ -62,6 +62,7 @@ Status: E13 Reading experience finished on 15 December 2026 (controls that float
 | E15 | Speed | Reader timings and a smoothness check added; budgets from your runs and fixes for what is slowest (GRI-1101, GRI-1102). Waiting for the owner's benchmark and smoothness runs |
 | E16 | The book | Your place always kept; real pages for the whole book with fixed page numbers; a subtle old-volume look; the book first with a notebook sliding in over it; cleaner reflow of PDF books. Added at the owner's request, 15 December 2026 (see E16 book design). Built; waiting for the owner's reading on the device |
 | E17 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
+| E19 | Staying organised, by Pencil | Inbox and quick capture, Now, reminders, focus timer, routines, steps, where-I-stopped notes, Calm mode, locked layout, gentle wording; a Pencil-only pass over the whole app. Built after E17, before E18 (see E19 design) |
 | E18 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
 The table above under Order keeps its original numbering for the epics already done.
@@ -184,4 +185,59 @@ simulator suite checks the book filling the screen, notes sliding in and out, wh
 and Go to page, pulling back to the previous chapter's last page, rotation and relaunch keeping
 the page, and the old-book look (34 of 34 passing). Left for the owner: reading their own PDF
 books on the device.
+
+### E19 design: staying organised, by Pencil (16 December 2026)
+
+Owner decision: the owner wants Grimoire to help them stay organised, and will use it with the
+Apple Pencil only, not a keyboard. Aims, in order: getting a thought out of the head in one
+move; seeing only what matters now; the same screen every day; a calm screen; nothing that
+scolds. Keyboard shortcuts stay but nothing depends on them.
+
+**Principles for every part**
+- **Pencil only.** Every action works with a tap, a Pencil double-tap or squeeze, or handwriting.
+  Times and numbers are chosen from large chips or by dragging, never typed. Text fields accept
+  handwriting (Scribble). No feature needs a keyboard, a long menu path or two hands.
+- **One step to start.** A new feature is reachable from the tool island, the squeeze menu or the
+  Library's top line, not only from More.
+- **Predictable.** Nothing moves, opens or changes by itself; whatever appears unasked can be
+  turned off.
+- **Gentle.** No red overdue warnings, streaks, counters of missed days or guilt wording. Missed
+  things wait quietly ("Still open" rather than "Overdue").
+
+**Parts**
+1. **Quick capture and the Inbox.** A Capture button in the tool island, in the Pencil Pro
+   squeeze menu and as a Pencil double-tap choice, and a Capture widget, opens a blank scratch
+   card over whatever is on screen. Write, lift and it is saved to the Inbox notebook; tap away
+   to go back exactly where you were. The weekly review offers each Inbox page to move to a
+   notebook, turn into a task, or leave.
+2. **Now.** One page (Library's first card and a widget) showing only today's open tasks, from
+   Actions, and the single next step of each. Tick with the Pencil. "Later" moves a task off Now
+   without a date.
+3. **Reminders.** On any checkbox, a reminder chosen from chips (in an hour, this afternoon, this
+   evening, tomorrow morning, pick a day on a calendar), as an iPad notification that opens the
+   page. Gentle by default: one notification, no repeats unless asked.
+4. **Focus timer.** A ring on the page or the island: drag round it with the Pencil to set the
+   minutes; the coloured part shrinks as time passes, so time can be seen, not read. Silent by
+   default; a soft sound or haptic at the end is optional. Optionally writes "focused 25 min"
+   on the page.
+5. **Routines.** A checklist template (morning, study, closing down, or your own) that resets
+   each day or chosen weekdays, shown on Now at its time of day.
+6. **Steps.** A big task splits into small checkboxes under it. "One step at a time" shows only
+   the next unticked step, and the rest fold away.
+7. **Where I stopped.** On leaving a notebook (Library, another notebook, closing the app), an
+   optional small card asks for one handwritten line: where you stopped and what is next. It is
+   shown on the Continue card and when the notebook opens again. Skippable with one tap; can be
+   turned off.
+8. **Calm mode.** One switch (Settings and the squeeze menu) for no animation, no sounds, no
+   hover and first-use tips, muted colours, the tool island with only pen, eraser and colour,
+   and the top bar with only Library, title, undo and Pages.
+9. **Locked layout.** The tool island, panels and the Page card stay where they are; dragging
+   them needs the lock opened first.
+10. **Pencil-only pass.** Every existing flow is checked with the Pencil alone: search, Go to
+    page, renaming, templates, fields, tags, the command palette and Settings. Anything that
+    needs typing gets handwriting, chips or a picker.
+
+**Checks.** Domain tests for the Inbox, Now, routines resetting by day, steps and reminder
+dates; simulator tests that capture, Now, the timer, Calm mode and the locked layout work with
+taps only; the owner's own use on the iPad for a week.
 
