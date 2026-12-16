@@ -12,7 +12,12 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The old volume: in Type, **Set like an old book** turns on Old paper (a warm page with a faint grain), Hoefler Text, indented paragraphs and **Old book details**: each chapter opens lower under an ornament with a red first letter, breaks are marked with a leaf, numbers are old-style, and in pages the chapter sits at the head of each page with the page number at the foot, a soft shadow at the spine and the edges of the pages read and still to read. Each part can also be set on its own.
 - The book first: opening a book fills the screen, without the notebook's toolbar. A tab at the right edge (tap it or pull it left) asks which notebook to slide in: the book's own notes, the notebook open now, recent ones or another from the Library. The notebook slides over the book with its own small bar (undo, redo, pages, add page, hide); drag its left edge to choose how much it covers, and the width is kept. The book's pages stay as they are underneath. Quotes go to the notebook that is open. Opening a quote in its book keeps the notes open beside it.
 - The book's controls fit any width: in a narrow pane, Reflowed and Original and the highlights list move into More, so nothing is cut off.
+- Cleaner PDF books (for books imported from now on): a chapter's own running head at the top or foot of its pages is left out, not only the book's title; footnotes are set apart as notes after the paragraph running on their page instead of breaking into it; a decorated first letter rejoins its word; when the book's title is its only largest heading, chapters are found at the next level instead of in 25-page pieces; "Chapter 3" or "Part II" lines open chapters at any size; words split with soft hyphens are mended.
 - A narrow column is no longer stretched to justify: below about 45 letters a line it is set ragged, and up to about 60 it hyphenates more, so words are not spread apart.
+
+**Known limits**
+- PDF books already in the Library keep their earlier reflow; import them again to get the cleaner one (marks made on the earlier import do not move across).
+- The notebook beside a book keeps its own paper colour.
 
 **Please check on iPad**
 - In page-by-page reading with Slide turns, pull past the end of a chapter and back again a few times.
@@ -20,6 +25,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Open a long PDF book in pages: after a moment the footer should show the page in the whole book. Close and reopen it: the number should appear at once.
 - Compare the page number in the contents with the footer after going to that chapter.
 - Open a book from its notes: it should fill the screen. Slide in its notes, another notebook and one from the Library; resize the panel; write a quote into each.
+- Import one of your PDF books again (or a copy) and compare: chapters in the contents, running heads, footnotes.
 - Try Set like an old book in portrait and landscape; hide the controls to see the running head and page number. Check the red first letter and the ornaments on Night.
 
 ## 0.2.0 · E15 speed measurements

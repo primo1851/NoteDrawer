@@ -823,11 +823,13 @@ enum PDFReflow {
         func key(_ text: String) -> String { text.lowercased().filter { !$0.isNumber && !$0.isWhitespace } }
         var seen: [String: Set<Int>] = [:]
         for l in lines where edge(l) { seen[key(l.text), default: []].insert(l.page) }
-        let repeatAt = max(3, Int(Double(pageCount) * 0.3))
+        // A chapter's own running head repeats only on that chapter's pages, so three pages are
+        // enough at the edges (E16); the book's title repeats on many more.
+        let repeatAt = min(3, max(2, pageCount / 2))
         lines.removeAll { l in
             guard edge(l) else { return false }
             let k = key(l.text)
-            return isPageNumber(l.text) || (!k.isEmpty && (seen[k]?.count ?? 0) >= repeatAt)
+            return isPageNumber(l.text) || (k.count >= 2 && (seen[k]?.count ?? 0) >= repeatAt)
         }
         guard !lines.isEmpty else { return [] }
 
@@ -835,9 +837,63 @@ enum PDFReflow {
         var weight: [Double: Int] = [:]
         for l in lines { weight[(l.size * 2).rounded() / 2, default: 0] += l.text.count }
         let body = weight.max { $0.value < $1.value }?.key ?? 11
+
+        // A decorated first letter set large on its own line belongs to the paragraph after it.
+        var mended: [PDFTextLine] = []
+        var capital: PDFTextLine?
+        for l in lines {
+            let text = l.text.trimmingCharacters(in: .whitespaces)
+            if text.count <= 2, text.allSatisfy(\.isLetter), l.size >= body * 1.6 {
+                if let pending = capital { mended.append(pending) }
+                capital = l
+                continue
+            }
+            if var pending = capital {
+                capital = nil
+                // Beside the first line, level with it: a chapter's numeral stands apart, above.
+                if pending.page == l.page && !isHeading(l, body: body) && pending.x <= l.x + 2 && abs(l.y - pending.y) < body * 2 {
+                    var joined = l
+                    joined.text = pending.text.trimmingCharacters(in: .whitespaces) + text
+                    joined.x = min(l.x, pending.x)
+                    mended.append(joined)
+                    continue
+                }
+                pending.text = pending.text.trimmingCharacters(in: .whitespaces)
+                mended.append(pending)
+            }
+            mended.append(l)
+        }
+        if let pending = capital { mended.append(pending) }
+        lines = mended
+
+        // Footnotes: the small lines at the foot of a page, below its body text. They are kept
+        // apart and set after the paragraph that was running on their page, as notes (E16).
+        var footnotes: [Int: [PDFTextLine]] = [:]
+        var footnoteLines = Set<Int>()
+        let byPage = Dictionary(grouping: lines.indices, by: { lines[$0].page })
+        for (page, indices) in byPage {
+            let ordered = indices.sorted { lines[$0].y < lines[$1].y }
+            var foot: [Int] = []
+            for i in ordered.reversed() {
+                let l = lines[i]
+                guard l.size <= body * 0.88, l.y > l.pageHeight * 0.55, !isHeading(l, body: body) else { break }
+                foot.insert(i, at: 0)
+            }
+            // Only when body text stands above them on the page.
+            guard !foot.isEmpty, foot.count < ordered.count,
+                  ordered.contains(where: { !foot.contains($0) && abs(lines[$0].size - body) < 0.6 }) else { continue }
+            footnotes[page] = foot.map { lines[$0] }
+            footnoteLines.formUnion(foot)
+        }
+        lines = lines.indices.filter { !footnoteLines.contains($0) }.map { lines[$0] }
+        guard !lines.isEmpty else { return [] }
         // Heading sizes, largest first, at most three levels.
-        let headingSizes = Array(Set(lines.filter { isHeading($0, body: body) }.map { ($0.size * 2).rounded() / 2 })).sorted(by: >).prefix(3)
-        func level(_ l: PDFTextLine) -> Int { (headingSizes.firstIndex(of: (l.size * 2).rounded() / 2) ?? 2) + 1 }
+        let headingSizes = Array(Set(lines.filter { sizedHeading($0, body: body) }.map { ($0.size * 2).rounded() / 2 })).sorted(by: >).prefix(3)
+        func level(_ l: PDFTextLine) -> Int {
+            if let i = headingSizes.firstIndex(of: (l.size * 2).rounded() / 2) { return i + 1 }
+            // "Chapter 3" set at the body size still opens a chapter.
+            return isChapterLabel(l.text) ? 1 : 3
+        }
 
         // Usual distance between body lines, and each page's left edge and line width.
         var gaps: [Double] = []
@@ -889,8 +945,43 @@ enum PDFReflow {
         }
         close()
 
-        // Chapters at top-level headings when there are several; otherwise every 25 pages.
-        let tops = blocks.indices.filter { blocks[$0].kind == .heading && blocks[$0].level == 1 }
+        // Each page's footnotes follow the paragraph that was running on that page.
+        if !footnotes.isEmpty {
+            var placed: [BookBlock] = []
+            var pending = footnotes.keys.sorted()
+            func flush(before page: Int?) {
+                while let next = pending.first, page.map({ next + 1 < $0 }) ?? true {
+                    pending.removeFirst()
+                    var note = BookBlock(kind: .paragraph)
+                    note.note = true
+                    note.sourcePage = next + 1
+                    for l in footnotes[next] ?? [] {
+                        let text = l.text.trimmingCharacters(in: .whitespaces)
+                        // Each note starts with its number or mark.
+                        if !note.text.isEmpty, let first = text.first, first.isNumber || "*†‡§".contains(first) {
+                            placed.append(note)
+                            note = BookBlock(kind: .paragraph)
+                            note.note = true
+                            note.sourcePage = next + 1
+                        }
+                        append(text, style: l, to: &note)
+                    }
+                    if !note.text.trimmingCharacters(in: .whitespaces).isEmpty { placed.append(note) }
+                }
+            }
+            for block in blocks {
+                flush(before: block.sourcePage)
+                placed.append(block)
+            }
+            flush(before: nil)
+            blocks = placed
+        }
+
+        // Chapters at the highest heading level that marks several; otherwise every 25 pages. A
+        // book whose title is its only largest heading has its chapters one level down (E16).
+        let headed = blocks.indices.filter { blocks[$0].kind == .heading }
+        let levels = (1...3).map { level in headed.filter { (blocks[$0].level ?? 1) == level } }
+        let tops = levels.first { $0.count >= 3 } ?? levels.first { $0.count >= 2 } ?? []
         var chapters: [BookChapter] = []
         if tops.count >= 2 {
             if tops[0] > 0 { chapters.append(BookChapter(title: title, blocks: Array(blocks[..<tops[0]]))) }
@@ -919,7 +1010,26 @@ enum PDFReflow {
     static func isHeading(_ l: PDFTextLine, body: Double) -> Bool {
         let text = l.text.trimmingCharacters(in: .whitespaces)
         guard text.count <= 120, text.contains(where: \.isLetter) else { return false }
+        return sizedHeading(l, body: body) || isChapterLabel(text)
+    }
+
+    /// A heading by its size or weight alone.
+    static func sizedHeading(_ l: PDFTextLine, body: Double) -> Bool {
+        let text = l.text.trimmingCharacters(in: .whitespaces)
+        guard text.count <= 120, text.contains(where: \.isLetter) else { return false }
         return l.size >= body * 1.18 || (l.bold && l.size >= body * 1.05)
+    }
+
+    /// "Chapter 3", "CHAPTER THREE", "Part II", "Book One", "Liber 7": a line that opens a chapter.
+    static func isChapterLabel(_ raw: String) -> Bool {
+        let words = raw.trimmingCharacters(in: .whitespaces).lowercased().split(separator: " ")
+        guard (2...4).contains(words.count), raw.count <= 40, ["chapter", "part", "book", "liber"].contains(String(words[0])) else { return false }
+        let number = String(words[1]).trimmingCharacters(in: CharacterSet(charactersIn: ".:"))
+        let spelled = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+                       "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "the", "first",
+                       "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "last"]
+        return (!number.isEmpty && number.allSatisfy(\.isNumber)) || (!number.isEmpty && number.allSatisfy { "ivxlc".contains($0) })
+            || spelled.contains(number)
     }
 
     static func isPageNumber(_ text: String) -> Bool {
@@ -940,7 +1050,9 @@ enum PDFReflow {
         if !joined.isEmpty {
             // A word split at the line's end: "reflow-" + "able" is "reflowable".
             let chars = Array(joined)
-            if chars.count >= 2, chars.last == "-", chars[chars.count - 2].isLetter, addition.first?.isLowercase == true {
+            // The hyphen may be a plain one, a soft hyphen or the Unicode hyphen.
+            if chars.count >= 2, let end = chars.last, ["-", "\u{00AD}", "\u{2010}"].contains(end), chars[chars.count - 2].isLetter,
+               addition.first?.isLowercase == true {
                 removeLastCharacter(&block)
                 joined.removeLast()
             } else if !joined.hasSuffix(" ") && !joined.hasSuffix("\u{2014}") {

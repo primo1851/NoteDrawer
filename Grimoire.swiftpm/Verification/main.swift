@@ -4708,3 +4708,66 @@ func oldBookTest() throws {
     print("PASS: the old-book look and settings saved before it")
 }
 try oldBookTest()
+
+func pdfReflowCleanupTest() {
+    // Cleaner PDF reflow (E16): a chapter's own running head, footnotes set after their
+    // paragraph, a decorated first letter, chapters one level below the book's title, and
+    // soft hyphens mended.
+    func line(_ text: String, _ page: Int, _ y: Double, size: Double = 11, x: Double = 72, width: Double = 450) -> PDFTextLine {
+        PDFTextLine(text: text, size: size, x: x, y: y, width: width, page: page, pageWidth: 612, pageHeight: 792)
+    }
+    var lines = [
+        line("LIBER TESTUS", 0, 200, size: 28, width: 300),
+        line("Prefatory words for the reader of this small book.", 0, 300, width: 300),
+        line("The First Gate", 1, 120, size: 18, width: 200),
+        line("T", 1, 160, size: 30, width: 20),
+        line("he gate opens to those who knock twice and wait for the answer that", 1, 162, x: 100, width: 420),
+        line("comes from within.", 1, 176, width: 120),
+        line("A second paragraph about the gate, written to run onto the next page and", 2, 100, x: 90, width: 430),
+        line("with more words that carry on toward the foot of the page and keep going", 2, 114),
+        line("1 The knock is given with the left hand.", 2, 700, size: 9, width: 250),
+        line("2 The wait is seven breaths and no", 2, 712, size: 9, width: 250),
+        line("more.", 2, 724, size: 9, width: 40),
+        line("beyond the turn of the leaf.", 3, 100, width: 200),
+        line("The Second Gate", 4, 120, size: 18, width: 200),
+        line("Chapter body two.", 4, 160, width: 150),
+        line("The soft hyphen di\u{00AD}", 4, 174),
+        line("vides nothing, nor does the other hy\u{2010}", 4, 188),
+        line("phen.", 4, 202, width: 50),
+        line("The Third Gate", 5, 120, size: 18, width: 200),
+        line("Body of the third.", 5, 160, width: 150),
+    ]
+    for page in 1...5 { lines.append(line("LIBER TESTUS", page, 40, size: 9, x: 250, width: 100)) }
+    for page in 1...3 { lines.append(line("The First Gate \(page + 6)", page, 760, size: 9, x: 250, width: 110)) }
+    lines.sort { ($0.page, $0.y) < ($1.page, $1.y) }
+    let chapters = PDFReflow.chapters(from: lines, title: "Liber")
+    precondition(chapters.map(\.title) == ["Liber", "The First Gate", "The Second Gate", "The Third Gate"], "\(chapters.map(\.title))")
+    let all = chapters.flatMap(\.blocks)
+    precondition(!all.contains { $0.text.contains("LIBER TESTUS") && $0.kind != .heading } && !all.contains { $0.text.hasPrefix("The First Gate ") })
+    let first = chapters[1].blocks
+    precondition(first.map(\.text) == [
+        "The First Gate",
+        "The gate opens to those who knock twice and wait for the answer that comes from within.",
+        "A second paragraph about the gate, written to run onto the next page and with more words that carry on toward the foot of the page and keep going beyond the turn of the leaf.",
+        "1 The knock is given with the left hand.",
+        "2 The wait is seven breaths and no more.",
+    ], "\(first.map(\.text))")
+    precondition(first[3].note == true && first[4].note == true && first[2].note == nil && first[3].sourcePage == 3)
+    precondition(chapters[2].blocks.map(\.text) == ["The Second Gate", "Chapter body two.", "The soft hyphen divides nothing, nor does the other hyphen."])
+
+    // A chapter's large numeral stays a heading of its own.
+    let numeral = PDFReflow.chapters(from: [
+        line("II", 0, 100, size: 24, x: 290, width: 20),
+        line("Of the Gate", 0, 150, size: 18, x: 220, width: 170),
+        line("Body text of this part, long enough to read as the body of the page.", 0, 200),
+        line("More body text here.", 0, 214, width: 150),
+    ], title: "Book")
+    precondition(numeral.flatMap(\.blocks).contains { $0.kind == .heading && $0.text == "II" })
+    precondition(numeral.flatMap(\.blocks).contains { $0.kind == .heading && $0.text == "Of the Gate" })
+
+    // Lines that open chapters, at any size.
+    precondition(["Chapter 3", "CHAPTER THREE", "Part II", "Liber 7", "Book One: The Gate"].allSatisfy(PDFReflow.isChapterLabel))
+    precondition(!["Chapter and verse", "Bookkeeping basics", "The chapter 3", "Part of the whole story that goes on"].contains(where: PDFReflow.isChapterLabel))
+    print("PASS: cleaner PDF reflow: running heads, footnotes, first letters, chapters and hyphens")
+}
+pdfReflowCleanupTest()
