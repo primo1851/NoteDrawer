@@ -1,0 +1,193 @@
+import XCTest
+
+/// E16 the book: reading in real pages, notes beside the book, the old-book look.
+///
+/// The app seeds a four-chapter test book and its notes notebook when launched
+/// with "-grimoire.uitest.book YES" in the simulator. Controls stay visible
+/// ("-grimoire.book.autoHide NO") so the footer's page line can be read.
+final class BookAcceptanceTests: WorkspaceTestCase {
+    private let bookArguments = ["-grimoire.uitest.book", "YES", "-grimoire.book.autoHide", "NO",
+                                 "-grimoire.book.paged", "YES"]
+
+    // MARK: Helpers
+
+    private func openBook(orientation: UIDeviceOrientation = .portrait, file: StaticString = #filePath, line: UInt = #line) {
+        launch(orientation: orientation, arguments: bookArguments)
+        let read = app.buttons["Read"]
+        XCTAssertTrue(read.waitForExistence(timeout: 10), "The Read button is missing", file: file, line: line)
+        read.tap()
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 20), "The book did not open", file: file, line: line)
+        settle(2)
+    }
+
+    /// The footer's "page N of M"; nil while pages are still counted chapter by chapter.
+    private func wholeBookPage() -> (number: Int, count: Int)? {
+        let lines = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'page ' AND label CONTAINS ' of '"))
+        for line in lines.allElementsBoundByIndex {
+            let label = line.label
+            if label.contains("in chapter") { continue }
+            guard let range = label.range(of: #"page (\d+) of (\d+)"#, options: .regularExpression) else { continue }
+            let numbers = label[range].split(separator: " ").compactMap { Int($0) }
+            if numbers.count == 2 { return (numbers[0], numbers[1]) }
+        }
+        return nil
+    }
+
+    private func waitForWholeBookPages(timeout: TimeInterval = 45) -> (number: Int, count: Int)? {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end {
+            if let page = wholeBookPage() { return page }
+            settle(1)
+        }
+        return nil
+    }
+
+    private func waitForPage(_ number: Int, timeout: TimeInterval = 20) -> Int? {
+        let end = Date().addingTimeInterval(timeout)
+        var last: Int?
+        while Date() < end {
+            last = wholeBookPage()?.number
+            if last == number { return last }
+            settle(0.5)
+        }
+        return last
+    }
+
+    private func goToPage(_ number: Int, file: StaticString = #filePath, line: UInt = #line) {
+        app.buttons["Contents"].tap()
+        let go = app.buttons["Go to page"]
+        XCTAssertTrue(go.waitForExistence(timeout: 10), "Go to page is missing from Contents", file: file, line: line)
+        go.tap()
+        let field = app.textFields["Page"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "The page field did not appear", file: file, line: line)
+        field.tap()
+        field.typeText(XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + XCUIKeyboardKey.delete.rawValue + "\(number)")
+        app.alerts.buttons["Go"].tap()
+        settle(1.5)
+    }
+
+    /// The middle of the book page, away from the header, footer and page edges.
+    private var pageMiddle: XCUICoordinate {
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+    }
+
+    // MARK: Tests
+
+    func test1601_BookFillsScreen() throws {
+        openBook()
+        XCTAssertFalse(app.buttons["Library"].exists, "The notebook toolbar stays on screen while reading")
+        XCTAssertTrue(app.buttons["Open notes"].exists, "The Open notes tab is missing")
+        let window = app.windows.firstMatch.frame
+        let close = app.buttons["Close book"]
+        XCTAssertTrue(window.contains(close.frame), "Close book is cut off: \(close.frame)")
+        let contents = app.buttons["Contents"]
+        XCTAssertTrue(contents.exists && window.contains(contents.frame), "Contents is cut off or missing")
+        capture("1601-book-portrait", hierarchy: true)
+        record("- 1601 book fills the screen: Library hidden \(!app.buttons["Library"].exists), Open notes \(app.buttons["Open notes"].exists)")
+    }
+
+    func test1601_NotesSlideInAndHide() throws {
+        openBook()
+        app.buttons["Open notes"].tap()
+        let own = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch
+        XCTAssertTrue(own.waitForExistence(timeout: 5), "The notes chooser did not offer the book's notes")
+        capture("1601-notes-chooser")
+        own.tap()
+        XCTAssertTrue(app.buttons["Hide notes"].waitForExistence(timeout: 10), "The notes panel did not slide in")
+        XCTAssertTrue(app.descendants(matching: .any)["Notes width"].exists, "The notes width grip is missing")
+        XCTAssertTrue(app.buttons["Close book"].exists, "The book closed when the notes opened")
+        settle(1)
+        capture("1601-notes-beside-book", hierarchy: true)
+        app.buttons["Hide notes"].tap()
+        XCTAssertTrue(app.buttons["Open notes"].waitForExistence(timeout: 10), "Open notes did not come back after hiding")
+        XCTAssertTrue(app.buttons["Close book"].exists, "The book closed with the notes")
+        record("- 1601 notes slide in beside the book and hide again")
+    }
+
+    func test1602_WholeBookPagesAndGoToPage() throws {
+        openBook()
+        guard let first = waitForWholeBookPages() else {
+            capture("1602-pages-not-counted", hierarchy: true)
+            XCTFail("The footer never showed page N of M for the whole book")
+            return
+        }
+        XCTAssertGreaterThan(first.count, 8, "The test book should have more than 8 pages, found \(first.count)")
+        goToPage(3)
+        let landed = waitForPage(3)
+        XCTAssertEqual(landed, 3, "Go to page 3 landed on page \(landed.map(String.init) ?? "none")")
+        capture("1602-go-to-page-3")
+        record("- 1602 whole book counted: \(first.count) pages; Go to page 3 → \(landed.map(String.init) ?? "none")")
+    }
+
+    func test1602_PullBackPastChapterStartLandsOnPreviousChapterEnd() throws {
+        openBook()
+        guard waitForWholeBookPages() != nil else { XCTFail("Pages were never counted"); return }
+        app.buttons["Contents"].tap()
+        let row = button(startingWith: "Chapter 2")
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Chapter 2 is missing from Contents")
+        row.tap()
+        settle(1.5)
+        guard let start = wholeBookPage()?.number else { XCTFail("No page after opening chapter 2"); return }
+        pageMiddle.press(forDuration: 0.05, thenDragTo: app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+        settle(2)
+        let back = wholeBookPage()?.number
+        capture("1602-pulled-back-from-chapter-2")
+        XCTAssertEqual(back, start - 1, "Pulling back from the start of chapter 2 (page \(start)) landed on \(back.map(String.init) ?? "none")")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.exists,
+                      "The header does not show chapter 1 after pulling back")
+        record("- 1602 pull back from chapter 2 start (page \(start)) → page \(back.map(String.init) ?? "none")")
+    }
+
+    func test1602_RotationKeepsPage() throws {
+        openBook()
+        guard waitForWholeBookPages() != nil else { XCTFail("Pages were never counted"); return }
+        goToPage(5)
+        XCTAssertEqual(waitForPage(5), 5, "Go to page 5 failed")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(3)
+        capture("1602-landscape")
+        let landscape = wholeBookPage()?.number
+        XCUIDevice.shared.orientation = .portrait
+        settle(3)
+        let back = waitForPage(5, timeout: 45)
+        capture("1602-back-to-portrait")
+        XCTAssertEqual(back, 5, "Rotating to landscape and back moved the reader from page 5 to \(back.map(String.init) ?? "none")")
+        record("- 1602 rotation: page 5 → landscape page \(landscape.map(String.init) ?? "counting") → portrait page \(back.map(String.init) ?? "none")")
+    }
+
+    func test1602_PlaceKeptAfterRelaunch() throws {
+        openBook()
+        guard waitForWholeBookPages() != nil else { XCTFail("Pages were never counted"); return }
+        goToPage(7)
+        XCTAssertEqual(waitForPage(7), 7, "Go to page 7 failed")
+        settle(2)
+        app.terminate()
+        launch(arguments: bookArguments)
+        app.buttons["Read"].tap()
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 20), "The book did not open again")
+        let again = waitForPage(7, timeout: 30)
+        capture("1602-after-relaunch")
+        XCTAssertEqual(again, 7, "After relaunching, the book opened at page \(again.map(String.init) ?? "none") instead of 7")
+        record("- 1602 relaunch: page 7 → page \(again.map(String.init) ?? "none")")
+    }
+
+    func test1603_OldBookLook() throws {
+        openBook()
+        app.buttons["Text and font"].tap()
+        let oldBook = app.buttons["Set like an old book"]
+        XCTAssertTrue(oldBook.waitForExistence(timeout: 5), "Set like an old book is missing")
+        oldBook.tap()
+        settle(0.5)
+        let done = app.navigationBars.buttons["Done"]
+        XCTAssertTrue(done.exists, "The type sheet has no Done button")
+        done.tap()
+        settle(2)
+        capture("1603-old-book-controls")
+        // Hide the controls to see the running head, folio and page edges.
+        pageMiddle.tap()
+        settle(1.5)
+        capture("1603-old-book-page")
+        XCTAssertTrue(app.buttons["Close book"].exists || !app.buttons["Library"].exists, "Leaving the type sheet closed the book")
+        record("- 1603 old-book look applied (see screenshots)")
+    }
+}

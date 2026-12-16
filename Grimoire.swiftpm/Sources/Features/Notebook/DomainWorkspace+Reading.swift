@@ -159,4 +159,46 @@ extension DomainWorkspace {
         .frame(height: 48)
         .background(ReleaseAppearance.chrome)
     }
+
+    /// Simulator tests only: "-grimoire.uitest.book YES" puts a small test book and its notes
+    /// notebook in the Library and shows that notebook, with the book closed.
+    func seedTestBookIfAsked() {
+        #if targetEnvironment(simulator)
+        let defaults = UserDefaults.standard
+        let notebookKey = "grimoire.uitest.bookNotebook"
+        let previousKey = "grimoire.uitest.previousNotebook"
+        guard defaults.bool(forKey: "grimoire.uitest.book") else {
+            // Later tests without the book go back to the notebook that was open before it.
+            if let book = defaults.string(forKey: notebookKey).flatMap(UUID.init(uuidString:)),
+               model.document.id == book,
+               let previous = defaults.string(forKey: previousKey).flatMap(UUID.init(uuidString:)),
+               model.books.contains(previous) {
+                readingBookID = nil
+                openFromLibrary(previous)
+            }
+            return
+        }
+        guard let id = UUID(uuidString: "16160000-0000-4000-8000-000000001601") else { return }
+        let books = BookLibrary(notebooks: model.root)
+        if model.document.bookID != id {
+            defaults.set(model.document.id.uuidString, forKey: previousKey)
+        }
+        if books.load(id) == nil {
+            var book = BookBenchmarkFixture.book(seed: 1601, chapters: 4, blocks: 60)
+            book.id = id
+            book.title = "Test Book"
+            guard (try? books.save(book, images: [:])) != nil else { return }
+            openReadingNotebook(for: book)
+            defaults.set(model.document.id.uuidString, forKey: notebookKey)
+            readingBookID = nil
+            return
+        }
+        if model.document.bookID != id,
+           let notebook = defaults.string(forKey: notebookKey).flatMap(UUID.init(uuidString:)),
+           model.books.contains(notebook) {
+            openFromLibrary(notebook)
+        }
+        readingBookID = nil
+        #endif
+    }
 }

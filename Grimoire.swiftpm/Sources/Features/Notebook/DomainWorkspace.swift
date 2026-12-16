@@ -623,6 +623,7 @@ struct DomainWorkspace: View {
                 if !open { DispatchQueue.main.async { keepBookOnSwitch = false; notesAfterSwitch = false } }
             }
             .onAppear {
+                seedTestBookIfAsked()
                 restoreNotebookLayout()
                 restoreInkAndTool()
                 restorePassageAtLaunch()

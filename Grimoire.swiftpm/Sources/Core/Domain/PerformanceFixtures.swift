@@ -12,7 +12,7 @@ enum BookBenchmarkFixture {
 
     /// A book like a long novel with notes: about 30 chapters of 240 blocks, with headings,
     /// lists, a table, quotes, note numbers and links, from a fixed seed.
-    static func book(seed: UInt64 = 1501) -> ReflowBook {
+    static func book(seed: UInt64 = 1501, chapters count: Int = BookBenchmarkFixture.chapters, blocks perChapter: Int = BookBenchmarkFixture.blocksPerChapter) -> ReflowBook {
         var random = SeededRandom(seed: seed)
         func pick() -> String { words[Int(random.next() % UInt64(words.count))] }
         func sentence(_ count: Int) -> String {
@@ -21,9 +21,9 @@ enum BookBenchmarkFixture {
             return text + "."
         }
         var made: [BookChapter] = []
-        for c in 0..<chapters {
+        for c in 0..<max(1, count) {
             var blocks = [BookBlock(kind: .heading, level: 1, runs: [BookRun(text: "Chapter \(c + 1)")])]
-            for b in 1..<blocksPerChapter {
+            for b in 1..<max(2, perChapter) {
                 switch b % 40 {
                 case 10:
                     blocks.append(BookBlock(kind: .heading, level: 2, runs: [BookRun(text: "Section \(b / 40 + 1)")]))
