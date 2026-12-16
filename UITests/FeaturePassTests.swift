@@ -58,6 +58,21 @@ final class FeaturePassTests: WorkspaceTestCase {
 
     private var penName: String { (pen.value as? String) ?? "" }
 
+    /// A chip in the open pen menu, scrolled into view inside the menu (never on the page,
+    /// where a drag would write).
+    private func penItem(_ label: String) -> XCUIElement {
+        var item = onScreenButton(label)
+        let list = app.scrollViews.containing(.button, identifier: "Medium pen").firstMatch
+        var tries = 0
+        while !(item.exists && item.isHittable) && tries < 8 && list.exists {
+            if tries < 4 { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+            settle(0.4)
+            tries += 1
+            item = onScreenButton(label)
+        }
+        return item
+    }
+
     // MARK: Writing tools
 
     /// The pen menu fits on screen wherever the tool island is: at the bottom, at the top and
@@ -92,7 +107,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         let pens = ["Pencil", "Ballpoint", "Fineliner", "Sketch pen", "Inker", "Fountain pen", "Dip pen"]
         for name in pens {
             guard openPenMenu() else { check(false, "\(name): pen menu opens"); continue }
-            let chip = menuItem(name)
+            let chip = penItem(name)
             guard chip.exists else { check(false, "\(name) is in the pen menu"); backToPage(); continue }
             if chip.isHittable { chip.tap() } else { tapCenter(chip) }
             settle(0.8)
@@ -102,7 +117,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         // The parallel pen, at each size, and its streaky ink.
         for size in ["1.5", "2.4", "3.8", "6.0"] {
             guard openPenMenu() else { continue }
-            let chip = menuItem("Parallel pen \(size) millimetres")
+            let chip = penItem("Parallel pen \(size) millimetres")
             guard chip.exists else { check(false, "Parallel pen \(size) mm is in the pen menu"); backToPage(); continue }
             if chip.isHittable { chip.tap() } else { tapCenter(chip) }
             settle(0.8)
@@ -110,7 +125,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             backToPage()
         }
         if openPenMenu() {
-            let streaky = menuItem("Dry, streaky ink")
+            let streaky = penItem("Dry, streaky ink")
             let toggle = streaky.exists ? streaky : app.switches["Dry, streaky ink"]
             check(toggle.exists, "Parallel pen offers Dry, streaky ink")
             capture("2202-pen-menu-parallel")
@@ -118,8 +133,9 @@ final class FeaturePassTests: WorkspaceTestCase {
         }
         // Back to the plain pen from the sizes at the top.
         if openPenMenu() {
-            let medium = onScreenButton("Medium pen")
-            if medium.exists { medium.tap(); settle(0.6) }
+            let medium = penItem("Medium pen")
+            check(medium.exists, "Pen menu has Medium")
+            if medium.exists { if medium.isHittable { medium.tap() } else { tapCenter(medium) }; settle(0.8) }
             check(penName == "Pen", "Medium returns to the plain pen", "pen reads \"\(penName)\"")
             backToPage()
         }
@@ -176,6 +192,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         }
         // From the thumbnails panel: every starter template, then a Stand-up page.
         let before = pagePosition.total
+        if openPageMenu() { app.buttons["Page thumbnails"].tap(); settle(1.2) }
         let fromTemplate = onScreenButton("From template")
         check(fromTemplate.exists, "Page thumbnails has From template")
         if fromTemplate.exists {
@@ -300,7 +317,12 @@ final class FeaturePassTests: WorkspaceTestCase {
         tapCenter(settings)
         settle(1.5)
         for section in ["Appearance", "Drawing", "Pencil quick actions", "Organising and calm", "Notebook", "Storage", "About", "Help"] {
-            let row = onScreenButton(section)
+            var row = onScreenButton(section)
+            if !row.exists {
+                // A narrow Settings sheet chooses its section from a menu instead of a sidebar.
+                let picker = onScreenButton("Settings category")
+                if picker.exists { tapCenter(picker); settle(0.6); row = onScreenButton(section) }
+            }
             guard row.exists else { check(false, "Settings has \(section)"); continue }
             tapCenter(row)
             settle(1)

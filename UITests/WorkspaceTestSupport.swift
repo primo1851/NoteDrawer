@@ -208,7 +208,17 @@ class WorkspaceTestCase: XCTestCase {
             guard row.waitForExistence(timeout: 3) else { return onScreenButton(label) }
             if row.isHittable { row.tap() } else { tapCenter(row) }
             settle(0.8)
-            let item = startingWith ? button(startingWith: label) : onScreenButton(label)
+            var item = startingWith ? button(startingWith: label) : onScreenButton(label)
+            // A long group (Notebook) keeps its last rows below the fold: scroll the menu itself.
+            var tries = 0
+            while !(item.exists && item.isHittable) && tries < 4 {
+                let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }
+                guard let list = lists.last else { break }
+                list.swipeUp(velocity: .slow)
+                settle(0.4)
+                tries += 1
+                item = startingWith ? button(startingWith: label) : onScreenButton(label)
+            }
             if item.waitForExistence(timeout: 3) { return item }
         }
         return menuItem(label, startingWith: startingWith)

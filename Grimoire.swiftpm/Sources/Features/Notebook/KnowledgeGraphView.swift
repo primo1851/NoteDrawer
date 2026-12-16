@@ -88,25 +88,44 @@ import UIKit
     // MARK: Controls
 
     private var controlsRow: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Highlight pages", text: $search).textInputAutocapitalization(.never)
-            if focus != nil {
-                Button("Back to this page") { focus = nil; selected = nil; resetView() }
-                    .font(.caption).buttonStyle(.borderless)
+        // A narrow panel puts the search on its own row so the switches and full screen stay in view.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) { searchControls }.frame(minWidth: 180)
+                switchControls
             }
-            chip("Tags", symbol: "number", on: $showTags)
-            chip("Pictures", symbol: "photo.on.rectangle", on: $showCards)
-            if !expandedView {
-                Button { expanded = true } label: {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 36, height: 36)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) { searchControls }
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    switchControls
                 }
-                .buttonStyle(.bordered)
-                .accessibilityLabel("Open the graph full screen")
-                .grimoireTip("Full screen")
             }
         }
     }
+
+    @ViewBuilder private var searchControls: some View {
+        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        TextField("Highlight pages", text: $search).textInputAutocapitalization(.never)
+        if focus != nil {
+            Button("Back to this page") { focus = nil; selected = nil; resetView() }
+                .font(.caption).buttonStyle(.borderless)
+        }
+    }
+
+    @ViewBuilder private var switchControls: some View {
+        chip("Tags", symbol: "number", on: $showTags)
+        chip("Pictures", symbol: "photo.on.rectangle", on: $showCards)
+        if !expandedView {
+            Button { expanded = true } label: {
+                Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 36, height: 36)
+            }
+            .buttonStyle(.bordered)
+            .accessibilityLabel("Open the graph full screen")
+            .grimoireTip("Full screen")
+        }
+    }
+
 
     private func chip(_ title: String, symbol: String, on: Binding<Bool>) -> some View {
         Button { on.wrappedValue.toggle(); Haptics.selection() } label: {

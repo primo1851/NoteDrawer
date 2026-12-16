@@ -21,7 +21,9 @@ extension DomainWorkspace {
                                 ForEach(SettingsCategory.allCases) { item in
                                     Label(item.rawValue, systemImage: item.symbol).tag(item)
                                 }
-                            }.padding(8)
+                            }
+                            .accessibilityIdentifier("Settings category")
+                            .padding(8)
                         }
                         settingsForm
                     }
