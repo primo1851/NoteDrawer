@@ -89,7 +89,7 @@ struct GestureCheatSheet: View {
 /// A short tour of what is new, shown once after an update (E10) and kept in Settings › About.
 enum WhatsNew {
     /// Changes when a build brings new things worth a tour.
-    static let edition = "E10-E14"
+    static let edition = "E10-E16"
     static let storageKey = "grimoire.whatsnew.seen"
 
     struct Page: Identifiable {
@@ -100,6 +100,16 @@ enum WhatsNew {
     }
 
     static let pages: [Page] = [
+        Page(symbol: "book.closed", title: "The book first",
+             text: "A book fills the screen. Pull the tab at the right edge to slide in its notes, the notebook open now or another, and drag the panel's edge to choose how much it covers. The book's pages stay put underneath."),
+        Page(symbol: "book.pages", title: "Real pages",
+             text: "Pages are counted for the whole book, so the footer reads page 112 of 384, the contents show each chapter's page and Go to page takes you there. Your place stays put between chapters, when you rotate and when you change the type."),
+        Page(symbol: "scroll", title: "Set like an old book",
+             text: "Type › Set like an old book: old paper with a faint grain, Hoefler Text, a red first letter under an ornament, old-style numbers, the chapter at the head of each page and the page edges at the side."),
+        Page(symbol: "photo.on.rectangle", title: "Cleaner PDF books",
+             text: "PDF books keep their pictures and symbols, leave out running heads and page numbers, and set footnotes apart. In a PDF book already in the Library, More › Read the PDF again remakes it and keeps your highlights and place."),
+        Page(symbol: "gauge.with.dots.needle.67percent", title: "How smooth is it",
+             text: "Settings › About › Smoothness check times writing, drawing, reading or turning pages for as long as you choose, and the Performance benchmark now times the book reader too."),
         Page(symbol: "moonphase.waxing.gibbous", title: "Moon widgets",
              text: "Add Grimoire's Moon widget to the Home or Lock Screen: today's moon, how much is lit, the next full or new moon and the next sabbat. Hold it and choose Edit Widget for the southern hemisphere. The Continue widget opens the page you were on."),
         Page(symbol: "square.stack.3d.up", title: "Shortcuts and Siri",

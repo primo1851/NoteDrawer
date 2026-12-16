@@ -65,11 +65,15 @@ struct NotebookCanvas: UIViewRepresentable {
     var onHoverPreview: ((SigilPoint?, CGPoint?) -> Void)? = nil
     var onCommandStroke: (([SigilPoint]) -> Void)? = nil
     var onCommandCancel: (() -> Void)? = nil
+    /// The colour around the page; beside a book, the book's paper (E16).
+    var desk: UIColor? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
     func updateUIView(_ view: DynamicSurface, context: Context) {
         view.pageMenu = pageMenu
+        let around = desk ?? ReleaseAppearance.desk
+        if view.backgroundColor != around { view.backgroundColor = around }
         view.readingPosition = readingPosition
         readingPosition?.surface = view
         view.exitPageOnly = exitPageOnly

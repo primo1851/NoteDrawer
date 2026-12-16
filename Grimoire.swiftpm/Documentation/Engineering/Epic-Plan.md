@@ -59,8 +59,8 @@ Status: E13 Reading experience finished on 15 December 2026 (controls that float
 | E12 | Work and reading extras | Actions gathered across meeting pages; weekly review index; highlights and quotes exported; reading progress |
 | E13 | Reading experience | Full-screen reading, chapters that run on, notes, links and pictures, progress and time left, contents, bookmarks, typesetting, page turns |
 | E14 | System | Widgets (today's moon, continue page); Shortcuts actions. The iPad app on a Mac moved after 1.0 (owner decision, 15 December 2026) |
-| E15 | Speed | Reader timings and a smoothness check added; budgets from your runs and fixes for what is slowest (GRI-1101, GRI-1102) |
-| E16 | The book | Your place always kept; real pages for the whole book with fixed page numbers; a subtle old-volume look; the book first with a notebook sliding in over it; cleaner reflow of PDF books. Added at the owner's request, 15 December 2026 (see E16 book design) |
+| E15 | Speed | Reader timings and a smoothness check added; budgets from your runs and fixes for what is slowest (GRI-1101, GRI-1102). Waiting for the owner's benchmark and smoothness runs |
+| E16 | The book | Your place always kept; real pages for the whole book with fixed page numbers; a subtle old-volume look; the book first with a notebook sliding in over it; cleaner reflow of PDF books. Added at the owner's request, 15 December 2026 (see E16 book design). Built; waiting for the owner's reading on the device |
 | E17 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
 | E18 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
@@ -176,4 +176,12 @@ Parts, in order:
    the open notebook.
 5. **Cleaner PDF reflow.** Running heads, page numbers and footers left out of the text; words
    hyphenated across lines joined; headings and chapters found more reliably.
+
+Status, 16 December 2026: all five parts built and in TestFlight 97.113.1, with pictures and
+symbols kept in PDF books, Read the PDF again (marks and place found again by their words), the
+notes beside a book on the book's paper colour, and What's new pages for E15 and E16. The iPad
+simulator suite checks the book filling the screen, notes sliding in and out, whole-book pages
+and Go to page, pulling back to the previous chapter's last page, rotation and relaunch keeping
+the page, and the old-book look (34 of 34 passing). Left for the owner: reading their own PDF
+books on the device.
 

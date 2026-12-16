@@ -464,6 +464,8 @@ import UIKit
             Button { toggleFavorite(entry.id) } label: {
                 Image(systemName: favorite ? "star.fill" : "star")
                     .foregroundStyle(ReleaseAppearance.accent).frame(width: 44, height: 44)
+                    // The whole square takes the tap, not only the star's lines.
+                    .contentShape(Rectangle())
             }.buttonStyle(.plain).grimoireTip(favorite ? "Remove from favorites" : "Add to favorites")
             Menu {
                 Button("Rename", systemImage: "pencil") {

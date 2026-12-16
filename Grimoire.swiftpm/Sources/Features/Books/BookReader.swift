@@ -381,6 +381,9 @@ struct BookReaderView: View {
     @State private var picture: BookPicture?
     @State private var resume: String?
     @State private var refreshing = false
+    @State private var askingReread = false
+    /// The paper theme, for the notes notebook beside the book (E16).
+    @AppStorage("grimoire.reading.paper") private var readingPaper = ""
     @State private var working = false
     @State private var images = BookImageCache()
 
@@ -459,6 +462,13 @@ struct BookReaderView: View {
                 BookPictureViewer(image: library.imageURL(bookID, shown.name).flatMap { UIImage(contentsOfFile: $0.path) }) { picture = nil }
             }
             .fileImporter(isPresented: $refreshing, allowedContentTypes: [.epub]) { result in refresh(result) }
+            .onChange(of: typography.theme, initial: true) { _, theme in readingPaper = theme.rawValue }
+            .confirmationDialog("Read the PDF again?", isPresented: $askingReread, titleVisibility: .visible) {
+                Button("Read again") { rereadPDF() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The book is made again from its PDF with the newest reader, with its pictures and symbols. Your highlights, notes, bookmarks and place are kept.")
+            }
             .alert("Book", isPresented: Binding(get: { book != nil && !message.isEmpty }, set: { if !$0 { message = "" } })) {
                 Button("OK") { message = "" }
             } message: { Text(message) }
@@ -608,6 +618,11 @@ struct BookReaderView: View {
                                 Divider()
                                 Button { refreshing = true } label: {
                                     Label("Refresh from the original file…", systemImage: "arrow.triangle.2.circlepath")
+                                }
+                            } else if book.source == .pdf && FileManager.default.fileExists(atPath: library.originalURL(bookID).path) {
+                                Divider()
+                                Button { askingReread = true } label: {
+                                    Label("Read the PDF again…", systemImage: "arrow.triangle.2.circlepath")
                                 }
                             }
                         }
@@ -1397,10 +1412,41 @@ struct BookReaderView: View {
         }
     }
 
+    /// Makes a PDF book again from the PDF kept with it, with the newer reader's pictures and
+    /// symbols, keeping its marks and place like an EPUB refresh (E16).
+    private func rereadPDF() {
+        guard let old = book, old.source == .pdf else { return }
+        guard let data = try? Data(contentsOf: library.originalURL(bookID)) else {
+            message = "The PDF kept with this book could not be read."
+            return
+        }
+        working = true
+        let title = old.title
+        Task {
+            do {
+                let made: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
+                    try BookImport.pdf(data, title: title)
+                }.value
+                var fresh = made.book
+                fresh.title = old.title
+                fresh.author = old.author
+                applyRefresh(fresh, images: made.images, replacing: old)
+            } catch {
+                message = "The PDF could not be read again, so the earlier book is kept. \(error.localizedDescription)"
+            }
+            working = false
+        }
+    }
+
     private func applyRefresh(_ fresh: ReflowBook, images newImages: [String: Data], replacing old: ReflowBook) {
         var updated = fresh
         updated.id = old.id
         let before = state
+        // The book as it was, kept beside it like the earlier marks.
+        let bookFile = library.directory(bookID).appendingPathComponent("book.json")
+        let keptBook = library.directory(bookID).appendingPathComponent("book-before-refresh.json")
+        try? FileManager.default.removeItem(at: keptBook)
+        try? FileManager.default.copyItem(at: bookFile, to: keptBook)
         do {
             try library.save(updated, images: newImages)
         } catch {
@@ -1418,6 +1464,11 @@ struct BookReaderView: View {
         if let p = state.furthest { state.furthest = BookReanchor.place(p, from: old, to: updated) }
         book = updated
         images = BookImageCache()
+        // Page numbers counted for the earlier text would be wrong now.
+        counting?.cancel()
+        countingKey = nil
+        pageMap = nil
+        try? FileManager.default.removeItem(at: library.directory(bookID).appendingPathComponent("pages.json"))
         progressIndex = BookProgress(updated)
         contents = BookContents.entries(updated)
         trail.clear()

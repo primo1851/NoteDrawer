@@ -225,6 +225,64 @@ enum BookReanchor {
     private static func find(_ line: String, in book: ReflowBook, near chapter: Int) -> BookPosition? {
         let needle = line.trimmingCharacters(in: .whitespaces)
         guard !needle.isEmpty else { return nil }
+        if let exact = findExact(needle, in: book, near: chapter) { return exact }
+        // Read again, the text can differ in a few places: a symbol that was missing or unreadable
+        // is now a small picture, and spacing around it can change (E16). Look for the longest
+        // plain stretch of the words instead, and step back to where the excerpt began.
+        for (piece, at) in pieces(of: needle) {
+            guard let found = findExact(piece, in: book, near: chapter) else { continue }
+            return BookPosition(chapter: found.chapter, block: found.block, offset: max(0, found.offset - at))
+        }
+        return nil
+    }
+
+    /// Whether a character is one a newer reading may show differently: a picture, a stand-in
+    /// for an unreadable character, or a private font symbol.
+    static func unsettled(_ c: Character) -> Bool {
+        for scalar in c.unicodeScalars {
+            let v = scalar.value
+            if v == 0xFFFC || v == 0xFFFD { return true }
+            if v >= 0xE000 && v <= 0xF8FF { return true }
+            if v >= 0xF0000 { return true }
+        }
+        return false
+    }
+
+    /// Stretches of the excerpt to look for when the whole of it is not found, longest first,
+    /// each with where it starts in the excerpt. Short stretches would match the wrong place.
+    static func pieces(of needle: String) -> [(String, Int)] {
+        let chars = Array(needle)
+        var found: [(String, Int)] = []
+        var start = 0
+        var i = 0
+        while i <= chars.count {
+            let ends = i == chars.count || unsettled(chars[i])
+            if ends {
+                let piece = String(chars[start..<i])
+                let trimmed = piece.trimmingCharacters(in: .whitespaces)
+                if trimmed.count >= 12 && trimmed.count < chars.count {
+                    let lead = piece.count - piece.drop(while: { $0 == " " }).count
+                    found.append((trimmed, start + lead))
+                }
+                start = i + 1
+            }
+            i += 1
+        }
+        // The first and the last half of the words, for a symbol that was dropped before.
+        let words = needle.split(separator: " ", omittingEmptySubsequences: false)
+        if words.count >= 6 {
+            let half = words.count / 2
+            let first = words[0..<half].joined(separator: " ")
+            let last = words[half...].joined(separator: " ")
+            if first.count >= 12 { found.append((first, 0)) }
+            if last.count >= 12 { found.append((last, chars.count - last.count)) }
+        }
+        var ordered = found
+        ordered.sort { a, b in a.0.count > b.0.count }
+        return ordered
+    }
+
+    private static func findExact(_ needle: String, in book: ReflowBook, near chapter: Int) -> BookPosition? {
         let order = [chapter, chapter - 1, chapter + 1, chapter - 2, chapter + 2] + Array(book.chapters.indices)
         var seen = Set<Int>()
         for c in order where book.chapters.indices.contains(c) && seen.insert(c).inserted {

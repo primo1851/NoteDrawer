@@ -156,6 +156,7 @@ extension DomainWorkspace {
                 runCommandStroke(points, on: entry.id)
             },
             onCommandCancel: { drawingCommand = false },
+            desk: readingDesk,
             changed: saveArtwork
         ).id(entry.id)
     }

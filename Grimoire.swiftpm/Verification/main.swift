@@ -4559,6 +4559,25 @@ func readingExperienceTest() throws {
     let movedMarks = BookReanchor.bookmarks([BookBookmark(position: at(0, 1, 0), excerpt: "end of one", created: Date())], in: updated)
     precondition(movedMarks.first?.position == at(1, 1, 0))
 
+    // A PDF read again: a font symbol is now a picture, or a dropped symbol is back (E16).
+    let reread = ReflowBook(title: "PDF", source: .pdf, chapters: [BookChapter(title: "A", blocks: [
+        paragraph("Intro line."),
+        paragraph("the sign \u{FFFC} of Mars rules the house"),
+        paragraph("Mercury rules \u{FFFC} Gemini and Virgo today"),
+    ])])
+    let symbolMarks = [
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 0, 0), end: at(0, 0, 30),
+                       excerpt: "the sign \u{E001} of Mars rules the house", created: Date()),
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 1, 0), end: at(0, 1, 30),
+                       excerpt: "Mercury rules  Gemini and Virgo today", created: Date()),
+        BookAnnotation(style: .highlight, colorHex: "#F3E2A6", start: at(0, 2, 0), end: at(0, 2, 3),
+                       excerpt: "Vanished words", created: Date()),
+    ]
+    let rereadMoved = BookReanchor.annotations(symbolMarks, in: reread)
+    precondition(rereadMoved.lost == 1 && rereadMoved.kept.count == 2)
+    precondition(rereadMoved.kept[0].start == at(0, 1, 0) && rereadMoved.kept[1].start == at(0, 2, 0))
+    precondition(BookReanchor.unsettled("\u{FFFC}") && BookReanchor.unsettled("\u{E001}") && !BookReanchor.unsettled("é"))
+
     // Typesetting: curly quotes and dashes, one character for one.
     let straight = "\"Hello,\" she said. 'It's - fine' (\"x\")"
     let curly = BookTypesetting.curled(straight, after: nil)

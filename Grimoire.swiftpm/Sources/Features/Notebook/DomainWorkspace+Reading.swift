@@ -25,6 +25,12 @@ extension DomainWorkspace {
         }
     }
 
+    /// Beside a book, the notes sit on the book's paper rather than the grey desk (E16).
+    var readingDesk: UIColor? {
+        guard readingBookID != nil, notesOpen, let theme = BookTypography.Theme(rawValue: readingPaper) else { return nil }
+        return BookTheme.colors(theme).background
+    }
+
     func notesPanelWidth(in total: CGFloat) -> CGFloat {
         guard total > 480 else { return total }
         let fraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, notesFraction))
@@ -120,9 +126,9 @@ extension DomainWorkspace {
                 Divider()
                 AnyView(workspaceCanvas)
             }
-            .background(Color(uiColor: ReleaseAppearance.desk))
+            .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
-        .background(Color(uiColor: ReleaseAppearance.desk))
+        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         .frame(width: notesDrag ?? width)
         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
     }

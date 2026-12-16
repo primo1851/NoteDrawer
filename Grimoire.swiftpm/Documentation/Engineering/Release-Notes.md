@@ -15,10 +15,14 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Cleaner PDF books (for books imported from now on): a chapter's own running head at the top or foot of its pages is left out, not only the book's title; footnotes are set apart as notes after the paragraph running on their page instead of breaking into it; a decorated first letter rejoins its word; when the book's title is its only largest heading, chapters are found at the next level instead of in 25-page pieces; "Chapter 3" or "Part II" lines open chapters at any size; words split with soft hyphens are mended.
 - Pictures and symbols in PDF books (for books imported from now on): the pictures on each page are kept and set where they stand, a small one level with a line is set in the line, and one that falls mid-sentence waits for the paragraph to end; logos repeated at the page edge and page-sized backgrounds under the text are left out. A symbol whose font gives it no Unicode name, or that no iPad font has, is drawn from the page and set in the line in the text's colour. Line art on a see-through background sits on white on a dark page.
 - A narrow column is no longer stretched to justify: below about 45 letters a line it is set ragged, and up to about 60 it hyphenates more, so words are not spread apart.
+- **Read the PDF again** (More, in a PDF book): the book is made again from the PDF kept with it, with the cleaner reflow, pictures and symbols. Highlights, notes, bookmarks and your place are found again by their words, also where a symbol is now a picture. A copy of the earlier book and marks is kept with it.
+- The notebook beside a book sits on the book's paper colour instead of the grey desk.
+- Go to page sits at the top of the contents, ready to type into; the keyboard no longer makes the book re-count its pages.
+- What's new has pages for the book and the speed checks.
 
 **Known limits**
-- PDF books already in the Library keep their earlier reflow; import them again to get the cleaner one (marks made on the earlier import do not move across).
-- The notebook beside a book keeps its own paper colour.
+- A highlight whose words changed in the new reading (not only a symbol) cannot be found again; how many were left out is shown, and a copy of the earlier marks is kept with the book.
+- The notebook's pages keep their own paper; only the space around them takes the book's colour.
 
 **Please check on iPad**
 - In page-by-page reading with Slide turns, pull past the end of a chapter and back again a few times.
@@ -26,7 +30,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Open a long PDF book in pages: after a moment the footer should show the page in the whole book. Close and reopen it: the number should appear at once.
 - Compare the page number in the contents with the footer after going to that chapter.
 - Open a book from its notes: it should fill the screen. Slide in its notes, another notebook and one from the Library; resize the panel; write a quote into each.
-- Import one of your PDF books again (or a copy) and compare: chapters in the contents, running heads, footnotes, pictures and symbols.
+- In one of your PDF books, choose More › Read the PDF again and compare: chapters in the contents, running heads, footnotes, pictures and symbols. Your highlights and place should still be there.
 - Try Set like an old book in portrait and landscape; hide the controls to see the running head and page number. Check the red first letter and the ornaments on Night.
 
 ## 0.2.0 · E15 speed measurements
