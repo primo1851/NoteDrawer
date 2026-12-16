@@ -300,7 +300,7 @@ struct BookReaderView: View {
     var onNotesPages: ((String, [String]) -> Void)? = nil
 
     @AppStorage("grimoire.book.typography") private var defaultTypographyJSON = ""
-    @AppStorage("grimoire.book.paged") private var paged = false
+    @AppStorage("grimoire.book.paged") private var paged = true
     @AppStorage("grimoire.book.turn") private var turnStyle = "slide"
     @AppStorage("grimoire.book.tapForward") private var tapForward = false
     @AppStorage("grimoire.book.autoHide") private var autoHide = true
@@ -321,6 +321,13 @@ struct BookReaderView: View {
     @State private var showingContents = false
     @State private var pageNumber = 1
     @State private var pageCount = 1
+    /// The whole book's pages at the size and type being read (E16), and the count under way.
+    @State private var pageMap: BookPageMap?
+    @State private var pageArea = CGSize.zero
+    @State private var counting: Task<Void, Never>?
+    @State private var countingKey: String?
+    @State private var goingToPage = false
+    @State private var pageField = ""
     @State private var showingSearch = false
     @State private var searchText = ""
     @State private var searchHits: [BookSearchHit] = []
@@ -480,7 +487,12 @@ struct BookReaderView: View {
                           hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
                           onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter,
                           turnStyle: turnStyle, tapForward: tapForward,
-                          onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() })
+                          onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() },
+                          onPageSize: { size in
+                              guard size != pageArea else { return }
+                              pageArea = size
+                              countPages()
+                          })
         } else if let layout {
             BookTextView(layout: layout, key: layoutKey, typography: typography, margin: margin, target: target,
                          hasMark: { hasMark(in: $0) }, onMark: mark, onScroll: scrolled,
@@ -561,9 +573,20 @@ struct BookReaderView: View {
         return "\(chapter + 1) of \(book.chapters.count) · \(title)"
     }
 
+    /// The page being read in the whole book, once its pages are counted.
+    private var bookPage: (number: Int, count: Int)? {
+        guard paged, let pageMap, let first = pageMap.firstPage(ofChapter: chapter) else { return nil }
+        return (min(pageMap.count, first + pageNumber - 1), pageMap.count)
+    }
+
+    private var pageText: String {
+        if let bookPage { return "page \(bookPage.number) of \(bookPage.count)" }
+        return "page \(pageNumber) of \(pageCount) in chapter"
+    }
+
     private var progressLine: String {
         var parts = [percent]
-        if paged { parts.append("page \(pageNumber) of \(pageCount)") }
+        if paged { parts.append(pageText) }
         parts.append("\(chapterTimeLeft) left in chapter")
         parts.append("\(bookTimeLeft) in book")
         return parts.joined(separator: " · ")
@@ -619,13 +642,15 @@ struct BookReaderView: View {
     /// While dragging the scrubber: the chapter at that place.
     private func scrubPreview(_ chosen: Double) -> some View {
         var title = ""
+        var placeText = "\(Int((chosen * 100).rounded()))%"
         if let book, let progressIndex {
             let p = progressIndex.position(atFraction: chosen, in: book)
             if book.chapters.indices.contains(p.chapter) { title = book.chapters[p.chapter].title }
+            if paged, let pageMap { placeText = "page \(pageMap.page(of: p)) · " + placeText }
         }
         return VStack(spacing: 2) {
             Text(title).font(.callout.weight(.semibold)).lineLimit(1)
-            Text("\(Int((chosen * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(placeText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
@@ -636,7 +661,7 @@ struct BookReaderView: View {
     /// With the controls hidden: a thin line of progress and the time left.
     private var quietProgress: some View {
         VStack(spacing: 4) {
-            Text(paged ? "\(chapterTimeLeft) left in chapter · page \(pageNumber) of \(pageCount)" : "\(chapterTimeLeft) left in chapter · \(percent)")
+            Text(paged ? "\(chapterTimeLeft) left in chapter · \(pageText)" : "\(chapterTimeLeft) left in chapter · \(percent)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(Color(uiColor: themeColors.secondary))
                 .lineLimit(1)
@@ -702,7 +727,30 @@ struct BookReaderView: View {
             }
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showingContents = false } } }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { showingContents = false } }
+                if paged, let pageMap {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Go to page") {
+                            pageField = bookPage.map { String($0.number) } ?? ""
+                            goingToPage = true
+                        }
+                        .accessibilityHint("Pages 1 to \(pageMap.count)")
+                    }
+                }
+            }
+            .alert("Go to page", isPresented: $goingToPage) {
+                TextField("Page", text: $pageField).keyboardType(.numberPad)
+                Button("Go") {
+                    if let n = Int(pageField.trimmingCharacters(in: .whitespaces)), let p = pageMap?.start(ofPage: n) {
+                        showingContents = false
+                        go(to: p, remember: true)
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Pages 1 to \(pageMap?.count ?? 1)")
+            }
         }
     }
 
@@ -723,6 +771,12 @@ struct BookReaderView: View {
                     .padding(.leading, CGFloat(entry.level - 1) * 18)
                 Spacer(minLength: 8)
                 if entry.level == 1 { chapterRead(entry.position.chapter) }
+                if paged, let pageMap {
+                    Text("\(pageMap.page(of: entry.position))")
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("page \(pageMap.page(of: entry.position))")
+                }
                 if current {
                     Image(systemName: "location.fill").font(.caption).foregroundStyle(ReleaseAppearance.accent)
                         .accessibilityLabel("You are here")
@@ -982,6 +1036,47 @@ struct BookReaderView: View {
         // Every new layout opens at the saved place itself, not at the start of the page that
         // held it before, so rotating or changing the type never walks the place back (E16).
         if let p = state.position, let location = layout?.location(of: p) { target = (location, 0, UUID()) }
+        countPages()
+    }
+
+    /// Counts the whole book's pages at the size and type being read, a chapter at a time so
+    /// reading stays smooth, and keeps them beside the book for next time (E16). The pages are
+    /// cut exactly as the reader cuts them, so the numbers match the page shown.
+    private func countPages() {
+        guard paged, !showsOriginal, let book, pageArea.width > 80, pageArea.height > 80 else { return }
+        let measure = PagedBookView.Measure(margin: CGFloat(typography.margin), lineLength: typography.lineLength,
+                                            size: typography.size, columns: typography.columns)
+        let shape = PagedBookView.geometry(bounds: pageArea, measure: measure)
+        let width = textWidth
+        let key = BookPageMap.key(book: book, typography: typography, textWidth: Double(width), pageWidth: Double(shape.textSize.width),
+                                  pageHeight: Double(shape.textSize.height), columns: shape.columns)
+        if pageMap?.key == key || countingKey == key { return }
+        counting?.cancel()
+        // Numbers for another size or type would be wrong here.
+        pageMap = nil
+        if let saved = library.pageMap(bookID), saved.key == key {
+            pageMap = saved
+            countingKey = nil
+            return
+        }
+        countingKey = key
+        let typography = typography, cache = images, library = library, bookID = bookID
+        counting = Task { @MainActor in
+            var chapters: [[BookPosition]] = []
+            for c in book.chapters.indices {
+                // A short pause between chapters lets the screen keep up while counting.
+                try? await Task.sleep(nanoseconds: 2_000_000)
+                if Task.isCancelled { return }
+                let one = BookTextLayout.make(book: book, chapters: c...c, center: c, typography: typography, annotations: [],
+                                              image: { name in cache.image(name) { library.imageURL(bookID, name) } }, width: width)
+                chapters.append(PagedBookView.pageStarts(one.string, size: shape.textSize).map { one.position(at: $0) })
+            }
+            let map = BookPageMap.make(key: key, chapters: chapters)
+            guard !Task.isCancelled, map.valid, countingKey == key else { return }
+            pageMap = map
+            countingKey = nil
+            try? library.savePageMap(map, for: bookID)
+        }
     }
 
     private func go(to position: BookPosition, remember: Bool = false) {

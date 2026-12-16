@@ -41,6 +41,8 @@ struct BookPagedView: UIViewRepresentable {
     var onTap: () -> Void = {}
     /// A page was turned.
     var onReading: () -> Void = {}
+    /// The size pages are cut for.
+    var onPageSize: (CGSize) -> Void = { _ in }
 
     func makeUIView(context: Context) -> PagedBookView { PagedBookView() }
 
@@ -53,6 +55,7 @@ struct BookPagedView: UIViewRepresentable {
         view.onLink = onLink
         view.onTap = onTap
         view.onReading = onReading
+        view.onPageSize = onPageSize
         view.tapForward = tapForward
         view.turnStyle = turnStyle
         let colors = BookTheme.colors(typography.theme)
@@ -83,6 +86,8 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     var onMark: (NSRange, BookMarkAction) -> Void = { _, _ in }
     var onScroll: (Int) -> Void = { _ in }
     var onPage: (Int, Int) -> Void = { _, _ in }
+    /// The size pages are cut for, so the whole book can be counted at the same size.
+    var onPageSize: (CGSize) -> Void = { _ in }
     var onPastEnd: (Int) -> Void = { _ in }
     var onLink: (BookReaderLink) -> Void = { _ in }
     var onTap: () -> Void = {}
@@ -169,49 +174,84 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         if bounds.size != builtSize { rebuild(at: anchor ?? currentLocation ?? 0) }
     }
 
+    /// The page shape for a view size: columns, each page's width, the room around the text
+    /// (the header and footer float over the page) and the text's size on a page.
+    struct Geometry: Equatable {
+        var columns: Int
+        var pageWidth: CGFloat
+        var inset: UIEdgeInsets
+        var textSize: CGSize
+    }
+
+    static func geometry(bounds: CGSize, measure: Measure) -> Geometry {
+        let automatic = bounds.width > bounds.height && bounds.width >= 900 ? 2 : 1
+        let columns = measure.columns.map { $0 == 2 && bounds.width < 600 ? 1 : max(1, min(2, $0)) } ?? automatic
+        let pageWidth = bounds.width / CGFloat(columns)
+        let base = columns == 2 ? min(measure.margin, 72) : measure.margin
+        let side = CGFloat(BookTypesetting.margin(width: Double(pageWidth), size: measure.size, characters: measure.lineLength, margin: Double(base)))
+        let inset = UIEdgeInsets(top: 64, left: side, bottom: 76, right: side)
+        let size = CGSize(width: max(60, pageWidth - inset.left - inset.right), height: max(60, bounds.height - inset.top - inset.bottom))
+        return Geometry(columns: columns, pageWidth: pageWidth, inset: inset, textSize: size)
+    }
+
+    /// Cuts text into pages of one size. The reader and the whole-book page count both use this,
+    /// so their pages break in the same places (E16).
+    static func paginate(_ text: NSAttributedString, size: CGSize) -> (storage: NSTextStorage, manager: NSLayoutManager, containers: [NSTextContainer]) {
+        let storage = NSTextStorage(attributedString: text)
+        let manager = NSLayoutManager()
+        storage.addLayoutManager(manager)
+        let glyphs = manager.numberOfGlyphs
+        var containers: [NSTextContainer] = []
+        while containers.count < maxPages {
+            let container = NSTextContainer(size: size)
+            manager.addTextContainer(container)
+            containers.append(container)
+            let range = manager.glyphRange(for: container)
+            // Stop at the end, or when a page takes nothing (an image taller than the page).
+            if NSMaxRange(range) >= glyphs || range.length == 0 { break }
+        }
+        if containers.count > 1, let last = containers.last, manager.glyphRange(for: last).length == 0 {
+            manager.removeTextContainer(at: containers.count - 1)
+            containers.removeLast()
+        }
+        return (storage, manager, containers)
+    }
+
+    /// Where each page starts in the text, as character locations.
+    static func pageStarts(_ text: NSAttributedString, size: CGSize) -> [Int] {
+        let cut = paginate(text, size: size)
+        return cut.containers.map { container in
+            cut.manager.characterRange(forGlyphRange: cut.manager.glyphRange(for: container), actualGlyphRange: nil).location
+        }
+    }
+
     /// Lays the chapter into page-sized text containers that share one layout.
     private func rebuild(at location: Int) {
         pages.forEach { $0.removeFromSuperview() }
         pages = []
         guard bounds.width > 80, bounds.height > 80 else { builtSize = .zero; return }
         builtSize = bounds.size
-        let automatic = bounds.width > bounds.height && bounds.width >= 900 ? 2 : 1
-        columns = measure.columns.map { $0 == 2 && bounds.width < 600 ? 1 : max(1, min(2, $0)) } ?? automatic
-        let pageWidth = bounds.width / CGFloat(columns)
-        let base = columns == 2 ? min(measure.margin, 72) : measure.margin
-        let side = CGFloat(BookTypesetting.margin(width: Double(pageWidth), size: measure.size, characters: measure.lineLength, margin: Double(base)))
-        // Room above and below for the header and footer, which float over the page.
-        let inset = UIEdgeInsets(top: 64, left: side, bottom: 76, right: side)
-        let size = CGSize(width: max(60, pageWidth - inset.left - inset.right), height: max(60, bounds.height - inset.top - inset.bottom))
-        let storage = NSTextStorage(attributedString: text)
-        let manager = NSLayoutManager()
-        storage.addLayoutManager(manager)
-        self.storage = storage
-        self.manager = manager
-        let glyphs = manager.numberOfGlyphs
-        while pages.count < Self.maxPages {
-            let container = NSTextContainer(size: size)
-            manager.addTextContainer(container)
-            let range = manager.glyphRange(for: container)
-            let view = UITextView(frame: CGRect(x: CGFloat(pages.count) * pageWidth, y: 0, width: pageWidth, height: bounds.height), textContainer: container)
+        let size = bounds.size
+        DispatchQueue.main.async { [weak self] in self?.onPageSize(size) }
+        let shape = Self.geometry(bounds: bounds.size, measure: measure)
+        columns = shape.columns
+        let cut = Self.paginate(text, size: shape.textSize)
+        storage = cut.storage
+        manager = cut.manager
+        for container in cut.containers {
+            let view = UITextView(frame: CGRect(x: CGFloat(pages.count) * shape.pageWidth, y: 0, width: shape.pageWidth, height: bounds.height), textContainer: container)
             view.isEditable = false
             view.isSelectable = true
             view.isScrollEnabled = false
             view.dataDetectorTypes = []
             view.backgroundColor = .clear
-            view.textContainerInset = inset
+            view.textContainerInset = shape.inset
             view.adjustsFontForContentSizeCategory = false
             view.linkTextAttributes = [.foregroundColor: BookTheme.tint]
             view.delegate = self
             view.tintColor = tintColor
             scroll.addSubview(view)
             pages.append(view)
-            // Stop at the end, or when a page takes nothing (an image taller than the page).
-            if NSMaxRange(range) >= glyphs || range.length == 0 { break }
-        }
-        if pages.count > 1, let last = pages.last, manager.glyphRange(for: last.textContainer).length == 0 {
-            last.removeFromSuperview()
-            pages.removeLast()
         }
         let screens = Int((Double(pages.count) / Double(columns)).rounded(.up))
         scroll.contentSize = CGSize(width: CGFloat(max(1, screens)) * bounds.width, height: bounds.height)

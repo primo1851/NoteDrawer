@@ -4648,3 +4648,43 @@ func speedFixturesTest() {
     print("PASS: the reader's benchmark book and the smoothness check's frame statistics")
 }
 speedFixturesTest()
+
+func bookPagesTest() throws {
+    // The whole book as pages (E16): chapters open on a fresh page, an empty chapter still has one.
+    func at(_ c: Int, _ b: Int, _ o: Int) -> BookPosition { BookPosition(chapter: c, block: b, offset: o) }
+    let map = BookPageMap.make(key: "k", chapters: [[at(0, 0, 0), at(0, 3, 10), at(0, 7, 0)], [], [at(2, 0, 5), at(2, 4, 0)]])
+    precondition(map.valid && map.count == 6)
+    precondition(map.starts == [at(0, 0, 0), at(0, 3, 10), at(0, 7, 0), at(1, 0, 0), at(2, 0, 0), at(2, 4, 0)])
+    precondition(map.page(of: at(0, 0, 0)) == 1 && map.page(of: at(0, 3, 9)) == 1 && map.page(of: at(0, 5, 0)) == 2)
+    precondition(map.page(of: at(0, 7, 0)) == 3 && map.page(of: at(1, 0, 0)) == 4 && map.page(of: at(2, 0, 3)) == 5 && map.page(of: at(2, 9, 0)) == 6)
+    precondition(map.firstPage(ofChapter: 0) == 1 && map.firstPage(ofChapter: 1) == 4 && map.firstPage(ofChapter: 2) == 5 && map.firstPage(ofChapter: 3) == nil)
+    precondition(map.pages(inChapter: 0) == 3 && map.pages(inChapter: 1) == 1 && map.pages(inChapter: 2) == 2 && map.pages(inChapter: 3) == 0)
+    precondition(map.start(ofPage: 0) == at(0, 0, 0) && map.start(ofPage: 5) == at(2, 0, 0) && map.start(ofPage: 99) == at(2, 4, 0))
+    // Out of order or empty maps are refused.
+    precondition(!BookPageMap(key: "k", starts: [at(0, 2, 0), at(0, 1, 0)]).valid && !BookPageMap(key: "k", starts: []).valid && !BookPageMap(key: "", starts: [at(0, 0, 0)]).valid)
+
+    // The key follows what moves words, not the colours.
+    let book = ReflowBook(title: "Pages", source: .pdf, chapters: [BookChapter(title: "One", blocks: [BookBlock(kind: .paragraph, runs: [BookRun(text: "Salt and ash.")])])])
+    let type = BookTypography()
+    var night = type
+    night.theme = .night
+    var larger = type
+    larger.size = 22
+    let key = BookPageMap.key(book: book, typography: type, textWidth: 500, pageWidth: 744, pageHeight: 1000, columns: 1)
+    precondition(key == BookPageMap.key(book: book, typography: night, textWidth: 500, pageWidth: 744, pageHeight: 1000, columns: 1))
+    precondition(key != BookPageMap.key(book: book, typography: larger, textWidth: 500, pageWidth: 744, pageHeight: 1000, columns: 1))
+    precondition(key != BookPageMap.key(book: book, typography: type, textWidth: 500, pageWidth: 744, pageHeight: 1020, columns: 1))
+    var edited = book
+    edited.chapters[0].blocks[0].runs[0].text = "Salt and ashes."
+    precondition(key != BookPageMap.key(book: edited, typography: type, textWidth: 500, pageWidth: 744, pageHeight: 1000, columns: 1))
+
+    // Kept beside the book, so reopening shows page numbers at once.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("pages-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let library = BookLibrary(folder: folder)
+    precondition(library.pageMap(book.id) == nil)
+    try library.savePageMap(map, for: book.id)
+    precondition(library.pageMap(book.id) == map)
+    print("PASS: the whole book as pages, their numbers and their key")
+}
+try bookPagesTest()
