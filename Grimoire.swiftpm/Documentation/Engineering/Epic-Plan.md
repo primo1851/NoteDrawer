@@ -242,6 +242,68 @@ scolds. Keyboard shortcuts stay but nothing depends on them.
 dates; simulator tests that capture, Now, the timer, Calm mode and the locked layout work with
 taps only; the owner's own use on the iPad for a week.
 
+**Technical design (E19)**
+
+*Data.* New Codable fields are optional, so older notebooks decode unchanged; a saved change
+raises the document's revision as usual.
+- `ActionItem` (`Core/Domain/WorkAndReading.swift`) stays the source of tasks: checkboxes parsed
+  from text boxes by `ActionItems.parse`. Task extras live beside the text, keyed by
+  `ActionItem.id` (notebook/page/layer/line): a new `TaskDetails` map on `DomainPage`
+  (`taskDetails: [String: TaskDetail]?`) with `remindAt: Date?`, `later: Bool?`,
+  `steps: [TaskStep]?` (text, done) and `routineID: UUID?`. A line move re-keys by matching text,
+  as index pages already do.
+- `Routine` (new, `Core/Domain/Routines.swift`): name, items, `days: Set<Int>` (weekdays),
+  `timeOfDay` (morning, afternoon, evening). `Routine.isDue(on:)` and `ticks(for day:)` are pure
+  functions; ticks are stored per day so a routine "resets" by date, not by a timer.
+- `NowList` (new, pure): builds Now from `ActionItems` across notebooks, routines due today and
+  each task's next unticked step; `later` tasks and done tasks are left out. Sorted by page date,
+  then position.
+- Inbox: an ordinary notebook marked `role: "inbox"` (optional field on the notebook manifest),
+  made on first capture. `InboxSort` (pure) moves a page to another notebook through the existing
+  `NotebookCopy` path.
+- Stopping note: `stopNote: StopNote?` on the notebook manifest (text, optional ink image data,
+  date, page ID).
+
+*Interface.*
+- Quick capture: a `CaptureCard` overlay at the workspace root (above the page, under sheets)
+  holding a small `NotebookCanvas` bound to a new Inbox page; dismiss by tapping outside, which
+  saves and restores the previous page, tool and scroll (`readingPosition`). Entry points: a
+  Capture button in `toolIsland` (`DomainWorkspace+ToolIsland.swift`), a new
+  `PencilShortcut.capture` case (`PencilQuickMenu.swift`) for squeeze and double-tap, a Capture
+  widget and `AppRoute.capture` (`grimoire://capture`).
+- Now: a `NowView` screen opened from the Library's first card, `AppRoute.now` and a Now widget.
+  Ticking writes back through the same command as Actions (one undo step per tick).
+- Reminders: `UNUserNotificationCenter` local notifications, one per task, id = `ActionItem.id`;
+  permission is asked the first time a reminder is set, not at launch. A `ReminderPicker` of large
+  chips (in an hour, this afternoon, this evening, tomorrow morning, a day from a month grid).
+  Tapping the notification opens `AppRoute.page(notebook:page:)`. Notifications are rescheduled
+  from the stored `remindAt` dates at launch, so a restore or copy keeps them.
+- Focus timer: `FocusRing` view driven by a `TimelineView(.periodic)` and a stored end date (so it
+  survives backgrounding); set by an angular `DragGesture` snapping to whole minutes. Optional end
+  haptic (`UINotificationFeedbackGenerator`) and a local notification if the app is in the
+  background.
+- Steps: a disclosure under a task in Now and Actions; "One step at a time" shows
+  `steps.first { !$0.done }`.
+- Calm mode: one `@AppStorage("grimoire.calm")` flag read by `ReleaseAppearance` (muted accent),
+  `WritingSound` (silent), `CoverOpeningView` and page curl (skipped), `HoverTooltip` (off) and
+  the toolbar and island builders (reduced sets). Also honoured: the system Reduce Motion.
+- Locked layout: `@AppStorage("grimoire.layout.locked")`; the island, pad and panel drag gestures
+  are disabled while locked, with a lock button on the island's handle.
+- Gentle wording: copy reviewed; no badges, counts of missed items or red states.
+- Pencil-only pass: every `TextField` checked for Scribble (on by default; nothing may disable
+  it); numeric fields get steppers or chips; flows that only exist as keyboard shortcuts get a
+  button.
+
+*Widgets.* Now and Capture widgets in `Widgets/`. Now needs data from the app: an App Group
+container (`group.<bundle id>`) with a small JSON snapshot the app writes when tasks change. The
+App Group must be added to both targets' entitlements and to the provisioning profiles used by
+the TestFlight job; if signing cannot add it, the Now widget shows a "Open Now" button only.
+
+*Tests.* Harness (`Verification/main.swift`): `TaskDetails` coding and re-keying, `Routine.isDue`
+across weekdays and day boundaries, `NowList` ordering and filtering, reminder dates from chips
+across midnight and time zones, Inbox moves. Simulator: capture and return to the same page,
+Now ticks reaching the page, timer set by drag, Calm mode and the locked layout, all with taps.
+
 ### E20 design: the companion pad (16 December 2026)
 
 Owner decision: the owner likes how a hardware controller beside the tablet multiplies what the
@@ -282,3 +344,81 @@ rests a finger on the pad.
 button changes the tool and releasing restores it, the latch, the dial steps, and that pad
 touches never mark the page; on the iPad, writing with the Pencil while a finger holds a button.
 
+**Technical design (E20)**
+
+*Model.*
+- `PadAction` (new, `Core/Domain/CompanionPad.swift`): `hold(PadHold)`, `tap(PadTap)`; `PadHold`
+  = erase, lasso, eyedropper, straightLine, highlighter, movePage, secondInk, thinner, thicker,
+  newLayer; `PadTap` = undo, redo, lastTool, swapInks, nextPage, previousPage, capture, now,
+  timer, toggleIsland. `PadDial` = size, opacity, zoom, undoHistory, pageTurn, parallelAngle.
+- `PadSet`: up to six `PadAction`s, one `PadDial`, `latch: Bool`. Stored per context (write, draw,
+  read) as JSON in `@AppStorage`, like the squeeze slots (`squeezeSlotsWrite`, `squeezeSlots`,
+  `squeezeSlotsRead` in `DomainWorkspace+Pencil.swift`). Ready-made sets as static values.
+
+*Hold to change.*
+- The pad is a separate `UIView` (`CompanionPadView`) hosted above the canvas, outside
+  `DynamicSurface`'s hit area, with `isMultipleTouchEnabled`. Its touches never reach the canvas,
+  so they cannot draw or count as a palm. Pencil touches on the page and finger touches on the pad
+  arrive as independent `UITouch`es, which UIKit allows at the same time.
+- On touch-down of a hold button the workspace snapshots the current tool state (`toolMode`,
+  `eraseInk`, `transforming`/`lassoMode`, `pickingColor`, the active brush and size) into a
+  `ToolSnapshot`, applies the held tool, and restores the snapshot on touch-up or cancel. A stroke
+  already under way finishes with the tool it started with; the change applies to the next stroke.
+- Latch: a tap toggles the same apply/restore.
+- Feedback: `UIImpactFeedbackGenerator(.light)` on press; the hover tip (`configureHoverTip` in
+  `DynamicSurface`) reflects the held tool; the button shows a pressed state.
+- Move page with the Pencil: a flag on `DynamicSurface` routes Pencil touches to the pan and zoom
+  path instead of ink while held.
+
+*Dial.*
+- A ring with an angular `DragGesture`; each 15° is one step, with
+  `UISelectionFeedbackGenerator` per step.
+- Size and opacity step the live brush values the island already edits; zoom calls the surface's
+  scale; undo history calls `model.undo()` / `model.redo()` per step; page turn calls
+  `navigate(±1)`; Parallel angle steps `grimoire.parallel.angle` and `refreshParallelNib()`.
+
+*Placement.* The pad reuses the tool island's floating placement code
+(`DomainWorkspace+ToolIsland.swift`): drag by its handle, a position per orientation, fold to a
+handle, hidden in Page only, fixed when the layout is locked (E19), reduced in Calm mode.
+Settings › Drawing › Companion pad chooses buttons from lists, with a live preview.
+
+*Tests.* Harness: `PadSet` coding and defaults, `ToolSnapshot` apply and restore for every hold.
+Simulator: a held button changes the tool and release restores it (press and hold with
+`press(forDuration:)` while a second touch draws via `XCUICoordinate`), the latch, dial steps,
+and that pad touches leave the page unchanged (pixel comparison). iPad: writing with the Pencil
+while a finger holds a button, palm on the pad.
+
+
+### Technical notes for the open epics (16 December 2026)
+
+**E15 speed.** Settings › About › Performance benchmark (`DeviceBenchmark.swift`,
+`BenchmarkFixture`, `BookBenchmarkFixture`) and Smoothness check (`SmoothnessCheck.swift`,
+CADisplayLink frame times: median, p95, p99, worst, hitches over 1.5 frame budgets, dropped
+frames, milliseconds late per second). Needs the owner's runs on a current build, pasted from
+Copy results; budgets and fixes follow (GRI-1101, GRI-1102). Pencil-to-ink latency needs
+Instruments on a Mac and is out of scope.
+
+**E17 polish, reliability and accessibility.**
+- Review fixes built in f82b919: the test book made without opening it (B1); Escape leaves Page
+  only through a hidden `.keyboardShortcut(.escape)` button enabled only in Page only (B2);
+  `closeFloatingPanels()` on opening Pages or More, and the screen tour waiting for the colour
+  panel to close (B3); the notes bar beside a book rebuilt from `tool()` and
+  `workspacePagesMenu`, with the page top-aligned through `DynamicSurface.alignsPageToTop` (L1);
+  `.dynamicTypeSize(...xxxLarge)` on the bars with the large content viewer (L2); Pages menu
+  icons (L3); the previous-colour back-arrow (L4); stylised paper previews (L5). To verify in the
+  next simulator run.
+- Low storage: check `URLResourceValues.volumeAvailableCapacityForImportantUsage` before saving,
+  importing and backing up; warn below a threshold; a clear message when a save fails for space
+  (the transaction model already keeps the last committed revision).
+- Storage clean-up: a Settings screen measuring notebooks, retained revisions, assets, books and
+  Recently Deleted, with clean-up of old revisions and emptying Recently Deleted.
+- Moving from Swift Playgrounds (GRI-504): backup in the Playgrounds build, restore through Files;
+  check content and identities, duplicate restores, a failed restore, edits after relaunch. On the
+  owner's iPad.
+- Accessibility (GRI-1104): the screen tour extended with templates, the reader, index pages, the
+  calendar, tables and widgets at the largest text size; VoiceOver order and Split View on the
+  iPad from a checklist.
+
+**E18 release candidate.** One TestFlight build: the full simulator suite passing, the owner's
+device checklist, a backup and restore round trip, an update from the previous TestFlight build
+keeping every notebook, final release notes (GRI-1201 to GRI-1203).
