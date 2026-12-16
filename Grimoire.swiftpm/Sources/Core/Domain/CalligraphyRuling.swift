@@ -10,6 +10,8 @@ struct CalligraphyRuling: Codable, Equatable {
     var slant = 5.0
     var margin = 24.0
     var opacity = 0.35
+    /// A ladder of nib widths at the start of each line, as scribes mark it.
+    var ladder: Bool? = nil
 
     var valid: Bool {
         (1...20).contains(nibWidth) && (2...10).contains(xHeight) &&
@@ -18,6 +20,21 @@ struct CalligraphyRuling: Codable, Equatable {
         (0...72).contains(margin) && (0.1...0.8).contains(opacity)
     }
     var linePitch: Double { nibWidth * (ascender + xHeight + descender + gap) }
+
+    /// Squares one nib wide stacked up from the baseline, alternating sides, to the x-height.
+    func ladderSegments(baseline: Double, left: Double) -> [GuideSegment] {
+        var result: [GuideSegment] = []
+        let steps = Int(xHeight.rounded(.down))
+        for step in 0..<steps {
+            let x = left + (step % 2 == 0 ? 0 : nibWidth)
+            let bottom = baseline - Double(step) * nibWidth, top = bottom - nibWidth
+            result.append(GuideSegment(kind: .light, x0: x, y0: top, x1: x + nibWidth, y1: top))
+            result.append(GuideSegment(kind: .light, x0: x + nibWidth, y0: top, x1: x + nibWidth, y1: bottom))
+            result.append(GuideSegment(kind: .light, x0: x, y0: bottom, x1: x + nibWidth, y1: bottom))
+            result.append(GuideSegment(kind: .light, x0: x, y0: top, x1: x, y1: bottom))
+        }
+        return result
+    }
 }
 
 /// Starting proportions in nib widths. The writer's nib and paper settings stay independent.
@@ -73,6 +90,9 @@ extension CalligraphyRuling {
             if descender > 0 { result.append(GuideSegment(kind: .light, x0: margin, y0: top + lineHeight, x1: right, y1: top + lineHeight)) }
             for x in stride(from: margin + max(0, -offset), through: right - max(0, offset), by: max(24, 8 * nibWidth)) {
                 result.append(GuideSegment(kind: .light, x0: x, y0: top + lineHeight, x1: x + offset, y1: top))
+            }
+            if ladder == true, right - margin >= 2 * nibWidth {
+                result += ladderSegments(baseline: base, left: margin)
             }
         }
         return result

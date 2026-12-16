@@ -131,10 +131,10 @@ final class VectorInkView:UIView {
     }
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
-    private func width(pressure:Double,speed:Double)->Double {
+    private func width(pressure:Double,speed:Double,altitude:Double = .pi/2)->Double {
         if let pen=brushProfile?.pen {
             let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
-            return PenFeel.radius(pen,diameter:diameter,pressure:pressure,speed:speed)*thinning
+            return PenFeel.radius(pen,diameter:diameter,pressure:pressure,speed:speed,altitude:altitude)*thinning
         }
         let gamma=UserDefaults.standard.object(forKey:"grimoire.pressureGamma") as? Double ?? 1
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? max(0.05,diameter/2*(0.25+0.75*pow(pressure,max(0.25,min(4,gamma)))))
@@ -147,7 +147,7 @@ final class VectorInkView:UIView {
         let speed=filter.speed
         var roll:Double?=nil;if #available(iOS 17.5,*){roll=Double(t.rollAngle)}
         if brushProfile?.nib?.followsRoll == true, let r=roll {let start=rollStart ?? r;rollStart=start;roll=r-start}
-        let s=VectorInkSample(x:x,y:y,radius:width(pressure:pressure,speed:speed),pressure:max(0,min(1,pressure)),altitude:Double(t.altitudeAngle),azimuth:Double(t.azimuthAngle(in:self)),time:t.timestamp,roll:roll)
+        let s=VectorInkSample(x:x,y:y,radius:width(pressure:pressure,speed:speed,altitude:Double(t.altitudeAngle)),pressure:max(0,min(1,pressure)),altitude:Double(t.altitudeAngle),azimuth:Double(t.azimuthAngle(in:self)),time:t.timestamp,roll:roll)
         return (s,speed)
     }
     /// The outline between two samples, added to `path`.
@@ -297,7 +297,7 @@ final class VectorInkView:UIView {
         for t in touches {
             guard let key=t.estimationUpdateIndex, let index=estimates[key], index<speeds.count, let count=active?.samples.count, index<count else{continue}
             let pressure=force(t)
-            var radius=width(pressure:pressure,speed:speeds[index])
+            var radius=width(pressure:pressure,speed:speeds[index],altitude:active?.samples[index].altitude ?? .pi/2)
             if index==0 {radius*=pooled}
             active?.samples[index].pressure=pressure;active?.samples[index].radius=radius
             if !t.estimatedPropertiesExpectingUpdates.contains(.force) {estimates[key]=nil}
@@ -329,6 +329,7 @@ final class VectorInkView:UIView {
                     Self.dipLifted = touch.timestamp
                 }
             }
+            stroke.samples = PenFeel.simplify(stroke.samples)
             artwork.strokes.append(stroke)
             place(stroke)
             if !Self.isPencil(stroke) { wet = stroke }

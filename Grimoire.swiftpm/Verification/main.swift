@@ -4966,6 +4966,47 @@ func penFeelTest() {
     // Each pen sounds like itself: graphite crackles, a fountain pen glides.
     precondition(WritingVoice.voice(for: .pencil).catches > WritingVoice.voice(for: .dip).catches && WritingVoice.voice(for: .fountain).catches == 0)
     precondition(Set(PenKind.allCases.map { WritingVoice.voice(for: $0) }).count == PenKind.allCases.count)
-    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil, straight lines, pen sounds")
+    // Finished strokes keep only the samples they need, and stay within a fraction of a point.
+    var denseLine: [VectorInkSample] = []
+    for i in 0..<1000 { denseLine.append(VectorInkSample(x: Double(i) * 0.25, y: 10, radius: 2)) }
+    precondition(PenFeel.simplify(denseLine).count == 2)
+    var circle: [VectorInkSample] = []
+    for i in 0...720 {
+        let angle = Double(i) * .pi / 360
+        circle.append(VectorInkSample(x: 100 + 40 * cos(angle), y: 100 + 40 * sin(angle), radius: 1.5 + 0.5 * sin(angle * 3)))
+    }
+    let kept = PenFeel.simplify(circle)
+    precondition(kept.count < circle.count / 4 && kept.count > 20, "\(kept.count)")
+    for s in circle {
+        var nearest = Double.infinity
+        for (a, b) in zip(kept, kept.dropFirst()) {
+            let dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy
+            let t = length > 0 ? max(0, min(1, ((s.x - a.x) * dx + (s.y - a.y) * dy) / length)) : 0
+            nearest = min(nearest, hypot(s.x - a.x - t * dx, s.y - a.y - t * dy))
+        }
+        precondition(nearest <= PenFeel.simplifyTolerance + 1e-9)
+    }
+    precondition(kept.first! == circle.first! && kept.last! == circle.last!)
+    // The pencil tilted over shades a much broader band.
+    let upright = PenFeel.radius(.pencil, diameter: 2, pressure: 0.5, speed: 0, altitude: .pi / 2)
+    let tilted = PenFeel.radius(.pencil, diameter: 2, pressure: 0.5, speed: 0, altitude: 0.3)
+    precondition(tilted > upright * 3)
+    let finelinerTilted = PenFeel.radius(.fineliner, diameter: 2, pressure: 0.5, speed: 0, altitude: 0.3)
+    let finelinerUpright = PenFeel.radius(.fineliner, diameter: 2, pressure: 0.5, speed: 0)
+    precondition(finelinerTilted == finelinerUpright)
+    // Manuscript inks: distinct, valid colours.
+    precondition(Set(ManuscriptInk.allCases.map(\.hex)).count == ManuscriptInk.allCases.count)
+    precondition(ManuscriptInk.allCases.allSatisfy { $0.hex.count == 6 && UInt32($0.hex, radix: 16) != nil })
+    // A nib ladder: x-height squares one nib wide at the start of each line, inside the margins.
+    var laddered = CalligraphyRuling(); laddered.nibWidth = 4; laddered.ladder = true
+    let plain = CalligraphyRuling(nibWidth: 4)
+    let ladderLines = laddered.segments(width: 600, height: 400)
+    let plainLines = plain.segments(width: 600, height: 400)
+    let lines = plainLines.filter { $0.kind == .baseline }.count
+    precondition(ladderLines.count == plainLines.count + lines * 5 * 4, "\(ladderLines.count) vs \(plainLines.count)")
+    precondition(ladderLines.allSatisfy { min($0.x0, $0.x1) >= 24 - 1e-9 && max($0.y0, $0.y1) <= 376 + 1e-9 })
+    let decoded = try! JSONDecoder().decode(CalligraphyRuling.self, from: JSONEncoder().encode(laddered))
+    precondition(decoded.ladder == true)
+    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil, straight lines, pen sounds, light strokes, shading, inks, nib ladder")
 }
 penFeelTest()

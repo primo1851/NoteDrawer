@@ -55,6 +55,8 @@ struct CalligraphyGuidePanel: View {
                     step("Letter height", $draft.xHeight, 2...10, 0.5, "nibs")
                     step("Ascender", $draft.ascender, 0...6, 0.5, "nibs")
                     step("Descender", $draft.descender, 0...6, 0.5, "nibs")
+                    Toggle("Nib ladder", isOn: Binding(get: { draft.ladder == true },
+                                                        set: { draft.ladder = $0 ? true : nil }))
                 }
                 Section("Page ruling") {
                     step("Line gap", $draft.gap, 1...10, 0.5, "nibs")

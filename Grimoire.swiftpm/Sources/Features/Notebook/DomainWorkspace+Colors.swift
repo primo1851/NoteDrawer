@@ -266,6 +266,20 @@ extension DomainWorkspace {
             Text("Starter palette").font(.subheadline.weight(.semibold)).padding(.top, 4)
             colorSwatches(["000000", "FFFFFF", "777777", "B93D42", "DB8545", "E4C451",
                            "588B55", "378D91", "4277B8", "7353A6", "B46C99", "73513D"])
+            Text("Manuscript inks").font(.subheadline.weight(.semibold)).padding(.top, 4)
+            manuscriptInks
+        }
+    }
+
+    /// Black and brown inks for text, red for rubrics, blue, green and gold for capitals.
+    var manuscriptInks: some View {
+        let current = currentHex()
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 42))], spacing: 6) {
+            ForEach(ManuscriptInk.allCases) { ink in
+                swatch(ink.hex, selected: ink.hex == current)
+                    .accessibilityLabel(ink.rawValue)
+                    .help(ink.rawValue)
+            }
         }
     }
 

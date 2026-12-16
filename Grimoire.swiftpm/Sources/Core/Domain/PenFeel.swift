@@ -53,8 +53,10 @@ enum PenFeel {
         return profile
     }
 
-    /// Half the line's width for one sample. `speed` is in points per second.
-    static func radius(_ kind: PenKind, diameter: Double, pressure: Double, speed: Double) -> Double {
+    /// Half the line's width for one sample. `speed` is in points per second; `altitude` is the
+    /// Pencil's angle to the glass in radians (π/2 upright).
+    static func radius(_ kind: PenKind, diameter: Double, pressure: Double, speed: Double,
+                       altitude: Double = .pi / 2) -> Double {
         let half = max(0.05, diameter / 2)
         let p = max(0, min(1, pressure.isFinite ? pressure : 1))
         let slow = 1 - max(0, min(1, (speed.isFinite ? speed : 0) / 320))
@@ -69,7 +71,9 @@ enum PenFeel {
         case .parallel:
             return half
         case .pencil:
-            return max(0.05, half * (0.6 + 0.4 * p))
+            // Tilted over, the side of the lead shades a broad, soft band.
+            let tilt = max(0, min(1, (0.95 - (altitude.isFinite ? altitude : .pi / 2)) / 0.6))
+            return max(0.05, half * (0.6 + 0.4 * p) * (1 + 2.5 * tilt))
         }
     }
 
@@ -82,6 +86,44 @@ enum PenFeel {
         case .fountain: return 1 + 0.3 * soaked
         case .fineliner, .parallel, .pencil: return 1
         }
+    }
+
+    // MARK: Finished strokes
+
+    /// How far, in points, a kept stroke may stray from what was written: well under a pixel.
+    static let simplifyTolerance = 0.12
+
+    /// The fewest samples that draw the stroke as written, within `tolerance` in position and
+    /// width (and nib turn for nibs that follow the barrel). Long pages stay quick to draw.
+    static func simplify(_ samples: [VectorInkSample], tolerance: Double = simplifyTolerance) -> [VectorInkSample] {
+        guard samples.count > 2, tolerance > 0 else { return samples }
+        func deviation(_ s: VectorInkSample, _ a: VectorInkSample, _ b: VectorInkSample) -> Double {
+            let dx = b.x - a.x, dy = b.y - a.y, length = dx * dx + dy * dy
+            let t = length > 0 ? max(0, min(1, ((s.x - a.x) * dx + (s.y - a.y) * dy) / length)) : 0
+            let distance = hypot(s.x - a.x - t * dx, s.y - a.y - t * dy)
+            let width = abs(s.radius - (a.radius + (b.radius - a.radius) * t))
+            var turn = 0.0
+            if let r = s.roll, let ra = a.roll, let rb = b.roll { turn = abs(r - (ra + (rb - ra) * t)) * s.radius }
+            return max(distance, width, turn)
+        }
+        var keep = [Bool](repeating: false, count: samples.count)
+        keep[0] = true
+        keep[samples.count - 1] = true
+        var stack = [(0, samples.count - 1)]
+        while let (start, end) = stack.popLast() {
+            guard end > start + 1 else { continue }
+            var worst = 0.0, index = start
+            for i in (start + 1)..<end {
+                let d = deviation(samples[i], samples[start], samples[end])
+                if d > worst { worst = d; index = i }
+            }
+            if worst > tolerance {
+                keep[index] = true
+                stack.append((start, index))
+                stack.append((index, end))
+            }
+        }
+        return samples.indices.filter { keep[$0] }.map { samples[$0] }
     }
 
     // MARK: A dip pen's ink
@@ -182,6 +224,37 @@ struct InkStabilizer {
 
     /// The speed the filter last saw, in points per second.
     var speed: Double { hypot(dx, dy) }
+}
+
+/// Historical inks and pigments for manuscript work: black text, red rubrics, blue and green capitals.
+enum ManuscriptInk: String, CaseIterable, Identifiable {
+    case ironGall = "Iron gall"
+    case carbon = "Carbon black"
+    case sepia = "Sepia"
+    case oakGall = "Oak gall brown"
+    case vermilion = "Vermilion"
+    case redLead = "Red lead"
+    case ultramarine = "Ultramarine"
+    case verdigris = "Verdigris"
+    case orpiment = "Orpiment"
+    case tyrian = "Tyrian purple"
+
+    var id: String { rawValue }
+
+    var hex: String {
+        switch self {
+        case .ironGall: return "2A2733"
+        case .carbon: return "1B1916"
+        case .sepia: return "5C412B"
+        case .oakGall: return "6B4A2E"
+        case .vermilion: return "C23B22"
+        case .redLead: return "D4613B"
+        case .ultramarine: return "2A4A9E"
+        case .verdigris: return "3E8E78"
+        case .orpiment: return "D9A93A"
+        case .tyrian: return "6A2450"
+        }
+    }
 }
 
 /// Draw a line, hold the nib still, and it straightens; moving on sets where it ends.
