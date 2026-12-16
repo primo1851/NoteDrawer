@@ -4698,7 +4698,8 @@ func oldBookTest() throws {
     precondition(old.indented == true && old.justified && old.size == 21 && old.valid && old.dark == false)
     let saved = try JSONDecoder().decode(BookTypography.self, from: Data(#"{"family":"Georgia","size":18,"lineSpacing":1.4,"margin":40,"justified":true,"theme":"sepia"}"#.utf8))
     precondition(saved.oldBook == nil && saved.theme == .sepia)
-    precondition(try JSONDecoder().decode(BookTypography.self, from: JSONEncoder().encode(old)) == old)
+    let roundTrip = try JSONDecoder().decode(BookTypography.self, from: JSONEncoder().encode(old))
+    precondition(roundTrip == old)
     // Old book details change where pages break, so the page numbers are counted again.
     let book = ReflowBook(title: "Leaves", source: .pdf, chapters: [BookChapter(title: "I", blocks: [BookBlock(kind: .paragraph, runs: [BookRun(text: "Ash.")])])])
     var details = type
