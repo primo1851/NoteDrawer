@@ -248,7 +248,7 @@ enum BookReanchor {
         return false
     }
 
-    /// Stretches of the excerpt to look for when the whole of it is not found, longest first,
+    /// Stretches of the excerpt to look for when the whole of it is not found, earliest first,
     /// each with where it starts in the excerpt. Short stretches would match the wrong place.
     static func pieces(of needle: String) -> [(String, Int)] {
         let chars = Array(needle)
@@ -277,9 +277,9 @@ enum BookReanchor {
             if first.count >= 12 { found.append((first, 0)) }
             if last.count >= 12 { found.append((last, chars.count - last.count)) }
         }
-        var ordered = found
-        ordered.sort { a, b in a.0.count > b.0.count }
-        return ordered
+        // Earlier stretches first: the fewer changed characters lie before a stretch, the
+        // closer its step back lands to where the excerpt began.
+        return found
     }
 
     private static func findExact(_ needle: String, in book: ReflowBook, near chapter: Int) -> BookPosition? {
