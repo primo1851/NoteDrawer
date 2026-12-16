@@ -91,8 +91,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             launch(orientation: orientation)
             for (name, tool) in [("Pen", pen), ("Eraser", eraser), ("Pen", pen)] {
-                tool.tap()
-                settle()
+                if name == "Pen" { choosePen() } else { tool.tap(); settle() }
                 assertTouchTarget("Ink color with \(name)", inkColor)
                 XCTAssertTrue(inkHex.hasPrefix("#") && inkHex.count == 7, "Ink color value should be a hex color, got \(inkHex)")
             }

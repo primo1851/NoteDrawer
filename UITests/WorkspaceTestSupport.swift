@@ -192,13 +192,30 @@ class WorkspaceTestCase: XCTestCase {
 
     /// Opens More, then the group that holds `label`, and returns the item.
     func moreItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
+        // More is eight short rows: wait for it to open rather than scrolling, which can close it.
         openMore()
+        if !onScreenButton("Command palette").waitForExistence(timeout: 4) {
+            dismissTransientUI()
+            openMore()
+            _ = onScreenButton("Command palette").waitForExistence(timeout: 4)
+        }
         if let group = Self.moreGroups[label] {
-            let row = menuItem(group)
+            let row = onScreenButton(group)
+            guard row.waitForExistence(timeout: 3) else { return onScreenButton(label) }
             if row.isHittable { row.tap() } else { tapCenter(row) }
             settle(0.8)
+            let item = startingWith ? button(startingWith: label) : onScreenButton(label)
+            if item.waitForExistence(timeout: 3) { return item }
         }
         return menuItem(label, startingWith: startingWith)
+    }
+
+    /// Makes the pen the tool in use without opening its presets (a tap on the pen in use opens them).
+    func choosePen() {
+        if !pen.isSelected { pen.tap() }
+        settle()
+        let close = onScreenButton("Close pen and brushes")
+        if close.exists { close.tap(); settle(0.5) }
     }
 
     /// An item in an open menu, scrolled into view: a long menu leaves the items below its
