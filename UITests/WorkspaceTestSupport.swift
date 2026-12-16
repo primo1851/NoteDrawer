@@ -141,6 +141,37 @@ class WorkspaceTestCase: XCTestCase {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
     }
 
+    /// Opens the More menu. XCUITest reports SwiftUI menu buttons as unreachable, so this taps
+    /// by position like the page counter.
+    func openMore() {
+        tapCenter(more)
+        settle(0.8)
+    }
+
+    /// An item in an open menu, scrolled into view: a long menu leaves the items below its
+    /// fold out of the accessibility tree until they are scrolled to.
+    func menuItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
+        let item = startingWith ? button(startingWith: label) : app.buttons[label].firstMatch
+        let window = app.windows.firstMatch
+        var tries = 0
+        while !(item.exists && item.isHittable) && tries < 6 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.62))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.3)))
+            settle(0.4)
+            tries += 1
+        }
+        return item
+    }
+
+    /// Taps once the element can be reached, after an opening animation or a toast.
+    func tapWhenReady(_ element: XCUIElement, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let end = Date().addingTimeInterval(timeout)
+        while Date() < end && !(element.exists && element.isHittable) { settle(0.3) }
+        if element.exists && element.isHittable { element.tap() } else if element.exists { tapCenter(element) } else {
+            XCTFail("\(element) never appeared", file: file, line: line)
+        }
+    }
+
     func openPageMenu() -> Bool {
         tapCenter(pages)
         return app.buttons["Page thumbnails"].waitForExistence(timeout: 5)

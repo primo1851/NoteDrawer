@@ -457,7 +457,9 @@ extension DomainWorkspace {
     /// Hardware keyboard shortcuts (GRI-1104). They are listed when ⌘ is held. No single-letter
     /// keys, so typing in a field never triggers them; undo and redo pause while a panel is open.
     var workspaceKeyboardShortcuts: some View {
-        Group {
+        // One hidden container: hiding each button in a Group left them in the accessibility
+        // tree as invisible duplicates of the toolbar's buttons.
+        ZStack {
             Button("Undo") { model.undo() }
                 .keyboardShortcut("z", modifiers: .command)
                 .disabled(!model.history.canUndo || hasWorkspacePanel)
@@ -504,6 +506,7 @@ extension DomainWorkspace {
         .frame(width: 0, height: 0)
         .opacity(0)
         .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
         .accessibilityHidden(true)
     }
 

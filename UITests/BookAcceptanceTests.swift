@@ -15,20 +15,25 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         launch(orientation: orientation, arguments: bookArguments)
         let read = app.buttons["Read"]
         XCTAssertTrue(read.waitForExistence(timeout: 10), "The Read button is missing", file: file, line: line)
-        read.tap()
+        // The first launch opens the test book's notebook with its cover animation.
+        tapWhenReady(read, file: file, line: line)
         XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 20), "The book did not open", file: file, line: line)
         settle(2)
     }
 
-    /// The footer's "page N of M"; nil while pages are still counted chapter by chapter.
+    /// The footer's "page N of M"; nil while pages are still counted chapter by chapter
+    /// ("page n of m in chapter"). The footer also says "… left in chapter", so only the
+    /// words right after the page count tell the two apart.
     private func wholeBookPage() -> (number: Int, count: Int)? {
         let lines = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'page ' AND label CONTAINS ' of '"))
+        let pattern = try? NSRegularExpression(pattern: #"page (\d+) of (\d+)( in chapter)?"#)
         for line in lines.allElementsBoundByIndex {
-            let label = line.label
-            if label.contains("in chapter") { continue }
-            guard let range = label.range(of: #"page (\d+) of (\d+)"#, options: .regularExpression) else { continue }
-            let numbers = label[range].split(separator: " ").compactMap { Int($0) }
-            if numbers.count == 2 { return (numbers[0], numbers[1]) }
+            let label = line.label as NSString
+            guard let match = pattern?.firstMatch(in: label as String, range: NSRange(location: 0, length: label.length)),
+                  match.range(at: 3).location == NSNotFound,
+                  let number = Int(label.substring(with: match.range(at: 1))),
+                  let count = Int(label.substring(with: match.range(at: 2))) else { continue }
+            return (number, count)
         }
         return nil
     }
@@ -163,7 +168,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         settle(2)
         app.terminate()
         launch(arguments: bookArguments)
-        app.buttons["Read"].tap()
+        tapWhenReady(app.buttons["Read"])
         XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 20), "The book did not open again")
         let again = waitForPage(7, timeout: 30)
         capture("1602-after-relaunch")
@@ -174,8 +179,18 @@ final class BookAcceptanceTests: WorkspaceTestCase {
     func test1603_OldBookLook() throws {
         openBook()
         app.buttons["Text and font"].tap()
+        XCTAssertTrue(app.navigationBars["Text and font"].waitForExistence(timeout: 5), "The type sheet did not open")
         let oldBook = app.buttons["Set like an old book"]
-        XCTAssertTrue(oldBook.waitForExistence(timeout: 5), "Set like an old book is missing")
+        // Further down the sheet: rows out of view are not in the accessibility tree.
+        let window = app.windows.firstMatch
+        var tries = 0
+        while !(oldBook.exists && oldBook.isHittable) && tries < 6 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)))
+            settle(0.5)
+            tries += 1
+        }
+        XCTAssertTrue(oldBook.exists, "Set like an old book is missing")
         oldBook.tap()
         settle(0.5)
         let done = app.navigationBars.buttons["Done"]

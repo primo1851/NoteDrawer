@@ -134,11 +134,28 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     // MARK: GRI-105 · Color panel and eyedropper
 
+    /// A swatch of the starter palette, below the colour wheel: the panel scrolls it into view,
+    /// since swatches out of view are left out of the accessibility tree.
+    private func starterSwatch(_ hex: String) -> XCUIElement {
+        let swatch = app.buttons[hex].firstMatch
+        let panel = app.scrollViews.containing(NSPredicate(format: "label == 'Color wheel'")).firstMatch
+        var tries = 0
+        while !(swatch.exists && swatch.isHittable) && tries < 4 {
+            guard panel.exists else { break }
+            // Along the right edge, clear of the wheel and the brightness slider.
+            panel.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.8))
+                .press(forDuration: 0.05, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.1)))
+            settle(0.5)
+            tries += 1
+        }
+        return swatch
+    }
+
     func test105_ColorPanelFirstView() throws {
         launch()
         inkColor.tap()
         XCTAssertTrue(app.buttons["Sample page color"].waitForExistence(timeout: 5), "Eyedropper missing from the first color view")
-        XCTAssertTrue(app.staticTexts["Recent colors"].exists, "Recent colors missing from the first color view")
+        XCTAssertTrue(app.staticTexts["Recent"].exists, "Recent colors missing from the first color view")
         XCTAssertTrue(app.buttons["Palettes"].exists || app.segmentedControls.buttons["Palettes"].exists,
                       "Palettes missing from the color panel")
         capture("105-color-panel", hierarchy: true)
@@ -148,7 +165,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test105_PickSwatchUpdatesInk() throws {
         launch()
         inkColor.tap()
-        let swatch = app.buttons["#B93D42"].firstMatch
+        let swatch = starterSwatch("#B93D42")
         XCTAssertTrue(swatch.waitForExistence(timeout: 5), "Starter palette swatch #B93D42 not found")
         swatch.tap()
         settle()
@@ -177,8 +194,9 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test105_SamplingThePageUpdatesInkWithoutMarks() throws {
         launch()
         inkColor.tap()
-        XCTAssertTrue(app.buttons["#000000"].firstMatch.waitForExistence(timeout: 5))
-        app.buttons["#000000"].firstMatch.tap()
+        let black = starterSwatch("#000000")
+        XCTAssertTrue(black.waitForExistence(timeout: 5))
+        black.tap()
         dismissTransientUI()
         XCTAssertEqual(inkHex, "#000000")
         let position = pagePosition
@@ -351,8 +369,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test603_LayoutChoiceSurvivesRelaunch() throws {
         launch()
         func openViewActions() {
-            tapCenter(more)
-            app.buttons["View"].firstMatch.tap()
+            openMore()
+            menuItem("View").tap()
             XCTAssertTrue(app.buttons["Two-page spread"].waitForExistence(timeout: 5), "View actions did not open")
         }
         openViewActions()
@@ -381,8 +399,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     func test203_ToolControlsOfferRailSide() throws {
         launch()
-        more.tap()
-        app.buttons["Tool controls"].tap()
+        openMore()
+        menuItem("Tool controls").tap()
         XCTAssertTrue(app.navigationBars["Tool controls"].waitForExistence(timeout: 5), "Tool controls did not open")
         let rail = app.switches["Show painting controls on canvas"]
         XCTAssertTrue(rail.exists, "No painting controls toggle")
@@ -518,8 +536,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         if pagePosition.total < 2 { addPage.tap(); settle() }
         let start = pagePosition.current
 
-        more.tap()
-        app.buttons["Links and backlinks"].tap()
+        openMore()
+        menuItem("Links and backlinks").tap()
         XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Connections did not open")
         let candidate = button(startingWith: "Untitled notebook ·")
         XCTAssertTrue(candidate.waitForExistence(timeout: 5), "No other page to link to")
@@ -568,8 +586,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test303_PageOnlyHidesToolbarAndKeepsPage() throws {
         launch()
         let position = pagePosition
-        more.tap()
-        let pageOnly = button(startingWith: "Page only")
+        openMore()
+        let pageOnly = menuItem("Page only", startingWith: true)
         XCTAssertTrue(pageOnly.waitForExistence(timeout: 5), "More has no Page only item")
         capture("303-more-menu", hierarchy: true)
         pageOnly.tap()

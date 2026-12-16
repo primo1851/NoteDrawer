@@ -66,9 +66,9 @@ struct WelcomeCard: View {
             tip("Settings › About shows the version and how to report a problem.", "info.circle")
             HStack {
                 Spacer()
-                Button("Got it", action: dismiss)
+                // The height goes on the label, so the whole 44 points can be tapped.
+                Button(action: dismiss) { Text("Got it").frame(minWidth: 60, minHeight: 44).contentShape(Rectangle()) }
                     .grimoirePrimaryButton()
-                    .frame(minHeight: 44)
             }
         }
         .font(.subheadline)
