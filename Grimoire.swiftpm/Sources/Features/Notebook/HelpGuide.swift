@@ -77,6 +77,7 @@ enum HelpGuide {
             Item(name: "Sticky notes and clips", place: "More › Page › Add sticky note, Clip a photo…", how: "Sit on the page, apart from the ink."),
             Item(name: "Contents", place: "More › Page › Contents", how: "Sections and named pages of the notebook."),
             Item(name: "Links and backlinks", place: "More › Page › Links and backlinks, or draw an arrow", how: "Link to any page; the Page card lists pages that link here."),
+            Item(name: "Graph", place: "Links and backlinks › Graph", how: "Your pages and their links, with nearby pages shown as small pictures of the page. Tags shows tags shared by pages as diamonds; Pages switches the pictures off. Drag a page to move it, pinch and drag to look around, tap a page for Center and Open. The expand button opens it full screen."),
             Item(name: "Add space below", place: "Pages panel", how: "Lengthens the page."),
             Item(name: "Back to previous passage", place: "More", how: "Returns to where you were before following a link."),
             Item(name: "Reference and tracing", place: "More › Page › Page setup", how: "An image under the page to trace, left out of exports."),

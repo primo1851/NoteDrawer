@@ -16,6 +16,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - **Companion pad:** six buttons and a dial for your other hand. Hold Erase, Lasso, Pick a color, Highlight, Second ink, Straight lines, Move the page (the Pencil pans and turns pages), Thinner, Thicker or On a new layer and the Pencil does that until you let go; tap buttons undo, redo, swap inks, go back to the last tool, turn pages, Capture, Now, the timer or hide the tools. The dial changes size, opacity, zoom, undo history, pages or the Parallel nib's angle; tap its middle to change what it turns. Writing, drawing and reading keep their own buttons.
 - **Capture and Now widget:** the small size opens a blank Inbox page, the medium adds Now.
 - **Backups** now carry tasks' reminders, Later and steps, routines and stop notes; restoring adds them without changing what is already here.
+- **A more visual graph** (Links and backlinks › Graph): nearby pages are small pictures of the page itself, in a frame of their notebook's colour, with the page you are on glowing in the middle. Links curve and take the colours of the pages they join. **Tags** adds a diamond for each tag two or more pages share, linked to those pages. Drag a page to move it; pages glide to their places when the view changes (not in Calm mode or with Reduce Motion). The expand button opens the graph full screen. Labels sit on small pills so they stay readable.
 - Settings › Help has Staying organised and Companion pad pages.
 
 **Known limits**

@@ -10,7 +10,10 @@ struct GraphNeighborhood: Equatable {
         /// Steps from the centre page; -1 for pages outside the neighbourhood (library view).
         var depth: Int
         var degree: Int
-        var id: String { address.id }
+        /// Set for a tag hub, which stands for every shown page carrying the tag; nil for a page.
+        var tag: String? = nil
+        var id: String { tag.map { "tag:" + $0 } ?? address.id }
+        var isTag: Bool { tag != nil }
     }
     struct Edge: Hashable { var a: Int; var b: Int }
 
@@ -18,6 +21,38 @@ struct GraphNeighborhood: Equatable {
     var edges: [Edge] = []
     /// Connected pages left out to keep the graph readable.
     var hidden = 0
+
+    /// The address tag hubs carry; never a real page.
+    static let tagAddress = PageAddress(notebookID: UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)),
+                                        pageID: UUID(uuid: (0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)))
+
+    /// Adds a hub for each tag that at least `minimum` of the shown pages share, linked to those
+    /// pages, so pages about the same thing gather even without links. Tags match ignoring case
+    /// and accents; the most shared come first, up to `limit`.
+    func addingTags(minimum: Int = 2, limit: Int = 24) -> GraphNeighborhood {
+        var groups: [String: (name: String, pages: [Int])] = [:]
+        for (index, node) in nodes.enumerated() where !node.isTag {
+            var seen = Set<String>()
+            for tag in node.tags {
+                let key = tag.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+                guard !key.isEmpty, seen.insert(key).inserted else { continue }
+                groups[key, default: (tag, [])].pages.append(index)
+            }
+        }
+        let shared = groups.values.filter { $0.pages.count >= max(2, minimum) }
+            .sorted { $0.pages.count != $1.pages.count ? $0.pages.count > $1.pages.count : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            .prefix(max(0, limit))
+        var result = self
+        var added = Set(edges)
+        for group in shared {
+            let hub = result.nodes.count
+            result.nodes.append(Node(address: Self.tagAddress, title: "#" + group.name, notebook: "", tags: [group.name],
+                                     depth: -1, degree: group.pages.count, tag: group.name))
+            for page in group.pages { added.insert(Edge(a: page, b: hub)) }
+        }
+        result.edges = added.sorted { $0.a != $1.a ? $0.a < $1.a : $0.b < $1.b }
+        return result
+    }
 
     /// depth nil shows every page that has a link, plus the centre page.
     static func around(_ center: PageAddress, in graph: KnowledgeGraph, depth: Int?, limit: Int = 80) -> GraphNeighborhood {

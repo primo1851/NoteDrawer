@@ -1145,7 +1145,15 @@ do {
     precondition(ForceLayout.positions(count: 0, edges: []).isEmpty && ForceLayout.positions(count: 1, edges: []) == [ForceLayout.Point(x: 0, y: 0)])
     let free = ForceLayout.positions(count: 6, edges: [], pinFirst: false)
     precondition(free.count == 6 && free.allSatisfy { abs($0.x) <= 1.0001 && abs($0.y) <= 1.0001 })
-    print("PASS: graph neighbourhood depth, library view, limits and deterministic force layout")
+    // Tags shared by two shown pages become a hub linked to both; a tag on one page does not.
+    var tagged = book
+    tagged.pages[0].tags = ["Herbs", "solo"]; tagged.pages[1].tags = ["herbs"]; tagged.pages[2].tags = ["Hérbs", "moon"]
+    let hubs = GraphNeighborhood.around(at(0), in: KnowledgeGraph([tagged]), depth: 2).addingTags()
+    let hubIndex = hubs.nodes.firstIndex { $0.isTag }!
+    precondition(hubs.nodes.filter(\.isTag).count == 1 && hubs.nodes[hubIndex].tag == "Herbs" && hubs.nodes[hubIndex].degree == 3)
+    precondition(hubs.edges.filter { $0.b == hubIndex }.count == 3 && hubs.edges.count == 5 && hubs.nodes[hubIndex].id == "tag:Herbs")
+    precondition(two.addingTags().nodes.count == two.nodes.count)
+    print("PASS: graph neighbourhood depth, library view, limits tag hubs and deterministic force layout")
 }
 do {
     let fm = FileManager.default, base = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
