@@ -979,6 +979,9 @@ struct BookReaderView: View {
                                      image: { name in cache.image(name) { library.imageURL(bookID, name) } },
                                      width: textWidth)
         layoutKey = "\(center)-\(UUID().uuidString)"
+        // Every new layout opens at the saved place itself, not at the start of the page that
+        // held it before, so rotating or changing the type never walks the place back (E16).
+        if let p = state.position, let location = layout?.location(of: p) { target = (location, 0, UUID()) }
     }
 
     private func go(to position: BookPosition, remember: Bool = false) {

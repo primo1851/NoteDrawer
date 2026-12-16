@@ -2,6 +2,16 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E16 the book (in progress)
+
+**New in this build**
+- Your place is kept between chapters: pulling past the last page opens the next chapter at its start, and pulling back past the first opens the previous chapter at its last page. Before, the page's bounce could land you on the wrong page, which was then saved.
+- Your place no longer creeps back when the page changes size: rotating, Split View, notes beside the book, and font or margin changes all return to the exact place you were reading.
+
+**Please check on iPad**
+- In page-by-page reading with Slide turns, pull past the end of a chapter and back again a few times.
+- Rotate the iPad and change the type size a few times on one page; you should stay on the same passage.
+
 ## 0.2.0 · E15 speed measurements
 
 **New in this build**

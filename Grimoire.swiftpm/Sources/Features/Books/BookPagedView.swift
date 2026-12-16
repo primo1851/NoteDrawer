@@ -107,6 +107,11 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     private var builtSize = CGSize.zero
     private var columns = 1
     private var pending: (location: Int, length: Int)?
+    /// The place being read, kept through every relayout (rotation, Split View, type changes)
+    /// so the page shown never drifts; it moves only when the reader turns a page or jumps (E16).
+    private var anchor: Int?
+    /// A pull past the first or last page, carried out once the bounce has settled.
+    private var pastEnd: Int?
     private var selectionLength = 0
     private var cleared = Date.distantPast
 
@@ -149,18 +154,19 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
 
     func setText(_ newText: NSAttributedString, key newKey: String, chapter newChapter: Int, measure newMeasure: Measure, keepsPlace: Bool) {
         guard newKey != key || newMeasure != measure else { return }
-        let place = keepsPlace && newChapter == chapter ? currentLocation : nil
+        let place = keepsPlace && newChapter == chapter ? (anchor ?? currentLocation) : nil
         text = newText
         key = newKey
         chapter = newChapter
         measure = newMeasure
+        anchor = place
         rebuild(at: place ?? 0)
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
         scroll.frame = bounds
-        if bounds.size != builtSize { rebuild(at: currentLocation ?? 0) }
+        if bounds.size != builtSize { rebuild(at: anchor ?? currentLocation ?? 0) }
     }
 
     /// Lays the chapter into page-sized text containers that share one layout.
@@ -209,7 +215,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         }
         let screens = Int((Double(pages.count) / Double(columns)).rounded(.up))
         scroll.contentSize = CGSize(width: CGFloat(max(1, screens)) * bounds.width, height: bounds.height)
-        turn(toPage: page(containing: location), animated: false)
+        turn(toPage: page(containing: location), animated: false, moved: false)
         if let pending {
             self.pending = nil
             show(location: pending.location, length: pending.length)
@@ -219,8 +225,9 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     /// Brings a place into view; a length selects it, for search results.
     func show(location: Int, length: Int) {
         guard !pages.isEmpty, let storage else { pending = (location, length); return }
+        anchor = location
         let index = page(containing: location)
-        turn(toPage: index, animated: false)
+        turn(toPage: index, animated: false, moved: false)
         if length > 0, location < storage.length {
             pages[index].selectedRange = NSRange(location: location, length: min(length, storage.length - location))
         }
@@ -244,19 +251,23 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil).location
     }
 
-    private func turn(toPage index: Int, animated: Bool) {
+    /// `moved` is a turn by the reader, which moves the place; a relayout or jump only shows it.
+    private func turn(toPage index: Int, animated: Bool, moved: Bool) {
         let screen = max(0, index) / columns
         scroll.setContentOffset(CGPoint(x: CGFloat(screen) * bounds.width, y: 0), animated: animated)
-        if !animated { report() }
+        if !animated { report(moved: moved) }
     }
 
-    private func report() {
+    private func report(moved: Bool) {
         let page = currentPage, count = pages.count
         let location = currentLocation
+        if moved, let location { anchor = location }
+        let reported = key
         DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+            // A report from text that has since been replaced says nothing about the new text.
+            guard let self, self.key == reported else { return }
             self.onPage(page + 1, max(1, count))
-            if let location { self.onScroll(location) }
+            if moved, let location { self.onScroll(location) }
         }
     }
 
@@ -291,11 +302,11 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         switch turnStyle {
         case "curl":
             UIView.transition(with: self, duration: 0.45, options: direction > 0 ? .transitionCurlUp : .transitionCurlDown,
-                              animations: { self.turn(toPage: next, animated: false) })
+                              animations: { self.turn(toPage: next, animated: false, moved: true) })
         case "none":
-            turn(toPage: next, animated: false)
+            turn(toPage: next, animated: false, moved: true)
         default:
-            turn(toPage: next, animated: true)
+            turn(toPage: next, animated: true, moved: true)
         }
     }
 
@@ -337,23 +348,37 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     }
 
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
-        if scrollView === scroll { onReading() }
+        guard scrollView === scroll else { return }
+        pastEnd = nil
+        onReading()
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
-        if scrollView === scroll { report() }
+        guard scrollView === scroll else { return }
+        if let direction = pastEnd {
+            pastEnd = nil
+            onPastEnd(direction)
+        } else {
+            report(moved: true)
+        }
     }
 
     func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-        if scrollView === scroll { report() }
+        if scrollView === scroll { report(moved: true) }
     }
 
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         guard scrollView === scroll else { return }
-        // Pulling past the first or last page goes on to the next chapter.
+        // Pulling past the first or last page goes on to the chapter before or after, once the
+        // bounce has settled: changing the text mid-bounce let the bounce choose the page.
         let pull: CGFloat = 70
-        if scroll.contentOffset.x < -pull { onPastEnd(-1) }
-        else if scroll.contentOffset.x > scroll.contentSize.width - bounds.width + pull { onPastEnd(1) }
-        else if !decelerate { report() }
+        var direction: Int? = nil
+        if scroll.contentOffset.x < -pull { direction = -1 }
+        else if scroll.contentOffset.x > scroll.contentSize.width - bounds.width + pull { direction = 1 }
+        if let direction {
+            if decelerate { pastEnd = direction } else { onPastEnd(direction) }
+        } else if !decelerate {
+            report(moved: true)
+        }
     }
 }
