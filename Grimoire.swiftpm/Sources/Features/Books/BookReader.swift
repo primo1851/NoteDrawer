@@ -495,7 +495,7 @@ struct BookReaderView: View {
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
                 if !chromeHidden || showsOriginal || book == nil {
-                    VStack(spacing: 0) { header; Divider() }
+                    VStack(spacing: 0) { header; hairline }
                         .transition(.move(edge: .top).combined(with: .opacity))
                 }
                 if let resume, !showsOriginal { resumeBanner(resume) }
@@ -557,13 +557,18 @@ struct BookReaderView: View {
     }
 
     /// The header fits any width (E16): in a narrow pane the layout switch and the marks list
-    /// move into More, so nothing is pushed off the edges.
+    /// move into More, so nothing is pushed off the edges. It sits on the book's own paper,
+    /// with the way out on the left and quiet icons in the page's second colour (E17).
     private var header: some View {
         let wide = area.width >= 640
-        return HStack(spacing: 4) {
+        return HStack(spacing: 2) {
+            Button(action: onClose) { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .accessibilityLabel("Close book")
             VStack(alignment: .leading, spacing: 1) {
                 Text(book?.title ?? "Book").font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(Color(uiColor: themeColors.text))
+                Text(subtitle).font(.caption).foregroundStyle(Color(uiColor: themeColors.secondary)).lineLimit(1)
+                    .accessibilityIdentifier("Reader chapter")
             }
             .layoutPriority(1)
             .frame(minWidth: 60, alignment: .leading)
@@ -575,25 +580,23 @@ struct BookReaderView: View {
                 }.pickerStyle(.segmented).frame(width: 190)
             }
             if let book {
-                Button { showingSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 40, height: 40) }
+                Button { showingContents = true } label: { Image(systemName: "list.bullet").frame(width: 44, height: 44) }
+                    .accessibilityLabel("Contents")
+                Button { showingSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                     .accessibilityLabel("Search in book")
                     .keyboardShortcut("f", modifiers: .command)
-                Button { showingContents = true } label: { Image(systemName: "list.bullet").frame(width: 40, height: 40) }
-                    .accessibilityLabel("Contents")
-                if !showsOriginal {
-                    Button { toggleBookmark() } label: {
-                        Image(systemName: bookmarked ? "bookmark.fill" : "bookmark").frame(width: 40, height: 40)
-                    }
-                    .accessibilityLabel(bookmarked ? "Remove bookmark" : "Add bookmark")
-                    .keyboardShortcut("d", modifiers: .command)
-                }
                 if wide {
-                    Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 40, height: 40) }
+                    Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 44, height: 44) }
                         .accessibilityLabel("Highlights and bookmarks")
                 }
                 if !showsOriginal {
-                    Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 40, height: 40) }
+                    Button { showingType = true } label: { Image(systemName: "textformat.size").frame(width: 44, height: 44) }
                         .accessibilityLabel("Text and font")
+                    Button { toggleBookmark() } label: {
+                        Image(systemName: bookmarked ? "bookmark.fill" : "bookmark").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel(bookmarked ? "Remove bookmark" : "Add bookmark")
+                    .keyboardShortcut("d", modifiers: .command)
                 }
                 if !showsOriginal || !wide {
                     Menu {
@@ -626,16 +629,15 @@ struct BookReaderView: View {
                                 }
                             }
                         }
-                    } label: { Image(systemName: "ellipsis.circle").frame(width: 40, height: 40) }
+                    } label: { Image(systemName: "ellipsis.circle").frame(width: 44, height: 44) }
                         .accessibilityLabel("More")
                 }
             }
-            Button(action: onClose) { Image(systemName: "xmark").frame(width: 40, height: 40) }
-                .accessibilityLabel("Close book")
         }
-        .padding(.horizontal, 10)
+        .tint(Color(uiColor: themeColors.secondary))
+        .padding(.horizontal, 6)
         .frame(height: Self.headerHeight)
-        .background(ReleaseAppearance.chrome)
+        .background(Color(uiColor: themeColors.background))
     }
 
     /// The marks made in the reflowed view, placed on the pages they came from.
@@ -652,7 +654,7 @@ struct BookReaderView: View {
         guard let book else { return "Opening…" }
         if showsOriginal { return "Original · page \(originalPage)" }
         let title = book.chapters.indices.contains(chapter) ? book.chapters[chapter].title : ""
-        return "\(chapter + 1) of \(book.chapters.count) · \(title)"
+        return title.isEmpty ? "Chapter \(chapter + 1) of \(book.chapters.count)" : title
     }
 
     /// The page being read in the whole book, once its pages are counted.
@@ -666,12 +668,11 @@ struct BookReaderView: View {
         return "page \(pageNumber) of \(pageCount) in chapter"
     }
 
+    /// Where you are and how long the chapter has left; the rest is in the scrubber and
+    /// VoiceOver (E17: two facts, not four).
     private var progressLine: String {
-        var parts = [percent]
-        if paged { parts.append(pageText) }
-        parts.append("\(chapterTimeLeft) left in chapter")
-        parts.append("\(bookTimeLeft) in book")
-        return parts.joined(separator: " · ")
+        let place = paged ? pageText : percent
+        return place.prefix(1).uppercased() + place.dropFirst() + "  ·  \(chapterTimeLeft) left in chapter"
     }
 
     private var footer: some View {
@@ -680,7 +681,7 @@ struct BookReaderView: View {
             VStack(spacing: 2) {
                 HStack(spacing: 8) {
                     Button { go(to: BookPosition(chapter: chapter - 1, block: 0, offset: 0), remember: true) } label: {
-                        Image(systemName: "chevron.left").frame(width: 34, height: 34)
+                        Image(systemName: "chevron.left").frame(width: 44, height: 40)
                     }
                     .disabled(chapter == 0)
                     .accessibilityLabel("Previous chapter")
@@ -697,28 +698,34 @@ struct BookReaderView: View {
                            onEditingChanged: { editing in
                                if !editing, let chosen = scrubbing { scrubbing = nil; scrub(to: chosen) }
                            })
-                        .tint(ReleaseAppearance.accent)
+                        .tint(Color(uiColor: themeColors.text).opacity(0.55))
                         .accessibilityLabel("Place in book")
-                        .accessibilityValue(percent)
+                        .accessibilityValue("\(percent), \(bookTimeLeft) left in book")
                     Button { go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0), remember: true) } label: {
-                        Image(systemName: "chevron.right").frame(width: 34, height: 34)
+                        Image(systemName: "chevron.right").frame(width: 44, height: 40)
                     }
                     .disabled(chapter + 1 >= (book?.chapters.count ?? 0))
                     .accessibilityLabel("Next chapter")
                 }
                 Text(progressLine)
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(Color(uiColor: themeColors.secondary))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
+            .tint(Color(uiColor: themeColors.secondary))
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity)
             .frame(height: Self.footerHeight)
-            .background(ReleaseAppearance.chrome)
-            .overlay(alignment: .top) { Divider() }
+            .background(Color(uiColor: themeColors.background))
+            .overlay(alignment: .top) { hairline }
         }
+    }
+
+    /// A rule in the page's own colour instead of a grey divider (E17).
+    private var hairline: some View {
+        Rectangle().fill(Color(uiColor: themeColors.secondary).opacity(0.2)).frame(height: 0.5)
     }
 
     /// While dragging the scrubber: the chapter at that place.
@@ -963,7 +970,7 @@ struct BookReaderView: View {
                     }
                 }
                 Section {
-                    if state.annotations.isEmpty {
+                    if state.annotations.isEmpty && state.bookmarks?.isEmpty == false {
                         Text("Select text to highlight, underline or quote it to your notes.").foregroundStyle(.secondary)
                     }
                     ForEach(state.annotations.sorted { $0.start < $1.start }) { mark in
@@ -989,6 +996,12 @@ struct BookReaderView: View {
                     }
                 } header: {
                     if state.bookmarks?.isEmpty == false { Text("Highlights") }
+                }
+            }
+            .overlay {
+                if state.annotations.isEmpty && (state.bookmarks ?? []).isEmpty {
+                    ContentUnavailableView("No highlights yet", systemImage: "highlighter",
+                                           description: Text("Select text in the book to highlight, underline or quote it to your notes. Bookmarks you add are listed here too."))
                 }
             }
             .navigationTitle("Highlights and bookmarks")
@@ -1021,12 +1034,10 @@ struct BookReaderView: View {
     private var searchSheet: some View {
         NavigationStack {
             List {
-                if searchText.trimmingCharacters(in: .whitespaces).count < 2 {
-                    Text("Type at least two letters. Case and accents are ignored.").foregroundStyle(.secondary)
+                if searchText.trimmingCharacters(in: .whitespaces).count < 2 || (searchHits.isEmpty && !searching) {
+                    EmptyView() // The empty state over the list says why.
                 } else if searching && searchHits.isEmpty {
                     HStack { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }
-                } else if searchHits.isEmpty {
-                    Text("Nothing found for “\(searchText)”.").foregroundStyle(.secondary)
                 } else {
                     let groups = searchGroups
                     ForEach(groups, id: \.chapter) { group in
@@ -1040,6 +1051,14 @@ struct BookReaderView: View {
                         Text("Showing the first \(BookSearch.maxHits) places. Search for more words to narrow it down.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                }
+            }
+            .overlay {
+                if searchText.trimmingCharacters(in: .whitespaces).count < 2 {
+                    ContentUnavailableView("Search this book", systemImage: "magnifyingglass",
+                                           description: Text("Type at least two letters. Case and accents are ignored."))
+                } else if searchHits.isEmpty && !searching {
+                    ContentUnavailableView.search(text: searchText)
                 }
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this book")

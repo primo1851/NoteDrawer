@@ -33,8 +33,8 @@ final class BookAcceptanceTests: WorkspaceTestCase {
     /// ("page n of m in chapter"). The footer also says "… left in chapter", so only the
     /// words right after the page count tell the two apart.
     private func wholeBookPage() -> (number: Int, count: Int)? {
-        let lines = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'page ' AND label CONTAINS ' of '"))
-        let pattern = try? NSRegularExpression(pattern: #"page (\d+) of (\d+)( in chapter)?"#)
+        let lines = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'page ' AND label CONTAINS ' of '"))
+        let pattern = try? NSRegularExpression(pattern: #"page (\d+) of (\d+)( in chapter)?"#, options: [.caseInsensitive])
         for line in lines.allElementsBoundByIndex {
             let label = line.label as NSString
             guard let match = pattern?.firstMatch(in: label as String, range: NSRange(location: 0, length: label.length)),
@@ -166,7 +166,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         let back = wholeBookPage()?.number
         capture("1602-pulled-back-from-chapter-2")
         XCTAssertEqual(back, start - 1, "Pulling back from the start of chapter 2 (page \(start)) landed on \(back.map(String.init) ?? "none")")
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH '1 of '")).firstMatch.exists,
+        XCTAssertEqual(app.staticTexts["Reader chapter"].label, "Chapter 1",
                       "The header does not show chapter 1 after pulling back")
         record("- 1602 pull back from chapter 2 start (page \(start)) → page \(back.map(String.init) ?? "none")")
     }
