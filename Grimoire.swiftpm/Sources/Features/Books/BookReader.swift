@@ -364,6 +364,7 @@ struct BookReaderView: View {
     @State private var counting: Task<Void, Never>?
     @State private var countingKey: String?
     @State private var pageField = ""
+    @FocusState private var pageFieldFocused: Bool
     @State private var showingSearch = false
     @State private var searchText = ""
     @State private var searchHits: [BookSearchHit] = []
@@ -783,32 +784,35 @@ struct BookReaderView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    // Go to page sits in the sheet itself: an alert over the sheet did not take
-                    // the typed page (E16).
-                    if paged, let pageMap {
-                        Section {
-                            HStack(spacing: 10) {
-                                Text("Go to page")
-                                TextField(bookPage.map { String($0.number) } ?? "Page", text: $pageField)
-                                    .keyboardType(.numberPad)
-                                    .textFieldStyle(.roundedBorder)
-                                    .multilineTextAlignment(.center)
-                                    .frame(width: 80)
-                                    .accessibilityLabel("Page")
-                                    .onSubmit(goToTypedPage)
-                                Text("of \(pageMap.count)").foregroundStyle(.secondary).monospacedDigit()
-                                Spacer(minLength: 8)
-                                Button("Go", action: goToTypedPage)
-                                    .buttonStyle(.borderedProminent)
-                                    .disabled(typedPage == nil)
-                            }
-                        }
-                    }
-                    Section {
-                        ForEach(contents.indices, id: \.self) { i in contentsRow(i) }
-                    }
+                    ForEach(contents.indices, id: \.self) { i in contentsRow(i) }
                 }
                 .listStyle(.plain)
+                // Go to page sits above the list, in the sheet itself: an alert over the sheet
+                // did not take the typed page, and in a list row the Go button took the row's taps (E16).
+                .safeAreaInset(edge: .top, spacing: 0) {
+                    if paged, let pageMap {
+                        HStack(spacing: 10) {
+                            Text("Go to page")
+                            TextField(bookPage.map { String($0.number) } ?? "Page", text: $pageField)
+                                .keyboardType(.numberPad)
+                                .textFieldStyle(.roundedBorder)
+                                .multilineTextAlignment(.center)
+                                .frame(width: 80)
+                                .focused($pageFieldFocused)
+                                .accessibilityLabel("Page")
+                                .onSubmit(goToTypedPage)
+                            Text("of \(pageMap.count)").foregroundStyle(.secondary).monospacedDigit()
+                            Spacer(minLength: 8)
+                            Button("Go", action: goToTypedPage)
+                                .buttonStyle(.borderedProminent)
+                                .disabled(typedPage == nil)
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(.bar)
+                        .overlay(alignment: .bottom) { Divider() }
+                    }
+                }
                 .onAppear {
                     pageField = ""
                     if let current = currentEntry { proxy.scrollTo(current, anchor: .center) }

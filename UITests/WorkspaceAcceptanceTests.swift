@@ -605,8 +605,8 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
             app.alerts.buttons["Continue"].tap()
             settle()
         }
-        XCTAssertFalse(library.exists, "Page only should hide the toolbar")
-        XCTAssertFalse(inkColor.exists, "Page only should hide the ink swatch")
+        XCTAssertFalse(isOnScreen("Library"), "Page only should hide the toolbar")
+        XCTAssertFalse(isOnScreen("Ink color"), "Page only should hide the ink swatch")
         capture("303-page-only", hierarchy: true)
 
         // A finger drag in Page only should neither draw nor leave Page only.
@@ -619,13 +619,13 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         let after = PixelGrid(screenshot: XCUIScreen.main.screenshot().image,
                               region: app.windows.firstMatch.frame, window: app.windows.firstMatch.frame)
         XCTAssertLessThan(after.changedFraction(from: before), 0.01, "A finger drag changed the page in Page only")
-        XCTAssertFalse(library.exists, "A finger drag left Page only")
+        XCTAssertFalse(isOnScreen("Library"), "A finger drag left Page only")
 
         // The two-finger hold and VoiceOver escape cannot be driven from XCUITest.
         // A hardware Escape key is tried; restoring the toolbar is otherwise a device check.
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         settle()
-        let escaped = library.exists
+        let escaped = isOnScreen("Library")
         record("GRI-303 · Toolbar restored by hardware Escape: \(escaped ? "yes" : "no; two-finger hold and VoiceOver escape remain device checks").")
 
         relaunch()
