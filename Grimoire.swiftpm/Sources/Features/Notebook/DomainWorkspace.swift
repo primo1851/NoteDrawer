@@ -611,7 +611,9 @@ struct DomainWorkspace: View {
         var size: Double
     }
 
-    var body: some View {
+    /// The workspace with what floats over it. Kept apart from `body` so neither chain is too
+    /// long for the compiler to check.
+    var layeredBody: some View {
         AnyView(workspaceBody)
             .overlay { if let openingCover { CoverOpeningView(cover: openingCover) { self.openingCover = nil } } }
             .overlay { if library { releaseGallery } }
@@ -626,6 +628,10 @@ struct DomainWorkspace: View {
             .grimoireHoverHost()
             .tint(ReleaseAppearance.accent)
             .preferredColorScheme(ReleaseAppearance.scheme(appearance))
+    }
+
+    var body: some View {
+        AnyView(layeredBody)
             .sheet(isPresented: $settingsOpen) { releaseSettings.grimoireHoverHost() }
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
             .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage() }
