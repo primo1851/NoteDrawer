@@ -1,0 +1,199 @@
+import SwiftUI
+
+/// Settings › Help (E17): where everything is and how it works, the same guide the owner reads
+/// outside the app. Names in `name` are the words on screen, so the guide can be searched for them.
+enum HelpGuide {
+    struct Item: Identifiable {
+        let name: String
+        let place: String
+        let how: String
+        var id: String { name + place }
+    }
+
+    struct Topic: Identifiable {
+        let title: String
+        let symbol: String
+        let intro: String
+        let items: [Item]
+        var id: String { title }
+    }
+
+    static let topics: [Topic] = [
+        Topic(title: "Quick map", symbol: "map", intro: "The page fills the screen under one top bar, with the tools floating over it.", items: [
+            Item(name: "Library", place: "Top bar, far left (shelf icon)", how: "Every notebook and book, spaces, search, new and import, Settings."),
+            Item(name: "Notebook menu", place: "Top bar, the notebook's title", how: "Switch notebook, New notebook, close the current tab, Backup and restore."),
+            Item(name: "Undo and Redo", place: "Top bar, beside the title", how: "Also a two-finger tap to undo and a three-finger tap to redo."),
+            Item(name: "Page card", place: "Top bar, sidebar icon", how: "The page's template and fields, moon and date, tags and backlinks, Update from template and Save as template."),
+            Item(name: "Read", place: "Top bar, open-book icon", how: "In a book's notes notebook, opens the book."),
+            Item(name: "Pages", place: "Top bar, the page counter with arrows", how: "The arrows turn pages; the counter opens the Pages panel."),
+            Item(name: "Add page", place: "Top bar, + Add page", how: "A new page after this one."),
+            Item(name: "More", place: "Top bar, far right (…)", how: "Page, Tools, Notebook and Panels sections."),
+            Item(name: "Tool island", place: "Floating, bottom of the page", how: "Pen, pen or brush picker, highlighter, eraser, colour and recent inks."),
+            Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Pencil quick actions, Notebook, Storage, About and Help."),
+        ]),
+        Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. Return to notebook goes back.", items: [
+            Item(name: "Spaces", place: "Library, the list of spaces", how: "Work, Reading and Grimoire, plus Recently Deleted. Change a notebook's space in its actions."),
+            Item(name: "Continue cards", place: "Library, top", how: "Reopen the last pages you were on, with reading progress for books."),
+            Item(name: "Favourites", place: "The star on a card", how: "Keeps the notebook at the front."),
+            Item(name: "Search", place: "Library, search field", how: "Finds notebooks by name; In books also searches inside every book."),
+            Item(name: "View and sort", place: "Library, top right", how: "Covers or a list, by recently opened, name or page count."),
+            Item(name: "Notebook actions", place: "… on a card", how: "Rename, Duplicate, Open in new window, Move to folder, Move to Recently Deleted (with Undo)."),
+            Item(name: "Restore", place: "Library › Recently Deleted", how: "Brings a deleted notebook back."),
+            Item(name: "New notebook", place: "Library, the purple + button", how: "Starts a notebook in the space you are viewing."),
+            Item(name: "Import", place: "Library, arrow-into-tray icon", how: "Editable notebook, Book to read (EPUB or PDF), PDF pages to write on, SVG paths, or a Portable backup."),
+            Item(name: "Export notebook", place: "More › Export notebook (⌘E)", how: "PDF of the notebook or a page range, PNG of the page (also transparent or 16-bit), SVG, or an editable notebook."),
+        ]),
+        Topic(title: "Writing and drawing", symbol: "pencil.tip", intro: "Writing and drawing are Apple Pencil only; fingers move, zoom and select.", items: [
+            Item(name: "Pen or brush", place: "Tool island, chevron beside the pen", how: "Writing brushes, painting brushes and presets; Brush Library and Manage presets at the bottom."),
+            Item(name: "Brush Library", place: "Pen or brush picker › Brush Library", how: "Your brushes; import brush files from other apps, with a report of what carried over."),
+            Item(name: "Size and opacity", place: "More › Tool controls", how: "Sliders for the current tool, and the Insert menu. The squeeze dial also changes size."),
+            Item(name: "Colour", place: "Tool island, colour dot", how: "Wheel and brightness, palettes, Add current color, Previous color and recent inks."),
+            Item(name: "Sample page color", place: "Colour panel, or touch and hold the page", how: "Takes the colour under your finger."),
+            Item(name: "Highlighter", place: "Tool island", how: "Marks under the writing; erasing a highlight leaves the ink."),
+            Item(name: "Eraser", place: "Tool island", how: "More › Use round eraser changes its tip."),
+            Item(name: "Lasso", place: "More › Lasso, or draw a loop as a command", how: "The square corner resizes, the round knob rotates and settles on right angles. Copy, Cut, Paste and Duplicate."),
+            Item(name: "Transform and Smudge", place: "More › Transform, More › Smudge", how: "Move, scale or rotate a layer; blend paint with the Pencil."),
+            Item(name: "Layers", place: "More › Layers", how: "Drawing, vector ink, handwriting, image, text and geometry layers; groups, masks, Merge down, Flatten, Fill and Adjust colours."),
+            Item(name: "Precision tools", place: "More › Page setup › Precision geometry", how: "The Pen tool for curves, the Grid tool with Snap, measured lines, and Figures for polygons, stars, circles of life, planetary squares and sigils."),
+            Item(name: "Pen tool", place: "Precision tools", how: "Tap for a point, drag while placing for handles, tap the first point to close, double-tap a point for smooth or corner, drag the curve to add a point."),
+            Item(name: "Writing zoom", place: "Pages panel", how: "A magnified strip for small handwriting that moves along the line."),
+            Item(name: "Recognize handwriting", place: "More › Recognize handwriting", how: "Makes the page searchable."),
+        ]),
+        Topic(title: "Pages and paper", symbol: "doc.on.doc", intro: "Most page work starts from the Pages counter in the top bar.", items: [
+            Item(name: "Page thumbnails", place: "Pages panel", how: "Tap to go; Move page earlier or later, Duplicate page, Delete page."),
+            Item(name: "From template", place: "Pages panel", how: "A new page from a template; + Add page uses the current page's paper."),
+            Item(name: "Page layout", place: "Pages panel", how: "Single page, two-page spread or continuous scrolling, kept per notebook."),
+            Item(name: "Paper", place: "Pages panel › Paper…, or More › Page setup", how: "Blank, ruled, grid, dotted and more, spacing, a custom image and a finish. Touch and hold a finish to use it on this page only."),
+            Item(name: "Templates", place: "Pages panel › Page template…; Page card › Save as template…", how: "Fields, choices and components. Touch and hold a template to edit it or update every page made from it, with a safety copy and Undo."),
+            Item(name: "Index page", place: "Pages panel › Index page…", how: "A live list of pages by field, tag or template."),
+            Item(name: "Guides", place: "Pages panel; More › Edit calligraphy guides", how: "Writing lines over the paper. Pin Guides to keep the button on the tool island."),
+            Item(name: "Ribbon bookmark", place: "Pages panel, or pull the ribbon down", how: "Marks the page; push the ribbon up to take it off."),
+            Item(name: "Sticky notes and clips", place: "More › Add sticky note; More › Clip a photo…", how: "Sit on the page, apart from the ink."),
+            Item(name: "Contents", place: "More › Contents", how: "Sections and named pages of the notebook."),
+            Item(name: "Links and backlinks", place: "More › Links and backlinks, or draw an arrow", how: "Link to any page; the Page card lists pages that link here."),
+            Item(name: "Add space below", place: "Pages panel", how: "Lengthens the page."),
+            Item(name: "Back to previous passage", place: "More", how: "Returns to where you were before following a link."),
+            Item(name: "Reference and tracing", place: "More › Page setup", how: "An image under the page to trace, left out of exports."),
+            Item(name: "Reference window", place: "More › Reference window…", how: "Another page or picture in a window you can move."),
+        ]),
+        Topic(title: "Books", symbol: "book", intro: "A book is an EPUB or PDF set in your own type, read beside a notes notebook of its own.", items: [
+            Item(name: "Book to read", place: "Library › Import", how: "Makes the book and its notes notebook in the Reading space."),
+            Item(name: "Read reflowed", place: "Top bar of a PDF notebook (closed-book icon)", how: "Turns a PDF notebook you write on into a book read beside it."),
+            Item(name: "Read", place: "Top bar of the book's notes notebook", how: "Opens the book full screen. Tap the middle of the page to show or hide its controls."),
+            Item(name: "Search in book", place: "Reader, magnifier", how: "Finds words; tap a result to go there."),
+            Item(name: "Contents and Go to page", place: "Reader, list icon", how: "Chapters and sections with their page; type a page at the top and tap Go."),
+            Item(name: "Highlights and bookmarks", place: "Reader, highlighter icon", how: "Every mark; export them as notes pages or Markdown."),
+            Item(name: "Text and font", place: "Reader, AA", how: "Font, size, spacing, margins, line length, paper colour, one or two pages, and Set like an old book."),
+            Item(name: "Turning pages", place: "Reader", how: "Swipe or tap a side. Pull past the last page for the next chapter, past the first for the previous chapter's end. Arrows, space and Page Up and Down on a keyboard."),
+            Item(name: "Footer", place: "Reader, bottom", how: "Page of the whole book, percent read and time left. Drag the scrubber to move; Back returns after a jump."),
+            Item(name: "Marking text", place: "Select text in the book", how: "Highlight, Underline, Quote to notes or Remove mark. On Original PDF pages the same marks are in the bar under the page."),
+            Item(name: "Notes beside the book", place: "Reader, the tab at the right edge", how: "Choose the book's notes, the notebook open now, a recent one or another. Drag the panel's left edge for its width; Hide notes slides it away."),
+            Item(name: "Read the PDF again", place: "Reader › More", how: "Remakes a PDF book with its pictures and symbols, keeping highlights, notes, bookmarks and your place."),
+            Item(name: "Original pages", place: "Reader top bar, Original (in More on a narrow screen)", how: "The PDF as printed, with the same highlights."),
+        ]),
+        Topic(title: "Grimoire tools", symbol: "moon.stars", intro: "The moon, the wheel of the year, correspondences and sigils.", items: [
+            Item(name: "Moon calendar", place: "More › Moon calendar", how: "Each day's phase, the eight sabbats for your hemisphere and the pages made that day. Tap a day to open its pages or make one from a template."),
+            Item(name: "Today's moon on a page", place: "Draw a crescent as a command", how: "Writes today's phase on the page."),
+            Item(name: "Correspondences", place: "More › Correspondences", how: "Herbs, crystals, planets, colours or your own tables, with columns. Link entries to pages and share as CSV."),
+            Item(name: "Figures", place: "Precision tools › Figures…", how: "Polygons and stars, vesica piscis, seed and flower of life, planetary squares with a sigil from a word, and a letter wheel."),
+            Item(name: "Sigils", place: "Settings › Pencil quick actions › Sigils…", how: "Draw a symbol of your own and choose what it does; draw it as a command to run it."),
+            Item(name: "Moon widget", place: "Home or Lock Screen", how: "Today's moon, the next full or new moon and the next sabbat. Edit Widget for the southern hemisphere."),
+        ]),
+        Topic(title: "Work tools", symbol: "checklist", intro: "Actions, reviews and finding things.", items: [
+            Item(name: "Actions", place: "More › Actions", how: "Every checkbox from every notebook; tick it there or on the page. Draw a square to add one."),
+            Item(name: "Weekly review", place: "More › Weekly review", how: "The week's pages, open actions and moons; can become a page."),
+            Item(name: "Search notebooks", place: "More › Search notebooks (⌘F)", how: "Titles, typed text and recognised handwriting across notebooks."),
+            Item(name: "Go to notebook or page", place: "More (⌘O)", how: "Type part of a name to jump there."),
+            Item(name: "Command palette", place: "More (⌘P)", how: "Every action by name."),
+            Item(name: "Today's page", place: "More (⇧⌘T)", how: "Opens or makes the page for today."),
+            Item(name: "Open in new window", place: "More", how: "A second window in Split View or Slide Over."),
+        ]),
+        Topic(title: "Apple Pencil", symbol: "applepencil", intro: "The full list is in Settings › Pencil quick actions › Gesture cheat sheet; Pencil practice tunes each gesture to your hand.", items: [
+            Item(name: "Double-tap", place: "Pencil", how: "The action set for writing or drawing in Settings › Pencil quick actions."),
+            Item(name: "Squeeze", place: "Apple Pencil Pro", how: "The squeeze menu for writing, drawing or reading."),
+            Item(name: "Squeeze, hold and roll", place: "Apple Pencil Pro", how: "A dial for brush size, or for stepping through undo."),
+            Item(name: "Squeeze, hold and sweep", place: "Apple Pencil Pro", how: "Turns the page."),
+            Item(name: "Hold the Pencil flat", place: "Over the page", how: "Shows the writing guides."),
+            Item(name: "Hover over a quote or index row", place: "Over the page", how: "Previews the passage, or the page's fields and tags."),
+            Item(name: "Draw a command", place: "Hold a finger on the page, or squeeze, and draw", how: "Square: checkbox. Arrow: link. Loop: select. Crescent: today's moon. Line: new section. Zigzag: undo. Your sigils: what you set."),
+            Item(name: "Fingers", place: "On the page", how: "Pinch and drag to zoom and move; two-finger tap undoes, three-finger tap redoes; touch and hold to pick a colour."),
+            Item(name: "Page only", place: "More › Page only", how: "Hides everything but the page. Hold two fingers on the page to turn pages, add a page or show the toolbar."),
+        ]),
+        Topic(title: "Keyboard", symbol: "keyboard", intro: "Hold ⌘ in the app to see these.", items: [
+            Item(name: "Undo / Redo", place: "⌘Z / ⇧⌘Z", how: ""),
+            Item(name: "Previous / next page", place: "⌘[ / ⌘]", how: ""),
+            Item(name: "Add page", place: "⇧⌘N", how: ""),
+            Item(name: "Copy, Cut, Paste, Duplicate", place: "⌘C, ⌘X, ⌘V, ⌘D", how: ""),
+            Item(name: "Search notebooks", place: "⌘F", how: ""),
+            Item(name: "Go to notebook or page", place: "⌘O", how: ""),
+            Item(name: "Command palette", place: "⌘P", how: ""),
+            Item(name: "Today's page", place: "⇧⌘T", how: ""),
+            Item(name: "Export", place: "⌘E", how: ""),
+            Item(name: "Library", place: "⇧⌘L", how: ""),
+            Item(name: "Settings", place: "⌘,", how: ""),
+            Item(name: "Turn pages in a book", place: "Arrows, space, Page Up and Down", how: ""),
+        ]),
+        Topic(title: "Your notes and backups", symbol: "externaldrive", intro: "Everything stays on this iPad, saved as you write, with no sync. A backup is the only copy anywhere else.", items: [
+            Item(name: "Back up everything", place: "Notebook menu › Backup and restore", how: "Save the folder to Files or iCloud Drive. The Library reminds you after 14 days."),
+            Item(name: "Restore", place: "Library › Import › Portable backup", how: "Never overwrites a notebook you have; a clash becomes a separate copy."),
+            Item(name: "Undo a deletion", place: "Library › Recently Deleted › Restore", how: ""),
+            Item(name: "Recover a separate copy", place: "A notebook's card", how: "When a notebook will not open, recovers its last good save as a copy."),
+            Item(name: "Before reinstalling", place: "Back up first", how: "Deleting the app deletes its notebooks."),
+            Item(name: "A PDF book is missing pictures", place: "Reader › More › Read the PDF again…", how: ""),
+            Item(name: "Report a problem", place: "Settings › About", how: "In TestFlight, take a screenshot and choose Share Beta Feedback. Copy diagnostic summary adds details without titles or content."),
+        ]),
+    ]
+
+    /// Items whose name, place or description holds every word typed.
+    static func matches(_ query: String) -> [(topic: Topic, item: Item)] {
+        let words = query.lowercased().split(separator: " ").map(String.init)
+        guard !words.isEmpty else { return [] }
+        var found: [(topic: Topic, item: Item)] = []
+        for topic in topics {
+            for item in topic.items {
+                let text = (item.name + " " + item.place + " " + item.how).lowercased()
+                var all = true
+                for word in words where !text.contains(word) { all = false }
+                if all { found.append((topic, item)) }
+            }
+        }
+        return found
+    }
+}
+
+/// One help item: the name as on screen, where it is, and how it works.
+struct HelpItemRow: View {
+    let item: HelpGuide.Item
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(item.name).font(.body.weight(.semibold))
+            Label(item.place, systemImage: "location")
+                .font(.subheadline)
+                .foregroundStyle(ReleaseAppearance.accent)
+            if !item.how.isEmpty {
+                Text(item.how).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct HelpTopicView: View {
+    let topic: HelpGuide.Topic
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(topic.items) { item in HelpItemRow(item: item) }
+            } header: {
+                Text(topic.intro).textCase(nil).font(.subheadline)
+            }
+            .listRowBackground(ReleaseAppearance.panel)
+        }
+        .scrollContentBackground(.hidden)
+        .background(ReleaseAppearance.shelf)
+        .navigationTitle(topic.title)
+    }
+}

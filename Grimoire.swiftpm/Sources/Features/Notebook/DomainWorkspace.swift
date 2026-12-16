@@ -685,7 +685,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.hover.help") var hoverHelpEnabled=true
     enum SettingsCategory: String, CaseIterable, Identifiable {
         case appearance = "Appearance", drawing = "Drawing", pencil = "Pencil quick actions"
-        case notebook = "Notebook", storage = "Storage", about = "About"
+        case notebook = "Notebook", storage = "Storage", about = "About", help = "Help"
         var id: Self { self }
         var symbol: String {
             switch self {
@@ -695,11 +695,14 @@ struct DomainWorkspace: View {
             case .notebook: "book.closed"
             case .storage: "internaldrive"
             case .about: "info.circle"
+            case .help: "questionmark.circle"
             }
         }
     }
 
     @State var settingsCategory: SettingsCategory = .appearance
+    /// Words typed in Settings › Help (E17).
+    @State var helpQuery = ""
 
     @State var libraryBytes: Int64?
     @State var selectingLayers=false

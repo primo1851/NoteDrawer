@@ -19,6 +19,8 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The notebook beside a book sits on the book's paper colour instead of the grey desk.
 - Go to page sits at the top of the contents, ready to type into; the keyboard no longer makes the book re-count its pages.
 - What's new has pages for the book and the speed checks.
+- **Settings › Help:** where everything is and how it works, by topic (the Library, writing and drawing, pages and paper, books, grimoire and work tools, Apple Pencil, keyboard, backups), with a search for the words on screen. Also in the command palette as Help.
+- Polish: the same four corner roundings everywhere.
 
 **Known limits**
 - A highlight whose words changed in the new reading (not only a symbol) cannot be found again; how many were left out is shown, and a copy of the earlier marks is kept with the book.

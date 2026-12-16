@@ -161,6 +161,10 @@ extension DomainWorkspace {
         list.append(PaletteCommand("notebook.new", "New notebook", section: "Notebook", symbol: "book.closed", keywords: ["create"]) { openNotebookSetup() })
         list.append(PaletteCommand("library.backup", "Back up all notebooks", section: "Notebook", symbol: "externaldrive.badge.plus", keywords: ["backup", "save copy", "files"]) { makeBackup() })
         list.append(PaletteCommand("app.settings", "Settings", section: "App", symbol: "gearshape", shortcut: "⌘,", keywords: ["preferences"]) { settingsOpen = true })
+        list.append(PaletteCommand("app.help", "Help", section: "App", symbol: "questionmark.circle", keywords: ["guide", "where", "how"]) {
+            settingsCategory = .help
+            settingsOpen = true
+        })
         return list
     }
     func swatchColor(hex: String) -> Color {

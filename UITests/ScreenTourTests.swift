@@ -80,6 +80,15 @@ final class ScreenTourTests: WorkspaceTestCase {
             settle(1.5)
             capture("1701-\(tag)-settings")
             opened.append("Settings")
+            let help = onScreenButton("Help")
+            if help.exists {
+                tapCenter(help)
+                settle(1)
+                capture("1701-\(tag)-help")
+                opened.append("Help")
+            } else {
+                missing.append("Help")
+            }
             let done = app.navigationBars["Settings"].buttons["Done"]
             if done.exists { done.tap(); settle(1) }
         } else {

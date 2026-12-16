@@ -69,10 +69,54 @@ extension DomainWorkspace {
             case .notebook: notebookSettings
             case .storage: storageSettings
             case .about: aboutSettings
+            case .help: helpSettings
             }
         }.scrollContentBackground(.hidden)
             .frame(maxWidth: 830)
             .frame(maxWidth: .infinity)
+    }
+
+    /// The guide to where everything is and how it works (E17), searchable by the words on screen.
+    @ViewBuilder var helpSettings: some View {
+        Section {
+            TextField("Search help", text: $helpQuery)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Search help")
+        } footer: {
+            Text("Type what you are looking for, such as eraser, backup or page number.")
+        }
+        .listRowBackground(ReleaseAppearance.panel)
+        if helpQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+            Section {
+                ForEach(HelpGuide.topics) { topic in
+                    NavigationLink {
+                        HelpTopicView(topic: topic)
+                    } label: {
+                        Label(topic.title, systemImage: topic.symbol)
+                    }
+                }
+                NavigationLink {
+                    GestureCheatSheet()
+                } label: {
+                    Label("Gesture cheat sheet", systemImage: "list.bullet.rectangle")
+                }
+            }
+            .listRowBackground(ReleaseAppearance.panel)
+        } else {
+            let found = HelpGuide.matches(helpQuery)
+            Section {
+                if found.isEmpty {
+                    Text("Nothing matches. Try another word, or browse the topics.").foregroundStyle(.secondary)
+                }
+                ForEach(found, id: \.item.id) { hit in
+                    HelpItemRow(item: hit.item)
+                }
+            } header: {
+                Text(found.count == 1 ? "1 result" : "\(found.count) results")
+            }
+            .listRowBackground(ReleaseAppearance.panel)
+        }
     }
 
     var appearanceSettings: some View {
