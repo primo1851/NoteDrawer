@@ -304,6 +304,15 @@ across weekdays and day boundaries, `NowList` ordering and filtering, reminder d
 across midnight and time zones, Inbox moves. Simulator: capture and return to the same page,
 Now ticks reaching the page, timer set by drag, Calm mode and the locked layout, all with taps.
 
+#### As built (16 December 2026)
+
+What shipped differs from the design above in these ways:
+- Task details (reminder, Later, steps), routines and their ticks live in one library file, `Organising.json`, keyed by the task's id, not on `DomainPage`. Moved tasks are re-keyed by their text. The file is not yet in backups.
+- Capture opens a fresh page in the Inbox notebook with a "Done · back to …" pill, not an overlay card.
+- The stop note is shown as a toast when the notebook is opened again, not on the Continue card.
+- Calm mode hides tools, animations, sounds, the cover and tips; it does not soften colours.
+- No Capture or Now widgets yet, and no App Group.
+
 ### E20 design: the companion pad (16 December 2026)
 
 Owner decision: the owner likes how a hardware controller beside the tablet multiplies what the
@@ -388,6 +397,14 @@ Simulator: a held button changes the tool and release restores it (press and hol
 and that pad touches leave the page unchanged (pixel comparison). iPad: writing with the Pencil
 while a finger holds a button, palm on the pad.
 
+
+#### E20 as built (16 December 2026)
+
+- The pad is a UIKit control stack, so finger presses on it and Pencil strokes on the page are independent.
+- Holds: Erase, Lasso, Pick a color, Highlight, Second ink. No holds yet for moving pages or straight lines.
+- Taps: Undo, Redo, Swap inks, Next and Previous page, Capture, Now, Focus timer, Show or hide tools.
+- Dial: size, opacity, undo history, pages, Parallel nib angle, 15° a step; tapping its centre changes what it turns.
+- Sets are kept per context (write, draw, read) in AppStorage; Lock the layout also locks the pad.
 
 ### Technical notes for the open epics (16 December 2026)
 
