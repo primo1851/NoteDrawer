@@ -347,11 +347,10 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         launch()
         var findings = unlabeledButtons("Workspace")
         if openPageMenu() { findings += unlabeledButtons("Page menu"); dismissTransientUI() }
-        for section in ["Notebook", "View", "Knowledge"] {
-            // Like Pages, the More menu can refuse XCUITest's scroll-to-visible; tap its center.
-            tapCenter(more)
-            if app.buttons[section].firstMatch.waitForExistence(timeout: 5) {
-                app.buttons[section].firstMatch.tap()
+        for section in ["Notebook panel", "View panel", "Knowledge panel"] {
+            let item = moreItem(section)
+            if item.waitForExistence(timeout: 5) {
+                if item.isHittable { item.tap() } else { tapCenter(item) }
                 settle()
                 findings += unlabeledButtons("More · \(section)")
                 if app.buttons["Close actions"].exists { app.buttons["Close actions"].tap() } else { dismissTransientUI() }
@@ -376,8 +375,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test603_LayoutChoiceSurvivesRelaunch() throws {
         launch()
         func openViewActions() {
-            openMore()
-            menuItem("View").tap()
+            moreItem("View panel").tap()
             XCTAssertTrue(app.buttons["Two-page spread"].waitForExistence(timeout: 5), "View actions did not open")
         }
         openViewActions()
@@ -406,8 +404,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     func test203_ToolControlsOfferRailSide() throws {
         launch()
-        openMore()
-        menuItem("Tool controls").tap()
+        moreItem("Tool controls").tap()
         XCTAssertTrue(app.navigationBars["Tool controls"].waitForExistence(timeout: 5), "Tool controls did not open")
         let rail = app.switches["Show painting controls on canvas"]
         XCTAssertTrue(rail.exists, "No painting controls toggle")
@@ -543,8 +540,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         if pagePosition.total < 2 { addPage.tap(); settle() }
         let start = pagePosition.current
 
-        openMore()
-        menuItem("Links and backlinks").tap()
+        moreItem("Links and backlinks").tap()
         XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Connections did not open")
         let candidate = button(startingWith: "Untitled notebook ·")
         XCTAssertTrue(candidate.waitForExistence(timeout: 5), "No other page to link to")
@@ -593,8 +589,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test303_PageOnlyHidesToolbarAndKeepsPage() throws {
         launch()
         let position = pagePosition
-        openMore()
-        let pageOnly = menuItem("Page only", startingWith: true)
+        let pageOnly = moreItem("Page only", startingWith: true)
         XCTAssertTrue(pageOnly.waitForExistence(timeout: 5), "More has no Page only item")
         capture("303-more-menu", hierarchy: true)
         pageOnly.tap()

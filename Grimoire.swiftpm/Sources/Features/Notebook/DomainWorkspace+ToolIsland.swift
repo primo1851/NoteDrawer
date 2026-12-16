@@ -8,10 +8,18 @@ extension DomainWorkspace {
 
     var islandVertical: Bool { islandX < Self.islandEdge || islandX > 1 - Self.islandEdge }
 
-    /// Up to three recent inks other than the current one.
+    /// The two most recent inks other than the current one, shown beside it.
     var islandInks: [String] {
         let current = currentHex()
-        return Array(colorHistory.split(separator: ",").map(String.init).filter { $0 != current }.prefix(3))
+        return Array(colorHistory.split(separator: ",").map(String.init).filter { $0 != current }.prefix(2))
+    }
+
+    /// A thin rule between the tools and the inks.
+    var islandDivider: some View {
+        Rectangle().fill(ReleaseAppearance.border)
+            .frame(width: islandVertical ? 24 : 1, height: islandVertical ? 1 : 24)
+            .padding(islandVertical ? .vertical : .horizontal, 4)
+            .accessibilityHidden(true)
     }
 
     func toolIsland(in size: CGSize) -> some View {
@@ -20,27 +28,26 @@ extension DomainWorkspace {
         return layout {
             islandHandle(in: size)
             inkingTool(labeled: false)
-            nibTool
             highlighterTool
             eraserTool
-            colorsTool
+            lassoTool
             if guidesPinned { guidesButton(labeled: false) }
-            if !islandInks.isEmpty {
-                inkLayout {
-                    ForEach(islandInks, id: \.self) { hex in
-                        Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
-                            Circle().fill(swatchColor(hex: hex))
-                                .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
-                                .frame(width: 22, height: 22)
-                                .frame(width: 32, height: 32)
-                                .contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Recent ink #\(hex)")
+            islandDivider
+            inkLayout {
+                colorsTool
+                ForEach(islandInks, id: \.self) { hex in
+                    Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
+                        Circle().fill(swatchColor(hex: hex))
+                            .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+                            .frame(width: 22, height: 22)
+                            .frame(width: 36, height: 44)
+                            .contentShape(Circle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Recent ink #\(hex)")
                 }
-                .padding(islandVertical ? .vertical : .horizontal, 4)
             }
+            .padding(islandVertical ? .vertical : .horizontal, 2)
         }
         .padding(5)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))

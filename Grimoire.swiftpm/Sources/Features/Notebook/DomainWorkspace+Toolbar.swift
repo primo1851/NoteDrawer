@@ -30,12 +30,12 @@ extension DomainWorkspace {
         } label: {
             HStack(spacing: 4) {
                 Text(model.document.title)
-                    .fontDesign(.serif)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.caption2)
+                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
             }
             .font(.subheadline.weight(.semibold))
+            .foregroundStyle(Color.primary)
             .frame(minWidth: 100, idealWidth: 205, maxWidth: 320, alignment: .leading)
             .frame(minHeight: ReleaseAppearance.touchTarget)
             .contentShape(Rectangle())
@@ -195,37 +195,41 @@ extension DomainWorkspace {
         }
     }
 
+    /// The pen. A tap on the pen in use opens its presets, size and opacity.
     func inkingTool(labeled: Bool) -> some View {
         let isBrush = activeBrush != nil
         let title = isBrush ? "Brush" : "Pen"
         let selected = !eraseInk && !smudgeInk && !transforming && !highlighting
-        return Button(action: { endHighlighter(); resumeInking() }) {
+        return Button {
+            if showPenPresets {
+                showPenPresets = false
+            } else if selected {
+                closePanels()
+                showPenPresets = true
+            } else {
+                endHighlighter()
+                resumeInking()
+            }
+        } label: {
             ReleaseToolLabel(symbol: isBrush ? "paintbrush.pointed" : "pencil.line",
                              title: labeled ? title : nil, selected: selected)
         }
         .buttonStyle(.plain)
-        .grimoireTip(title, detail: "Resume the current pen or brush.")
+        .grimoireTip(title, detail: "Tap again for pens, brushes, size and opacity.")
         .accessibilityValue(activeBrush?.name ?? currentLayer?.vectorBrushProfile?.name ?? title)
+        .accessibilityHint(selected ? "Opens pens, brushes, size and opacity." : "Resumes the current pen or brush.")
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    var nibTool: some View {
-        Button {
-            let opening = !showPenPresets
-            closePanels()
-            showPenPresets = opening
-        } label: {
-            ReleaseToolLabel(symbol: "chevron.down", selected: showPenPresets)
-        }
-        .buttonStyle(.plain)
-        .grimoireTip("Choose pen or brush")
-        .accessibilityValue(activeBrush?.name ?? currentLayer?.vectorBrushProfile?.name ?? "Pen")
-        .accessibilityAddTraits(showPenPresets ? .isSelected : [])
         .popover(isPresented: $showPenPresets, arrowEdge: .top) {
             penPresetPopover.presentationCompactAdaptation(.popover)
         }
     }
 
+    var lassoTool: some View {
+        tool("lasso", "Lasso", active: transforming && lassoMode) {
+            endHighlighter()
+            toggleSelection(lasso: true)
+        }
+    }
 
     func guidesButton(labeled: Bool) -> some View {
         let visible = page.ruling?.visible == true
@@ -401,90 +405,101 @@ extension DomainWorkspace {
         if writingMode { closeWritingZoom() } else { openWritingZoom() }
     }
 
-    // Grouped by what the action works on. Page navigation, the outline and Writing zoom
-    // live in the page menu, and Redo sits beside Undo, so none are repeated here.
+    // Eight rows: the Page card, five groups, the command palette and Page only. Page
+    // navigation, the outline and Writing zoom live in the Pages menu; search, export, undo and
+    // redo sit in the bar, so none are repeated here.
     var moreTools: some View {
         Menu {
-            Section("Page") {
-                Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
-                Button("Edit calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
-                Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
-                if page.referenceImage != nil {
-                    Button(floatingReference ? "Close reference window" : "Reference window", systemImage: "photo.on.rectangle") {
-                        closePanels(); floatingReference.toggle()
-                    }
-                } else {
-                    PhotosPicker(selection: $referenceWindowPhoto, matching: .images) {
-                        Label("Reference window…", systemImage: "photo.on.rectangle")
-                    }
-                }
-                Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
-                Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
+            Button(pageCardOpen ? "Hide page card" : "Page card", systemImage: "sidebar.right") { pageCardOpen.toggle() }
+            Menu { morePageItems } label: { Label("Page", systemImage: "doc") }
+            Menu { moreToolItems } label: { Label("Tools", systemImage: "slider.horizontal.3") }
+            Menu {
                 Button("Moon calendar", systemImage: "moon.stars") { closePanels(); showingCalendar = true }
                 Button("Correspondences", systemImage: "tablecells") { closePanels(); showingCorrespondences = true }
+            } label: { Label("Grimoire", systemImage: "moon.stars") }
+            Menu {
                 Button("Actions", systemImage: "checklist") { closePanels(); showingActions = true }
                 Button("Weekly review", systemImage: "calendar.badge.checkmark") { closePanels(); showingReview = true }
-                if supportsMultipleWindows {
-                    Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
-                }
-                Button("Paste", systemImage: "doc.on.clipboard") { closePanels(); pasteClip() }
-                PhotosPicker(selection: $clipPhoto, matching: .images) {
-                    Label("Clip a photo…", systemImage: "paperclip")
-                }
-                if !returnTrail.isEmpty {
-                    Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
-                }
-                Button {
-                    closePanels()
-                    focus = true
-                } label: {
-                    Label("Page only", systemImage: "viewfinder")
-                    Text("Hold two fingers for page controls")
-                }
-            }
-            Section("Tools") {
-                Button("Tool controls", systemImage: "slider.horizontal.3") { closePanels(); showingToolControls = true }
-                Button("Layers", systemImage: "square.on.square", action: toggleLayers)
-                Button("Lasso", systemImage: "lasso") { toggleSelection(lasso: true) }
-                Button("Transform", systemImage: "arrow.up.left.and.arrow.down.right") { toggleSelection(lasso: false) }
-                Button("Smudge", systemImage: "hand.draw", action: openSmudge)
-                if toolMode == .write, activeWritingLayer != nil, currentLayer?.isWritingBrushLayer == true {
-                    Button("Writing brush settings", systemImage: "paintbrush.pointed") {
-                        closePanels()
-                        eraseInk = false
-                        smudgeInk = false
-                        showWritingBrushSettings = true
-                    }
-                }
-                if eraseInk && activeEraserBrush != nil {
-                    Button("Use round eraser", systemImage: "circle") {
-                        if toolMode == .write {
-                            writingEraserBrush = nil
-                            writingEraserKey = nil
-                        } else {
-                            eraserBrush = nil
-                            eraserBrushKey = nil
-                        }
-                    }
-                }
-                Button("Recognize handwriting", systemImage: "text.viewfinder") { closePanels(); recognizing = true }
-            }
-            Section("Notebook") {
-                Button("Go to notebook or page", systemImage: "arrow.right.circle") { closePanels(); switching = true }
-                Button("Today's page", systemImage: "calendar") { openTodayPage() }
-                Button("Command palette", systemImage: "command") { closePanels(); commandPaletteOpen = true }
-                Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
-                Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
-                Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
-            }
-            Section("Panels") {
-                ForEach(WorkspaceActionsSection.allCases) { section in
-                    Button(section.rawValue, systemImage: section.symbol) { openActions(section) }
-                }
+            } label: { Label("Work", systemImage: "checklist") }
+            Menu { moreNotebookItems } label: { Label("Notebook", systemImage: "book.closed") }
+            Divider()
+            Button("Command palette", systemImage: "command") { closePanels(); commandPaletteOpen = true }
+            Button {
+                closePanels()
+                focus = true
+            } label: {
+                Label("Page only", systemImage: "viewfinder")
+                Text("Hold two fingers for page controls")
             }
         } label: {
             ReleaseToolLabel(symbol: "ellipsis.circle")
         }.grimoireTip("More")
+    }
+
+    @ViewBuilder var morePageItems: some View {
+        Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+        Button("Calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
+        Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
+        PhotosPicker(selection: $clipPhoto, matching: .images) {
+            Label("Clip a photo…", systemImage: "paperclip")
+        }
+        Button("Paste", systemImage: "doc.on.clipboard") { closePanels(); pasteClip() }
+        Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
+        Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
+        if page.referenceImage != nil {
+            Button(floatingReference ? "Close reference window" : "Reference window", systemImage: "photo.on.rectangle") {
+                closePanels(); floatingReference.toggle()
+            }
+        } else {
+            PhotosPicker(selection: $referenceWindowPhoto, matching: .images) {
+                Label("Reference window…", systemImage: "photo.on.rectangle")
+            }
+        }
+    }
+
+    @ViewBuilder var moreToolItems: some View {
+        Button("Tool controls", systemImage: "slider.horizontal.3") { closePanels(); showingToolControls = true }
+        Button("Layers", systemImage: "square.on.square", action: toggleLayers)
+        Button("Transform", systemImage: "arrow.up.left.and.arrow.down.right") { toggleSelection(lasso: false) }
+        Button("Smudge", systemImage: "hand.draw", action: openSmudge)
+        if toolMode == .write, activeWritingLayer != nil, currentLayer?.isWritingBrushLayer == true {
+            Button("Writing brush settings", systemImage: "paintbrush.pointed") {
+                closePanels()
+                eraseInk = false
+                smudgeInk = false
+                showWritingBrushSettings = true
+            }
+        }
+        if eraseInk && activeEraserBrush != nil {
+            Button("Use round eraser", systemImage: "circle") {
+                if toolMode == .write {
+                    writingEraserBrush = nil
+                    writingEraserKey = nil
+                } else {
+                    eraserBrush = nil
+                    eraserBrushKey = nil
+                }
+            }
+        }
+        Button("Recognize handwriting", systemImage: "text.viewfinder") { closePanels(); recognizing = true }
+    }
+
+    @ViewBuilder var moreNotebookItems: some View {
+        Button("Go to notebook or page", systemImage: "arrow.right.circle") { closePanels(); switching = true }
+        Button("Today's page", systemImage: "calendar") { openTodayPage() }
+        Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
+        if supportsMultipleWindows {
+            Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
+        }
+        Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
+        if !returnTrail.isEmpty {
+            Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
+        }
+        Section("Panels") {
+            ForEach(WorkspaceActionsSection.allCases) { section in
+                Button("\(section.rawValue) panel", systemImage: section.symbol) { openActions(section) }
+            }
+        }
     }
 
     var brushToolSelected: Bool {
@@ -576,6 +591,7 @@ extension DomainWorkspace {
         }
     }
 
+    /// The current ink, ringed. A tap opens the colours.
     var colorsTool: some View {
         Button {
             let next = !colors
@@ -584,13 +600,11 @@ extension DomainWorkspace {
         } label: {
             Circle()
                 .fill(inkColor)
-                .overlay { Circle().strokeBorder(.black.opacity(0.65), lineWidth: 1) }
-                .frame(width: 25, height: 25)
-                .padding(2)
-                .background(.white.opacity(0.86), in: Circle())
+                .overlay { Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1) }
+                .frame(width: 22, height: 22)
+                .padding(3)
+                .overlay { Circle().strokeBorder(ReleaseAppearance.accent, lineWidth: 2) }
                 .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
-                .background(colors ? ReleaseAppearance.selection : Color.clear,
-                            in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -599,19 +613,43 @@ extension DomainWorkspace {
         .accessibilityAddTraits(colors ? .isSelected : [])
     }
 
+    /// The drawing tools for the top bar when they do not float.
+    var barTools: some View {
+        HStack(spacing: 0) {
+            inkingTool(labeled: false)
+            highlighterTool
+            eraserTool
+            lassoTool
+            if guidesPinned { guidesButton(labeled: false) }
+            colorsTool
+            ForEach(islandInks, id: \.self) { hex in
+                Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
+                    Circle().fill(swatchColor(hex: hex))
+                        .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+                        .frame(width: 22, height: 22)
+                        .frame(width: 34, height: 44)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Recent ink #\(hex)")
+            }
+        }
+        .padding(.horizontal, 2)
+        .background(ReleaseAppearance.tile.opacity(0.7), in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius + 2))
+    }
+
     var workspaceToolbar: some View {
         ViewThatFits(in: .horizontal) {
-            AnyView(workspaceToolbarRow(showsTitle: true, showsPageArrows: true))
-            AnyView(workspaceToolbarRow(showsTitle: true, showsPageArrows: false))
-            AnyView(workspaceToolbarRow(showsTitle: false, showsPageArrows: false))
+            AnyView(workspaceToolbarRow(showsTitle: true))
+            AnyView(workspaceToolbarRow(showsTitle: false))
             ReleaseToolbarLayout {
                 tool("books.vertical", "Library", action: openLibrary)
                 if !floatingTools {
-                    HStack(spacing: 0) { inkingTool(labeled: false); nibTool }
+                    inkingTool(labeled: false)
                     highlighterTool
                     eraserTool
+                    lassoTool
                     colorsTool
-                    if guidesPinned { guidesButton(labeled: false) }
                 }
                 workspaceUndoTool
                 workspaceRedoTool
@@ -625,7 +663,9 @@ extension DomainWorkspace {
         .background(ReleaseAppearance.chrome)
     }
 
-    func workspaceToolbarRow(showsTitle: Bool, showsPageArrows: Bool) -> some View {
+    /// Library and the notebook on the left, undo and redo in the middle, the page and
+    /// notebook actions on the right.
+    func workspaceToolbarRow(showsTitle: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
                 tool("books.vertical", "Library", action: openLibrary)
@@ -633,19 +673,7 @@ extension DomainWorkspace {
             }
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: ReleaseAppearance.Spacing.control) {
-                // The drawing tools share one well, set apart from undo and redo, unless they float.
-                if !floatingTools {
-                    HStack(spacing: 0) {
-                        inkingTool(labeled: showsPageArrows)
-                        nibTool
-                        highlighterTool
-                        eraserTool
-                        colorsTool
-                        if guidesPinned { guidesButton(labeled: false) }
-                    }
-                    .padding(.horizontal, 2)
-                    .background(ReleaseAppearance.tile.opacity(0.7), in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius + 2))
-                }
+                if !floatingTools { barTools }
                 HStack(spacing: 0) {
                     workspaceUndoTool
                     workspaceRedoTool
@@ -653,26 +681,19 @@ extension DomainWorkspace {
             }.fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: 0) {
-                tool("sidebar.right", "Page card", active: pageCardOpen) { pageCardOpen.toggle() }
                 if model.document.bookID != nil {
                     tool("book", readingBookID == nil ? "Read" : "Close book", active: readingBookID != nil) { toggleBook() }
                 } else if canReflowNotebook {
                     tool("text.book.closed", "Read reflowed") { reflowNotebook() }
                 }
-                if showsPageArrows {
-                    tool("chevron.left", "Previous page") { navigate(-1) }.disabled(pageIndex == 0)
-                }
-                workspacePagesMenu
-                if showsPageArrows {
-                    tool("chevron.right", "Next page") { navigate(1) }
-                        .disabled(pageIndex + 1 >= model.document.pages.count)
-                }
-                addPageTool(labeled: showsTitle)
+                workspacePagesMenu.padding(.trailing, 4)
+                addPageTool(labeled: false)
+                tool("magnifyingglass", "Search notebooks") { closePanels(); searchSeed = ""; searching = true }
+                tool("square.and.arrow.up", "Export notebook") { closePanels(); choosingExport = true }
                 AnyView(moreTools)
             }.fixedSize(horizontal: true, vertical: false)
         }
     }
-
     var workspaceUndoTool: some View {
         tool("arrow.uturn.backward", "Undo") { model.undo() }.disabled(!model.history.canUndo)
     }
@@ -686,8 +707,9 @@ extension DomainWorkspace {
             Button("Previous page", systemImage: "chevron.left") { navigate(-1) }.disabled(pageIndex == 0)
             Button("Next page", systemImage: "chevron.right") { navigate(1) }
                 .disabled(pageIndex + 1 >= model.document.pages.count)
-            Button("Page thumbnails") { closePanels(); panelPlacement = .toolbarLeft; pages = true }
-            Button("Notebook outline") { closePanels(); showingOutline = true }
+            Button("Page thumbnails", systemImage: "square.grid.2x2") { closePanels(); panelPlacement = .toolbarLeft; pages = true }
+            Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
+            Divider()
             Button("Page setup") { closePanels(); showingSetups = true }
             Button(page.ruling?.visible == true ? "Hide guides" : "Show guides", action: toggleGuides)
             Button(guidesPinned ? "Unpin guides" : "Pin guides to toolbar",
@@ -700,12 +722,17 @@ extension DomainWorkspace {
                 Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
             }
         } label: {
-            Text("\(pageIndex + 1) / \(model.document.pages.count)")
-                .font(.subheadline.monospacedDigit().weight(.medium))
-                .foregroundStyle(Color.primary)
-                .padding(.horizontal, 6)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Image(systemName: "square.grid.2x2").font(.system(size: 13, weight: .medium))
+                Text("\(pageIndex + 1) / \(model.document.pages.count)")
+                    .font(.subheadline.monospacedDigit().weight(.medium))
+            }
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 12)
+            .frame(height: 32)
+            .background(ReleaseAppearance.tile, in: Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
         }
         .accessibilityLabel("Pages")
         .accessibilityValue("Page \(pageIndex + 1) of \(model.document.pages.count)")

@@ -50,7 +50,7 @@ class WorkspaceTestCase: XCTestCase {
     // accessibility tree; VoiceOver cannot land on them, and these find the button on screen.
     var library: XCUIElement { onScreenButton("Library") }
     var pen: XCUIElement { onScreenButton("Pen") }
-    var picker: XCUIElement { onScreenButton("Choose pen or brush") }
+    var lasso: XCUIElement { onScreenButton("Lasso") }
     var eraser: XCUIElement { onScreenButton("Eraser") }
     var undo: XCUIElement { onScreenButton("Undo") }
     var inkColor: XCUIElement { onScreenButton("Ink color") }
@@ -84,7 +84,7 @@ class WorkspaceTestCase: XCTestCase {
 
     /// Core controls named by GRI-102, GRI-104 and GRI-106.
     var coreControls: [(String, XCUIElement)] {
-        [("Library", library), ("Pen", pen), ("Pen or brush picker", picker), ("Eraser", eraser),
+        [("Library", library), ("Pen", pen), ("Lasso", lasso), ("Eraser", eraser),
          ("Undo", undo), ("Ink color", inkColor), ("Pages", pages), ("Add page", addPage), ("More", more)]
     }
 
@@ -175,6 +175,30 @@ class WorkspaceTestCase: XCTestCase {
     func openMore() {
         tapCenter(more)
         settle(0.8)
+    }
+
+    /// The group in More that holds each item; More itself shows eight rows.
+    static let moreGroups: [String: String] = [
+        "Page setup": "Page", "Calligraphy guides": "Page", "Add sticky note": "Page", "Paste": "Page",
+        "Links and backlinks": "Page", "Contents": "Page", "Reference window": "Page",
+        "Tool controls": "Tools", "Layers": "Tools", "Transform": "Tools", "Smudge": "Tools",
+        "Recognize handwriting": "Tools",
+        "Moon calendar": "Grimoire", "Correspondences": "Grimoire",
+        "Actions": "Work", "Weekly review": "Work",
+        "Go to notebook or page": "Notebook", "Today's page": "Notebook", "Search notebooks": "Notebook",
+        "Switch notebook": "Notebook", "Notebook panel": "Notebook", "View panel": "Notebook",
+        "Knowledge panel": "Notebook",
+    ]
+
+    /// Opens More, then the group that holds `label`, and returns the item.
+    func moreItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
+        openMore()
+        if let group = Self.moreGroups[label] {
+            let row = menuItem(group)
+            if row.isHittable { row.tap() } else { tapCenter(row) }
+            settle(0.8)
+        }
+        return menuItem(label, startingWith: startingWith)
     }
 
     /// An item in an open menu, scrolled into view: a long menu leaves the items below its

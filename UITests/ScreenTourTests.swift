@@ -56,8 +56,7 @@ final class ScreenTourTests: WorkspaceTestCase {
         backToPage(arguments, orientation: orientation)
 
         for name in moreScreens {
-            openMore()
-            let item = menuItem(name)
+            let item = moreItem(name)
             guard item.exists else {
                 record("  - \(tag): \(name) not found in More")
                 missing.append(name)
