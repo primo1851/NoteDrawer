@@ -323,3 +323,30 @@ struct WritingVoice: Hashable {
         }
     }
 }
+
+/// Finds the pressure curve for a hand from a few words written as usual: the hand's ordinary
+/// pressure is placed at the middle of the range, so a pen swells only when pressed harder.
+enum PressureCalibration {
+    /// Readings needed before the result means anything.
+    static let enough = 120
+    /// The settings' choices, lightest to firmest.
+    static let choices: [(name: String, gamma: Double)] = [("Very light", 0.65), ("Light", 0.8), ("Neutral", 1), ("Firm", 1.3), ("Very firm", 1.6)]
+
+    /// The ordinary pressure of these readings (0...1): the middle of the firm part of each stroke.
+    static func typical(_ forces: [Double]) -> Double? {
+        let pressing = forces.filter { $0.isFinite && $0 > 0.03 && $0 <= 1 }.sorted()
+        guard pressing.count >= enough else { return nil }
+        return pressing[Int(Double(pressing.count - 1) * 0.6)]
+    }
+
+    /// The curve that maps the ordinary pressure to half way: pressure ^ gamma = 0.5.
+    static func gamma(_ forces: [Double]) -> Double? {
+        guard let typical = typical(forces), typical > 0.01, typical < 0.99 else { return nil }
+        return max(0.5, min(2, log(0.5) / log(typical)))
+    }
+
+    /// The settings' name nearest a curve, for telling the writer what was found.
+    static func name(for gamma: Double) -> String {
+        choices.min { abs($0.gamma - gamma) < abs($1.gamma - gamma) }?.name ?? "Neutral"
+    }
+}

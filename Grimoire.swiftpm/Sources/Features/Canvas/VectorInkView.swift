@@ -132,11 +132,13 @@ final class VectorInkView:UIView {
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
     private func width(pressure:Double,speed:Double,altitude:Double = .pi/2)->Double {
-        if let pen=brushProfile?.pen {
-            let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
-            return PenFeel.radius(pen,diameter:diameter,pressure:pressure,speed:speed,altitude:altitude)*thinning
-        }
         let gamma=UserDefaults.standard.object(forKey:"grimoire.pressureGamma") as? Double ?? 1
+        if let pen=brushProfile?.pen {
+            // Real pens follow Settings › Pressure too, so a light hand still reaches a full swell.
+            let felt=Double(BrushSensors.globalPressure(Float(pressure),gamma:Float(gamma)))
+            let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
+            return PenFeel.radius(pen,diameter:diameter,pressure:felt,speed:speed,altitude:altitude)*thinning
+        }
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? max(0.05,diameter/2*(0.25+0.75*pow(pressure,max(0.25,min(4,gamma)))))
     }
     /// A sample from a touch, smoothed by `filter`; predicted touches use a copy so the real filter is untouched.
@@ -247,7 +249,8 @@ final class VectorInkView:UIView {
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){
         guard let t=touch,touches.contains(t) else{return}
         for s in event?.coalescedTouches(for:t) ?? [t]{append(s)}
-        refreshPreview(predictions:erasing || straightSource != nil ? []:(event?.predictedTouches(for:t) ?? []))
+        let predicting=UserDefaults.standard.object(forKey:"grimoire.predictivePreview") as? Bool ?? true
+        refreshPreview(predictions:erasing || straightSource != nil || !predicting ? []:(event?.predictedTouches(for:t) ?? []))
         watchForHold(t)
     }
     /// Restarts the hold timer whenever the nib moves beyond a small resting circle.

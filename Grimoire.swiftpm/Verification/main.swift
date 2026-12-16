@@ -5007,6 +5007,23 @@ func penFeelTest() {
     precondition(ladderLines.allSatisfy { min($0.x0, $0.x1) >= 24 - 1e-9 && max($0.y0, $0.y1) <= 376 + 1e-9 })
     let decoded = try! JSONDecoder().decode(CalligraphyRuling.self, from: JSONEncoder().encode(laddered))
     precondition(decoded.ladder == true)
-    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil, straight lines, pen sounds, light strokes, shading, inks, nib ladder")
+    // Find my pressure: a light hand gets a curve that lifts its pressure, a heavy hand one that
+    // calms it; either way the ordinary pressure lands half way.
+    var lightHand: [Double] = []
+    var heavyHand: [Double] = []
+    for i in 0..<300 {
+        let wobble = Double(i % 7) * 0.01
+        lightHand.append(0.22 + wobble)
+        heavyHand.append(0.72 + wobble)
+    }
+    let lightGamma = PressureCalibration.gamma(lightHand)!
+    let heavyGamma = PressureCalibration.gamma(heavyHand)!
+    precondition(lightGamma < 0.8 && heavyGamma > 1.3, "\(lightGamma) \(heavyGamma)")
+    let typicalLight = PressureCalibration.typical(lightHand)!
+    precondition(abs(pow(typicalLight, lightGamma) - 0.5) < 0.02 || lightGamma == 0.5)
+    precondition(PressureCalibration.gamma(Array(lightHand.prefix(50))) == nil, "too few readings")
+    precondition(PressureCalibration.name(for: heavyGamma).contains("firm") || PressureCalibration.name(for: heavyGamma).contains("Firm"))
+    precondition(PressureCalibration.name(for: 1.02) == "Neutral")
+    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil, straight lines, pen sounds, light strokes, shading, inks, nib ladder, pressure")
 }
 penFeelTest()

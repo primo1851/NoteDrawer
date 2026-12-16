@@ -357,6 +357,12 @@ extension DomainWorkspace {
                     Text("Neutral").tag(1.0)
                     Text("Firm").tag(1.3)
                     Text("Very firm").tag(1.6)
+                    if !PressureCalibration.choices.contains(where: { abs($0.gamma - globalPressure) < 0.001 }) {
+                        Text("My hand").tag(globalPressure)
+                    }
+                }
+                NavigationLink("Find my pressure") {
+                    PressureCalibrationView(current: globalPressure) { globalPressure = $0 }
                 }
                 Picker("Squeeze", selection: $squeezeAction) {
                     ForEach(["Colors", "Brushes", "Eraser", "Undo", "Quick actions"], id: \.self) { Text($0) }
@@ -365,7 +371,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Apple Pencil")
             } footer: {
-                Text("Pressure sets how hard you press for a full-width line. The cursor shows the brush size under the tip.")
+                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip.")
             }
             Section {
                 Toggle("Predictive preview", isOn: $predictivePreview)
