@@ -552,6 +552,8 @@ do {
     try fm.createDirectory(at:archives,withIntermediateDirectories:true);try Data([1,2,3]).write(to:archives.appendingPathComponent("Original.brushset"))
     try fm.createDirectory(at:brushes,withIntermediateDirectories:true);try Data([4,5]).write(to:brushes.appendingPathComponent("custom.grimoirebrush"))
     let asset=ReusableAsset(name:"Symbol",layer:DomainLayer(name:"Symbol",kind:.geometry));try AssetLibrary(file:books.appendingPathComponent("assets/library.json")).save([asset])
+    var organising=OrganisingState();organising.routines=[Routine(name:"Morning",items:[])];organising.stopNotes[a.id.uuidString]=StopNote(text:"Page two",date:Date(timeIntervalSince1970:1_800_000_000),pageID:nil)
+    try OrganisingStore(notebooks:books).save(organising)
     try PortableBackup.make(at:destination,notebooks:books,archives:archives,brushes:brushes)
     let restoredBooks=root.appendingPathComponent("RestoredBooks"),restoredArchives=root.appendingPathComponent("RestoredArchives"),restoredBrushes=root.appendingPathComponent("RestoredBrushes")
     let report=try PortableBackup.restore(from:destination,notebooks:restoredBooks,archives:restoredArchives,brushes:restoredBrushes);precondition(report.contains("0 failed"))
@@ -559,8 +561,10 @@ do {
     let archive=try Data(contentsOf:restoredArchives.appendingPathComponent("Original.brushset"));precondition(archive==Data([1,2,3]))
     let custom=try Data(contentsOf:restoredBrushes.appendingPathComponent("custom.grimoirebrush"));precondition(custom==Data([4,5]))
     let assets=try AssetLibrary(file:restoredBooks.appendingPathComponent("assets/library.json")).load();precondition(assets==[asset])
+    let restoredOrganising=OrganisingStore(notebooks:restoredBooks).load();precondition(restoredOrganising.routines==organising.routines && restoredOrganising.stopNotes==organising.stopNotes)
     let again=try PortableBackup.restore(from:destination,notebooks:restoredBooks,archives:restoredArchives,brushes:restoredBrushes);precondition(again.contains("0 failed") && again.contains("4 existing items skipped"))
-    print("PASS: portable backup, notebook/link identity preservation, original brush bytes, reusable assets and non-overwriting restore")
+    precondition(OrganisingStore(notebooks:restoredBooks).load().routines.count==1)
+    print("PASS: portable backup, notebook/link identity preservation, original brush bytes, reusable assets, organising and non-overwriting restore")
 }
 do {
     var p=DomainPage();var layer=DomainLayer(name:"Circle",kind:.geometry);layer.payload=try JSONEncoder().encode(GeometryItem(shape:"Circle",x:50,y:50,width:30,height:30));p.layers=[layer];let svg=String(decoding:GeometrySVG.data(p),as:UTF8.self)
@@ -5144,6 +5148,9 @@ func companionPadTest() {
     precondition(read.dial == .pages && read.buttons.count == PadSet.slots && read.latch == false, "\(read)")
     precondition(Set(PadButton.choices.map(\.id)).count == PadButton.choices.count)
     precondition(PadHold.lasso.keepsAfterRelease && !PadHold.erase.keepsAfterRelease)
+    precondition(PadHold.newLayer.keepsAfterRelease && !PadHold.movePage.keepsAfterRelease)
+    precondition(PadHold.thinner.sizeFactor == 0.5 && PadHold.thicker.sizeFactor == 2 && PadHold.straightLine.sizeFactor == 1)
+    precondition(PadButton.choices.contains(.tap(.lastTool)) && PadDial.allCases.contains(.zoom))
     // The dial: 15° a step, part-steps carried over, wrap-around taken the short way.
     var dial = DialStepper()
     precondition(dial.steps(turning: 10) == 0)

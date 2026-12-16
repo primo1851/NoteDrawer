@@ -12,6 +12,7 @@ struct GrimoireWidgets: WidgetBundle {
     var body: some Widget {
         MoonWidget()
         ContinueWidget()
+        CaptureWidget()
     }
 }
 
@@ -219,5 +220,73 @@ struct ContinueWidget: Widget {
         .configurationDisplayName("Continue")
         .description("Opens Grimoire at the page you were on, or the moon calendar.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular])
+    }
+}
+
+// MARK: - Capture and Now (E19)
+
+/// A blank page in the Inbox in one tap, and Now beside it. Like Continue, it cannot read the
+/// notebooks (no shared app group), so Now opens the list in the app rather than showing it.
+struct CaptureWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    let entry: DayEntry
+    private static let ink = Color(red: 0.43, green: 0.28, blue: 0.56)
+
+    var body: some View {
+        content
+            .containerBackground(for: .widget) { Color(red: 0.98, green: 0.96, blue: 0.93) }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch family {
+        case .accessoryCircular:
+            Image(systemName: "square.and.pencil").font(.title2)
+                .widgetURL(AppRoute.capture.url)
+                .accessibilityLabel("Capture a thought")
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Capture", systemImage: "square.and.pencil").font(.headline).widgetAccentable()
+                Text("A blank page in your Inbox").font(.caption)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetURL(AppRoute.capture.url)
+        case .systemMedium:
+            HStack(spacing: 10) {
+                button("Capture", symbol: "square.and.pencil", route: .capture)
+                button("Now", symbol: "checklist.checked", route: .now)
+            }
+        default:
+            VStack(alignment: .leading, spacing: 6) {
+                Image(systemName: "square.and.pencil").font(.system(size: 30)).foregroundStyle(Self.ink)
+                Spacer(minLength: 0)
+                Text("Capture").font(.system(.headline, design: .serif)).foregroundStyle(Color(red: 0.16, green: 0.13, blue: 0.16))
+                Text("A blank page in your Inbox").font(.caption2).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .widgetURL(AppRoute.capture.url)
+        }
+    }
+
+    private func button(_ title: String, symbol: String, route: AppRoute) -> some View {
+        Link(destination: route.url) {
+            VStack(spacing: 6) {
+                Image(systemName: symbol).font(.title2)
+                Text(title).font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(Self.ink)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Self.ink.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+        }
+    }
+}
+
+struct CaptureWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "grimoire.capture", provider: DayProvider()) { entry in
+            CaptureWidgetView(entry: entry)
+        }
+        .configurationDisplayName("Capture and Now")
+        .description("A blank page in your Inbox in one tap; the medium size adds Now, today's tasks and routines.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }

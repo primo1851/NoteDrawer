@@ -7,11 +7,25 @@ struct PadReturn {
     var smudgeInk: Bool
     var highlighting: Bool
     var inkColor: Color
+    var size: Double
+    var selected: UUID?
 }
 
 /// E20 in the workspace: the companion pad's place on screen, what its buttons and dial do,
 /// and its settings.
 extension DomainWorkspace {
+    /// The tool in use, by name, for the pad's Last tool.
+    var padToolKey: String { eraseInk ? "erase" : smudgeInk ? "smudge" : highlighting ? "highlight" : "pen" }
+
+    func usePadTool(_ key: String) {
+        switch key {
+        case "erase": endHighlighter(); smudgeInk = false; eraseInk = true
+        case "smudge": endHighlighter(); eraseInk = false; smudgeInk = true
+        case "highlight": eraseInk = false; smudgeInk = false; if !highlighting { startHighlighter() }
+        default: eraseInk = false; smudgeInk = false; endHighlighter()
+        }
+    }
+
     var padContext: PadContext { readingBookID != nil ? .read : (toolMode == .write ? .write : .draw) }
 
     func padRaw(_ context: PadContext) -> String {
@@ -40,6 +54,8 @@ extension DomainWorkspace {
                 companionPad(in: area.size)
                     .position(x: padX * area.size.width + padDrag.width, y: padY * area.size.height + padDrag.height)
                     .onAppear { padShownChanged() }
+                    .onDisappear { padShownChanged() }
+                    .onChange(of: padToolKey) { old, _ in if padHeld == nil { padPreviousTool = old } }
             }
         }
     }
@@ -141,7 +157,9 @@ extension DomainWorkspace {
     }
 
     func startPadHold(_ hold: PadHold) {
-        padReturn = PadReturn(eraseInk: eraseInk, smudgeInk: smudgeInk, highlighting: highlighting, inkColor: inkColor)
+        padReturn = PadReturn(eraseInk: eraseInk, smudgeInk: smudgeInk, highlighting: highlighting, inkColor: inkColor,
+                              size: toolSize, selected: selected)
+        Haptics.tap()
         padHeld = hold
         switch hold {
         case .erase:
@@ -157,6 +175,20 @@ extension DomainWorkspace {
             if !highlighting { startHighlighter() }
         case .secondInk:
             if let hex = islandInks.first { inkColor = swatchColor(hex: hex) }
+        case .straightLine:
+            VectorInkView.drawStraight = true
+        case .movePage:
+            VectorInkView.pencilMovesPage = true
+        case .thinner, .thicker:
+            sizeFraction.wrappedValue = controlRange.fraction(toolSize * hold.sizeFactor)
+        case .newLayer:
+            var layer = DomainLayer.vectorInk()
+            if let current = currentLayer, current.kind == .vectorInk {
+                layer.vectorBrushProfile = current.vectorBrushProfile
+                layer.brushSize = current.brushSize
+            }
+            model.execute([.addLayer(page.id, layer)])
+            selected = layer.id
         }
     }
 
@@ -178,6 +210,15 @@ extension DomainWorkspace {
             if back?.highlighting != true { endHighlighter() }
         case .secondInk:
             if let color = back?.inkColor { inkColor = color }
+        case .straightLine:
+            VectorInkView.drawStraight = false
+        case .movePage:
+            VectorInkView.pencilMovesPage = false
+        case .thinner, .thicker:
+            if let size = back?.size { sizeFraction.wrappedValue = controlRange.fraction(size) }
+        case .newLayer:
+            // What was written stays on its own layer; the next stroke goes back where it was.
+            if let id = back?.selected { selected = id }
         }
     }
 
@@ -196,6 +237,10 @@ extension DomainWorkspace {
         case .now: closePanels(); showingNow = true
         case .timer: organiser.timerShown.toggle()
         case .toggleIsland: islandHidden.toggle()
+        case .lastTool:
+            let now = padToolKey
+            usePadTool(padPreviousTool ?? (now == "pen" ? "erase" : "pen"))
+            padPreviousTool = now
         }
     }
 
@@ -219,6 +264,9 @@ extension DomainWorkspace {
         case .pages:
             navigate(steps > 0 ? 1 : -1)
             pencilDialText = "Page \(pageIndex + 1) of \(model.document.pages.count)"
+        case .zoom:
+            NotificationCenter.default.post(name: DynamicSurface.padZoom, object: pow(1.1, Double(steps)))
+            pencilDialText = steps > 0 ? "Zoom in" : "Zoom out"
         case .parallelAngle:
             parallelAngle = min(90, max(0, parallelAngle + Double(steps) * 5))
             refreshParallelNib()

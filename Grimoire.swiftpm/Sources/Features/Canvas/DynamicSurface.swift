@@ -733,8 +733,10 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
         addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(attachmentsView); paper.decorations.addSubview(ribbon); ribbon.isHidden = true
         fingerPan.minimumNumberOfTouches = 1; fingerPan.maximumNumberOfTouches = 1
-        fingerPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        // The Pencil reaches it only while the companion pad's Move page is held (E20).
+        fingerPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.pencil.rawValue)]
         fingerPan.cancelsTouchesInView = false; fingerPan.delegate = self; addGestureRecognizer(fingerPan)
+        NotificationCenter.default.addObserver(self, selector: #selector(padZoomed(_:)), name: Self.padZoom, object: nil)
         for guide in [rulingBaseline, rulingDetails] {
             guide.fillColor = nil
             guide.strokeColor = UIColor(red: 0.36, green: 0.23, blue: 0.41, alpha: 1).cgColor
@@ -1111,6 +1113,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     // MARK: Notebook feel: resting the hand, moving and turning pages with a finger, the ribbon.
 
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        if gestureRecognizer === fingerPan, touch.type == .pencil { return VectorInkView.pencilMovesPage }
         // Notes and clips handle their own touches; the page's taps and pans leave them alone.
         if let view = touch.view, view !== attachmentsView, view.isDescendant(of: attachmentsView) { return false }
         // A touch that starts on a selection handle belongs to the handle alone.
@@ -1189,6 +1192,22 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         return CGPoint(x: x, y: y)
     }
 
+    /// The companion pad's dial (E20) zooms the page in the key window about its middle; the
+    /// notification's object is the factor.
+    static let padZoom = Notification.Name("grimoire.pad.zoom")
+    @objc private func padZoomed(_ note: Notification) {
+        guard window?.isKeyWindow == true, writingWindow == nil, let factor = note.object as? Double, factor > 0 else { return }
+        let centre = CGPoint(x: bounds.midX, y: bounds.midY)
+        let anchor = paper.convert(centre, from: self)
+        fittedLine = nil
+        hasCustomViewport = true
+        scale = max(0.08, min(8, scale * CGFloat(factor)))
+        apply()
+        let moved = paper.convert(anchor, to: self)
+        paper.center = CGPoint(x: paper.center.x + centre.x - moved.x, y: paper.center.y + centre.y - moved.y)
+        refreshPreviewResolution()
+    }
+
     @objc private func fingerPanned(_ g: UIPanGestureRecognizer) {
         let location = g.location(in: self)
         let translation = g.translation(in: self)
@@ -1198,7 +1217,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             let start = CGPoint(x: location.x - translation.x, y: location.y - translation.y)
             let onRibbon = (!ribbon.isHidden && ribbon.point(inside: ribbon.convert(start, from: self), with: nil))
                 || (!attachmentsView.isHidden && attachmentsView.contains(attachmentsView.convert(start, from: self)))
-            guard fingerMovesPage, !embedded, writingWindow == nil, previous == nil, curlLink == nil, curl == nil, !onRibbon,
+            guard fingerMovesPage || VectorInkView.pencilMovesPage, !embedded, writingWindow == nil, previous == nil, curlLink == nil, curl == nil, !onRibbon,
                   !moveGesture.isEnabled, !pickGesture.isEnabled, !lassoGesture.isEnabled else { return }
             if riffleStarts(at: start, moving: translation) {
                 fingerMode = .riffle

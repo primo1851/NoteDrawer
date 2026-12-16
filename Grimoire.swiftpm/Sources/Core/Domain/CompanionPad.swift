@@ -7,7 +7,8 @@ import Foundation
 /// While held, the Pencil does this instead; letting go puts it back.
 enum PadHold: String, Codable, CaseIterable, Identifiable {
     case erase = "Erase", lasso = "Lasso", eyedropper = "Pick a color", highlighter = "Highlight"
-    case secondInk = "Second ink"
+    case secondInk = "Second ink", straightLine = "Straight lines", movePage = "Move the page"
+    case thinner = "Thinner", thicker = "Thicker", newLayer = "On a new layer"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -16,17 +17,31 @@ enum PadHold: String, Codable, CaseIterable, Identifiable {
         case .eyedropper: return "eyedropper"
         case .highlighter: return "highlighter"
         case .secondInk: return "circle.lefthalf.filled"
+        case .straightLine: return "line.diagonal"
+        case .movePage: return "hand.draw"
+        case .thinner: return "minus.circle"
+        case .thicker: return "plus.circle"
+        case .newLayer: return "square.3.layers.3d.top.filled"
         }
     }
-    /// Lasso keeps its selection when let go, so it can be moved; the others go back.
-    var keepsAfterRelease: Bool { self == .lasso }
+    /// Lasso keeps its selection when let go, so it can be moved; a new layer keeps what was
+    /// written on it. The others go back.
+    var keepsAfterRelease: Bool { self == .lasso || self == .newLayer }
+    /// How much Thinner and Thicker change the nib while held.
+    var sizeFactor: Double {
+        switch self {
+        case .thinner: return 0.5
+        case .thicker: return 2
+        default: return 1
+        }
+    }
 }
 
 /// One tap, one action.
 enum PadTap: String, Codable, CaseIterable, Identifiable {
     case undo = "Undo", redo = "Redo", swapInks = "Swap inks", nextPage = "Next page"
     case previousPage = "Previous page", capture = "Capture", now = "Now", timer = "Focus timer"
-    case toggleIsland = "Show or hide tools"
+    case toggleIsland = "Show or hide tools", lastTool = "Last tool"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -39,6 +54,7 @@ enum PadTap: String, Codable, CaseIterable, Identifiable {
         case .now: return "checklist"
         case .timer: return "timer"
         case .toggleIsland: return "rectangle.on.rectangle"
+        case .lastTool: return "arrow.uturn.left.circle"
         }
     }
 }
@@ -46,7 +62,7 @@ enum PadTap: String, Codable, CaseIterable, Identifiable {
 /// What turning the dial steps.
 enum PadDial: String, Codable, CaseIterable, Identifiable {
     case size = "Size", opacity = "Opacity", undoHistory = "Undo history", pages = "Pages"
-    case parallelAngle = "Nib angle"
+    case parallelAngle = "Nib angle", zoom = "Zoom"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -55,6 +71,7 @@ enum PadDial: String, Codable, CaseIterable, Identifiable {
         case .undoHistory: return "clock.arrow.circlepath"
         case .pages: return "book.pages"
         case .parallelAngle: return "angle"
+        case .zoom: return "plus.magnifyingglass"
         }
     }
     /// Degrees of turn for one step, with a detent felt at each.

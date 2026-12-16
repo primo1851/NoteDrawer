@@ -86,6 +86,9 @@ enum PortableBackup {
                 for url in files(dir) where (name=="Brushsets" ? BrushArchiveStore.supported(url) : url.pathExtension=="grimoirebrush") {try fm.copyItem(at:url,to:destination.appendingPathComponent(name).appendingPathComponent(url.lastPathComponent))}
             }
             let library=AssetLibrary(file:notebooks.appendingPathComponent("assets/library.json"));let assets=try library.load();try JSONEncoder().encode(assets).write(to:destination.appendingPathComponent("Assets.json"),options:.atomic)
+            // Tasks' reminders, Later and steps, routines and stop notes (E19).
+            let organising=OrganisingStore(notebooks:notebooks)
+            if fm.fileExists(atPath:organising.url.path) {try fm.copyItem(at:organising.url,to:destination.appendingPathComponent("Organising.json"))}
             if let preferences {
                 let values=preferences.dictionaryRepresentation().filter{preferenceKey($0.key)}
                 let data=try PropertyListSerialization.data(fromPropertyList:values,format:.binary,options:0)
@@ -178,6 +181,16 @@ enum PortableBackup {
         }
         let assetFile=source.appendingPathComponent("Assets.json")
         if fm.fileExists(atPath:assetFile.path){do{let library=AssetLibrary(file:notebooks.appendingPathComponent("assets/library.json"));var current=try library.load();let incoming=try JSONDecoder().decode([ReusableAsset].self,from:Data(contentsOf:assetFile));var ids=Set(current.map(\.id));let additions=incoming.filter{ids.insert($0.id).inserted};current+=additions;try library.save(current);imported+=additions.count;skipped+=incoming.count-additions.count}catch{failed+=1}}
+        let organisingFile=source.appendingPathComponent("Organising.json")
+        if fm.fileExists(atPath:organisingFile.path) {
+            do {
+                let incoming=try JSONDecoder().decode(OrganisingState.self,from:Data(contentsOf:organisingFile))
+                let store=OrganisingStore(notebooks:notebooks)
+                var current=store.load()
+                imported+=current.merge(incoming)
+                try store.save(current)
+            }catch{failed+=1}
+        }
         if let preferences, fm.fileExists(atPath:source.appendingPathComponent("Preferences.plist").path) {
             do {
                 let data=try Data(contentsOf:source.appendingPathComponent("Preferences.plist"))

@@ -87,6 +87,10 @@ final class VectorInkView:UIView {
     private var restingAt:CGPoint?
     private var straightSource:[VectorInkSample]?
     static var holdToStraighten:Bool {UserDefaults.standard.object(forKey:"grimoire.ink.holdToStraighten") as? Bool ?? true}
+    /// Companion pad holds (E20): every stroke is a straight line from where the nib landed, or
+    /// the Pencil moves the page and leaves no ink, while a finger holds the button.
+    static var drawStraight=false
+    static var pencilMovesPage=false
     /// Samples per section before it is set aside as finished.
     private static let sectionLength=96
 
@@ -166,6 +170,7 @@ final class VectorInkView:UIView {
         guard s.valid else{return}
         if let last=active?.samples.last, hypot(s.x-last.x,s.y-last.y)<0.015 && abs(s.radius-last.radius)<0.01{return}
         guard (active?.samples.count ?? 0)<200000 else{return}
+        if Self.drawStraight, straightSource==nil, let landed=active?.samples, !landed.isEmpty {straightSource=landed}
         // A straightened line follows the nib to its new end.
         if let source=straightSource {
             active?.samples=InkStraightener.line(source,to:s)
@@ -229,7 +234,7 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
-        guard artworkValid,touch==nil,let t=touches.first(where:{$0.type == .pencil}) else{return}
+        guard artworkValid,touch==nil,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
         stabilizer=InkStabilizer();speeds=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
         holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil

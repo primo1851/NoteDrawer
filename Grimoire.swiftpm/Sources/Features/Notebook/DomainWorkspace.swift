@@ -31,6 +31,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.pad.read") var padSetRead = ""
     @State var editingPadContext: PadContext = .write
     @State var islandHidden = false
+    @State var padPreviousTool: String?
     @State var padDial = DialStepper()
     /// The notebook this window was opened for (Open in new window), if any.
     let requestedNotebook: UUID?

@@ -114,6 +114,23 @@ struct OrganisingState: Codable, Equatable {
         ticks = ticks.filter { $0.key >= cut }
     }
 
+    /// Adds what a backup holds without changing anything already here: tasks' details, routines,
+    /// ticks and stop notes this library lacks. The Inbox is kept unless there is none.
+    mutating func merge(_ incoming: OrganisingState) -> Int {
+        var added = 0
+        for (key, value) in incoming.details where details[key] == nil { details[key] = value; added += 1 }
+        let known = Set(routines.map(\.id))
+        for routine in incoming.routines where !known.contains(routine.id) { routines.append(routine); added += 1 }
+        for (day, list) in incoming.ticks {
+            let current = ticks[day] ?? []
+            let more = list.filter { !current.contains($0) }
+            if !more.isEmpty { ticks[day] = current + more }
+        }
+        for (key, value) in incoming.stopNotes where stopNotes[key] == nil { stopNotes[key] = value; added += 1 }
+        if inboxID == nil { inboxID = incoming.inboxID }
+        return added
+    }
+
     func detail(for item: ActionItem) -> TaskDetail? { details[item.id] }
 
     mutating func update(_ item: ActionItem, _ change: (inout TaskDetail) -> Void) {

@@ -307,11 +307,11 @@ Now ticks reaching the page, timer set by drag, Calm mode and the locked layout,
 #### As built (16 December 2026)
 
 What shipped differs from the design above in these ways:
-- Task details (reminder, Later, steps), routines and their ticks live in one library file, `Organising.json`, keyed by the task's id, not on `DomainPage`. Moved tasks are re-keyed by their text. The file is not yet in backups.
+- Task details (reminder, Later, steps), routines and their ticks live in one library file, `Organising.json`, keyed by the task's id, not on `DomainPage`. Moved tasks are re-keyed by their text. Portable backups carry the file and restore merges it without overwriting.
 - Capture opens a fresh page in the Inbox notebook with a "Done · back to …" pill, not an overlay card.
-- The stop note is shown as a toast when the notebook is opened again, not on the Continue card.
-- Calm mode hides tools, animations, sounds, the cover and tips; it does not soften colours.
-- No Capture or Now widgets yet, and no App Group.
+- The stop note is shown on the Continue card and as a toast when the notebook is opened again.
+- Calm mode hides tools, animations, sounds, the cover and tips, and halves the accent's saturation (resolved each draw from `grimoire.calm`).
+- A Capture and Now widget opens `grimoire://capture` and `grimoire://now`; with no App Group it does not list tasks.
 
 ### E20 design: the companion pad (16 December 2026)
 
@@ -401,9 +401,9 @@ while a finger holds a button, palm on the pad.
 #### E20 as built (16 December 2026)
 
 - The pad is a UIKit control stack, so finger presses on it and Pencil strokes on the page are independent.
-- Holds: Erase, Lasso, Pick a color, Highlight, Second ink. No holds yet for moving pages or straight lines.
-- Taps: Undo, Redo, Swap inks, Next and Previous page, Capture, Now, Focus timer, Show or hide tools.
-- Dial: size, opacity, undo history, pages, Parallel nib angle, 15° a step; tapping its centre changes what it turns.
+- Holds: Erase, Lasso, Pick a color, Highlight, Second ink, Straight lines (`VectorInkView.drawStraight`), Move the page (`VectorInkView.pencilMovesPage` lets the Pencil reach the page pan), Thinner and Thicker (half and double), On a new layer.
+- Taps: Undo, Redo, Swap inks, Last tool, Next and Previous page, Capture, Now, Focus timer, Show or hide tools.
+- Dial: size, opacity, zoom (a notification to the key window's surface, 10% a step), undo history, pages, Parallel nib angle, 15° a step; tapping its centre changes what it turns.
 - Sets are kept per context (write, draw, read) in AppStorage; Lock the layout also locks the pad.
 
 ### Technical notes for the open epics (16 December 2026)

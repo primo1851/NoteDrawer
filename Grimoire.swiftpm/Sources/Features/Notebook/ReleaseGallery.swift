@@ -3,6 +3,8 @@ import UIKit
 
 @MainActor struct ReleaseGallery:View {
     @ObservedObject var model:WorkspaceModel
+    /// Where you stopped in each notebook (E19), shown on its Continue card.
+    @ObservedObject var organiser = Organiser.shared
     let folders:[String:String]
     let onFolder:(UUID,String)->Void
     let onOpen:(UUID)->Void
@@ -644,6 +646,7 @@ import UIKit
                     HStack(spacing: 12) { ForEach(recent) { entry in continueCard(entry) } }
                         .padding(.vertical, 2)
                 }
+                .onAppear { organiser.attach(notebooks: model.root) }
                 sectionHeading("Notebooks").padding(.top, 10)
             }
         }
@@ -652,6 +655,11 @@ import UIKit
     private func sectionHeading(_ title: String) -> some View {
         Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
             .textCase(.uppercase).accessibilityAddTraits(.isHeader)
+    }
+
+    /// The line written on leaving the notebook (E19), if any.
+    private func stopNote(_ entry: GalleryEntry) -> String? {
+        organiser.state.stopNotes[entry.id.uuidString]?.text
     }
 
     private func continueCard(_ entry: GalleryEntry) -> some View {
@@ -673,6 +681,10 @@ import UIKit
                         Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
                             .font(.caption).foregroundStyle(.secondary)
                     }
+                    if let note = stopNote(entry) {
+                        Label(note, systemImage: "bookmark")
+                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
                 }
                 Spacer(minLength: 8)
             }
@@ -685,7 +697,8 @@ import UIKit
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel((space == .reading ? "Continue reading " : "Continue writing in ") + entry.title
-                            + (entry.progress.map { ", " + BookProgress.label($0) } ?? ""))
+                            + (entry.progress.map { ", " + BookProgress.label($0) } ?? "")
+                            + (stopNote(entry).map { ". Last time: " + $0 } ?? ""))
         .accessibilityAddTraits(.isButton)
     }
 

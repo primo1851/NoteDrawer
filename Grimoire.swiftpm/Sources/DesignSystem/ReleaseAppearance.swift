@@ -2,15 +2,17 @@ import SwiftUI
 import UIKit
 
 enum ReleaseAppearance {
-    static let accent = color(light: 0x6F478E, dark: 0xDCC0F1)
+    // The accent, its button fill and the selection soften in Calm mode (E19): the colour is
+    // worked out each time it is drawn, so turning Calm mode on or off changes it at once.
+    static let accent = color(light: 0x6F478E, dark: 0xDCC0F1, calm: true)
     /// Fill for primary buttons with white text; darker than `accent` in dark mode so the text stays legible.
-    static let primaryFill = color(light: 0x6F478E, dark: 0x7A559A)
+    static let primaryFill = color(light: 0x6F478E, dark: 0x7A559A, calm: true)
     static let chrome = color(light: 0xFBF6F2, dark: 0x2B2734)
     static let panel = color(light: 0xFFFAF7, dark: 0x302B38)
     static let shelf = color(light: 0xF3EAE4, dark: 0x26232E)
     static let tile = color(light: 0xF1E8E5, dark: 0x3A3243)
     static let border = color(light: 0xE3D5DA, dark: 0x574A60)
-    static let selection = color(light: 0xE9DCF0, dark: 0x594566)
+    static let selection = color(light: 0xE9DCF0, dark: 0x594566, calm: true)
     static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
     static let desk = UIColor { traits in
         rgb(traits.userInterfaceStyle == .dark ? 0x201D26 : 0xEDE4DE)
@@ -24,8 +26,21 @@ enum ReleaseAppearance {
         }
     }
 
-    private static func color(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: UIColor { traits in rgb(traits.userInterfaceStyle == .dark ? dark : light) })
+    static let calmKey = "grimoire.calm"
+
+    private static func color(light: UInt32, dark: UInt32, calm: Bool = false) -> Color {
+        Color(uiColor: UIColor { traits in
+            let base = rgb(traits.userInterfaceStyle == .dark ? dark : light)
+            guard calm, UserDefaults.standard.bool(forKey: calmKey) else { return base }
+            return muted(base)
+        })
+    }
+
+    /// Half the saturation, the same lightness: still recognisably the accent, but quieter.
+    static func muted(_ color: UIColor) -> UIColor {
+        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
+        guard color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else { return color }
+        return UIColor(hue: hue, saturation: saturation * 0.45, brightness: brightness, alpha: alpha)
     }
 
     private static func rgb(_ hex: UInt32) -> UIColor {
