@@ -2,6 +2,32 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 0.2.0 · E19 staying organised and E20 the companion pad
+
+**New in this build**
+- **Capture:** the tray on the tool island (also More › Work and a Pencil shortcut) opens a fresh page in an Inbox notebook. Write the thought and tap Done · back to … to return to your page.
+- **Now:** More › Work › Now lists today's routines, tasks due today, then Still open and Later. Tick with the Pencil; a task's menu sets a reminder (in an hour, this afternoon, this evening, tomorrow morning, pick a day), moves it to Later, breaks it into steps (only the next step shows) or opens its page.
+- **Reminders** arrive as notifications that open the task's page. Grimoire asks for permission the first time.
+- **Routines:** Settings › Organising and calm › Routines. Short lists for chosen weekdays and morning, afternoon or evening; ticks reset each day.
+- **Focus timer:** drag round the ring or tap 10, 25 or 45, then Start. A quiet notification when it ends.
+- **Where did you stop?** Leaving a notebook for the Library asks for one line; it is shown when you come back. Skip or Don't ask again.
+- **Calm mode** (Settings › Organising and calm): fewer tools on the island and in the bar, no animations, sounds, cover or tips.
+- **Lock the layout:** the tool island and the pad stay put; touch and hold a handle to lock or unlock.
+- **Companion pad:** six buttons and a dial for your other hand. Hold Erase, Lasso, Pick a color, Highlight or Second ink and the Pencil does that until you let go; tap buttons undo, redo, swap inks, turn pages, Capture, Now, the timer or hide the island. The dial changes size, opacity, undo history, pages or the Parallel nib's angle; tap its middle to change what it turns. Writing, drawing and reading keep their own buttons.
+- Settings › Help has Staying organised and Companion pad pages.
+
+**Known limits**
+- Task details (reminders, Later, steps) are kept in the library, not in the page, and are not yet in backups; neither are routines.
+- No Home Screen widgets for Capture or Now yet.
+- Calm mode does not soften colours.
+- The pad has no hold for moving pages or drawing straight lines.
+
+**Please check on iPad**
+- Capture from a notebook, write, tap Done · back to …: you should be on the same page.
+- Add "- [ ] something" on a page, open Now, set a reminder in an hour (or pick a time a few minutes away) and tap the notification.
+- Hold Erase on the pad and write: it erases; let go: it writes. Try the dial for size.
+- Lock the layout and try dragging the island and the pad.
+
 ## 0.2.0 · E16 the book (in progress)
 
 **New in this build**
