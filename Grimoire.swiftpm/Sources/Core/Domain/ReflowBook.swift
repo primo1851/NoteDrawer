@@ -17,10 +17,14 @@ struct BookRun: Codable, Equatable {
     var url: String? = nil
     /// A note reference: tapping it shows the note in place.
     var noteRef: Bool? = nil
+    /// A small picture set in the line, in the book's images folder: a symbol a PDF's font
+    /// cannot name, or a picture as small as the type. Its text is one U+FFFC (E16).
+    var image: String? = nil
 
-    /// Same styling and link, so two runs can join.
+    /// Same styling and link, so two runs can join. A picture stands alone.
     func joins(_ other: BookRun) -> Bool {
-        italic == other.italic && bold == other.bold && smallCaps == other.smallCaps && superscript == other.superscript
+        image == nil && other.image == nil
+            && italic == other.italic && bold == other.bold && smallCaps == other.smallCaps && superscript == other.superscript
             && target == other.target && url == other.url && noteRef == other.noteRef
     }
 }
@@ -808,15 +812,54 @@ struct PDFTextLine: Equatable {
     var page: Int
     var pageWidth: Double
     var pageHeight: Double
+    /// The pictures standing in for the line's U+FFFC characters, in order (E16).
+    var images: [String] = []
+}
+
+/// A picture on a PDF page, in points from the page's top-left, saved in the book's images
+/// folder under `name` (E16).
+struct PDFFigure: Equatable {
+    var name: String
+    var page: Int
+    var x: Double
+    var y: Double
+    var width: Double
+    var height: Double
+    var pageWidth: Double
+    var pageHeight: Double
 }
 
 /// Rebuilds paragraphs and headings from a PDF's lines, as Calibre does: running headers, footers
 /// and page numbers are dropped, lines are rejoined and words split at line ends are mended.
 enum PDFReflow {
-    static func chapters(from input: [PDFTextLine], title: String) -> [BookChapter] {
+    /// The character that stands for a picture in the text.
+    static let pictureMark: Character = "\u{FFFC}"
+
+    /// The pictures worth keeping: not a page-sized picture under the text (the paper, or the
+    /// scan under recognised text) and not a logo or border repeated at a page's edge (E16).
+    static func keptFigures(_ figures: [PDFFigure], lines: [PDFTextLine]) -> [PDFFigure] {
+        let pageCount = Set(lines.map(\.page)).count
+        var kept = figures.filter { $0.width >= 4 && $0.height >= 4 }
+        kept.removeAll { f in
+            guard f.width * f.height >= f.pageWidth * f.pageHeight * 0.4 else { return false }
+            return lines.filter { l in
+                l.page == f.page && l.y >= f.y && l.y <= f.y + f.height && l.x + l.width / 2 >= f.x && l.x + l.width / 2 <= f.x + f.width
+            }.count >= 3
+        }
+        func atEdge(_ f: PDFFigure) -> Bool { f.y + f.height < f.pageHeight * 0.12 || f.y > f.pageHeight * 0.88 }
+        func place(_ f: PDFFigure) -> String { "\(Int(f.x.rounded()))/\(Int(f.y.rounded()))/\(Int(f.width.rounded()))/\(Int(f.height.rounded()))" }
+        var seen: [String: Set<Int>] = [:]
+        for f in kept where atEdge(f) { seen[place(f), default: []].insert(f.page) }
+        let repeatAt = max(3, min(5, pageCount / 2))
+        kept.removeAll { atEdge($0) && (seen[place($0)]?.count ?? 0) >= repeatAt }
+        return kept
+    }
+
+    static func chapters(from input: [PDFTextLine], figures pictures: [PDFFigure] = [], title: String) -> [BookChapter] {
         var lines = input.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty && $0.size > 0 }
         guard !lines.isEmpty else { return [] }
         let pageCount = Set(lines.map(\.page)).count
+        var figures = keptFigures(pictures, lines: lines)
 
         // Running heads and feet: text near the top or bottom repeated on many pages, or a bare page number.
         func edge(_ l: PDFTextLine) -> Bool { l.y < l.pageHeight * 0.09 || l.y > l.pageHeight * 0.91 }
@@ -837,6 +880,22 @@ enum PDFReflow {
         var weight: [Double: Int] = [:]
         for l in lines { weight[(l.size * 2).rounded() / 2, default: 0] += l.text.count }
         let body = weight.max { $0.value < $1.value }?.key ?? 11
+
+        // A picture no taller than the type, level with a line, is set in that line (E16).
+        let linesOnPage = Dictionary(grouping: lines.indices, by: { lines[$0].page })
+        figures = figures.filter { f in
+            guard f.height <= body * 2.2, f.width <= max(body * 6, f.pageWidth * 0.2) else { return true }
+            let middle = f.y + f.height / 2
+            let candidates = (linesOnPage[f.page] ?? []).filter { i in
+                let l = lines[i]
+                return l.page == f.page && middle >= l.y - l.size * 0.3 && middle <= l.y + l.size * 1.4
+                    && f.x + f.width >= l.x - body * 4 && f.x <= l.x + l.width + body * 4
+            }
+            guard let i = candidates.min(by: { abs(lines[$0].y + lines[$0].size * 0.55 - middle) < abs(lines[$1].y + lines[$1].size * 0.55 - middle) }) else { return true }
+            insertPicture(f, into: &lines[i])
+            return false
+        }
+        figures.sort { ($0.page, $0.y, $0.x) < ($1.page, $1.y, $1.x) }
 
         // A decorated first letter set large on its own line belongs to the paragraph after it.
         var mended: [PDFTextLine] = []
@@ -915,7 +974,29 @@ enum PDFReflow {
         var current: BookBlock?
         var previous: PDFTextLine?
         func close() { if let c = current, !c.text.trimmingCharacters(in: .whitespaces).isEmpty { blocks.append(c) }; current = nil }
+        // A picture is set where it stands on the page; one that interrupts a sentence waits
+        // for the paragraph to end (E16).
+        var pendingFigures = figures[...]
+        var waiting: [PDFFigure] = []
+        func picture(_ f: PDFFigure) {
+            var block = BookBlock(kind: .image)
+            block.image = f.name
+            block.sourcePage = f.page + 1
+            blocks.append(block)
+        }
+        func setWaiting() { waiting.forEach(picture); waiting = [] }
         for line in lines {
+            while let f = pendingFigures.first, (f.page, f.y) < (line.page, line.y) {
+                pendingFigures.removeFirst()
+                if let c = current, c.kind == .paragraph, let p = previous, !endsSentence(p.text) {
+                    waiting.append(f)
+                } else {
+                    close()
+                    setWaiting()
+                    picture(f)
+                    previous = nil
+                }
+            }
             let text = line.text.trimmingCharacters(in: .whitespaces)
             let heading = isHeading(line, body: body)
             var startsNew = current == nil
@@ -935,6 +1016,7 @@ enum PDFReflow {
             }
             if startsNew {
                 close()
+                setWaiting()
                 var block = BookBlock(kind: heading ? .heading : .paragraph)
                 block.level = heading ? level(line) : nil
                 block.sourcePage = line.page + 1
@@ -944,6 +1026,8 @@ enum PDFReflow {
             previous = line
         }
         close()
+        setWaiting()
+        pendingFigures.forEach(picture)
 
         // Each page's footnotes follow the paragraph that was running on that page.
         if !footnotes.isEmpty {
@@ -987,7 +1071,8 @@ enum PDFReflow {
             if tops[0] > 0 { chapters.append(BookChapter(title: title, blocks: Array(blocks[..<tops[0]]))) }
             for (i, start) in tops.enumerated() {
                 let end = i + 1 < tops.count ? tops[i + 1] : blocks.count
-                chapters.append(BookChapter(title: String(blocks[start].text.prefix(200)), blocks: Array(blocks[start..<end])))
+                let heading = blocks[start].text.filter { $0 != pictureMark }.trimmingCharacters(in: .whitespaces)
+                chapters.append(BookChapter(title: String((heading.isEmpty ? title : heading).prefix(200)), blocks: Array(blocks[start..<end])))
             }
         } else {
             var chunk: [BookBlock] = []
@@ -1059,13 +1144,50 @@ enum PDFReflow {
                 addition = " " + addition
             }
         }
-        let run = BookRun(text: addition, italic: style.italic ? true : nil, bold: style.bold && block.kind != .heading ? true : nil)
-        if var last = block.runs.last, last.italic == run.italic, last.bold == run.bold {
-            last.text += run.text
-            block.runs[block.runs.count - 1] = last
-        } else {
-            block.runs.append(run)
+        let italic: Bool? = style.italic ? true : nil
+        let bold: Bool? = style.bold && block.kind != .heading ? true : nil
+        // The line's pictures stand in its U+FFFC characters, one run each.
+        var pieces: [BookRun] = []
+        var names = style.images[...]
+        var buffer = ""
+        for character in addition {
+            guard character == pictureMark else { buffer.append(character); continue }
+            guard let name = names.popFirst() else { continue }
+            if !buffer.isEmpty { pieces.append(BookRun(text: buffer, italic: italic, bold: bold)); buffer = "" }
+            pieces.append(BookRun(text: String(pictureMark), image: name))
         }
+        if !buffer.isEmpty { pieces.append(BookRun(text: buffer, italic: italic, bold: bold)) }
+        for run in pieces {
+            if var last = block.runs.last, last.joins(run) {
+                last.text += run.text
+                block.runs[block.runs.count - 1] = last
+            } else {
+                block.runs.append(run)
+            }
+        }
+    }
+
+    /// Sets a small picture into a line, between the words nearest where it stands.
+    static func insertPicture(_ f: PDFFigure, into line: inout PDFTextLine) {
+        var characters = Array(line.text)
+        let middle = f.x + f.width / 2
+        var at: Int
+        if middle <= line.x { at = 0 } else if middle >= line.x + line.width { at = characters.count } else {
+            at = Int((Double(characters.count) * (middle - line.x) / max(1, line.width)).rounded())
+            at = min(characters.count, max(0, at))
+            // The nearest gap between words, if one is close.
+            let gaps = (0...characters.count).filter { i in
+                (i > 0 && characters[i - 1] == " ") || (i < characters.count && characters[i] == " ") || i == 0 || i == characters.count
+            }
+            if let gap = gaps.min(by: { abs($0 - at) < abs($1 - at) }), abs(gap - at) <= 6 { at = gap }
+        }
+        let before = characters[..<at].filter { $0 == pictureMark }.count
+        var mark = [pictureMark]
+        if at > 0, characters[at - 1] != " " { mark.insert(" ", at: 0) }
+        if at < characters.count, characters[at] != " " { mark.append(" ") }
+        characters.insert(contentsOf: mark, at: at)
+        line.text = String(characters)
+        line.images.insert(f.name, at: min(before, line.images.count))
     }
 
     private static func removeLastCharacter(_ block: inout BookBlock) {

@@ -96,17 +96,26 @@ extension DomainDocument {
     /// Bytes of artwork and attachments, to bound what is kept in memory.
     var approximateBytes: Int {
         func layerBytes(_ layers: [DomainLayer]) -> Int {
-            layers.reduce(0) { total, layer in
-                total + (layer.payload?.count ?? 0) + (layer.maskPNG?.count ?? 0) + (layer.brushDefinition?.count ?? 0) + layerBytes(layer.children)
+            var total = 0
+            for layer in layers {
+                total += layer.payload?.count ?? 0
+                total += layer.maskPNG?.count ?? 0
+                total += layer.brushDefinition?.count ?? 0
+                total += layerBytes(layer.children)
             }
+            return total
         }
         // Pages of one notebook share a single paper image; count it once.
         var papers = Set<Data>()
         for page in pages { if let paper = page.paperBackground { papers.insert(paper) } }
-        let paperBytes = papers.reduce(0) { $0 + $1.count }
-        return pages.reduce((coverImage?.count ?? 0) + paperBytes) { total, page in
-            total + layerBytes(page.layers) + (page.pdfBackground?.count ?? 0) + (page.referenceImage?.count ?? 0)
-                + (page.attachments ?? []).reduce(0) { $0 + ($1.image?.count ?? 0) }
+        var total = coverImage?.count ?? 0
+        for paper in papers { total += paper.count }
+        for page in pages {
+            total += layerBytes(page.layers)
+            total += page.pdfBackground?.count ?? 0
+            total += page.referenceImage?.count ?? 0
+            for attachment in page.attachments ?? [] { total += attachment.image?.count ?? 0 }
         }
+        return total
     }
 }

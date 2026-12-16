@@ -33,33 +33,52 @@ enum BookImport {
         return try EPUBImport.book(title: fallback) { path in try zip.read(path) }
     }
 
-    /// Reads every line of the PDF with its font, then rebuilds paragraphs and headings.
-    static func pdf(_ data: Data, title fallback: String) throws -> ReflowBook {
+    /// Reads every line of the PDF with its font, and its pictures, then rebuilds paragraphs
+    /// and headings. Symbols no font can show are drawn from the page (E16).
+    static func pdf(_ data: Data, title fallback: String) throws -> (book: ReflowBook, images: [String: Data]) {
         guard data.count <= 300_000_000 else { throw Failure.tooLarge }
         guard let pdf = PDFDocument(data: data) else { throw Failure.invalid }
         guard !pdf.isLocked else { throw Failure.locked }
         guard pdf.pageCount > 0 else { throw Failure.invalid }
         guard pdf.pageCount <= 3000 else { throw Failure.tooLarge }
         var lines: [PDFTextLine] = []
+        var figures: [PDFFigure] = []
+        var pictures: [String: Data] = [:]
+        var drawn: [Data: String] = [:]
+        var bytes = 0
+        let coverage = PDFPictures.Coverage()
         for index in 0..<pdf.pageCount {
             guard let page = pdf.page(at: index) else { continue }
             let box = page.bounds(for: .cropBox)
-            guard let selection = page.selection(for: box) else { continue }
-            for line in selection.selectionsByLine() {
-                guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { continue }
-                let rect = line.bounds(for: page)
-                var size = Double(rect.height) * 0.8
-                var bold = false, italic = false
-                if let attributed = line.attributedString, attributed.length > 0,
-                   let font = attributed.attribute(.font, at: 0, effectiveRange: nil) as? UIFont {
-                    size = Double(font.pointSize)
-                    let traits = font.fontDescriptor.symbolicTraits
-                    bold = traits.contains(.traitBold) || font.fontName.localizedCaseInsensitiveContains("bold")
-                    italic = traits.contains(.traitItalic) || font.fontName.localizedCaseInsensitiveContains("italic")
+            var pageLines: [PDFTextLine] = []
+            if let selection = page.selection(for: box) {
+                let pageText = page.string as NSString?
+                for line in selection.selectionsByLine() {
+                    guard let raw = line.string, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                    let shown = PDFPictures.symbols(in: line, text: raw, page: page, pageText: pageText, coverage: coverage,
+                                                    pictures: &pictures, drawn: &drawn, bytes: &bytes)
+                    let text = shown.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !text.isEmpty else { continue }
+                    let rect = line.bounds(for: page)
+                    var size = Double(rect.height) * 0.8
+                    var bold = false, italic = false
+                    if let attributed = line.attributedString, attributed.length > 0,
+                       let font = attributed.attribute(.font, at: 0, effectiveRange: nil) as? UIFont {
+                        size = Double(font.pointSize)
+                        let traits = font.fontDescriptor.symbolicTraits
+                        bold = traits.contains(.traitBold) || font.fontName.localizedCaseInsensitiveContains("bold")
+                        italic = traits.contains(.traitItalic) || font.fontName.localizedCaseInsensitiveContains("italic")
+                    }
+                    var made = PDFTextLine(text: text, size: size, bold: bold, italic: italic,
+                                           x: Double(rect.minX - box.minX), y: Double(box.maxY - rect.maxY), width: Double(rect.width),
+                                           page: index, pageWidth: Double(box.width), pageHeight: Double(box.height))
+                    made.images = shown.images
+                    pageLines.append(made)
                 }
-                lines.append(PDFTextLine(text: text, size: size, bold: bold, italic: italic,
-                                         x: Double(rect.minX - box.minX), y: Double(box.maxY - rect.maxY), width: Double(rect.width),
-                                         page: index, pageWidth: Double(box.width), pageHeight: Double(box.height)))
+            }
+            lines += pageLines
+            figures += PDFPictures.figures(on: page, index: index, box: box, pictures: &pictures, bytes: &bytes) {
+                PDFReflow.keptFigures($0, lines: pageLines)
             }
         }
         guard lines.reduce(0, { $0 + $1.text.count }) >= 200 else { throw Failure.noText }
@@ -68,9 +87,17 @@ enum BookImport {
         let title = (named?.isEmpty == false ? named! : fallback)
         let author = (attributes[PDFDocumentAttribute.authorAttribute] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
         let book = ReflowBook(title: String(title.prefix(300)), author: author?.isEmpty == false ? String(author!.prefix(200)) : nil,
-                              source: .pdf, chapters: PDFReflow.chapters(from: lines, title: title))
+                              source: .pdf, chapters: PDFReflow.chapters(from: lines, figures: figures, title: title))
         guard book.valid else { throw Failure.noText }
-        return book
+        // Only the pictures the book still shows: logos and page backgrounds were left out.
+        var used = Set<String>()
+        for chapter in book.chapters {
+            for block in chapter.blocks {
+                if let name = block.image { used.insert(name) }
+                for run in block.runs { if let name = run.image { used.insert(name) } }
+            }
+        }
+        return (book, pictures.filter { used.contains($0.key) })
     }
 }
 

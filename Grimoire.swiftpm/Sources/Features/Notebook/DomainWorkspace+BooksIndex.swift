@@ -48,7 +48,7 @@ extension DomainWorkspace {
         Task {
             do {
                 let converted: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
-                    if isPDF { return (try BookImport.pdf(data, title: name), [:]) }
+                    if isPDF { return try BookImport.pdf(data, title: name) }
                     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("epub")
                     try data.write(to: temporary)
                     defer { try? FileManager.default.removeItem(at: temporary) }
@@ -79,16 +79,17 @@ extension DomainWorkspace {
         let notebookID = model.document.id
         Task {
             do {
-                let made: (book: ReflowBook, original: Data) = try await Task.detached(priority: .userInitiated) {
+                let made: (book: ReflowBook, images: [String: Data], original: Data) = try await Task.detached(priority: .userInitiated) {
                     let merged = PDFDocument()
                     for data in sources {
                         guard let one = PDFDocument(data: data) else { continue }
                         for index in 0..<one.pageCount { if let page = one.page(at: index) { merged.insert(page, at: merged.pageCount) } }
                     }
                     guard merged.pageCount > 0, let bytes = merged.dataRepresentation() else { throw BookImport.Failure.invalid }
-                    return (try BookImport.pdf(bytes, title: title), bytes)
+                    let converted = try BookImport.pdf(bytes, title: title)
+                    return (converted.book, converted.images, bytes)
                 }.value
-                try books.save(made.book, images: [:], original: made.original)
+                try books.save(made.book, images: made.images, original: made.original)
                 guard model.document.id == notebookID else { return }
                 model.execute([.setBook(made.book.id)])
                 readingBookID = made.book.id

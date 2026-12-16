@@ -4710,6 +4710,65 @@ func oldBookTest() throws {
 }
 try oldBookTest()
 
+func pdfPicturesTest() {
+    // PDF pictures and symbols (E16): pictures set where they stand, one interrupting a
+    // sentence waits for the paragraph to end, a small picture level with a line is set in
+    // it, a symbol drawn as a picture keeps its place, and logos and page backgrounds go.
+    func line(_ text: String, _ page: Int, _ y: Double, size: Double = 11, width: Double = 450, images: [String] = []) -> PDFTextLine {
+        var l = PDFTextLine(text: text, size: size, x: 72, y: y, width: width, page: page, pageWidth: 612, pageHeight: 792)
+        l.images = images
+        return l
+    }
+    func figure(_ name: String, _ page: Int, x: Double = 150, _ y: Double, _ width: Double, _ height: Double) -> PDFFigure {
+        PDFFigure(name: name, page: page, x: x, y: y, width: width, height: height, pageWidth: 612, pageHeight: 792)
+    }
+    let lines = [
+        line("The Book of Signs", 0, 100, size: 18, width: 220),
+        line("First paragraph opens here and runs on", 0, 140),
+        line("to its end.", 0, 154, width: 80),
+        line("Second paragraph begins and its sentence runs on", 0, 400),
+        line("toward the foot of the page and", 0, 414),
+        line("carries over onto the next page.", 1, 100, width: 200),
+        line("Third paragraph with the sign", 1, 130, width: 200),
+        line("of the sun.", 1, 144, width: 80),
+        line("and the moon \u{FFFC} too.", 1, 172, width: 150, images: ["glyph-1.png"]),
+        line("Last page words one.", 2, 100, width: 120),
+        line("Last page words two.", 2, 114, width: 120),
+        line("Last page words three.", 2, 128, width: 130),
+    ]
+    var figures = [
+        figure("fig-a.png", 0, 180, 300, 200),
+        figure("fig-b.png", 1, 60, 200, 30),
+        figure("fig-c.png", 1, x: 280, 131, 10, 10),
+        figure("bg.jpg", 2, x: 0, 0, 612, 792),
+    ]
+    for page in 0...2 { figures.append(figure("logo-\(page).png", page, x: 20, 10, 40, 20)) }
+    let kept = PDFReflow.keptFigures(figures, lines: lines).map(\.name)
+    precondition(kept == ["fig-a.png", "fig-b.png", "fig-c.png"], "\(kept)")
+    let chapters = PDFReflow.chapters(from: lines, figures: figures, title: "Signs")
+    let blocks = chapters.flatMap(\.blocks)
+    precondition(blocks.map(\.kind) == [.heading, .paragraph, .image, .paragraph, .image, .paragraph, .paragraph, .paragraph],
+                 "\(blocks.map { "\($0.kind):\($0.text)" })")
+    precondition(blocks[2].image == "fig-a.png" && blocks[2].sourcePage == 1)
+    precondition(blocks[3].text == "Second paragraph begins and its sentence runs on toward the foot of the page and carries over onto the next page.")
+    precondition(blocks[4].image == "fig-b.png" && blocks[4].sourcePage == 2)
+    let sign = blocks[5]
+    precondition(sign.text == "Third paragraph with the sign \u{FFFC} of the sun.", sign.text)
+    precondition(sign.runs.count == 3 && sign.runs[1].image == "fig-c.png" && sign.runs[1].text == "\u{FFFC}" && sign.runs[0].image == nil)
+    let moon = blocks[6]
+    precondition(moon.text == "and the moon \u{FFFC} too." && moon.runs.map(\.image) == [nil, "glyph-1.png", nil], "\(moon.runs)")
+    precondition(!blocks.contains { $0.image == "bg.jpg" || ($0.image ?? "").hasPrefix("logo") })
+    // A picture run never joins the text around it, and survives saving.
+    precondition(!BookRun(text: "a").joins(BookRun(text: "\u{FFFC}", image: "x.png")))
+    let data = try! JSONEncoder().encode(moon)
+    precondition(try! JSONDecoder().decode(BookBlock.self, from: data) == moon)
+    // Inserting into the middle of a line lands between words.
+    var middle = line("one two three four five six", 0, 300, width: 270)
+    PDFReflow.insertPicture(figure("m.png", 0, x: 200, 302, 8, 8), into: &middle)
+    precondition(middle.text.contains(" \u{FFFC} ") && middle.images == ["m.png"] && !middle.text.contains("  "), middle.text)
+    print("PDF pictures and symbols: OK")
+}
+
 func pdfReflowCleanupTest() {
     // Cleaner PDF reflow (E16): a chapter's own running head, footnotes set after their
     // paragraph, a decorated first letter, chapters one level below the book's title, and
@@ -4772,3 +4831,4 @@ func pdfReflowCleanupTest() {
     print("PASS: cleaner PDF reflow: running heads, footnotes, first letters, chapters and hyphens")
 }
 pdfReflowCleanupTest()
+pdfPicturesTest()

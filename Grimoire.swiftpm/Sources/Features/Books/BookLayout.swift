@@ -268,6 +268,35 @@ struct BookTextLayout {
         return url
     }
 
+    /// A picture set in a line (E16): as tall as the type, a symbol drawn from a PDF page
+    /// in the text's colour, and a see-through picture on white on a dark page.
+    @MainActor static func inlinePicture(_ name: String, image: UIImage?, size: CGFloat, color: UIColor, style: NSParagraphStyle,
+                                         family: String, dark: Bool?, width: CGFloat) -> NSAttributedString {
+        let font = BookFonts.font(family, size: size)
+        let attachment = BookPictureAttachment()
+        if let picture = image, picture.size.width > 0, picture.size.height > 0 {
+            var shown = picture
+            let onDark = dark ?? (UITraitCollection.current.userInterfaceStyle == .dark)
+            if name.hasPrefix("glyph") {
+                shown = picture.withTintColor(color.resolvedColor(with: UITraitCollection.current), renderingMode: .alwaysOriginal)
+            } else if onDark && name.hasSuffix(".png") {
+                shown = UIGraphicsImageRenderer(size: picture.size, format: picture.imageRendererFormat).image { _ in
+                    UIColor.white.setFill()
+                    UIRectFill(CGRect(origin: .zero, size: picture.size))
+                    picture.draw(at: .zero)
+                }
+            }
+            attachment.image = shown
+            var height = font.ascender - font.descender
+            var across = picture.size.width * height / picture.size.height
+            if across > width { height *= width / across; across = width }
+            attachment.bounds = CGRect(x: 0, y: font.descender, width: across, height: height)
+        }
+        let piece = NSMutableAttributedString(attachment: attachment)
+        piece.addAttributes([.paragraphStyle: style, .font: font, .foregroundColor: color], range: NSRange(location: 0, length: piece.length))
+        return piece
+    }
+
     @MainActor static func make(book: ReflowBook, chapters window: ClosedRange<Int>, center: Int, typography t: BookTypography,
                                 annotations: [BookAnnotation], image: (String) -> UIImage?, width: CGFloat) -> BookTextLayout {
         let colors = BookTheme.colors(t.theme)
@@ -382,6 +411,14 @@ struct BookTextLayout {
                     let attachment = BookPictureAttachment()
                     if let name = block.image, let picture = image(name) {
                         attachment.image = picture
+                        // A see-through picture from a PDF is line art for a white page.
+                        if name.hasPrefix("pdf-"), name.hasSuffix(".png"), t.dark ?? (UITraitCollection.current.userInterfaceStyle == .dark) {
+                            attachment.image = UIGraphicsImageRenderer(size: picture.size, format: picture.imageRendererFormat).image { _ in
+                                UIColor.white.setFill()
+                                UIRectFill(CGRect(origin: .zero, size: picture.size))
+                                picture.draw(at: .zero)
+                            }
+                        }
                         attachment.name = name
                         let scale = min(1, max(40, width) / max(1, picture.size.width), (size * 28) / max(1, picture.size.height))
                         attachment.bounds = CGRect(x: 0, y: 0, width: picture.size.width * scale, height: picture.size.height * scale)
@@ -402,6 +439,11 @@ struct BookTextLayout {
                     let blockStart = out.length
                     var previous: Character?
                     for run in block.runs {
+                        if let name = run.image {
+                            out.append(inlinePicture(name, image: image(name), size: fontSize, color: color, style: style,
+                                                     family: t.family, dark: t.dark, width: width))
+                            continue
+                        }
                         var piece = run.text
                         // Curly quotes change one character for one, so places in the text hold.
                         if curly && block.kind != .tableRow { piece = BookTypesetting.curled(piece, after: previous) }
