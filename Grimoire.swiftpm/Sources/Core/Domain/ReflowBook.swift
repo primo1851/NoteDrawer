@@ -840,13 +840,23 @@ enum PDFReflow {
     static func keptFigures(_ figures: [PDFFigure], lines: [PDFTextLine]) -> [PDFFigure] {
         let pageCount = Set(lines.map(\.page)).count
         var kept = figures.filter { $0.width >= 4 && $0.height >= 4 }
-        kept.removeAll { f in
-            guard f.width * f.height >= f.pageWidth * f.pageHeight * 0.4 else { return false }
-            return lines.filter { l in
-                l.page == f.page && l.y >= f.y && l.y <= f.y + f.height && l.x + l.width / 2 >= f.x && l.x + l.width / 2 <= f.x + f.width
-            }.count >= 3
+        func underText(_ f: PDFFigure) -> Bool {
+            let area: Double = f.width * f.height
+            guard area >= f.pageWidth * f.pageHeight * 0.4 else { return false }
+            var inside = 0
+            for l in lines where l.page == f.page {
+                let centre: Double = l.x + l.width / 2
+                let across = centre >= f.x && centre <= f.x + f.width
+                let down = l.y >= f.y && l.y <= f.y + f.height
+                if across && down { inside += 1 }
+            }
+            return inside >= 3
         }
-        func atEdge(_ f: PDFFigure) -> Bool { f.y + f.height < f.pageHeight * 0.12 || f.y > f.pageHeight * 0.88 }
+        kept.removeAll(where: underText)
+        func atEdge(_ f: PDFFigure) -> Bool {
+            let bottom: Double = f.y + f.height
+            return bottom < f.pageHeight * 0.12 || f.y > f.pageHeight * 0.88
+        }
         func place(_ f: PDFFigure) -> String { "\(Int(f.x.rounded()))/\(Int(f.y.rounded()))/\(Int(f.width.rounded()))/\(Int(f.height.rounded()))" }
         var seen: [String: Set<Int>] = [:]
         for f in kept where atEdge(f) { seen[place(f), default: []].insert(f.page) }
@@ -886,12 +896,19 @@ enum PDFReflow {
         figures = figures.filter { f in
             guard f.height <= body * 2.2, f.width <= max(body * 6, f.pageWidth * 0.2) else { return true }
             let middle = f.y + f.height / 2
-            let candidates = (linesOnPage[f.page] ?? []).filter { i in
+            var nearest: (index: Int, distance: Double)?
+            for i in linesOnPage[f.page] ?? [] {
                 let l = lines[i]
-                return l.page == f.page && middle >= l.y - l.size * 0.3 && middle <= l.y + l.size * 1.4
-                    && f.x + f.width >= l.x - body * 4 && f.x <= l.x + l.width + body * 4
+                let top: Double = l.y - l.size * 0.3
+                let bottom: Double = l.y + l.size * 1.4
+                guard middle >= top, middle <= bottom else { continue }
+                let start: Double = l.x - body * 4
+                let end: Double = l.x + l.width + body * 4
+                guard f.x + f.width >= start, f.x <= end else { continue }
+                let distance: Double = abs(l.y + l.size * 0.55 - middle)
+                if nearest.map({ distance < $0.distance }) ?? true { nearest = (i, distance) }
             }
-            guard let i = candidates.min(by: { abs(lines[$0].y + lines[$0].size * 0.55 - middle) < abs(lines[$1].y + lines[$1].size * 0.55 - middle) }) else { return true }
+            guard let i = nearest?.index else { return true }
             insertPicture(f, into: &lines[i])
             return false
         }
@@ -1176,10 +1193,16 @@ enum PDFReflow {
             at = Int((Double(characters.count) * (middle - line.x) / max(1, line.width)).rounded())
             at = min(characters.count, max(0, at))
             // The nearest gap between words, if one is close.
-            let gaps = (0...characters.count).filter { i in
-                (i > 0 && characters[i - 1] == " ") || (i < characters.count && characters[i] == " ") || i == 0 || i == characters.count
+            var best: Int?
+            for i in 0...characters.count {
+                var gap = i == 0 || i == characters.count
+                if !gap && characters[i - 1] == " " { gap = true }
+                if !gap && characters[i] == " " { gap = true }
+                guard gap else { continue }
+                let distance: Int = abs(i - at)
+                if distance <= 6, best.map({ distance < abs($0 - at) }) ?? true { best = i }
             }
-            if let gap = gaps.min(by: { abs($0 - at) < abs($1 - at) }), abs(gap - at) <= 6 { at = gap }
+            if let best { at = best }
         }
         let before = characters[..<at].filter { $0 == pictureMark }.count
         var mark = [pictureMark]
