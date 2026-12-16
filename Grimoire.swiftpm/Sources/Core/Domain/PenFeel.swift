@@ -234,6 +234,27 @@ enum PenFeel {
     }
 }
 
+/// How far the Pencil's barrel has been turned, for a nib that turns with it. The turn is
+/// measured from how the Pencil was held when the pen was chosen (or the setting turned on),
+/// so the nib starts at its chosen angle and twisting the barrel turns it, between strokes too.
+enum NibRoll {
+    /// The barrel's roll, in radians, that leaves the nib at its chosen angle.
+    static var zero: Double?
+
+    /// The nib's turn for a roll reading, in radians between -π and π. The first reading after
+    /// a reset becomes the zero.
+    static func turn(_ roll: Double) -> Double {
+        guard roll.isFinite else { return 0 }
+        let start = zero ?? roll
+        zero = start
+        let d = roll - start
+        return atan2(sin(d), cos(d))
+    }
+
+    /// The next reading becomes the zero: the way the Pencil is held then is the chosen angle.
+    static func reset() { zero = nil }
+}
+
 /// Smooths the Pencil's position as it arrives: steady when slow, so lines do not wobble,
 /// and quick to follow when fast, so ink does not trail the nib (a "one euro" filter). The
 /// same filter runs while writing and for the stored stroke, so nothing moves on lift.

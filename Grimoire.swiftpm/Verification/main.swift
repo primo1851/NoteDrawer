@@ -5063,6 +5063,21 @@ func penFeelTest() {
     PenFeel.profile(.parallel, width: 10).nib!.polygons(nibStroke) { _ in solidParts += 1 }
     streaky.polygons(nibStroke) { _ in streakyParts += 1 }
     precondition(solidParts == 3 && streakyParts == 15, "nib parts \(solidParts) and \(streakyParts)")
+    // The nib turns from how the Pencil was held when the pen was chosen, between strokes too.
+    NibRoll.reset()
+    precondition(NibRoll.turn(1.0) == 0, "the first reading is the chosen angle")
+    precondition(abs(NibRoll.turn(1.5) - 0.5) < 1e-9)
+    precondition(abs(NibRoll.turn(1.0 + 2 * .pi - 0.1) + 0.1) < 1e-9, "turns wrap round, not jump")
+    NibRoll.reset()
+    precondition(NibRoll.turn(-2) == 0)
+    // The guides follow the Parallel pen's width unless told not to.
+    let guides = CalligraphyRuling(nibWidth: 4)
+    let followed = guides.matching(penWidth: 3.8 * PenFeel.pointsPerMillimetre)!
+    precondition(abs(followed.nibWidth - 10.77) < 0.01 && followed.valid)
+    precondition(followed.matching(penWidth: 3.8 * PenFeel.pointsPerMillimetre) == nil, "already the pen's size")
+    var fixedGuides = guides; fixedGuides.followsPen = false
+    precondition(fixedGuides.matching(penWidth: 10) == nil)
+    precondition(guides.matching(penWidth: 6.0 * PenFeel.pointsPerMillimetre)!.nibWidth == 17.01)
     print("PASS: steady pressure, smooth width, curved strokes and the new pens")
     // Manuscript inks: distinct, valid colours.
     precondition(Set(ManuscriptInk.allCases.map(\.hex)).count == ManuscriptInk.allCases.count)

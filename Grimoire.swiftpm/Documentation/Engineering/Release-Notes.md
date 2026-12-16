@@ -25,6 +25,10 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The widget cannot list today's tasks (it cannot see the notebooks); Now opens the list in the app.
 - Move the page pans and flicks pages; pinching still needs two fingers.
 
+**Parallel pen and guides**
+- Turn the nib with the barrel now works between strokes and in the hover preview: the nib starts at its chosen angle as you hold the Pencil when you pick the pen, and turns as you twist. Before, only a twist during a stroke counted, and the hover never turned.
+- The calligraphy guides follow the Parallel pen: picking another size resizes them in nib widths. Guides › Follow the Parallel pen turns this off.
+
 **Writing feel**
 - Strokes are kept as smooth curves through the Pencil's samples instead of straight segments between them, so loops and turns stay round at any zoom.
 - Pressure settles over about 25 ms and the width can change only as fast as a nib's could, so edges no longer ripple with the Pencil's force jitter.

@@ -318,10 +318,19 @@ extension DomainWorkspace {
         showPenPresets = false
         activeWritingPresetID = nil
         closePanels()
+        NibRoll.reset()
         useVectorProfile(PenFeel.profile(kind, width: width, opacity: 1, angle: parallelAngle,
                                          followsRoll: parallelFollowsRoll,
                                          streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")))
         Haptics.selection()
+        if kind == .parallel { matchGuidesToPen() }
+    }
+
+    /// Guides on this page that follow the pen take the Parallel pen's width, so letters sized
+    /// in nib widths stay right when the pen changes.
+    func matchGuidesToPen() {
+        guard let width = parallelNibWidth, let ruling = page.ruling, let next = ruling.matching(penWidth: width) else { return }
+        edit { $0.ruling = next }
     }
 
     /// The Parallel pen's width in points, when it is the pen in use.
@@ -333,6 +342,7 @@ extension DomainWorkspace {
     /// A new nib angle, or barrel turning, applies to the parallel pen in use at once.
     func refreshParallelNib() {
         guard let id = selected, let profile = currentLayer?.vectorBrushProfile, profile.pen == .parallel else { return }
+        NibRoll.reset()
         let next = PenFeel.profile(.parallel, width: profile.size, opacity: profile.opacity, angle: parallelAngle,
                                    followsRoll: parallelFollowsRoll,
                                    streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"))

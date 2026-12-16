@@ -12,6 +12,19 @@ struct CalligraphyRuling: Codable, Equatable {
     var opacity = 0.35
     /// A ladder of nib widths at the start of each line, as scribes mark it.
     var ladder: Bool? = nil
+    /// Whether the guides resize to the Parallel pen in use. Nil follows, as false does not.
+    var followsPen: Bool? = nil
+
+    /// The guides sized in widths of a flat nib `penWidth` points wide, when they follow the
+    /// pen and are not that size already; nil when nothing should change.
+    func matching(penWidth: Double) -> CalligraphyRuling? {
+        guard followsPen != false, penWidth.isFinite else { return nil }
+        let width = min(20, max(1, (penWidth * 100).rounded() / 100))
+        guard abs(width - nibWidth) > 0.01 else { return nil }
+        var next = self
+        next.nibWidth = width
+        return next
+    }
 
     var valid: Bool {
         (1...20).contains(nibWidth) && (2...10).contains(xHeight) &&

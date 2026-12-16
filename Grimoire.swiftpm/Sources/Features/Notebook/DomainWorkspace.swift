@@ -634,7 +634,7 @@ struct DomainWorkspace: View {
         AnyView(layeredBody)
             .sheet(isPresented: $settingsOpen) { releaseSettings.grimoireHoverHost() }
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
-            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage() }
+            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage(); matchGuidesToPen() }
             .sheet(item: $editingIndex) { target in
                 PageIndexQuerySheet(document: model.document, templates: templateLibrary.load(),
                                     query: target.pageID.flatMap { id in model.document.pages.first { $0.id == id }?.indexQuery },

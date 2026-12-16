@@ -43,13 +43,15 @@ struct CalligraphyGuidePanel: View {
                         LabeledContent("Practice hand", value: practiceHandLabel)
                     }
                     .accessibilityHint("Sets letter proportions and slant. You can adjust each value below.")
+                    Toggle("Follow the Parallel pen", isOn: Binding(get: { draft.followsPen != false }, set: { on in
+                        draft.followsPen = on ? nil : false
+                        if on, let penNib, let matched = draft.matching(penWidth: penNib) { draft = matched }
+                    }))
+                    .accessibilityHint("Sizes the guides in widths of the Parallel pen, and resizes them when you change its size.")
                     if let penNib {
                         let millimetres = (penNib / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))
-                        Button("Match the pen (\(millimetres) mm)", systemImage: "pencil.tip") {
-                            draft.nibWidth = min(20, max(1, (penNib * 2).rounded() / 2))
-                        }
-                        .disabled(abs(draft.nibWidth - penNib) < 0.26)
-                        .accessibilityHint("Sizes the guides in widths of the Parallel pen you are writing with.")
+                        Text(draft.followsPen != false ? "Sized for the \(millimetres) mm pen in use." : "The pen in use is \(millimetres) mm.")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     step("Nib width", $draft.nibWidth, 1...20, 0.5, "pt")
                     step("Letter height", $draft.xHeight, 2...10, 0.5, "nibs")

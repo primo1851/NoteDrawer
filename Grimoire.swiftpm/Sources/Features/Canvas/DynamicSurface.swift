@@ -373,7 +373,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         hoverRing.opacity = depth
         hoverTip.opacity = depth
         if showsNibDirection, hoverNib != nil || (hoverTipShape != nil && hoverTipMask.contents != nil) {
-            let turn = tipOffset + (tipUsesAzimuth ? azimuth : 0) + (hoverNib == nil && hoverUsesRoll ? roll ?? 0 : 0)
+            // A flat nib that follows the barrel turns here as it will on the page.
+            let nibRoll: CGFloat = hoverNib?.followsRoll == true ? CGFloat(NibRoll.turn(Double(roll ?? 0))) : 0
+            let turn = tipOffset + (tipUsesAzimuth ? azimuth : 0) + (hoverNib == nil && hoverUsesRoll ? roll ?? 0 : nibRoll)
             let thickness = hoverNib.map { max(1.5 / max(scale, 0.08), diameter * CGFloat($0.thickness)) } ?? diameter
             hoverTip.mask = hoverNib == nil ? hoverTipMask : nil
             hoverTip.setAffineTransform(.identity)

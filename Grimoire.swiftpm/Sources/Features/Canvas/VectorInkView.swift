@@ -154,7 +154,8 @@ final class VectorInkView:UIView {
         if smooth {let out=filter.filter(x:x,y:y,pressure:pressure,time:t.timestamp);x=out.x;y=out.y;pressure=out.pressure}
         let speed=filter.speed
         var roll:Double?=nil;if #available(iOS 17.5,*){roll=Double(t.rollAngle)}
-        if brushProfile?.nib?.followsRoll == true, let r=roll {let start=rollStart ?? r;rollStart=start;roll=r-start}
+        // The nib turns with the barrel from how the Pencil was held when the pen was chosen.
+        if brushProfile?.nib?.followsRoll == true, let r=roll {roll=NibRoll.turn(r)}
         let s=VectorInkSample(x:x,y:y,radius:width(pressure:pressure,speed:speed,altitude:Double(t.altitudeAngle)),pressure:max(0,min(1,pressure)),altitude:Double(t.altitudeAngle),azimuth:Double(t.azimuthAngle(in:self)),time:t.timestamp,roll:roll)
         return (s,speed)
     }
