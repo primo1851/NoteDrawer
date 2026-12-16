@@ -96,7 +96,7 @@ import UIKit
                     .font(.caption).buttonStyle(.borderless)
             }
             chip("Tags", symbol: "number", on: $showTags)
-            chip("Pages", symbol: "doc.richtext", on: $showCards)
+            chip("Pictures", symbol: "photo.on.rectangle", on: $showCards)
             if !expandedView {
                 Button { expanded = true } label: {
                     Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 36, height: 36)

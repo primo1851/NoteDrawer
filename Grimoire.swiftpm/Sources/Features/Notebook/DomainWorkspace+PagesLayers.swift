@@ -11,7 +11,7 @@ extension DomainWorkspace {
             HStack(spacing: 0) {
                 Button { overview = true } label: {
                     Image(systemName: "square.grid.2x2").frame(width: 44, height: 44)
-                }.grimoireTip("Page overview")
+                }.accessibilityLabel("Page overview").grimoireTip("Page overview")
                 Button { showPageRail = false } label: {
                     Image(systemName: "sidebar.right").frame(width: 44, height: 44)
                 }.grimoireTip("Hide page thumbnails")
@@ -62,6 +62,7 @@ extension DomainWorkspace {
                                     .overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(overviewRing(entry.id),lineWidth:3))
                                     .overlay(alignment:.topTrailing){ if sortingPages { overviewCheck(sortingSelection.contains(entry.id)) } }
                             }.buttonStyle(.plain)
+                            .accessibilityLabel("Page \((model.document.pages.firstIndex(where:{$0.id==entry.id}) ?? 0)+1), \(entry.name)")
                             .accessibilityAddTraits(sortingSelection.contains(entry.id) ? .isSelected : [])
                             HStack{Text("\((model.document.pages.firstIndex(where:{$0.id==entry.id}) ?? 0)+1) · \(entry.name)").lineLimit(1);Spacer();if entry.hasBookmark{Image(systemName:"bookmark.fill")}}
                                 .font(.caption)
@@ -124,7 +125,7 @@ extension DomainWorkspace {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { closePanels(); overview = true } label: {
                         Image(systemName: "square.grid.2x2").frame(width: 44, height: 44)
-                    }.grimoireTip("Page overview")
+                    }.accessibilityLabel("Page overview").grimoireTip("Page overview")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { closePanels() } label: {

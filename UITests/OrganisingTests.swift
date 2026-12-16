@@ -98,3 +98,59 @@ final class OrganisingTests: WorkspaceTestCase {
         record("- Pad shown from More: \(shown)")
     }
 }
+
+/// Sorting pages (Page overview › Select) and the graph's new controls.
+final class SortingAndGraphTests: WorkspaceTestCase {
+    func test2101_ChoosePagesAndMoveThem() throws {
+        record("### Sorting pages")
+        launch()
+        while pagePosition.total < 3 { addPage.tap(); settle() }
+        XCTAssertTrue(openPageMenu(), "Pages menu did not open")
+        app.buttons["Page thumbnails"].tap()
+        let overviewButton = onScreenButton("Page overview")
+        XCTAssertTrue(overviewButton.waitForExistence(timeout: 5), "Pages panel has no Page overview button")
+        overviewButton.tap()
+        XCTAssertTrue(app.navigationBars["Page overview"].waitForExistence(timeout: 5), "Page overview did not open")
+        app.navigationBars["Page overview"].buttons["Select"].tap()
+        let choosing = app.navigationBars["Choose pages"].waitForExistence(timeout: 5)
+        XCTAssertTrue(choosing, "Select did not start choosing pages")
+        XCTAssertTrue(app.staticTexts["Tap pages to choose them"].exists, "The sorting bar is missing")
+        let third = button(startingWith: "Page 3,")
+        XCTAssertTrue(third.waitForExistence(timeout: 5), "Page tiles are not labelled")
+        third.tap()
+        settle()
+        capture("2101-chosen", hierarchy: true)
+        XCTAssertTrue(app.staticTexts["1 page chosen"].exists, "Choosing a page did not count it")
+        onScreenButton("To the start").tap()
+        settle()
+        let moved = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "to the start")).count > 0
+        XCTAssertTrue(moved, "No message after moving to the start")
+        onScreenButton("To a notebook").tap()
+        let sheet = app.navigationBars["Move the page to"].waitForExistence(timeout: 5)
+        capture("2101-to-notebook", hierarchy: true)
+        XCTAssertTrue(sheet, "To a notebook did not ask where")
+        if sheet { app.navigationBars["Move the page to"].buttons["Cancel"].tap(); settle() }
+        record("- Chose a page, moved it to the start: \(moved); notebook list shown: \(sheet)")
+    }
+
+    func test2102_GraphControlsAndFullScreen() throws {
+        record("### Graph")
+        launch()
+        moreItem("Links and backlinks").tap()
+        XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Connections did not open")
+        app.segmentedControls.buttons["Graph"].tap()
+        settle(1.5)
+        XCTAssertTrue(onScreenButton("Tags").waitForExistence(timeout: 5), "Graph has no Tags switch")
+        XCTAssertTrue(onScreenButton("Pictures").exists, "Graph has no Pictures switch")
+        capture("2102-graph", hierarchy: true)
+        let expand = onScreenButton("Open the graph full screen")
+        XCTAssertTrue(expand.exists, "Graph has no full-screen button")
+        expand.tap()
+        let full = app.navigationBars["Graph"].waitForExistence(timeout: 5)
+        capture("2102-graph-full")
+        XCTAssertTrue(full, "The graph did not open full screen")
+        if full { app.navigationBars["Graph"].buttons["Done"].tap(); settle() }
+        if app.navigationBars["Connections"].exists { app.navigationBars["Connections"].buttons["Done"].tap() }
+        record("- Graph full screen: \(full)")
+    }
+}
