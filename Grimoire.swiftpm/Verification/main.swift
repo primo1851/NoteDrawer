@@ -3217,6 +3217,16 @@ func pageTemplateTest() throws {
     precondition(Set(StarterTemplates.all.map(\.collection)) == Set(StarterTemplates.collections))
     precondition(StarterTemplates.all.allSatisfy { $0.valid && $0.page.layers.allSatisfy { $0.textBox?.valid ?? true } })
     precondition(StarterTemplates.all.first { $0.name == "Spell or ritual" }!.fields == ["Working", "Intent"])
+    precondition(Set(StarterTemplates.all.map(\.id)).count == StarterTemplates.all.count, "starter ids are unique")
+    let standUp = StarterTemplates.all.first { $0.name == "Stand-up" }!
+    precondition(standUp.fields == ["Project key"])
+    let standUpContext = TemplateContext(date: Date(), dateText: "16 Dec", timeText: "09:00", weekdayText: "Wednesday", pageNumber: 1, notebook: "Work")
+    let standUpPage = standUp.instantiate(context: standUpContext, values: ["Project key": "GRI"])
+    let standUpTexts = standUpPage.layers.compactMap { $0.payload.flatMap { String(data: $0, encoding: .utf8) } }
+    precondition(standUpTexts.contains { $0.contains("- [ ] GRI-") } && standUpPage.properties?["Project key"] == "GRI")
+    precondition(standUp.prefill(from: standUpPage) == ["Project key": "GRI"], "the project key carries to the next stand-up")
+    precondition(StarterTemplates.all.first { $0.name == "Habit tracker" }!.field("Month").kind == .choice)
+    precondition(StarterTemplates.all.filter { $0.collection == "Planning" }.count == 4)
     var unnamed = template; unnamed.name = "  "
     do { try library.save(unnamed); fatalError("unnamed template saved") } catch {}
     try library.delete(template.id)

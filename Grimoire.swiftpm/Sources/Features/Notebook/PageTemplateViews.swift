@@ -96,10 +96,14 @@ enum TemplateClock {
                 }
                 if !hasStarters {
                     Button("Add starter templates", systemImage: "sparkles") {
-                        do { for t in StarterTemplates.all { try library.save(t) }; reload() }
+                        // Only the starters not there yet, so a restyled one is never replaced.
+                        do {
+                            for t in StarterTemplates.all where !templates.contains(where: { $0.id == t.id }) { try library.save(t) }
+                            reload()
+                        }
                         catch { message = "The starter templates could not be saved." }
                     }.buttonStyle(.bordered)
-                    Text("Meeting, daily log, book card, chapter notes, quote, spell or ritual, correspondence, divination and moon journal. Restyle them, then save over them.")
+                    Text("Meeting, stand-up, daily log, weekly plan, brain dump, one thing today, habit tracker, book card, chapter notes, quote, spell or ritual, correspondence, divination and moon journal. Only ones you don't have yet are added; restyle them, then save over them.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.red) }

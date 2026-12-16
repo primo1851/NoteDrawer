@@ -472,10 +472,10 @@ struct TemplateLibrary {
     }
 }
 
-/// Starting points for work, reading and a book of shadows. They are ordinary templates made of
+/// Starting points for work, planning, reading and a book of shadows. They are ordinary templates made of
 /// text boxes, ruled or dotted paper and placeholders, meant to be restyled and saved again.
 enum StarterTemplates {
-    static let collections = ["Work", "Books", "Grimoire"]
+    static let collections = ["Work", "Planning", "Books", "Grimoire"]
 
     private static func page(_ name: String, paper: String, _ boxes: [(String, Double, Double)]) -> DomainPage {
         var p = DomainPage()
@@ -557,6 +557,41 @@ enum StarterTemplates {
                 ("## Dreams and signs", 400, 16),
                 ("## Gratitude", 650, 16),
             ]), 9),
+            // What to say at the stand-up. The project key is carried to the next stand-up page.
+            make("Stand-up", "Work", page("Stand-up · {{date}}", paper: "Ruled", [
+                ("# Stand-up\n{{weekday}}, {{date}}", 48, 20),
+                ("## Done since last time\n- {{Project key}}-", 120, 16),
+                ("## Today\n- [ ] {{Project key}}-", 270, 16),
+                ("## Blockers and small details\n- ", 420, 16),
+                ("## To look into\n- [ ] ", 570, 16),
+            ]), 10),
+            make("Weekly plan", "Planning", page("Week of {{date}}", paper: "Dotted", [
+                ("# Week of {{date}}", 48, 22),
+                ("## The three that matter\n1. \n2. \n3. ", 110, 16),
+                ("## Fixed times\n- ", 260, 16),
+                ("## Small tasks\n- [ ] ", 400, 16),
+                ("## Carry to next week", 640, 16),
+            ]), 11),
+            make("Brain dump", "Planning", page("Brain dump · {{date}}", paper: "Blank", [
+                ("# Brain dump\n{{weekday}}, {{date}} · {{time}}", 48, 20),
+                ("## Everything on my mind", 120, 16),
+                ("## Sort later\n- [ ] ", 560, 16),
+            ]), 12),
+            make("One thing today", "Planning", page("{{One thing}} · {{date}}", paper: "Dotted", [
+                ("# Today: {{One thing}}\n{{weekday}}, {{date}}", 48, 22),
+                ("**Why it matters:** ", 120, 14),
+                ("## First small step\n- [ ] ", 170, 16),
+                ("## Then\n- [ ] \n- [ ] ", 290, 16),
+                ("## If I get stuck", 450, 16),
+                ("## How it went", 620, 16),
+            ]), 13),
+            make("Habit tracker", "Planning", page("Habits · {{Month}}", paper: "Grid", [
+                ("# {{Month}}\n*One square a day for each habit*", 48, 22),
+                ("## Habits\n1. \n2. \n3. \n4. \n5. ", 130, 16),
+                ("## Days", 330, 16),
+                ("## How the month went", 660, 16),
+            ]), 14, fields: ["Month": TemplateField(kind: .choice, choices: ["January", "February", "March", "April", "May", "June",
+                                                                              "July", "August", "September", "October", "November", "December"])]),
         ]
     }
 }

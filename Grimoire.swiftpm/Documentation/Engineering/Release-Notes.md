@@ -25,6 +25,11 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The widget cannot list today's tasks (it cannot see the notebooks); Now opens the list in the app.
 - Move the page pans and flicks pages; pinching still needs two fingers.
 
+**New page templates**
+- Work › Stand-up: what to say at the daily, with lines for ticket keys (the project key you type carries to the next stand-up), blockers and small details, and To look into as checkboxes so they appear in Now.
+- A new Planning collection: Weekly plan, Brain dump, One thing today and Habit tracker.
+- Add starter templates now only adds the ones you don't have, so a restyled starter is never replaced.
+
 **Please check on iPad**
 - Capture from a notebook, write, tap Done · back to …: you should be on the same page.
 - Add "- [ ] something" on a page, open Now, set a reminder in an hour (or pick a time a few minutes away) and tap the notification.
