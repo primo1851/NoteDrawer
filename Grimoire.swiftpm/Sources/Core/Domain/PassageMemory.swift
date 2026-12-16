@@ -32,7 +32,7 @@ enum PassageMemory {
     }
 
     static func encode(_ passages: [UUID: StoredPassage]) -> Data {
-        let raw = Dictionary(uniqueKeysWithValues: passages.map { ($0.key.uuidString, $0.value) })
+        let raw = Dictionary(keepingFirst: passages.map { ($0.key.uuidString, $0.value) })
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         return (try? encoder.encode(raw)) ?? Data()
@@ -45,7 +45,7 @@ enum PassageMemory {
         if let passage, passage.isValid { next[notebook] = passage } else { next[notebook] = nil }
         if next.count > limit {
             let keep = next.sorted { $0.value.updated > $1.value.updated }.prefix(limit)
-            next = Dictionary(uniqueKeysWithValues: keep.map { ($0.key, $0.value) })
+            next = Dictionary(keepingFirst: keep.map { ($0.key, $0.value) })
         }
         return next
     }

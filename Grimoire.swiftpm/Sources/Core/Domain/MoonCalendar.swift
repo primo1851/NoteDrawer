@@ -91,6 +91,22 @@ enum LunarPhase: Int, CaseIterable {
         return out.sorted { $0.date < $1.date }
     }
 
+    /// The stretch a moment is in, named from the last principal phase before it (E17): the
+    /// true quarters do not fall at exactly a quarter of the lunation, so a share of the cycle
+    /// called the day before first quarter "waxing gibbous".
+    static func stretchName(at moment: Date) -> (name: String, waxing: Bool) {
+        let last = phases(from: moment.addingTimeInterval(-10 * 86_400), to: moment).last?.phase
+        switch last {
+        case .new?: return ("Waxing crescent", true)
+        case .firstQuarter?: return ("Waxing gibbous", true)
+        case .full?: return ("Waning gibbous", false)
+        case .lastQuarter?: return ("Waning crescent", false)
+        case nil:
+            let f = fraction(at: moment)
+            return (MoonPhase.names[Int((f * 8).rounded()) % 8], f < 0.5)
+        }
+    }
+
     /// How far through the true lunation a moment is: 0 at new moon, 0.5 near full.
     static func fraction(at moment: Date) -> Double {
         let k = cycle(near: moment)
@@ -198,18 +214,11 @@ enum MoonCalendar {
             let main = principal.first { $0.date >= day && $0.date < next }?.phase
             let noon = day.addingTimeInterval(next.timeIntervalSince(day) / 2)
             let fraction = LunarPhase.fraction(at: noon)
-            let name: String
-            if let main { name = main.name } else {
-                switch fraction {
-                case ..<0.25: name = "Waxing crescent"
-                case ..<0.5: name = "Waxing gibbous"
-                case ..<0.75: name = "Waning gibbous"
-                default: name = "Waning crescent"
-                }
-            }
+            let stretch = LunarPhase.stretchName(at: noon)
+            let name = main?.name ?? stretch.name
             let made = pages.filter { $0.created >= day && $0.created < next }.map(\.id)
             out.append(MoonCalendarDay(day: day, phaseName: name, illumination: (1 - cos(2 * .pi * fraction)) / 2,
-                                       waxing: fraction < 0.5, principal: main,
+                                       waxing: stretch.waxing, principal: main,
                                        sabbat: sabbats.first { calendar.isDate($0.day, inSameDayAs: day) }?.sabbat,
                                        pages: made))
             day = next

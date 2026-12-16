@@ -84,7 +84,7 @@ enum PageIndex {
                          group: query.groupBy.map { value($0, in: page) ?? "" })
         }
         if let key = query.sortBy {
-            let pageValues = Dictionary(uniqueKeysWithValues: document.pages.map { ($0.id, value(key, in: $0) ?? "") })
+            let pageValues = Dictionary(keepingFirst: document.pages.map { ($0.id, value(key, in: $0) ?? "") })
             func compare(_ a: PageIndexRow, _ b: PageIndexRow) -> Bool {
                 let x = pageValues[a.pageID] ?? "", y = pageValues[b.pageID] ?? ""
                 if x.isEmpty != y.isEmpty { return !x.isEmpty }

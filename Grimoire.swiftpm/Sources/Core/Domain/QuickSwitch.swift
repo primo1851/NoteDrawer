@@ -76,7 +76,7 @@ enum QuickSwitch {
             pages.append(QuickSwitchItem(kind: .page, notebookID: entry.notebookID, pageID: entry.pageID,
                                          title: title, subtitle: entry.notebook))
         }
-        let rank = Dictionary(uniqueKeysWithValues: recent.enumerated().map { ($0.element, $0.offset) })
+        let rank = Dictionary(keepingFirst: recent.enumerated().map { ($0.element, $0.offset) })
         let sorted = order.enumerated().sorted { a, b in
             let ra = rank[a.element] ?? Int.max
             let rb = rank[b.element] ?? Int.max

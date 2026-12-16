@@ -42,7 +42,10 @@ extension View {
     }
 
     func grimoireSheetSurface() -> some View {
+        // Small inline titles in every sheet (E17): a large title in a form sheet pushes the
+        // content down for nothing.
         background(ReleaseAppearance.shelf)
+            .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(ReleaseAppearance.chrome, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
     }

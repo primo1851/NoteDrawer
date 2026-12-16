@@ -54,7 +54,7 @@ enum LibrarySpace: String, CaseIterable, Codable, Identifiable {
         return out
     }
     static func encode(_ spaces: [UUID: LibrarySpace]) -> String {
-        let raw = Dictionary(uniqueKeysWithValues: spaces.map { ($0.key.uuidString, $0.value.rawValue) })
+        let raw = Dictionary(keepingFirst: spaces.map { ($0.key.uuidString, $0.value.rawValue) })
         guard let data = try? JSONEncoder().encode(raw) else { return "{}" }
         return String(decoding: data, as: UTF8.self)
     }

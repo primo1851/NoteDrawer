@@ -201,7 +201,7 @@ import SwiftUI
             .navigationTitle(query.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) { Button("Edit index") { dismiss(); edit() } }
             }
         }

@@ -39,7 +39,7 @@ struct MoonCalendarView: View {
             .navigationTitle("Moon calendar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Picker("Hemisphere", selection: $hemisphereName) {
                         ForEach(Hemisphere.allCases) { Text($0.rawValue).tag($0.rawValue) }

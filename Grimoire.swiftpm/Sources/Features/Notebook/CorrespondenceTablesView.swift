@@ -83,7 +83,7 @@ struct CorrespondenceTablesView: View {
                     })
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { persist(); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { persist(); dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button("New table", systemImage: "plus") { draftName = ""; naming = true }
                         .disabled(tables.count >= CorrespondenceLibrary.maxTables)

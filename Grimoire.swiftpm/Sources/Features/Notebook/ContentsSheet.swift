@@ -41,7 +41,7 @@ struct ContentsSheet: View {
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add contents page", systemImage: "doc.badge.plus") { insertPage() }
                         .disabled(contents.entries.isEmpty)

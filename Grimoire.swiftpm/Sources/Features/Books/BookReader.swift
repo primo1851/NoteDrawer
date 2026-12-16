@@ -923,7 +923,7 @@ struct BookReaderView: View {
             .navigationTitle("Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { note = nil } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { note = nil } }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Go to note") {
                         let p = popup.position

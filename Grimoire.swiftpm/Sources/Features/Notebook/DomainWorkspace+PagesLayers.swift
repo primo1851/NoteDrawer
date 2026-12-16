@@ -66,7 +66,7 @@ extension DomainWorkspace {
                     }
                     Button{newPage()}label:{VStack{Image(systemName:"plus").font(.title);Text("Add page")}.frame(maxWidth:.infinity,minHeight:160).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)
                 }.padding(20)}.onAppear{proxy.scrollTo(page.id,anchor:.top)}
-            }.grimoireSheetSurface().navigationTitle("Page overview").toolbar{Button("Close"){overview=false}}
+            }.grimoireSheetSurface().navigationTitle("Page overview").toolbar{Button("Done"){overview=false}}
         }
     }
     var filteredPageEntries: [DomainPage] {

@@ -107,7 +107,7 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
         guard entries != next || drawableSize != size else{return}
         generation+=1;alpha=0.01
         if drawableSize != size {textures.removeAll();staticKeys.removeAll()}
-        let oldRoles = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0.receivesLivePaint) })
+        let oldRoles = Dictionary(keepingFirst: entries.map { ($0.id, $0.receivesLivePaint) })
         for entry in next where oldRoles[entry.id] != entry.receivesLivePaint {
             textures[entry.id] = nil
             staticKeys[entry.id] = nil

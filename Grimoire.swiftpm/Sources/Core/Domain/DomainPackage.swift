@@ -113,8 +113,8 @@ struct DomainPackage {
             }
             stored.coverImage = nil
         }
-        let previousPages=Dictionary(uniqueKeysWithValues:(previous?.pages ?? []).map{($0.id,$0)})
-        let references=Dictionary(uniqueKeysWithValues:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
+        let previousPages=Dictionary(keepingFirst:(previous?.pages ?? []).map{($0.id,$0)})
+        let references=Dictionary(keepingFirst:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
         var refs:[PageReference]=[]
         var fresh=Set<UUID>()
         for (i,page) in stored.pages.enumerated() {

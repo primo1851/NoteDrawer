@@ -233,7 +233,7 @@ import SwiftUI
             .navigationTitle("Weekly review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
                 ToolbarItem(placement: .primaryAction) {
                     Button("Add as a page", systemImage: "doc.badge.plus") {
                         guard let review else { return }

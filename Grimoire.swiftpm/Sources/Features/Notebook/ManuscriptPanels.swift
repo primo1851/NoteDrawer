@@ -70,7 +70,7 @@ import PhotosUI
                 .sheet(isPresented: $editGuides) {
                     CalligraphyGuidePanel(draft: page.ruling ?? CalligraphyRuling(), save: changeRuling)
                 }
-                .navigationTitle("Page setup").toolbar { Button("Done") { dismiss() } }
+                .navigationTitle("Page setup").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
                 .alert("Rename setup", isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } })) {
                     TextField("Name", text: $newName)
                     Button("Save") {

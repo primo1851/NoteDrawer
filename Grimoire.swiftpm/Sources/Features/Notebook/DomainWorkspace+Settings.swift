@@ -205,7 +205,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Squeeze and hold")
             } footer: {
-                Text("Keep squeezing and roll the Pencil like a dial: each small turn is one step, felt as a tick in Apple Pencil Pro. Or sweep it sideways above the page to turn it. Let go without rolling or sweeping to open the usual squeeze action.")
+                Text("Keep squeezing and roll the Pencil to step through the choice, or sweep sideways to turn the page.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Hold the Pencil flat to see the guides", isOn: $flatPencilGuides)
@@ -214,7 +214,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Hover")
             } footer: {
-                Text("Lay Apple Pencil almost flat over the page for a moment to show the writing guides; raise it to a writing angle to hide them again. The page is not changed. Hover still over a quote for the passage around it, or over a line of an index page for that page's fields. Held high above the page, a quick sideways sweep turns the page and a small loop opens quick actions; lower hovering, as between words, is ignored. The hover cursor also grows clearer as the tip comes closer, and guided strokes tick when they settle on a snapped length or angle.")
+                Text("Hold the Pencil flat to show the guides. Hover over a quote or an index row to preview it. Air gestures work only held high above the page.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 NavigationLink {
@@ -230,7 +230,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Practice")
             } footer: {
-                Text("Practice shows what the Pencil just did and how close a shape came, with a sensitivity for each gesture. The cheat sheet lists every Pencil and finger gesture.")
+                Text("Practice shows what each gesture did, with its sensitivity. The cheat sheet lists them all.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Shortcut strokes and sigils…", systemImage: "scribble.variable") {
@@ -240,7 +240,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Draw a command")
             } footer: {
-                Text("In command mode one Pencil stroke runs a command: a square adds a checkbox, an arrow links a page, a loop selects, a crescent adds today's moon, a line starts a section, a zigzag undoes. Add your own sigils for templates, pages or shortcuts.")
+                Text("In command mode one stroke runs a command, such as a square for a checkbox. Add your own sigils too.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Picker("While writing", selection: $doubleTapWrite) {
@@ -329,7 +329,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Performance")
             } footer: {
-                Text("The benchmark times saving, opening and drawing test notebooks and a long test book, so speed can be compared across builds. The smoothness check notes how evenly the screen updates while you write, draw or read. The Pencil check lists what this iPad's Pencil reports: pressure, tilt, roll, hover, double-tap and squeeze.")
+                Text("Times saving, opening, drawing and reading, and what this iPad's Pencil reports, so builds can be compared.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Copy diagnostic summary", systemImage: "doc.on.doc") {
@@ -339,7 +339,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Report a problem")
             } footer: {
-                Text("In a TestFlight build, take a screenshot and choose Share Beta Feedback, or open TestFlight and tap Send Beta Feedback. The summary lists the version, iPadOS, iPad model, notebook count and library size, never titles or content; paste it into your report. Back up before reinstalling: Notebook menu, Backup and restore.")
+                Text("Take a screenshot and choose Share Beta Feedback. The summary has no titles or notes; paste it into your report.")
             }.listRowBackground(ReleaseAppearance.panel)
         }
         .task {
@@ -385,7 +385,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Touch")
             } footer: {
-                Text("Apple Pencil is the only thing that writes. Rest your hand on the page: large touches, and fingers while the Pencil is writing or just lifted, are ignored. Drag a page corner to turn it, flick to turn quickly, slide a finger down the page's outer edge to riffle through the notebook, or drag with one finger to move a zoomed page. Hold one finger still to see the color under it in a loupe; lift to use it.")
+                Text("Only Apple Pencil writes; your palm and resting fingers are ignored. Gestures are listed in Settings › Help.")
             }
             Section {
                 Toggle("Ribbon bookmark", isOn: $showRibbon)
@@ -396,7 +396,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Notebook feel")
             } footer: {
-                Text("Page edges show how many sheets lie before and after this one. Opening a notebook lifts its cover, fresh ink looks wet for a moment, and writing sounds follow your speed and pressure. Reduce Motion skips the cover, and sounds respect the silent switch.")
+                Text("Reduce Motion skips the cover, and writing sounds follow the silent switch.")
             }
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)

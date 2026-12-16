@@ -2892,6 +2892,12 @@ func quickSwitchTest() {
     // A query finds pages across notebooks; a notebook outranks a page of the same strength.
     precondition(QuickSwitch.rank("unc", items: items, current: a).first?.title == "Uncial")
     precondition(QuickSwitch.rank("zzz", items: items, current: a).isEmpty)
+    // The open notebook leads the recent list and is usually in it again: no crash (E17), and
+    // the first place wins.
+    let repeated = QuickSwitch.items(from: entries, recent: [a, b, a])
+    precondition(repeated.map(\.title).prefix(2) == ["Herbarium", "Lettering"])
+    let firstWins = Dictionary(keepingFirst: [("x", 1), ("y", 2), ("x", 3)])
+    precondition(firstWins == ["x": 1, "y": 2])
     print("PASS: quick switcher matches in order, ranks prefixes and recent notebooks, lists every page")
 }
 quickSwitchTest()
@@ -4214,6 +4220,22 @@ func moonCalendarTest() {
     let afterFull = month.first { $0.day == utc(2024, 2, 26, 0, 0) }
     precondition(afterFull?.phaseName == "Waning gibbous" && afterFull?.waxing == false)
     precondition(MoonCalendar.symbol("Full moon") == "moonphase.full.moon")
+    // Day names never step back through the cycle (E17): the day before first quarter in
+    // December 2026 was called "waxing gibbous". Over two years, each day is the same stretch
+    // as the day before or a step or two on.
+    let cycleOrder = MoonPhase.names
+    var previous: Int? = nil
+    for monthIndex in 0..<24 {
+        let start = utc(2026 + monthIndex / 12, monthIndex % 12 + 1, 1, 0, 0)
+        for day in MoonCalendar.month(containing: start, hemisphere: .northern, calendar: calendar, pages: []) {
+            guard let index = cycleOrder.firstIndex(of: day.phaseName) else { preconditionFailure(day.phaseName) }
+            if let previous {
+                let step = (index - previous + 8) % 8
+                precondition(step <= 2, "\(day.day): \(cycleOrder[previous]) then \(day.phaseName)")
+            }
+            previous = index
+        }
+    }
     // New pages are dated as the app adds them; dated ones keep their day.
     let old = utc(2020, 1, 1, 0, 0)
     var dated = DomainPage(); dated.created = old
