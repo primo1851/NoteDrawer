@@ -183,3 +183,70 @@ struct InkStabilizer {
     /// The speed the filter last saw, in points per second.
     var speed: Double { hypot(dx, dy) }
 }
+
+/// Draw a line, hold the nib still, and it straightens; moving on sets where it ends.
+enum InkStraightener {
+    /// How long the nib must rest before the line straightens, in seconds.
+    static let hold = 0.55
+    /// Movement, in points, that still counts as resting.
+    static let restRadius = 2.5
+    /// Lines shorter than this, in points, are left as written (about a centimetre).
+    static let shortest = 30.0
+
+    /// Whether a stroke is close enough to straight to snap: long enough, and never far from
+    /// the line between its ends.
+    static func isLine(_ samples: [VectorInkSample]) -> Bool {
+        guard let first = samples.first, let last = samples.last else { return false }
+        let dx = last.x - first.x, dy = last.y - first.y
+        let length = hypot(dx, dy)
+        guard length >= shortest else { return false }
+        var travelled = 0.0
+        for (a, b) in zip(samples, samples.dropFirst()) { travelled += hypot(b.x - a.x, b.y - a.y) }
+        // A stroke that doubles back is not a line, however close it stays.
+        guard travelled <= length * 1.25 else { return false }
+        let allowed = max(3, length * 0.08)
+        return samples.allSatisfy { abs(($0.x - first.x) * dy - ($0.y - first.y) * dx) / length <= allowed }
+    }
+
+    /// A straight stroke from the first sample to `end` (the last sample if nil), at the
+    /// stroke's average width.
+    static func line(_ samples: [VectorInkSample], to end: VectorInkSample? = nil) -> [VectorInkSample] {
+        guard let first = samples.first, let last = end ?? samples.last else { return samples }
+        let length = hypot(last.x - first.x, last.y - first.y)
+        let radius = samples.map(\.radius).reduce(0, +) / Double(samples.count)
+        let pressure = samples.map(\.pressure).reduce(0, +) / Double(samples.count)
+        let count = max(2, min(2000, Int(length / 2) + 1))
+        return (0..<count).map { i in
+            let t = Double(i) / Double(count - 1)
+            var s = first.interpolated(to: last, t)
+            s.radius = max(0.05, radius)
+            s.pressure = max(0, min(1, pressure))
+            return s
+        }
+    }
+}
+
+/// How each pen sounds on paper: the colour of the noise, its loudness, the flutter of the
+/// paper's grain, and how often the point catches a fibre.
+struct WritingVoice: Hashable {
+    /// Low-pass coefficient for the noise; higher is brighter.
+    var grain: Float
+    /// Band coefficient; higher keeps more of the scratch.
+    var body: Float
+    var loudness: Float
+    /// Flutter of the grain, in hertz.
+    var flutter: Float
+    /// Catches per second at full speed: graphite crackle, a nib snagging a fibre.
+    var catches: Float
+
+    static func voice(for pen: PenKind?) -> WritingVoice {
+        switch pen {
+        case nil: return WritingVoice(grain: 0.32, body: 0.55, loudness: 0.22, flutter: 23, catches: 0)
+        case .fineliner?: return WritingVoice(grain: 0.3, body: 0.5, loudness: 0.18, flutter: 27, catches: 0)
+        case .fountain?: return WritingVoice(grain: 0.24, body: 0.5, loudness: 0.16, flutter: 19, catches: 0)
+        case .dip?: return WritingVoice(grain: 0.45, body: 0.6, loudness: 0.2, flutter: 17, catches: 14)
+        case .parallel?: return WritingVoice(grain: 0.2, body: 0.45, loudness: 0.18, flutter: 13, catches: 2)
+        case .pencil?: return WritingVoice(grain: 0.55, body: 0.7, loudness: 0.26, flutter: 31, catches: 40)
+        }
+    }
+}

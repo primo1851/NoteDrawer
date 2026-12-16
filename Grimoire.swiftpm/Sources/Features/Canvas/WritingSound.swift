@@ -21,6 +21,11 @@ import UIKit
         scheduleIdle()
     }
 
+    /// The pen about to write: each sounds like itself on paper.
+    func use(_ pen: PenKind?) {
+        state.set(voice: WritingVoice.voice(for: pen))
+    }
+
     func lifted() {
         state.set(target: 0)
     }
@@ -91,6 +96,8 @@ private final class PaperSynth: @unchecked Sendable {
     private var low: Float = 0, band: Float = 0, rustleLow: Float = 0
     private var seed: UInt32 = 0x9E37_79B9
     private var phase: Float = 0
+    /// A fibre catching under the point: a short click that dies away.
+    private var snag: Float = 0
 
     init(state: WritingSoundState, sampleRate: Float) {
         self.state = state
@@ -99,6 +106,7 @@ private final class PaperSynth: @unchecked Sendable {
 
     func render(frames: Int, into list: UnsafeMutableAudioBufferListPointer) {
         let shared = state.read()
+        let voice = state.voice()
         // Follow the target quickly on attack and gently on release, as a nib would.
         let attack: Float = 1 - exp(-1 / (0.012 * rate)), release: Float = 1 - exp(-1 / (0.06 * rate))
         let rustleStep = 1 / (0.45 * rate)
@@ -109,12 +117,20 @@ private final class PaperSynth: @unchecked Sendable {
             let white = Float(Int32(bitPattern: seed)) / Float(Int32.max)
             level += (shared.target - level) * (shared.target > level ? attack : release)
             // Paper grain: band-passed noise with a slow flutter in its loudness.
-            low += (white - low) * 0.32
-            band += ((white - low) - band) * 0.55
-            phase += 23 / rate
+            low += (white - low) * voice.grain
+            band += ((white - low) - band) * voice.body
+            phase += voice.flutter / rate
             if phase > 1 { phase -= 1 }
             let flutter = 0.8 + 0.2 * sin(phase * 2 * .pi)
-            var sample = band * level * 0.22 * flutter
+            var sample = band * level * voice.loudness * flutter
+            if voice.catches > 0, level > 0.05 {
+                let chance = voice.catches * level / rate
+                if abs(white) < chance { snag = 1 }
+            }
+            if snag > 0.001 {
+                sample += white * snag * level * voice.loudness * 1.6
+                snag *= 0.985
+            }
             if rustle > 0 {
                 rustleLow += (white - rustleLow) * 0.12
                 sample += rustleLow * rustle * rustle * 0.35
@@ -136,7 +152,10 @@ final class WritingSoundState: @unchecked Sendable {
     private let lock = NSLock()
     private var target: Float = 0
     private var rustle: Float = 0
+    private var current = WritingVoice.voice(for: nil)
     func set(target value: Float) { lock.lock(); target = value; lock.unlock() }
+    func set(voice value: WritingVoice) { lock.lock(); current = value; lock.unlock() }
+    func voice() -> WritingVoice { lock.lock(); defer { lock.unlock() }; return current }
     func startRustle() { lock.lock(); rustle = 1; lock.unlock() }
     func read() -> (target: Float, rustle: Float) { lock.lock(); defer { lock.unlock() }; return (target, rustle) }
     func decayRustle(by amount: Float) { lock.lock(); rustle = max(0, rustle - amount); lock.unlock() }

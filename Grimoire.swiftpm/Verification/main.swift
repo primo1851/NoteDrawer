@@ -4944,6 +4944,23 @@ func penFeelTest() {
     // Pencil: graphite widens a little with pressure and never pools.
     precondition(PenFeel.radius(.pencil, diameter: 4, pressure: 1, speed: 0) > PenFeel.radius(.pencil, diameter: 4, pressure: 0, speed: 0))
     precondition(PenFeel.pooling(.pencil, dwell: 2) == 1)
-    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil")
+    // Hold to straighten: a wobbly line snaps; a curve, a short dash and a zigzag do not.
+    let wobbly = (0..<100).map { i in VectorInkSample(x: Double(i), y: sin(Double(i) / 6) * 2, radius: 1 + Double(i % 3) * 0.2, time: Double(i) / 100) }
+    precondition(InkStraightener.isLine(wobbly))
+    let arc = (0...60).map { i in VectorInkSample(x: 50 * cos(Double(i) * .pi / 60), y: 50 * sin(Double(i) * .pi / 60), radius: 1) }
+    precondition(!InkStraightener.isLine(arc))
+    precondition(!InkStraightener.isLine(Array(wobbly.prefix(20))), "a short dash stays as written")
+    let zigzag = (0..<100).map { i in VectorInkSample(x: Double(i % 20 < 10 ? i % 10 : 10 - i % 10) * 5 + Double(i) * 0.4, y: 0, radius: 1) }
+    precondition(!InkStraightener.isLine(zigzag))
+    let straight = InkStraightener.line(wobbly)
+    precondition(straight.first!.x == 0 && abs(straight.last!.x - 99) < 1e-9 && abs(straight.last!.y - wobbly.last!.y) < 1e-9)
+    let slope = (straight.last!.y - straight.first!.y) / (straight.last!.x - straight.first!.x)
+    precondition(straight.allSatisfy { abs($0.y - slope * $0.x) < 1e-9 } && Set(straight.map(\.radius)).count == 1)
+    let moved = InkStraightener.line(wobbly, to: VectorInkSample(x: 0, y: 80, radius: 1))
+    precondition(abs(moved.last!.y - 80) < 1e-9 && moved.allSatisfy { abs($0.x) < 1e-9 })
+    // Each pen sounds like itself: graphite crackles, a fountain pen glides.
+    precondition(WritingVoice.voice(for: .pencil).catches > WritingVoice.voice(for: .dip).catches && WritingVoice.voice(for: .fountain).catches == 0)
+    precondition(Set(PenKind.allCases.map { WritingVoice.voice(for: $0) }).count == PenKind.allCases.count)
+    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil, straight lines, pen sounds")
 }
 penFeelTest()

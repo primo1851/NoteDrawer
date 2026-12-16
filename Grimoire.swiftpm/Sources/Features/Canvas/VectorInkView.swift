@@ -82,6 +82,11 @@ final class VectorInkView:UIView {
     private var sectionStart=0
     private var pooled=1.0
     private var rollStart:Double?
+    /// Hold to straighten: the timer, where the nib came to rest, and the stroke as written.
+    private var holdTimer:Timer?
+    private var restingAt:CGPoint?
+    private var straightSource:[VectorInkSample]?
+    static var holdToStraighten:Bool {UserDefaults.standard.object(forKey:"grimoire.ink.holdToStraighten") as? Bool ?? true}
     /// Samples per section before it is set aside as finished.
     private static let sectionLength=96
 
@@ -159,6 +164,14 @@ final class VectorInkView:UIView {
         guard s.valid else{return}
         if let last=active?.samples.last, hypot(s.x-last.x,s.y-last.y)<0.015 && abs(s.radius-last.radius)<0.01{return}
         guard (active?.samples.count ?? 0)<200000 else{return}
+        // A straightened line follows the nib to its new end.
+        if let source=straightSource {
+            active?.samples=InkStraightener.line(source,to:s)
+            speeds=Array(repeating:speed,count:active?.samples.count ?? 0)
+            estimates=[:]
+            rebuildPreview()
+            return
+        }
         // Ink pools where the nib rested before it moved.
         if active?.samples.count == 1, let pen=brushProfile?.pen, let first=active?.samples.first {
             let factor=PenFeel.pooling(pen,dwell:s.time-first.time)
@@ -217,6 +230,8 @@ final class VectorInkView:UIView {
         guard artworkValid,touch==nil,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
         stabilizer=InkStabilizer();speeds=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
+        holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil
+        WritingSound.shared.use(erasing ? nil:brushProfile?.pen)
         if !erasing {
             var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a)
             var alpha=Double(a)*opacity
@@ -232,7 +247,34 @@ final class VectorInkView:UIView {
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){
         guard let t=touch,touches.contains(t) else{return}
         for s in event?.coalescedTouches(for:t) ?? [t]{append(s)}
-        refreshPreview(predictions:erasing ? []:(event?.predictedTouches(for:t) ?? []))
+        refreshPreview(predictions:erasing || straightSource != nil ? []:(event?.predictedTouches(for:t) ?? []))
+        watchForHold(t)
+    }
+    /// Restarts the hold timer whenever the nib moves beyond a small resting circle.
+    private func watchForHold(_ t:UITouch){
+        guard Self.holdToStraighten, !erasing, active != nil, straightSource == nil else{return}
+        let p=t.preciseLocation(in:self)
+        if let rest=restingAt, hypot(p.x-rest.x,p.y-rest.y)<=InkStraightener.restRadius {return}
+        restingAt=p
+        holdTimer?.invalidate()
+        let timer=Timer(timeInterval:InkStraightener.hold,repeats:false){[weak self] _ in
+            MainActor.assumeIsolated { self?.straightenIfLine() }
+        }
+        RunLoop.main.add(timer,forMode:.common)
+        holdTimer=timer
+    }
+    private func straightenIfLine(){
+        guard touch != nil, straightSource == nil, let samples=active?.samples, InkStraightener.isLine(samples) else{return}
+        straightSource=samples
+        active?.samples=InkStraightener.line(samples)
+        speeds=Array(repeating:0,count:active?.samples.count ?? 0)
+        estimates=[:]
+        rebuildPreview();refreshPreview()
+        if #available(iOS 17.5,*), let last=active?.samples.last {
+            UICanvasFeedbackGenerator(view:self).alignmentOccurred(at:CGPoint(x:last.x,y:last.y))
+        } else {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
     }
     /// Whether a dip pen runs dry as it writes (Settings › Drawing).
     static var dipRunsDry:Bool {UserDefaults.standard.object(forKey:"grimoire.dip.runsDry") as? Bool ?? true}
@@ -281,13 +323,11 @@ final class VectorInkView:UIView {
             // Already erased and redrawn while moving; the last segment was applied in append.
         } else if var stroke = active, stroke.valid {
             if let pen = stroke.brushProfile?.pen {
-                stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen)
+                if straightSource == nil { stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen) }
                 if pen == .dip {
                     Self.dipInk = PenFeel.inkLeft(Self.dipInk, after: stroke.samples)
                     Self.dipLifted = touch.timestamp
                 }
-            } else {
-                stroke.curveFit = true
             }
             artwork.strokes.append(stroke)
             place(stroke)
@@ -327,7 +367,7 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){if let start=strokeStartArtwork,start != artwork{artwork=start;rebuild()};strokeStartArtwork=nil;clear()}}
-    private func clear(){touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
+    private func clear(){holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
     static func draw(_ a:VectorInkArtwork,in c:CGContext){for s in a.strokes{c.setFillColor(s.ink);c.addPath(s.outline);c.fillPath()}}
 }
 
