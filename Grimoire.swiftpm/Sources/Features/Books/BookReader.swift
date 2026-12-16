@@ -363,7 +363,6 @@ struct BookReaderView: View {
     @State private var pageArea = CGSize.zero
     @State private var counting: Task<Void, Never>?
     @State private var countingKey: String?
-    @State private var goingToPage = false
     @State private var pageField = ""
     @State private var showingSearch = false
     @State private var searchText = ""
@@ -784,38 +783,56 @@ struct BookReaderView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 List {
-                    ForEach(contents.indices, id: \.self) { i in contentsRow(i) }
+                    // Go to page sits in the sheet itself: an alert over the sheet did not take
+                    // the typed page (E16).
+                    if paged, let pageMap {
+                        Section {
+                            HStack(spacing: 10) {
+                                Text("Go to page")
+                                TextField(bookPage.map { String($0.number) } ?? "Page", text: $pageField)
+                                    .keyboardType(.numberPad)
+                                    .textFieldStyle(.roundedBorder)
+                                    .multilineTextAlignment(.center)
+                                    .frame(width: 80)
+                                    .accessibilityLabel("Page")
+                                    .onSubmit(goToTypedPage)
+                                Text("of \(pageMap.count)").foregroundStyle(.secondary).monospacedDigit()
+                                Spacer(minLength: 8)
+                                Button("Go", action: goToTypedPage)
+                                    .buttonStyle(.borderedProminent)
+                                    .disabled(typedPage == nil)
+                            }
+                        }
+                    }
+                    Section {
+                        ForEach(contents.indices, id: \.self) { i in contentsRow(i) }
+                    }
                 }
                 .listStyle(.plain)
-                .onAppear { if let current = currentEntry { proxy.scrollTo(current, anchor: .center) } }
+                .onAppear {
+                    pageField = ""
+                    if let current = currentEntry { proxy.scrollTo(current, anchor: .center) }
+                }
             }
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { showingContents = false } }
-                if paged, let pageMap {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button("Go to page") {
-                            pageField = bookPage.map { String($0.number) } ?? ""
-                            goingToPage = true
-                        }
-                        .accessibilityHint("Pages 1 to \(pageMap.count)")
-                    }
-                }
-            }
-            .alert("Go to page", isPresented: $goingToPage) {
-                TextField("Page", text: $pageField).keyboardType(.numberPad)
-                Button("Go") {
-                    if let n = Int(pageField.trimmingCharacters(in: .whitespaces)), let p = pageMap?.start(ofPage: n) {
-                        showingContents = false
-                        go(to: p, remember: true)
-                    }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: {
-                Text("Pages 1 to \(pageMap?.count ?? 1)")
             }
         }
+    }
+
+    /// The page typed in Contents, when the book has it.
+    private var typedPage: BookPosition? {
+        guard let n = Int(pageField.trimmingCharacters(in: .whitespaces)), let pageMap, (1...pageMap.count).contains(n) else { return nil }
+        return pageMap.start(ofPage: n)
+    }
+
+    private func goToTypedPage() {
+        guard let p = typedPage else { return }
+        pageField = ""
+        showingContents = false
+        go(to: p, remember: true)
     }
 
     private var currentEntry: Int? { BookContents.current(contents, at: place) }

@@ -108,11 +108,14 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
                 let label = size.replacingOccurrences(of: "UICTContentSizeCategory", with: "")
                 capture("104-large-text-\(label)-\(name)", hierarchy: true)
                 var missing: [String] = []
-                for (control, element) in coreControls where !(element.exists && (element.isHittable || control == "Pages")) {
+                // Menus (the page counter and More) read as not hittable to XCUITest; they are
+                // opened by position elsewhere in these tests.
+                let menus: Set<String> = ["Pages", "More"]
+                for (control, element) in coreControls where !(element.exists && (element.isHittable || menus.contains(control))) {
                     missing.append(control)
                 }
                 for (control, element) in coreControls {
-                    assertTouchTarget("\(control) at \(label) \(name)", element, requireHittable: control != "Pages")
+                    assertTouchTarget("\(control) at \(label) \(name)", element, requireHittable: !menus.contains(control))
                 }
                 let menuOpens = openPageMenu()
                 if !menuOpens { missing.append("Pages menu") }
@@ -142,9 +145,9 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         var tries = 0
         while !(swatch.exists && swatch.isHittable) && tries < 4 {
             guard panel.exists else { break }
-            // Along the left edge, clear of the wheel, the brightness slider and the scroll bar.
-            panel.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.8))
-                .press(forDuration: 0.1, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.05)),
+            // Along the left edge, beside the wheel and above the brightness slider.
+            panel.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.55))
+                .press(forDuration: 0.1, thenDragTo: panel.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.02)),
                        withVelocity: .slow, thenHoldForDuration: 0.2)
             settle(0.5)
             tries += 1
@@ -206,7 +209,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         inkColor.tap()
         app.buttons["Sample page color"].tap()
         XCTAssertTrue(app.staticTexts["Tap the page to sample a color"].waitForExistence(timeout: 5))
-        let page = pageSnapshot()
+        let page = pageSnapshot(top: 0.85)
         pageCoordinate(0.5, 0.5).tap()
         settle(1.5)
 
@@ -215,7 +218,9 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertNotEqual(sampled, "#000000", "Sampling the paper did not change the ink")
         XCTAssertTrue(paperLike(sampled), "Sampled color \(sampled) does not look like warm paper")
         XCTAssertFalse(app.staticTexts["Tap the page to sample a color"].exists, "Sampling did not end after one tap")
-        XCTAssertLessThan(pageSnapshot().changedFraction(from: page), 0.01, "Sampling changed the page")
+        // The floating tools at the foot of the page gain the sampled colour; the page above
+        // them must not change.
+        XCTAssertLessThan(pageSnapshot(top: 0.85).changedFraction(from: page), 0.01, "Sampling changed the page")
         XCTAssertEqual(pagePosition.current, position.current, "Sampling moved to another page")
         capture("105-after-sampling")
         resetInk()

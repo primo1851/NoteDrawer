@@ -125,9 +125,12 @@ class WorkspaceTestCase: XCTestCase {
             .withOffset(CGVector(dx: area.minX + area.width * x, dy: area.minY + area.height * y))
     }
 
-    func pageSnapshot() -> PixelGrid {
-        PixelGrid(screenshot: XCUIScreen.main.screenshot().image, region: pageArea,
-                  window: app.windows.firstMatch.frame)
+    /// The page area, or its upper part (`top` of its height) to leave out the floating tools.
+    func pageSnapshot(top: CGFloat = 1) -> PixelGrid {
+        var region = pageArea
+        region.size.height *= top
+        return PixelGrid(screenshot: XCUIScreen.main.screenshot().image, region: region,
+                         window: app.windows.firstMatch.frame)
     }
 
     // MARK: Evidence
@@ -177,7 +180,9 @@ class WorkspaceTestCase: XCTestCase {
     /// An item in an open menu, scrolled into view: a long menu leaves the items below its
     /// fold out of the accessibility tree until they are scrolled to.
     func menuItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
-        let item = startingWith ? button(startingWith: label) : app.buttons[label].firstMatch
+        // Found again each time: the first answer may be a zero-size shortcut button.
+        func find() -> XCUIElement { startingWith ? button(startingWith: label) : onScreenButton(label) }
+        var item = find()
         let window = app.windows.firstMatch
         var tries = 0
         while !(item.exists && item.isHittable) && tries < 6 {
@@ -185,6 +190,7 @@ class WorkspaceTestCase: XCTestCase {
                 .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.84, dy: 0.3)))
             settle(0.4)
             tries += 1
+            item = find()
         }
         return item
     }
@@ -210,15 +216,18 @@ class WorkspaceTestCase: XCTestCase {
         func symbolLike(_ label: String) -> Bool {
             label.range(of: "^[a-z][a-z0-9]*(\\.[a-z0-9]+)*$", options: .regularExpression) != nil
         }
-        func visit(_ node: XCUIElementSnapshot) {
-            if node.elementType == .button, node.frame.width > 0, node.frame.height > 0 {
+        func visit(_ node: XCUIElementSnapshot, parent: XCUIElementSnapshot? = nil) {
+            // A SwiftUI menu is a labelled button holding an unlabelled one of the same frame;
+            // VoiceOver reads the labelled one.
+            let insideLabelled = parent.map { $0.elementType == .button && !$0.label.isEmpty && $0.frame == node.frame } ?? false
+            if node.elementType == .button, node.frame.width > 0, node.frame.height > 0, !insideLabelled {
                 let label = node.label.trimmingCharacters(in: .whitespacesAndNewlines)
                 if label.isEmpty || symbolLike(label) {
                     let id = node.identifier.isEmpty ? "" : " id=\(node.identifier)"
                     found.append("\(screen): '\(label)'\(id) at \(Int(node.frame.midX)),\(Int(node.frame.midY))")
                 }
             }
-            node.children.forEach(visit)
+            for child in node.children { visit(child, parent: node) }
         }
         visit(root)
         return found

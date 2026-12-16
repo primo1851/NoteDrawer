@@ -191,6 +191,8 @@ extension DomainWorkspace {
             openReadingNotebook(for: book)
             defaults.set(model.document.id.uuidString, forKey: notebookKey)
             readingBookID = nil
+            // After the notebook change has been handled, so the book is closed for the test to open.
+            DispatchQueue.main.async { readingBookID = nil }
             return
         }
         if model.document.bookID != id,

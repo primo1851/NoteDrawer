@@ -64,13 +64,9 @@ final class BookAcceptanceTests: WorkspaceTestCase {
 
     private func goToPage(_ number: Int, file: StaticString = #filePath, line: UInt = #line) {
         app.buttons["Contents"].tap()
-        let go = app.buttons["Go to page"]
-        XCTAssertTrue(go.waitForExistence(timeout: 10), "Go to page is missing from Contents", file: file, line: line)
-        go.tap()
         let field = app.textFields["Page"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "The page field did not appear", file: file, line: line)
-        // The field opens with the current page; the cursor goes to its end before clearing.
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Go to page is missing from Contents", file: file, line: line)
+        field.tap()
         settle(0.3)
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "\(number)")
         let typed = (field.value as? String) ?? ""
@@ -78,8 +74,13 @@ final class BookAcceptanceTests: WorkspaceTestCase {
             capture("1602-go-to-page-typed-\(number)")
             record("- Go to page \(number): the field reads '\(typed)'")
         }
-        app.alerts.buttons["Go"].tap()
+        app.buttons["Go"].tap()
         settle(1.5)
+        if app.navigationBars["Contents"].exists {
+            capture("1602-go-to-page-\(number)-stayed", hierarchy: true)
+            XCTFail("Contents stayed open after Go to page \(number)", file: file, line: line)
+            app.navigationBars["Contents"].buttons["Done"].tap()
+        }
     }
 
     /// The middle of the book page, away from the header, footer and page edges.

@@ -859,7 +859,10 @@ extension DomainWorkspace {
                 .position(PencilPanelPlacement.toolbarLeft.center(available: available, panel: size))
         } else {
             let maxWidth: CGFloat = studio ? 560 : (pages ? 510 : (layers ? 400 : 350))
-            let size = CGSize(width: min(maxWidth, width), height: min(studio ? 620 : 510, height))
+            // The colour panel shows its wheel, starter palette and recent colours without
+            // scrolling where the screen has room; scrolling it drags the wheel instead.
+            let tallest: CGFloat = studio ? 620 : (colors ? 700 : 510)
+            let size = CGSize(width: min(maxWidth, width), height: min(tallest, height))
             let opacity = studio || layers || pages ? 1 : effectiveMenuOpacity
             WorkspaceFloatingPanel(size: size, opacity: opacity, content: AnyView(workspacePanelContent))
                 .position(panelPlacement.center(available: available, panel: size))
