@@ -5027,3 +5027,126 @@ func penFeelTest() {
     print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines, dip ink, pencil, straight lines, pen sounds, light strokes, shading, inks, nib ladder, pressure")
 }
 penFeelTest()
+
+func organisingTest() {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "Europe/Lisbon")!
+    let noon = calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 12))!
+    let evening = calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 20))!
+    // Reminder chips: times later today, nil once passed, tomorrow morning at nine.
+    precondition(ReminderChoice.inAnHour.date(from: noon, calendar: calendar) == noon.addingTimeInterval(3600))
+    precondition(calendar.component(.hour, from: ReminderChoice.thisAfternoon.date(from: noon, calendar: calendar)!) == 14)
+    precondition(ReminderChoice.thisAfternoon.date(from: evening, calendar: calendar) == nil)
+    precondition(ReminderChoice.thisEvening.date(from: evening, calendar: calendar) == nil)
+    let tomorrow = ReminderChoice.tomorrowMorning.date(from: evening, calendar: calendar)!
+    precondition(calendar.component(.day, from: tomorrow) == 17 && calendar.component(.hour, from: tomorrow) == 9)
+    // Across the end of the year.
+    let newYearsEve = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 22))!
+    let firstMorning = ReminderChoice.tomorrowMorning.date(from: newYearsEve, calendar: calendar)!
+    precondition(calendar.component(.year, from: firstMorning) == 2027 && calendar.component(.day, from: firstMorning) == 1)
+
+    // Routines: due on chosen weekdays, ticks kept per day and forgotten after two weeks.
+    var weekdays = Routine(name: "Study", items: [RoutineItem(text: "Read")])
+    weekdays.days = [2, 3, 4, 5, 6]
+    let wednesday = noon  // 16 December 2026 is a Wednesday
+    let sunday = calendar.date(byAdding: .day, value: 4, to: wednesday)!
+    precondition(weekdays.isDue(on: wednesday, calendar: calendar) && !weekdays.isDue(on: sunday, calendar: calendar))
+    precondition(Routine(name: "Any", items: []).isDue(on: sunday, calendar: calendar))
+    var state = OrganisingState()
+    let item = weekdays.items[0].id
+    state.toggleTick(item, on: wednesday, calendar: calendar)
+    precondition(state.isTicked(item, on: wednesday, calendar: calendar))
+    let thursday = calendar.date(byAdding: .day, value: 1, to: wednesday)!
+    precondition(!state.isTicked(item, on: thursday, calendar: calendar), "a new day starts fresh")
+    let later = calendar.date(byAdding: .day, value: 20, to: wednesday)!
+    state.toggleTick(item, on: later, calendar: calendar)
+    precondition(state.ticks.count == 1 && !state.isTicked(item, on: wednesday, calendar: calendar))
+    state.toggleTick(item, on: later, calendar: calendar)
+    precondition(state.ticks.isEmpty)
+
+    // Now: Later set aside, reminders for today first, today's pages, the rest still open.
+    let notebook = UUID(), page = UUID(), layer = UUID(), oldPage = UUID()
+    func task(_ line: Int, _ text: String, on pageID: UUID, made: Date?, done: Bool = false) -> ActionItem {
+        ActionItem(notebookID: notebook, notebookTitle: "Work", pageID: pageID, pageName: "p", pageCreated: made,
+                   layerID: layer, line: line, text: text, done: done)
+    }
+    let yesterday = calendar.date(byAdding: .day, value: -1, to: noon)!
+    let items = [task(0, "Today's page task", on: page, made: noon),
+                 task(1, "Old task", on: oldPage, made: yesterday),
+                 task(2, "Reminded", on: oldPage, made: yesterday),
+                 task(3, "Parked", on: oldPage, made: yesterday),
+                 task(4, "Finished", on: page, made: noon, done: true)]
+    state.routines = [weekdays]
+    state.update(items[2]) { $0.remindAt = noon.addingTimeInterval(1800) }
+    state.update(items[3]) { $0.later = true }
+    state.update(items[1]) { $0.steps = [TaskStep(text: "Open the file", done: true), TaskStep(text: "Write one line")] }
+    let summary = NowList.build(items: items, state: state, now: noon, calendar: calendar)
+    precondition(summary.today.map(\.text) == ["Reminded", "Today's page task"], "\(summary.today.map(\.text))")
+    precondition(summary.open.map(\.text) == ["Old task"] && summary.later.map(\.text) == ["Parked"])
+    precondition(summary.routines.map(\.name) == ["Study"])
+    precondition(NowList.build(items: items, state: state, now: sunday, calendar: calendar).routines.isEmpty)
+    precondition(state.detail(for: items[1])?.nextStep?.text == "Write one line")
+    // Clearing a detail drops it rather than keeping an empty record.
+    state.update(items[3]) { $0.later = nil }
+    precondition(state.details[items[3].id] == nil)
+
+    // A task that moved down a line keeps its reminder; one that is gone loses it.
+    let moved = ActionItem(notebookID: notebook, notebookTitle: "Work", pageID: oldPage, pageName: "p", pageCreated: yesterday,
+                           layerID: layer, line: 7, text: "Reminded", done: false)
+    precondition(state.rekey(against: [items[0], items[1], moved]))
+    precondition(state.details[moved.id]?.remindAt != nil && state.details[items[2].id] == nil)
+    precondition(!state.rekey(against: [items[0], items[1], moved]))
+    precondition(state.rekey(against: []) && state.details.isEmpty)
+
+    // Stored and read back; an older file without newer fields still reads.
+    state.stopNotes[notebook.uuidString] = StopNote(text: "Halfway down page 3", date: noon, pageID: page)
+    state.inboxID = UUID()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent("organising-\(UUID().uuidString)")
+    let store = OrganisingStore(notebooks: folder)
+    precondition(store.load() == OrganisingState())
+    try! store.save(state)
+    precondition(store.load() == state)
+    try? FileManager.default.removeItem(at: folder)
+
+    // The focus timer ring: a quarter turn is 15 minutes, a full turn the hour.
+    precondition(FocusTimer.minutes(forAngle: Double.pi / 2) == 15)
+    precondition(FocusTimer.minutes(forAngle: 2 * Double.pi - 0.0001) == 60)
+    precondition(FocusTimer.minutes(forAngle: 0.001) == 1)
+    let end = noon.addingTimeInterval(600)
+    precondition(abs(FocusTimer.remainingFraction(end: end, length: 1200, now: noon) - 0.5) < 1e-9)
+    precondition(FocusTimer.label(end: end, now: noon) == "10:00" && FocusTimer.label(end: end, now: end.addingTimeInterval(5)) == "0:00")
+    precondition(FocusTimer.label(end: end, now: end.addingTimeInterval(-0.4)) == "0:01")
+    print("PASS: organising: reminders, routines by weekday, Now, steps, moved tasks, store, focus timer")
+}
+organisingTest()
+
+func companionPadTest() {
+    // Every context has a full standard set; a stored set reads back, a damaged one falls back.
+    for context in PadContext.allCases {
+        let set = PadSet.standard(context)
+        precondition(set.buttons.count == PadSet.slots)
+        precondition(PadSet.decode(set.encoded(), context: context) == set)
+    }
+    precondition(PadSet.decode("not json", context: .draw) == PadSet.standard(.draw))
+    let short = PadSet(buttons: [.hold(.erase)], dial: .opacity, latch: true)
+    precondition(short.buttons.count == PadSet.slots && short.buttons.last == .empty)
+    let changed = short.replacing(slot: 5, with: .tap(.timer))
+    precondition(changed.buttons[5] == .tap(.timer) && PadSet.decode(changed.encoded(), context: .write) == changed)
+    precondition(short.replacing(slot: 9, with: .tap(.undo)) == short)
+    // A set saved with fewer buttons is filled to six.
+    let partial = #"{"buttons":[{"tap":{"_0":"Undo"}}],"dial":"Pages"}"#
+    let read = PadSet.decode(partial, context: .read)
+    precondition(read.dial == .pages && read.buttons.count == PadSet.slots && read.latch == false, "\(read)")
+    precondition(Set(PadButton.choices.map(\.id)).count == PadButton.choices.count)
+    precondition(PadHold.lasso.keepsAfterRelease && !PadHold.erase.keepsAfterRelease)
+    // The dial: 15° a step, part-steps carried over, wrap-around taken the short way.
+    var dial = DialStepper()
+    precondition(dial.steps(turning: 10) == 0)
+    precondition(dial.steps(turning: 10) == 1)
+    precondition(dial.steps(turning: -40) == -2)
+    precondition(dial.steps(turning: 350) == -1, "350° clockwise is 10° back, completing a step back")
+    dial.reset()
+    precondition(dial.carried == 0 && dial.steps(turning: 45) == 3)
+    print("PASS: companion pad: standard sets, storage, slots, dial steps")
+}
+companionPadTest()
