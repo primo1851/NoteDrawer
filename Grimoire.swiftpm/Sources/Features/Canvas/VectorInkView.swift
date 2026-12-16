@@ -77,6 +77,8 @@ final class VectorInkView:UIView {
     private var stabilizer=InkStabilizer()
     /// The speed each sample was written at, to work its width out again when pressure is corrected.
     private var speeds:[Double]=[]
+    /// How far the nib had travelled at each sample, for pens whose line tapers in as it lands.
+    private var travels:[Double]=[]
     /// Samples whose pressure the Pencil will correct, by the touch's update index.
     private var estimates:[NSNumber:Int]=[:]
     private var sectionStart=0
@@ -143,7 +145,7 @@ final class VectorInkView:UIView {
             let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
             return PenFeel.radius(pen,diameter:diameter,pressure:felt,speed:speed,altitude:altitude)*thinning
         }
-        return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? max(0.05,diameter/2*(0.25+0.75*pow(pressure,max(0.25,min(4,gamma)))))
+        return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? PenFeel.plainRadius(diameter:diameter,pressure:pressure,gamma:gamma)
     }
     /// A sample from a touch, smoothed by `filter`; predicted touches use a copy so the real filter is untouched.
     private func sample(_ t:UITouch,filter:inout InkStabilizer,smooth:Bool=true)->(VectorInkSample,Double) {
@@ -166,7 +168,8 @@ final class VectorInkView:UIView {
     private func append(_ t:UITouch,smooth:Bool=true){
         if erasing {let p=t.preciseLocation(in:self);erasePath.append(LassoPoint(x:Double(p.x),y:Double(p.y)));eraseLive();return}
         guard active != nil else{return}
-        let (s,speed)=sample(t,filter:&stabilizer,smooth:smooth)
+        let (sampled,speed)=sample(t,filter:&stabilizer,smooth:smooth)
+        var s=sampled
         guard s.valid else{return}
         if let last=active?.samples.last, hypot(s.x-last.x,s.y-last.y)<0.015 && abs(s.radius-last.radius)<0.01{return}
         guard (active?.samples.count ?? 0)<200000 else{return}
@@ -175,6 +178,7 @@ final class VectorInkView:UIView {
         if let source=straightSource {
             active?.samples=InkStraightener.line(source,to:s)
             speeds=Array(repeating:speed,count:active?.samples.count ?? 0)
+            travels=Array(repeating:.infinity,count:active?.samples.count ?? 0)
             estimates=[:]
             rebuildPreview()
             return
@@ -185,7 +189,11 @@ final class VectorInkView:UIView {
             if factor>1 {pooled=factor;active?.samples[0].radius*=factor;rebuildPreview()}
         }
         let previous=active?.samples.last
-        active?.samples.append(s);speeds.append(speed)
+        // The line tapers in as it lands for some pens, and its width never jumps with the
+        // Pencil's force jitter.
+        let travelled=(travels.last ?? 0)+(previous.map{hypot(s.x-$0.x,s.y-$0.y)} ?? 0)
+        s.radius=PenFeel.steadyRadius(s.radius*PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travelled),after:previous,at:s.x,s.y)
+        active?.samples.append(s);speeds.append(speed);travels.append(travelled)
         if t.estimatedPropertiesExpectingUpdates.contains(.force), let key=t.estimationUpdateIndex {estimates[key]=speeds.count-1}
         addFragment(previous,s,to:activePath)
         if speeds.count-sectionStart>=Self.sectionLength {setSectionAside()}
@@ -236,7 +244,7 @@ final class VectorInkView:UIView {
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
         guard artworkValid,touch==nil,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
-        stabilizer=InkStabilizer();speeds=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
+        stabilizer=InkStabilizer();speeds=[];travels=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
         holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil
         WritingSound.shared.use(erasing ? nil:brushProfile?.pen)
         if !erasing {
@@ -276,6 +284,7 @@ final class VectorInkView:UIView {
         straightSource=samples
         active?.samples=InkStraightener.line(samples)
         speeds=Array(repeating:0,count:active?.samples.count ?? 0)
+        travels=Array(repeating:.infinity,count:active?.samples.count ?? 0)
         estimates=[:]
         rebuildPreview();refreshPreview()
         if #available(iOS 17.5,*), let last=active?.samples.last {
@@ -307,6 +316,8 @@ final class VectorInkView:UIView {
             let pressure=force(t)
             var radius=width(pressure:pressure,speed:speeds[index],altitude:active?.samples[index].altitude ?? .pi/2)
             if index==0 {radius*=pooled}
+            if index<travels.count {radius*=PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travels[index])}
+            if index>0, let samples=active?.samples {radius=PenFeel.steadyRadius(radius,after:samples[index-1],at:samples[index].x,samples[index].y)}
             active?.samples[index].pressure=pressure;active?.samples[index].radius=radius
             if !t.estimatedPropertiesExpectingUpdates.contains(.force) {estimates[key]=nil}
             corrected=true
@@ -338,6 +349,9 @@ final class VectorInkView:UIView {
                 }
             }
             stroke.samples = PenFeel.simplify(stroke.samples)
+            // Kept as smooth curves through the samples, not straight segments between them,
+            // so loops and turns stay round at any zoom.
+            stroke.curveFit = true
             artwork.strokes.append(stroke)
             place(stroke)
             if !Self.isPencil(stroke) { wet = stroke }
@@ -376,7 +390,7 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){if let start=strokeStartArtwork,start != artwork{artwork=start;rebuild()};strokeStartArtwork=nil;clear()}}
-    private func clear(){holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
+    private func clear(){holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
     static func draw(_ a:VectorInkArtwork,in c:CGContext){for s in a.strokes{c.setFillColor(s.ink);c.addPath(s.outline);c.fillPath()}}
 }
 

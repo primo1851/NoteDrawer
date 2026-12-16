@@ -27,6 +27,10 @@ struct VectorNib:Codable,Equatable {
     var thickness:Double
     /// Turns the nib with the Pencil's barrel, on a Pencil that reports roll.
     var followsRoll:Bool? = nil
+    /// A drying nib: ink leaves fine gaps along the stroke.
+    var streaks:Bool? = nil
+    /// The parts of the nib that carry ink when it streaks, from one end (0) to the other (1).
+    static let streakBands:[(Double,Double)] = [(0,0.14),(0.19,0.41),(0.45,0.57),(0.62,0.86),(0.9,1)]
     var valid:Bool { angle.isFinite && abs(angle) <= 4 * .pi && thickness.isFinite && (0.01...1).contains(thickness) }
     func direction(azimuth:Double)->Double { angle + (followsAzimuth && azimuth.isFinite ? azimuth : 0) }
     func direction(azimuth:Double, roll:Double?)->Double {
@@ -58,16 +62,21 @@ struct VectorNib:Codable,Equatable {
             guard abs(area) > 1e-9 else { return }
             visit(area > 0 ? q : Array(q.reversed()))
         }
+        func along(_ a:LassoPoint, _ b:LassoPoint, _ t:Double)->LassoPoint { LassoPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
+        let bands = streaks == true ? Self.streakBands : [(0.0, 1.0)]
         var previous:(LassoPoint,LassoPoint,Double,Double)?
         for s in samples {
             let e = ends(s)
             // The nib itself: a thin rectangle that keeps strokes along the nib a hairline.
             let h = max(0.05, s.radius * thickness)
             let nx = -e.3 * h, ny = e.2 * h
-            emit([LassoPoint(x: e.0.x + nx, y: e.0.y + ny), LassoPoint(x: e.1.x + nx, y: e.1.y + ny),
-                  LassoPoint(x: e.1.x - nx, y: e.1.y - ny), LassoPoint(x: e.0.x - nx, y: e.0.y - ny)])
-            // The area the nib sweeps between two samples.
-            if let p = previous { emit([p.0, p.1, e.1, e.0]) }
+            for (from, to) in bands {
+                let a = along(e.0, e.1, from), b = along(e.0, e.1, to)
+                emit([LassoPoint(x: a.x + nx, y: a.y + ny), LassoPoint(x: b.x + nx, y: b.y + ny),
+                      LassoPoint(x: b.x - nx, y: b.y - ny), LassoPoint(x: a.x - nx, y: a.y - ny)])
+                // The area this part of the nib sweeps between two samples.
+                if let p = previous { emit([along(p.0, p.1, from), along(p.0, p.1, to), b, a]) }
+            }
             previous = e
         }
     }

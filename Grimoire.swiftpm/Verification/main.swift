@@ -5021,6 +5021,49 @@ func penFeelTest() {
     let finelinerTilted = PenFeel.radius(.fineliner, diameter: 2, pressure: 0.5, speed: 0, altitude: 0.3)
     let finelinerUpright = PenFeel.radius(.fineliner, diameter: 2, pressure: 0.5, speed: 0)
     precondition(finelinerTilted == finelinerUpright)
+    // Pressure jitter no longer ripples the line: the settled pressure moves far less than the raw force.
+    var settling = InkStabilizer()
+    var pressureSwing = 0.0
+    for i in 0..<240 {
+        let raw = 0.5 + (i % 2 == 0 ? 0.08 : -0.08)
+        let out = settling.filter(x: Double(i), y: 0, pressure: raw, time: Double(i) / 240)
+        if i > 30 { pressureSwing = max(pressureSwing, abs(out.pressure - 0.5)) }
+    }
+    precondition(pressureSwing < 0.03, "pressure jitter of 0.08 left \(pressureSwing)")
+    // A real swell still shows within about 50 ms.
+    var swelling = InkStabilizer()
+    var swelled = 0.0
+    for i in 0..<24 { swelled = swelling.filter(x: Double(i), y: 0, pressure: i == 0 ? 0.2 : 0.9, time: Double(i) / 240).pressure }
+    precondition(swelled > 0.8, "a swell reached only \(swelled)")
+    // The width changes no faster than the nib can: at most widthSlope per point travelled.
+    let before = VectorInkSample(x: 0, y: 0, radius: 1)
+    precondition(abs(PenFeel.steadyRadius(3, after: before, at: 1, 0) - (1 + PenFeel.widthSlope + 0.02)) < 1e-9)
+    precondition(PenFeel.steadyRadius(1.1, after: before, at: 1, 0) == 1.1)
+    precondition(PenFeel.steadyRadius(3, after: nil, at: 1, 0) == 3)
+    // The plain pen keeps an even line: light writing is still at least 45% of its width.
+    precondition(PenFeel.plainRadius(diameter: 4, pressure: 0, gamma: 1) == 0.9)
+    precondition(PenFeel.plainRadius(diameter: 4, pressure: 1, gamma: 1) == 2)
+    // The new pens: ballpoint nearly even, sketch pen very pressure-sensitive, inker in between.
+    func spread(_ kind: PenKind) -> Double {
+        PenFeel.radius(kind, diameter: 4, pressure: 1, speed: 100) / PenFeel.radius(kind, diameter: 4, pressure: 0.1, speed: 100)
+    }
+    precondition(spread(.ballpoint) < 1.3 && spread(.sketch) > 3 && spread(.inker) > 1.8 && spread(.inker) < spread(.sketch))
+    // Sketch pen and inker taper in as they land; the others start at full width.
+    precondition(PenFeel.landingFactor(.sketch, diameter: 2, travelled: 0) == 0.2)
+    precondition(PenFeel.landingFactor(.sketch, diameter: 2, travelled: 6) == 1)
+    precondition(PenFeel.landingFactor(.inker, diameter: 2, travelled: 2) > 0.2 && PenFeel.landingFactor(.inker, diameter: 2, travelled: 2) < 1)
+    precondition(PenFeel.landingFactor(.ballpoint, diameter: 2, travelled: 0) == 1 && PenFeel.landingFactor(nil, diameter: 2, travelled: 0) == 1)
+    precondition(PenFeel.taperEnd(line(speed: 800), kind: .inker).last!.radius < 1)
+    precondition(PenKind.allCases.allSatisfy { PenFeel.pooling($0, dwell: 0) == 1 })
+    // A streaky parallel nib inks five bands with gaps between them, and only the streaky one does.
+    let streaky = PenFeel.profile(.parallel, width: 10, streaky: true).nib!
+    precondition(streaky.streaks == true && PenFeel.profile(.parallel, width: 10).nib!.streaks == nil)
+    let nibStroke = [VectorInkSample(x: 0, y: 0, radius: 5), VectorInkSample(x: 0, y: 20, radius: 5)]
+    var solidParts = 0, streakyParts = 0
+    PenFeel.profile(.parallel, width: 10).nib!.polygons(nibStroke) { _ in solidParts += 1 }
+    streaky.polygons(nibStroke) { _ in streakyParts += 1 }
+    precondition(solidParts == 3 && streakyParts == 15, "nib parts \(solidParts) and \(streakyParts)")
+    print("PASS: steady pressure, smooth width, curved strokes and the new pens")
     // Manuscript inks: distinct, valid colours.
     precondition(Set(ManuscriptInk.allCases.map(\.hex)).count == ManuscriptInk.allCases.count)
     precondition(ManuscriptInk.allCases.allSatisfy { $0.hex.count == 6 && UInt32($0.hex, radix: 16) != nil })

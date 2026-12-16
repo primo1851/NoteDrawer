@@ -107,6 +107,8 @@ struct WritingNibPicker: View {
     @Binding var parallelAngle: Double
     @Binding var parallelFollowsRoll: Bool
     var parallelChanged: () -> Void = {}
+    /// The parallel pen leaves fine gaps along the stroke, as a drying nib does.
+    @AppStorage("grimoire.parallel.streaky") private var parallelStreaky = false
 
     static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
 
@@ -128,7 +130,8 @@ struct WritingNibPicker: View {
                         ForEach(Self.nibs, id: \.name) { nib in nibChip(nib.name, width: nib.width) }
                     }
                     sectionTitle("Real pens")
-                    HStack(spacing: ReleaseAppearance.Spacing.control) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: ReleaseAppearance.Spacing.control), count: 4),
+                              spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(Self.realPens, id: \.kind) { pen in realPenChip(pen.kind, width: pen.width) }
                     }
                     sectionTitle("Parallel pen")
@@ -197,7 +200,8 @@ struct WritingNibPicker: View {
         .presentationBackground(ReleaseAppearance.panel)
     }
 
-    static let realPens: [(kind: PenKind, width: Double)] = [(.pencil, 2.2), (.fineliner, 1.4), (.fountain, 2.6), (.dip, 3.6)]
+    static let realPens: [(kind: PenKind, width: Double)] = [(.pencil, 2.2), (.ballpoint, 1.3), (.fineliner, 1.4), (.sketch, 2.4),
+                                                             (.inker, 3), (.fountain, 2.6), (.dip, 3.6)]
 
     private func chipBackground(_ selected: Bool) -> some View {
         RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
@@ -267,11 +271,14 @@ struct WritingNibPicker: View {
             }
             Toggle("Turn the nib with the barrel", isOn: $parallelFollowsRoll)
                 .font(.subheadline)
+            Toggle("Dry, streaky ink", isOn: $parallelStreaky)
+                .font(.subheadline)
             Text("40° suits blackletter. With Apple Pencil Pro, twisting the barrel while writing turns the nib.")
                 .font(.caption2).foregroundStyle(.secondary)
         }
         .onChange(of: parallelAngle) { _, _ in parallelChanged() }
         .onChange(of: parallelFollowsRoll) { _, _ in parallelChanged() }
+        .onChange(of: parallelStreaky) { _, _ in parallelChanged() }
     }
 
     private func sectionTitle(_ title: String) -> some View {

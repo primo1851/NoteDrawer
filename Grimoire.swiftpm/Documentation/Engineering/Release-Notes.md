@@ -25,6 +25,12 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The widget cannot list today's tasks (it cannot see the notebooks); Now opens the list in the app.
 - Move the page pans and flicks pages; pinching still needs two fingers.
 
+**Writing feel**
+- Strokes are kept as smooth curves through the Pencil's samples instead of straight segments between them, so loops and turns stay round at any zoom.
+- Pressure settles over about 25 ms and the width can change only as fast as a nib's could, so edges no longer ripple with the Pencil's force jitter.
+- The plain pen keeps at least 45% of its width under a light hand, instead of thinning to a quarter.
+- New pens in Pen › Real pens: Ballpoint, Sketch pen and Inker (the last two taper in as they land). Parallel pen › Dry, streaky ink.
+
 **New page templates**
 - Work › Stand-up: what to say at the daily, with lines for ticket keys (the project key you type carries to the next stand-up), blockers and small details, and To look into as checkboxes so they appear in Now.
 - A new Planning collection: Weekly plan, Brain dump, One thing today and Habit tracker.

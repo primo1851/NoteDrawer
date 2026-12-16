@@ -312,14 +312,15 @@ extension DomainWorkspace {
         }
     }
 
-    /// Writes with a real pen: fineliner, fountain, dip or parallel.
+    /// Writes with a real pen: pencil, ballpoint, fineliner, sketch pen, inker, fountain, dip or parallel.
     func usePenKind(_ kind: PenKind, width: Double) {
         setToolMode(.write)
         showPenPresets = false
         activeWritingPresetID = nil
         closePanels()
         useVectorProfile(PenFeel.profile(kind, width: width, opacity: 1, angle: parallelAngle,
-                                         followsRoll: parallelFollowsRoll))
+                                         followsRoll: parallelFollowsRoll,
+                                         streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")))
         Haptics.selection()
     }
 
@@ -333,7 +334,8 @@ extension DomainWorkspace {
     func refreshParallelNib() {
         guard let id = selected, let profile = currentLayer?.vectorBrushProfile, profile.pen == .parallel else { return }
         let next = PenFeel.profile(.parallel, width: profile.size, opacity: profile.opacity, angle: parallelAngle,
-                                   followsRoll: parallelFollowsRoll)
+                                   followsRoll: parallelFollowsRoll,
+                                   streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"))
         updateLayer(id) { $0.vectorBrushProfile = next }
     }
 

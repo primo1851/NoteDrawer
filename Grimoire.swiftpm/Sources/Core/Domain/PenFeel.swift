@@ -13,6 +13,12 @@ enum PenKind: String, Codable, CaseIterable, Identifiable {
     case parallel
     /// Graphite: grainy on the paper's tooth, a little wider and darker when pressed.
     case pencil
+    /// A ballpoint: a thin, almost even line that answers pressure only a little.
+    case ballpoint
+    /// A smooth sketching pen: tapered at both ends, and quite pressure-sensitive.
+    case sketch
+    /// An inking pen: a clean, bold line that swells with pressure, with crisp tapered ends.
+    case inker
 
     var id: String { rawValue }
 
@@ -23,6 +29,9 @@ enum PenKind: String, Codable, CaseIterable, Identifiable {
         case .dip: return "Dip pen"
         case .parallel: return "Parallel pen"
         case .pencil: return "Pencil"
+        case .ballpoint: return "Ballpoint"
+        case .sketch: return "Sketch pen"
+        case .inker: return "Inker"
         }
     }
 }
@@ -40,7 +49,7 @@ enum PenFeel {
     /// pen angle in degrees for flat nibs; `followsRoll` turns the nib with the barrel of a
     /// Pencil that reports roll.
     static func profile(_ kind: PenKind, width: Double, opacity: Double = 1, angle: Double = blackletterAngle,
-                        followsRoll: Bool = false) -> VectorBrushProfile {
+                        followsRoll: Bool = false, streaky: Bool = false) -> VectorBrushProfile {
         var profile = VectorBrushProfile(name: kind.name, size: width, opacity: opacity, pressureGamma: 1, response: 1,
                                          pressureEnabled: kind != .parallel, curve: nil)
         profile.pen = kind
@@ -48,6 +57,8 @@ enum PenFeel {
             // Page y grows downward, so an edge rising to the right has a negative angle.
             var nib = VectorNib(angle: -angle * .pi / 180, followsAzimuth: false, thickness: 0.08)
             nib.followsRoll = followsRoll ? true : nil
+            // A drying nib leaves fine gaps along the stroke.
+            nib.streaks = streaky ? true : nil
             profile.nib = nib
         }
         return profile
@@ -74,7 +85,48 @@ enum PenFeel {
             // Tilted over, the side of the lead shades a broad, soft band.
             let tilt = max(0, min(1, (0.95 - (altitude.isFinite ? altitude : .pi / 2)) / 0.6))
             return max(0.05, half * (0.6 + 0.4 * p) * (1 + 2.5 * tilt))
+        case .ballpoint:
+            return max(0.05, half * (0.78 + 0.22 * p))
+        case .sketch:
+            return max(0.05, half * (0.25 + 0.75 * pow(p, 1.2)))
+        case .inker:
+            return max(0.05, half * (0.35 + 0.65 * pow(p, 0.9)) * (1 - 0.1 * fast))
         }
+    }
+
+    /// The plain pen: pressure moves the width between 45% and all of it, as a soft-tipped
+    /// pen does, rather than from a hairline, so ordinary writing keeps an even line.
+    static func plainRadius(diameter: Double, pressure: Double, gamma: Double) -> Double {
+        let p = max(0, min(1, pressure.isFinite ? pressure : 1))
+        return max(0.05, diameter / 2 * (0.45 + 0.55 * pow(p, max(0.25, min(4, gamma)))))
+    }
+
+    /// How far, in points, a pen's line takes to reach full width as it lands; zero starts full.
+    static func landing(_ kind: PenKind?, diameter: Double) -> Double {
+        switch kind {
+        case .sketch?: return diameter * 3
+        case .inker?: return diameter * 2
+        default: return 0
+        }
+    }
+
+    /// The share of the width a pen has `travelled` points after landing: a smooth ramp.
+    static func landingFactor(_ kind: PenKind?, diameter: Double, travelled: Double) -> Double {
+        let reach = landing(kind, diameter: diameter)
+        guard reach > 0, travelled.isFinite else { return 1 }
+        let t = max(0, min(1, travelled / reach))
+        return 0.2 + 0.8 * t * t * (3 - 2 * t)
+    }
+
+    /// The most the width may change per point travelled. The Pencil's force reading jitters a
+    /// little; a nib's line cannot, so the edges stay smooth instead of rippling.
+    static let widthSlope = 0.35
+
+    /// `radius` held to within `widthSlope` of the previous sample's, over the distance between them.
+    static func steadyRadius(_ radius: Double, after previous: VectorInkSample?, at x: Double, _ y: Double) -> Double {
+        guard let previous else { return radius }
+        let allowed = widthSlope * hypot(x - previous.x, y - previous.y) + 0.02
+        return max(0.05, min(previous.radius + allowed, max(previous.radius - allowed, radius)))
     }
 
     /// How much wider the first dab is after the nib rested `dwell` seconds before moving.
@@ -84,7 +136,7 @@ enum PenFeel {
         switch kind {
         case .dip: return 1 + 0.55 * soaked
         case .fountain: return 1 + 0.3 * soaked
-        case .fineliner, .parallel, .pencil: return 1
+        case .fineliner, .parallel, .pencil, .ballpoint, .sketch, .inker: return 1
         }
     }
 
@@ -164,7 +216,8 @@ enum PenFeel {
         guard speed > 180 else { return samples }
         let strength = min(1, (speed - 180) / 600)
         let base = samples.map(\.radius).max() ?? last.radius
-        let reach = base * (kind == .dip ? 6 : 4) * strength
+        let tapering = kind == .dip || kind == .sketch || kind == .inker
+        let reach = base * (tapering ? 6 : 4) * strength
         guard reach > 0 else { return samples }
         var result = samples
         var travelled = 0.0
@@ -172,7 +225,7 @@ enum PenFeel {
         while index > 0 {
             let t = travelled / reach
             if t >= 1 { break }
-            let thinnest = kind == .dip ? 0.15 : 0.35
+            let thinnest = tapering ? 0.15 : 0.35
             result[index].radius = max(0.05, result[index].radius * (thinnest + (1 - thinnest) * t))
             travelled += hypot(result[index].x - result[index - 1].x, result[index].y - result[index - 1].y)
             index -= 1
@@ -191,6 +244,8 @@ struct InkStabilizer {
     var speedResponse = 0.075
     private var x: Double?, y: Double?, dx = 0.0, dy = 0.0, time = 0.0
     private var pressure: Double?
+    /// How long pressure takes to settle, in seconds.
+    static let pressureSettle = 0.025
 
     init(minimumCutoff: Double = 3, speedResponse: Double = 0.075) {
         self.minimumCutoff = minimumCutoff
@@ -216,8 +271,8 @@ struct InkStabilizer {
         let speed = hypot(dx, dy)
         let a = Self.alpha(minimumCutoff + speedResponse * speed, dt)
         let nx = px + a * (rawX - px), ny = py + a * (rawY - py)
-        // Pressure settles a little to hide sensor jitter, without dulling a quick swell.
-        let np = pp + 0.55 * (rawPressure - pp)
+        // Pressure settles over about 25 ms: the sensor's jitter goes, a real swell still shows.
+        let np = pp + dt / (Self.pressureSettle + dt) * (rawPressure - pp)
         x = nx; y = ny; pressure = np; time = t
         return (nx, ny, np)
     }
@@ -320,6 +375,9 @@ struct WritingVoice: Hashable {
         case .dip?: return WritingVoice(grain: 0.45, body: 0.6, loudness: 0.2, flutter: 17, catches: 14)
         case .parallel?: return WritingVoice(grain: 0.2, body: 0.45, loudness: 0.18, flutter: 13, catches: 2)
         case .pencil?: return WritingVoice(grain: 0.55, body: 0.7, loudness: 0.26, flutter: 31, catches: 40)
+        case .ballpoint?: return WritingVoice(grain: 0.28, body: 0.52, loudness: 0.17, flutter: 29, catches: 6)
+        case .sketch?: return WritingVoice(grain: 0.26, body: 0.48, loudness: 0.15, flutter: 21, catches: 0)
+        case .inker?: return WritingVoice(grain: 0.22, body: 0.46, loudness: 0.16, flutter: 15, catches: 0)
         }
     }
 }
