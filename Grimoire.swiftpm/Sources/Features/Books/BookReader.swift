@@ -478,6 +478,9 @@ struct BookReaderView: View {
                     if widthChanged { rebuild() }
                 }
         }
+        // The keyboard (Go to page, search, notes beside the book) must not shrink the book:
+        // re-measuring threw away the page count and the Go to page field with it (E16).
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .padding(.top, showsOriginal || book == nil ? Self.headerHeight + 1 : 0)
         .overlay(alignment: .top) {
             VStack(spacing: 0) {
