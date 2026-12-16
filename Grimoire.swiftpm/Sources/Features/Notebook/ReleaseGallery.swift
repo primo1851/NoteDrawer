@@ -662,6 +662,20 @@ import UIKit
         organiser.state.stopNotes[entry.id.uuidString]?.text
     }
 
+    /// What VoiceOver reads for a Continue card.
+    private func continueLabel(_ entry: GalleryEntry, reading: Bool) -> String {
+        var label: String = reading ? "Continue reading " : "Continue writing in "
+        label += entry.title
+        if let progress = entry.progress {
+            let read: String = BookProgress.label(progress)
+            label += ", " + read
+        }
+        if let note = stopNote(entry) {
+            label += ". Last time: " + note
+        }
+        return label
+    }
+
     private func continueCard(_ entry: GalleryEntry) -> some View {
         let space = spaces[entry.id]
         return Button { onOpen(entry.id) } label: {
@@ -696,9 +710,7 @@ import UIKit
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel((space == .reading ? "Continue reading " : "Continue writing in ") + entry.title
-                            + (entry.progress.map { ", " + BookProgress.label($0) } ?? "")
-                            + (stopNote(entry).map { ". Last time: " + $0 } ?? ""))
+        .accessibilityLabel(continueLabel(entry, reading: space == .reading))
         .accessibilityAddTraits(.isButton)
     }
 
