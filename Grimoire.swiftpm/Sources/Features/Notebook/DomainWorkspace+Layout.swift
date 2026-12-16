@@ -678,7 +678,7 @@ extension DomainWorkspace {
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
             else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
-            if !focus && floatingTools && !precisionMode {
+            if !focus && floatingTools && !precisionMode && !islandHidden {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
             }
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {

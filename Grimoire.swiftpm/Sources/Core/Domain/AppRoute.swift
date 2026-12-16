@@ -7,11 +7,18 @@ enum AppRoute: Equatable {
     case continueWriting
     case newPage(template: UUID, notebook: UUID?)
     case moonCalendar
+    /// A page of a notebook, as a reminder's notification opens it (E19).
+    case page(notebook: UUID, page: UUID)
+    /// Quick capture: a fresh Inbox page, with a way back (E19).
+    case capture
+    /// Today's tasks and routines (E19).
+    case now
 
     static let scheme = "grimoire"
 
     /// grimoire://continue, grimoire://moon, grimoire://notebook/<id>,
-    /// grimoire://new?template=<id>&notebook=<id>
+    /// grimoire://new?template=<id>&notebook=<id>, grimoire://page/<notebook>/<page>,
+    /// grimoire://capture, grimoire://now
     var url: URL {
         var parts = URLComponents()
         parts.scheme = Self.scheme
@@ -27,6 +34,13 @@ enum AppRoute: Equatable {
                 + (notebook.map { [URLQueryItem(name: "notebook", value: $0.uuidString)] } ?? [])
         case .moonCalendar:
             parts.host = "moon"
+        case .page(let notebook, let page):
+            parts.host = "page"
+            parts.path = "/" + notebook.uuidString + "/" + page.uuidString
+        case .capture:
+            parts.host = "capture"
+        case .now:
+            parts.host = "now"
         }
         return parts.url ?? URL(string: "grimoire://continue")!
     }
@@ -43,6 +57,12 @@ enum AppRoute: Equatable {
         case "notebook":
             guard let id = parts.path.split(separator: "/").first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
             self = .openNotebook(id)
+        case "page":
+            let ids = parts.path.split(separator: "/").compactMap { UUID(uuidString: String($0)) }
+            guard ids.count == 2 else { return nil }
+            self = .page(notebook: ids[0], page: ids[1])
+        case "capture": self = .capture
+        case "now": self = .now
         case "new":
             guard let template = query("template") else { return nil }
             self = .newPage(template: template, notebook: query("notebook"))

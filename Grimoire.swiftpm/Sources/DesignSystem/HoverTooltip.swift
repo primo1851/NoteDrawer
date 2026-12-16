@@ -17,7 +17,10 @@ private struct HoverTipPreference: PreferenceKey {
 private struct HoverTooltip: ViewModifier {
     let title: String
     let detail: String
-    @AppStorage("grimoire.hover.help") private var enabled = true
+    @AppStorage("grimoire.hover.help") private var helpOn = true
+    // Calm mode (E19) shows no tips.
+    @AppStorage("grimoire.calm") private var calm = false
+    private var enabled: Bool { helpOn && !calm }
     @State private var hovering = false
     @State private var visible = false
 

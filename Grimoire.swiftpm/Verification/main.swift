@@ -4657,6 +4657,11 @@ func systemTest() {
     let routes: [AppRoute] = [.continueWriting, .moonCalendar, .openNotebook(notebook),
                               .newPage(template: template, notebook: nil), .newPage(template: template, notebook: notebook)]
     for route in routes { precondition(AppRoute(url: route.url) == route) }
+    // E19: a page, quick capture and Now.
+    for route in [AppRoute.page(notebook: UUID(), page: UUID()), .capture, .now] {
+        precondition(AppRoute(url: route.url) == route)
+    }
+    precondition(AppRoute(url: URL(string: "grimoire://page/\(UUID().uuidString)")!) == nil)
     precondition(AppRoute(url: URL(string: "grimoire://continue")!) == .continueWriting)
     precondition(AppRoute(url: URL(string: "GRIMOIRE://Moon")!) == .moonCalendar)
     precondition(AppRoute(url: URL(string: "https://example.com/continue")!) == nil)

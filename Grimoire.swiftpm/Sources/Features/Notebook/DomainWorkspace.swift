@@ -12,6 +12,26 @@ struct DomainWorkspace: View {
     }
 
     @StateObject var model=WorkspaceModel()
+    // E19 and E20: organising, Calm mode, the locked layout and the companion pad.
+    @ObservedObject var organiser = Organiser.shared
+    @State var showingNow = false
+    @State var askingStopNote = false
+    @State var stopNoteDraft = ""
+    @AppStorage("grimoire.stopnote.ask") var askWhereStopped = true
+    @AppStorage("grimoire.calm") var calmMode = false
+    @AppStorage("grimoire.layout.locked") var layoutLocked = false
+    @AppStorage("grimoire.pad.shown") var padShown = false
+    @AppStorage("grimoire.pad.x") var padX = 0.06
+    @AppStorage("grimoire.pad.y") var padY = 0.55
+    @State var padDrag = CGSize.zero
+    @State var padHeld: PadHold?
+    @State var padReturn: PadReturn?
+    @AppStorage("grimoire.pad.write") var padSetWrite = ""
+    @AppStorage("grimoire.pad.draw") var padSetDraw = ""
+    @AppStorage("grimoire.pad.read") var padSetRead = ""
+    @State var editingPadContext: PadContext = .write
+    @State var islandHidden = false
+    @State var padDial = DialStepper()
     /// The notebook this window was opened for (Open in new window), if any.
     let requestedNotebook: UUID?
     init(requestedNotebook: UUID? = nil) { self.requestedNotebook = requestedNotebook }
@@ -588,6 +608,13 @@ struct DomainWorkspace: View {
             .overlay { if let openingCover { CoverOpeningView(cover: openingCover) { self.openingCover = nil } } }
             .overlay { if library { releaseGallery } }
             .overlay(alignment: .top) { SmoothnessPill() }
+            // E19 and E20: the way back from a capture, the focus timer and the companion pad.
+            .overlay(alignment: .top) { AnyView(captureReturnPill).padding(.top, 64) }
+            .overlay(alignment: .bottomLeading) { AnyView(focusTimerLayer) }
+            .overlay { AnyView(companionPadLayer) }
+            .background(AnyView(organiserLayer))
+            // Calm mode: nothing slides or fades.
+            .transaction { change in if calmMode { change.animation = nil } }
             .grimoireHoverHost()
             .tint(ReleaseAppearance.accent)
             .preferredColorScheme(ReleaseAppearance.scheme(appearance))
@@ -689,6 +716,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.hover.help") var hoverHelpEnabled=true
     enum SettingsCategory: String, CaseIterable, Identifiable {
         case appearance = "Appearance", drawing = "Drawing", pencil = "Pencil quick actions"
+        case organising = "Organising and calm"
         case notebook = "Notebook", storage = "Storage", about = "About", help = "Help"
         var id: Self { self }
         var symbol: String {
@@ -696,6 +724,7 @@ struct DomainWorkspace: View {
             case .appearance: "circle.lefthalf.filled"
             case .drawing: "paintbrush"
             case .pencil: "applepencil"
+            case .organising: "checklist"
             case .notebook: "book.closed"
             case .storage: "internaldrive"
             case .about: "info.circle"

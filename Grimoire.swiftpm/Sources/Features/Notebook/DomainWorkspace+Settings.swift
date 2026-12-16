@@ -66,6 +66,7 @@ extension DomainWorkspace {
             case .appearance: appearanceSettings
             case .drawing: drawingSettings.listRowBackground(ReleaseAppearance.panel)
             case .pencil: pencilSettings
+            case .organising: organisingSettings
             case .notebook: notebookSettings
             case .storage: storageSettings
             case .about: aboutSettings

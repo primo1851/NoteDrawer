@@ -7,6 +7,7 @@ enum PencilShortcut: String, CaseIterable, Identifiable {
     case newLayer = "New drawing layer", none = "Empty"
     case templatePage = "Page from template", pageCard = "Page card", book = "Read the book"
     case command = "Draw a command"
+    case capture = "Capture", now = "Now", timer = "Focus timer"
     var id: String { rawValue }
     var symbol: String {
         switch self {
@@ -28,6 +29,9 @@ enum PencilShortcut: String, CaseIterable, Identifiable {
         case .pageCard: return "sidebar.right"
         case .book: return "book"
         case .command: return "scribble.variable"
+        case .capture: return "square.and.pencil"
+        case .now: return "checklist"
+        case .timer: return "timer"
         }
     }
 }

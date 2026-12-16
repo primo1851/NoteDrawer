@@ -37,6 +37,17 @@ extension DomainWorkspace {
             closePanels()
             library = false
             showingCalendar = true
+        case .page(let notebook, let pageID):
+            guard model.books.contains(notebook) else { routeFailed("That notebook is no longer in the Library."); return }
+            closePanels()
+            library = false
+            if !followPage(PageAddress(notebookID: notebook, pageID: pageID)) { statusAlert = true }
+        case .capture:
+            startCapture()
+        case .now:
+            closePanels()
+            library = false
+            showingNow = true
         }
     }
 

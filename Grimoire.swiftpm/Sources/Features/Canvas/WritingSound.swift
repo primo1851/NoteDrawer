@@ -7,7 +7,10 @@ import UIKit
 @MainActor final class WritingSound {
     static let shared = WritingSound()
 
-    static var enabled: Bool { UserDefaults.standard.bool(forKey: "grimoire.sound.writing") }
+    static var enabled: Bool {
+        // Calm mode (E19) keeps every sound off.
+        UserDefaults.standard.bool(forKey: "grimoire.sound.writing") && !UserDefaults.standard.bool(forKey: "grimoire.calm")
+    }
 
     private var engine: AVAudioEngine?
     private let state = WritingSoundState()

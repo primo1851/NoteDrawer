@@ -28,7 +28,10 @@ class WorkspaceTestCase: XCTestCase {
         XCUIDevice.shared.orientation = orientation
         let app = XCUIApplication()
         // The first-run card covers part of the page; tests that need it pass "-grimoire.welcome.seen NO".
-        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + arguments
+        // The where-I-stopped question (E19) would stop every trip to the Library; tests that
+        // need it pass "-grimoire.stopnote.ask YES".
+        let stopNote = arguments.contains("-grimoire.stopnote.ask") ? [] : ["-grimoire.stopnote.ask", "NO"]
+        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + arguments
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")

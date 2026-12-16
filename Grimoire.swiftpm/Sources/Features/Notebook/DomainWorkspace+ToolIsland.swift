@@ -28,14 +28,16 @@ extension DomainWorkspace {
         return layout {
             islandHandle(in: size)
             inkingTool(labeled: false)
-            highlighterTool
+            // Calm mode (E19) keeps only the pen, the eraser, Capture and the ink.
+            if !calmMode { highlighterTool }
             eraserTool
-            lassoTool
-            if guidesPinned { guidesButton(labeled: false) }
+            if !calmMode { lassoTool }
+            if guidesPinned && !calmMode { guidesButton(labeled: false) }
+            tool("square.and.pencil", "Capture", action: startCapture)
             islandDivider
             inkLayout {
                 colorsTool
-                ForEach(islandInks, id: \.self) { hex in
+                ForEach(calmMode ? [] : islandInks, id: \.self) { hex in
                     Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
                         Circle().fill(swatchColor(hex: hex))
                             .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
@@ -57,23 +59,39 @@ extension DomainWorkspace {
         .position(x: islandX * size.width + islandDrag.width, y: islandY * size.height + islandDrag.height)
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: islandVertical)
         .contextMenu {
-            Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
-            Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
-            Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
-            Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
+            if !layoutLocked {
+                Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
+                Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
+                Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
+                Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
+            }
+            Button(layoutLocked ? "Unlock the layout" : "Lock the layout", systemImage: layoutLocked ? "lock.open" : "lock") {
+                layoutLocked.toggle()
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tools")
     }
 
     private func islandHandle(in size: CGSize) -> some View {
-        Image(systemName: "line.3.horizontal")
-            .rotationEffect(islandVertical ? .zero : .degrees(90))
+        // Locked (E19): the tools stay where they are; the handle shows a lock instead.
+        Image(systemName: layoutLocked ? "lock.fill" : "line.3.horizontal")
+            .rotationEffect(islandVertical || layoutLocked ? .zero : .degrees(90))
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.secondary)
             .frame(width: islandVertical ? 44 : 22, height: islandVertical ? 22 : 44)
             .contentShape(Rectangle())
             .gesture(
+                islandDragGesture(in: size),
+                including: layoutLocked ? .none : .all
+            )
+            .onTapGesture(count: 2) { if !layoutLocked { islandX = 0.5; islandY = 0.93 } }
+            .accessibilityLabel(layoutLocked ? "Tools are locked in place" : "Move tools")
+            .accessibilityHint("Drag to move the tools anywhere over the page. Double-tap to return them to the bottom.")
+            .grimoireTip("Move tools", detail: "Drag anywhere; against the left or right edge the tools stand upright. Double-tap to return them to the bottom.")
+    }
+
+    private func islandDragGesture(in size: CGSize) -> some Gesture {
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
                     .onChanged { islandDrag = $0.translation }
                     .onEnded { value in
@@ -89,10 +107,5 @@ extension DomainWorkspace {
                         withTransaction(settle) { islandX = x; islandY = y; islandDrag = .zero }
                         Haptics.tap()
                     }
-            )
-            .onTapGesture(count: 2) { islandX = 0.5; islandY = 0.93 }
-            .accessibilityLabel("Move tools")
-            .accessibilityHint("Drag to move the tools anywhere over the page. Double-tap to return them to the bottom.")
-            .grimoireTip("Move tools", detail: "Drag anywhere; against the left or right edge the tools stand upright. Double-tap to return them to the bottom.")
     }
 }

@@ -470,6 +470,11 @@ extension DomainWorkspace {
             Menu {
                 Button("Actions", systemImage: "checklist") { closePanels(); showingActions = true }
                 Button("Weekly review", systemImage: "calendar.badge.checkmark") { closePanels(); showingReview = true }
+                Divider()
+                Button("Now", systemImage: "checklist.checked") { closePanels(); showingNow = true }
+                Button("Capture", systemImage: "square.and.pencil") { startCapture() }
+                Button("Focus timer", systemImage: "timer") { closePanels(); organiser.timerShown = true }
+                Button(padShown ? "Hide companion pad" : "Companion pad", systemImage: "circle.grid.2x2") { padShown.toggle() }
             } label: { Label("Work", systemImage: "checklist") }
             Menu { moreNotebookItems } label: { Label("Notebook", systemImage: "book.closed") }
             Divider()
@@ -540,6 +545,7 @@ extension DomainWorkspace {
         Button("Go to notebook or page", systemImage: "arrow.right.circle") { closePanels(); switching = true }
         Button("Today's page", systemImage: "calendar") { openTodayPage() }
         Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
+        Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
         if supportsMultipleWindows {
             Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
         }
@@ -695,7 +701,7 @@ extension DomainWorkspace {
             AnyView(workspaceToolbarRow(showsTitle: true))
             AnyView(workspaceToolbarRow(showsTitle: false))
             ReleaseToolbarLayout {
-                tool("books.vertical", "Library", action: openLibrary)
+                tool("books.vertical", "Library", action: leaveForLibrary)
                 if !floatingTools {
                     inkingTool(labeled: false)
                     highlighterTool
@@ -723,7 +729,7 @@ extension DomainWorkspace {
     func workspaceToolbarRow(showsTitle: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                tool("books.vertical", "Library", action: openLibrary)
+                tool("books.vertical", "Library", action: leaveForLibrary)
                 if showsTitle { notebookSwitcher }
             }
             Spacer(minLength: showsTitle ? 12 : 4)
@@ -743,8 +749,11 @@ extension DomainWorkspace {
                 }
                 workspacePagesMenu.padding(.trailing, 4)
                 addPageTool(labeled: false)
-                tool("magnifyingglass", "Search notebooks") { closePanels(); searchSeed = ""; searching = true }
-                tool("square.and.arrow.up", "Export notebook") { closePanels(); choosingExport = true }
+                // Calm mode (E19): Search and Export wait in More and the command palette.
+                if !calmMode {
+                    tool("magnifyingglass", "Search notebooks") { closePanels(); searchSeed = ""; searching = true }
+                    tool("square.and.arrow.up", "Export notebook") { closePanels(); choosingExport = true }
+                }
                 AnyView(moreTools)
             }.fixedSize(horizontal: true, vertical: false)
         }

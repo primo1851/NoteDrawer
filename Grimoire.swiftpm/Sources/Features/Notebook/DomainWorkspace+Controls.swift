@@ -117,7 +117,7 @@ extension DomainWorkspace {
     }
     func openFromLibrary(_ id: UUID) {
         guard model.open(id) else { statusAlert = true; return }
-        if coverOpening && !UIAccessibility.isReduceMotionEnabled {
+        if coverOpening && !calmMode && !UIAccessibility.isReduceMotionEnabled {
             let image = model.document.coverImage.flatMap(UIImage.init(data:))
             openingCover = CoverOpening(title: model.document.title, style: ReleaseGallery.coverStyle(id), image: image)
         }

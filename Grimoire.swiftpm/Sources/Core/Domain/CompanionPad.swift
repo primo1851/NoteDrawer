@@ -134,8 +134,9 @@ struct PadSet: Codable, Equatable {
             return PadSet(buttons: [.hold(.erase), .hold(.eyedropper), .hold(.secondInk), .tap(.undo), .tap(.redo), .tap(.swapInks)],
                           dial: .size)
         case .read:
-            return PadSet(buttons: [.hold(.highlighter), .tap(.previousPage), .tap(.nextPage), .tap(.undo), .tap(.capture), .tap(.now)],
-                          dial: .pages)
+            // Beside a book the pad works on the notes that slide in over it.
+            return PadSet(buttons: [.hold(.erase), .hold(.highlighter), .tap(.undo), .tap(.redo), .tap(.capture), .tap(.now)],
+                          dial: .size)
         }
     }
 
