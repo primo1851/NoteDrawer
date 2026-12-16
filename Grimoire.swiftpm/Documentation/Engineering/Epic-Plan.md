@@ -63,6 +63,7 @@ Status: E13 Reading experience finished on 15 December 2026 (controls that float
 | E16 | The book | Your place always kept; real pages for the whole book with fixed page numbers; a subtle old-volume look; the book first with a notebook sliding in over it; cleaner reflow of PDF books. Added at the owner's request, 15 December 2026 (see E16 book design). Built; waiting for the owner's reading on the device |
 | E17 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
 | E19 | Staying organised, by Pencil | Inbox and quick capture, Now, reminders, focus timer, routines, steps, where-I-stopped notes, Calm mode, locked layout, gentle wording; a Pencil-only pass over the whole app. Built after E17, before E18 (see E19 design) |
+| E20 | Companion pad | Floating pad for the other hand: hold-to-change buttons for the Pencil, tap buttons, a dial; sets per context (see E20 design) |
 | E18 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
 The table above under Order keeps its original numbering for the epics already done.
@@ -240,4 +241,44 @@ scolds. Keyboard shortcuts stay but nothing depends on them.
 **Checks.** Domain tests for the Inbox, Now, routines resetting by day, steps and reminder
 dates; simulator tests that capture, Now, the timer, Calm mode and the locked layout work with
 taps only; the owner's own use on the iPad for a week.
+
+### E20 design: the companion pad (16 December 2026)
+
+Owner decision: the owner likes how a hardware controller beside the tablet multiplies what the
+Pencil does (as people use one with drawing apps), and wants an on-screen version. Behaviour is
+borrowed, not any product's look or layout. The Pencil stays in the writing hand; the other hand
+rests a finger on the pad.
+
+**The pad**
+- A small floating pad, placed anywhere and remembered per orientation, for the left or right
+  hand. It folds to a single handle, hides in Page only and Calm mode's reduced set, and stays
+  put when the layout is locked (E19).
+- Touches on the pad never draw and never count as a palm; the Pencil keeps drawing on the page
+  while a finger holds a pad button.
+
+**Hold buttons: the Pencil does something else while held**
+- Choices: erase, lasso, pick a colour from the page, straight line (and shapes), highlighter,
+  move and zoom the page with the Pencil, the second ink, a thinner or thicker nib, write on a
+  fresh layer.
+- Release and the Pencil is back as it was. The hover outline and the button show what the
+  Pencil does now, with a light haptic on press.
+- For anyone who cannot hold: a "latch" setting turns a hold button into tap on, tap off.
+
+**Tap buttons**
+- Undo, redo, swap to the last tool, swap the two last inks, next and previous page, Quick
+  capture (E19), Now (E19), the focus timer (E19), hide or show the tool island.
+
+**The dial**
+- A ring turned with one finger, with a soft detent haptic per step.
+- Controls, chosen by tapping its centre: nib size, opacity, zoom, undo history (turn back to
+  step through undo, forward to redo), page turn, the Parallel pen's angle.
+
+**Sets**
+- Up to six buttons and the dial, each chosen from the lists above. Ready-made sets for writing,
+  drawing and reading (highlight colours, next page, quote to notes); the pad changes set with the
+  context, as the squeeze menu already does (E7).
+
+**Checks.** Domain tests for the set storage and button actions; simulator tests that a held
+button changes the tool and releasing restores it, the latch, the dial steps, and that pad
+touches never mark the page; on the iPad, writing with the Pencil while a finger holds a button.
 
