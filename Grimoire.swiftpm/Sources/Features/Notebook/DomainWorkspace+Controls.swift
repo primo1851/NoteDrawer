@@ -84,7 +84,7 @@ extension DomainWorkspace {
         tool("arrow.uturn.backward","Undo"){model.undo()}.disabled(!model.history.canUndo)
         tool("arrow.uturn.forward","Redo"){model.redo()}.disabled(!model.history.canRedo)
         Menu{Button("Paint"){closePanels();add(.raster)};Button("Vector ink"){closePanels();add(.vectorInk)};Button("PencilKit handwriting"){closePanels();add(.ink)};Button("Image"){closePanels();add(.image);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Text"){closePanels();add(.text)};Button("Geometry"){closePanels();add(.geometry);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Vector"){closePanels();add(.vector)}}label:{Image(systemName:"plus").frame(width:36,height:36)}.grimoireTip("Insert")
-    }.padding(.vertical,8).frame(width:50).background(ReleaseAppearance.panel.opacity(effectiveMenuOpacity),in:RoundedRectangle(cornerRadius:14)).overlay(RoundedRectangle(cornerRadius:14).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false)).shadow(color:.black.opacity(0.10),radius:4,y:2) }
+    }.padding(.vertical,8).frame(width:50).background(ReleaseAppearance.panel.opacity(effectiveMenuOpacity),in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false)).shadow(color:.black.opacity(0.10),radius:4,y:2) }
     func syncToolControls() {
         if toolMode == .write, let layer = currentLayer, layer.isWritingBrushLayer,
            let definition = layer.brushDefinition, writingBrushCache?.definition != definition {

@@ -94,7 +94,7 @@ struct BrushSwatch<Placeholder: View>: View {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: .infinity)
                     .background(Color(red: 0.96, green: 0.94, blue: 0.89))
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
             } else {
                 placeholder
             }

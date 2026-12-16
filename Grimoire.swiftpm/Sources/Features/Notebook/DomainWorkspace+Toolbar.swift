@@ -64,7 +64,7 @@ extension DomainWorkspace {
             Image(systemName: symbol).font(.system(size: 19, weight: .medium))
                 .frame(width: 44, height: 44)
                 .foregroundStyle(active ? ReleaseAppearance.accent : Color.primary)
-                .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+                .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).grimoireTip(title).accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -109,7 +109,7 @@ extension DomainWorkspace {
             HStack(spacing:4){ForEach(WorkspaceActionsSection.allCases){tab in
                 Button{actionsSection=tab;backupActionsExpanded=false}label:{
                     VStack(spacing:4){Image(systemName:tab.symbol).font(.system(size:17));Text(tab.rawValue).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)}
-                        .frame(maxWidth:.infinity,minHeight:48).background(section == tab ? ReleaseAppearance.selection : ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:8))
+                        .frame(maxWidth:.infinity,minHeight:48).background(section == tab ? ReleaseAppearance.selection : ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
                 }.buttonStyle(.plain).accessibilityAddTraits(section == tab ? .isSelected : []).grimoireTip(tab.rawValue)
             }}
             Divider()
@@ -540,7 +540,7 @@ extension DomainWorkspace {
                     .offset(x: 4, y: 2)
             }
             .frame(width: 44, height: 44)
-            .background(highlighting ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 10))
+            .background(highlighting ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

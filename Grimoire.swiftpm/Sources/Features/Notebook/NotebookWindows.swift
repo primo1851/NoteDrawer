@@ -131,7 +131,7 @@ struct FollowingBanner: View {
                 .buttonStyle(.borderedProminent)
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
         .padding(.horizontal, 12)
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Edit here", onEditHere)

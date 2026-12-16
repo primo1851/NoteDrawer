@@ -117,7 +117,7 @@ extension DomainWorkspace {
         }
         .padding(12)
         .frame(maxWidth: 560)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
         .shadow(color: .black.opacity(0.14), radius: 14, y: 4)
         .padding(.horizontal, 16).padding(.top, 10)
     }

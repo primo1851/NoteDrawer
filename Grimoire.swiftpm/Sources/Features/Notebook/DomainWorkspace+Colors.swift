@@ -183,8 +183,8 @@ extension DomainWorkspace {
                 Rectangle().fill(inkColor).accessibilityHidden(true)
             }
             .frame(width: 96, height: 36)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+            .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
             VStack(alignment: .leading, spacing: 0) {
                 Text("#" + current).font(.subheadline.monospaced().weight(.medium))
                 Text("Tap the left half to go back").font(.caption2).foregroundStyle(.secondary)
@@ -386,7 +386,7 @@ extension DomainWorkspace {
             Text("Touch and hold a swatch to remove it.").font(.caption2).foregroundStyle(.secondary)
         }
         .padding(10)
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 10))
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
     func saveCurrentColor() {

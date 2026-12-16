@@ -109,7 +109,7 @@ struct CommandPaletteView: View {
                 Image(systemName: command.symbol)
                     .foregroundStyle(ReleaseAppearance.accent)
                     .frame(width: 28, height: 28)
-                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 6))
+                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(MatchHighlight.fuzzy(command.entry.title, query: query)).lineLimit(1)
@@ -119,7 +119,7 @@ struct CommandPaletteView: View {
                 if let shortcut = command.shortcut {
                     Text(shortcut).font(.caption.monospaced()).foregroundStyle(.secondary)
                         .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 4))
+                        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                 }
             }
             .frame(minHeight: 44)

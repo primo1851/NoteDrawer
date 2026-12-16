@@ -231,8 +231,8 @@ struct PencilPracticeView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     PencilPracticePadView(model: model, sigils: sigils)
                         .frame(minHeight: 320)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReleaseAppearance.border))
+                        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+                        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
                     HStack {
                         Text("Draw a shape or sigil, squeeze and roll or sweep, or gesture held high above the pad.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -268,7 +268,7 @@ struct PencilPracticeView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 12))
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
     private var sliders: some View {
@@ -288,7 +288,7 @@ struct PencilPracticeView: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .padding(12)
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 12))
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
     private func slider(_ title: String, detail: String, _ key: WritableKeyPath<PencilSensitivity, Double>) -> some View {

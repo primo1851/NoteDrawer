@@ -76,7 +76,7 @@ struct IllustratedCoverPreview: View {
                 }
             }.clipped()
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .task(id: cover) { image = cover.data().flatMap { UIImage(data: $0) } }
         .accessibilityHidden(true)
     }
@@ -90,9 +90,9 @@ struct ReleaseLayerThumbnail: View {
         Group {
             if let image {Image(uiImage:image).resizable().scaledToFit()}
             else {Image(systemName:layer.kind == .group ? "folder" : "square.dashed").foregroundStyle(.secondary)}
-        }.frame(width:48,height:48).background(TransparencyGrid().clipShape(RoundedRectangle(cornerRadius:6)))
-            .overlay(RoundedRectangle(cornerRadius:6).strokeBorder(ReleaseAppearance.border,lineWidth:0.5))
-            .clipShape(RoundedRectangle(cornerRadius:6)).accessibilityHidden(true)
+        }.frame(width:48,height:48).background(TransparencyGrid().clipShape(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small)))
+            .overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(ReleaseAppearance.border,lineWidth:0.5))
+            .clipShape(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small)).accessibilityHidden(true)
             .task(id:layer) { await refresh() }
     }
     @MainActor private func refresh() async {
@@ -114,10 +114,19 @@ extension ReleaseAppearance {
         static let inset: CGFloat = 16
     }
 
+    /// Four roundings for the whole app (E17): small pieces such as swatches and thumbnails,
+    /// controls and rows, cards and panels, and large floating surfaces and sheets.
+    enum Radius {
+        static let small: CGFloat = 6
+        static let control: CGFloat = 10
+        static let card: CGFloat = 14
+        static let sheet: CGFloat = 20
+    }
+
     static let touchTarget: CGFloat = 44
     static let iconSize: CGFloat = 19
-    static let controlRadius: CGFloat = 8
-    static let panelRadius: CGFloat = 12
+    static let controlRadius: CGFloat = Radius.control
+    static let panelRadius: CGFloat = Radius.card
 }
 
 /// Shared by toolbar buttons and menu labels. The outline also distinguishes selection by shape.

@@ -252,7 +252,7 @@ private enum HandwritingVision {
                 Image(systemName: symbol(hit.kind))
                     .foregroundStyle(ReleaseAppearance.accent)
                     .frame(width: 28, height: 28)
-                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 6))
+                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MatchHighlight.terms(hit.title.isEmpty ? hit.page : hit.title, query: query))

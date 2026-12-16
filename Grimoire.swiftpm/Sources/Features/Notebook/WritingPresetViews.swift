@@ -145,7 +145,7 @@ struct WritingNibPicker: View {
                                 }
                                 .frame(minHeight: ReleaseAppearance.touchTarget)
                                 .padding(.horizontal, 8)
-                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
                         }

@@ -292,7 +292,7 @@ final class RiffleOverlay: UIView {
         super.init(frame: frame)
         isUserInteractionEnabled = false
         card.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.94)
-        card.layer.cornerRadius = 14
+        card.layer.cornerRadius = ReleaseAppearance.Radius.card
         card.layer.shadowColor = UIColor.black.cgColor
         card.layer.shadowOpacity = 0.22
         card.layer.shadowRadius = 12
@@ -311,7 +311,7 @@ final class RiffleOverlay: UIView {
         track.backgroundColor = UIColor.label.withAlphaComponent(0.12)
         track.layer.cornerRadius = 2
         thumb.backgroundColor = UIColor.tintColor
-        thumb.layer.cornerRadius = 4
+        thumb.layer.cornerRadius = ReleaseAppearance.Radius.small
         addSubview(track)
         addSubview(thumb)
         isAccessibilityElement = false
@@ -328,7 +328,7 @@ final class RiffleOverlay: UIView {
         let y = min(bounds.maxY - cardHeight - 12, max(bounds.minY + 12, edge.minY + edge.height * fraction - cardHeight / 2))
         let x = min(edge.maxX - cardWidth - 24, bounds.maxX - cardWidth - 40)
         card.frame = CGRect(x: max(12, x), y: y, width: cardWidth, height: cardHeight)
-        card.layer.shadowPath = UIBezierPath(roundedRect: card.bounds, cornerRadius: 14).cgPath
+        card.layer.shadowPath = UIBezierPath(roundedRect: card.bounds, cornerRadius: ReleaseAppearance.Radius.card).cgPath
         let previewWidth = previewHeight / max(0.1, aspect)
         preview.frame = CGRect(x: (cardWidth - previewWidth) / 2, y: 10, width: previewWidth, height: previewHeight)
         preview.image = image

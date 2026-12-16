@@ -513,7 +513,7 @@ struct BookReaderView: View {
             if working {
                 ProgressView("Refreshing the book…")
                     .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             }
         }
         .background(Color(uiColor: themeColors.background))
@@ -735,7 +735,7 @@ struct BookReaderView: View {
             Text(placeText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
         }
         .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
         .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
         .padding(.horizontal, 20)
     }
@@ -781,7 +781,7 @@ struct BookReaderView: View {
             }
             .frame(maxWidth: 560, alignment: .leading)
             .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
         }
         .buttonStyle(.plain)

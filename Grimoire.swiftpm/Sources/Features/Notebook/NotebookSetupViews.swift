@@ -84,8 +84,8 @@ struct PaperPreview: View {
         }
         .frame(width: height * 210 / 297, height: height)
         .background(ReleaseAppearance.paper)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
         .accessibilityHidden(true)
     }
@@ -106,9 +106,9 @@ struct PaperCard: View {
                     .padding(8)
                     .frame(maxWidth: .infinity)
                     .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                                in: RoundedRectangle(cornerRadius: 10))
+                                in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
                             .strokeBorder(selected ? ReleaseAppearance.accent : ReleaseAppearance.border,
                                           lineWidth: selected ? 2.5 : 1)
                     }
@@ -228,7 +228,7 @@ struct CreateNotebookSheet: View {
                         Text(item.title).font(.subheadline)
                     }.padding(6)
                     .background(cover == item ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                                in: RoundedRectangle(cornerRadius: 9))
+                                in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(cover == item ? .isSelected : [])
@@ -333,7 +333,7 @@ struct AddPaperTemplateSheet: View {
         if let data = preset.layer.payload, let image = UIImage(data: data) {
             Image(uiImage: image).resizable().scaledToFill()
                 .frame(width: 112 * 210 / 297, height: 112)
-                .clipShape(RoundedRectangle(cornerRadius: 4))
+                .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                 .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
         } else {
             PaperPreview(style: NotebookPaperStyle(stored: preset.paperPreset?.style),

@@ -29,7 +29,7 @@ extension DomainWorkspace {
                         .frame(maxWidth:.infinity,maxHeight:.infinity)
                 }.accessibilityLabel("Page overview. Tap to choose writing position.")
                 VStack(spacing:0){writingControls;editableCanvas(page,embedded:false).frame(height:max(100,min(260,g.size.height*0.34))).clipped()}
-                    .background(ReleaseAppearance.panel,in:RoundedRectangle(cornerRadius:12)).clipShape(RoundedRectangle(cornerRadius:12)).padding(8)
+                    .background(ReleaseAppearance.panel,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).clipShape(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).padding(8)
             }.background(Color(uiColor:ReleaseAppearance.desk))
         }
     }

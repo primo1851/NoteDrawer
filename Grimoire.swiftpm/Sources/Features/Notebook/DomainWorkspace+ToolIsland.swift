@@ -43,8 +43,8 @@ extension DomainWorkspace {
             }
         }
         .padding(5)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
         .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
         .fixedSize()
         .position(x: islandX * size.width + islandDrag.width, y: islandY * size.height + islandDrag.height)

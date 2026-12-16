@@ -176,7 +176,7 @@ struct BrushLibraryView: View {
                 Image(systemName: "paintbrush.pointed").foregroundStyle(.secondary)
             }
         }.frame(maxWidth: .infinity).frame(height: 40)
-            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 5))
+            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
     }
 
     private func brushRow<Preview: View>(name: String, key: String, id: String, use: @escaping () -> Void,
@@ -203,9 +203,9 @@ struct BrushLibraryView: View {
         }
         .padding(8)
         .background(isSelected ? ReleaseAppearance.selection : ReleaseAppearance.panel,
-                    in: RoundedRectangle(cornerRadius: 10))
+                    in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
                 .strokeBorder(isSelected ? ReleaseAppearance.accent : ReleaseAppearance.border,
                               lineWidth: isSelected ? 2 : 1)
                 .allowsHitTesting(false)
@@ -423,7 +423,7 @@ struct BrushLibraryView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 8).contentShape(Rectangle())
-            .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
 
@@ -593,9 +593,9 @@ struct BrushLibraryView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .padding(8)
         .background(isSelected ? ReleaseAppearance.selection : ReleaseAppearance.panel,
-                    in: RoundedRectangle(cornerRadius: 10))
+                    in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .overlay {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
                 .strokeBorder(isSelected ? ReleaseAppearance.accent : ReleaseAppearance.border,
                               lineWidth: isSelected ? 2 : 1)
                 .allowsHitTesting(false)
@@ -624,7 +624,7 @@ struct BrushLibraryView: View {
                     Spacer(minLength: 0)
                 }.font(.subheadline)
                     .padding(.horizontal, 10).frame(minHeight: 36)
-                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                     .accessibilityElement(children: .ignore)
                     .padding(.horizontal, 12)
                     .accessibilityLabel("Selected brush").accessibilityValue(currentName)
@@ -638,7 +638,7 @@ struct BrushLibraryView: View {
                     }.buttonStyle(.plain).grimoireTip("Clear search")
                 }
             }.frame(minHeight: 44).padding(.leading, 8)
-                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8)).padding(.horizontal, 12)
+                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)).padding(.horizontal, 12)
             GeometryReader { geometry in
                 if geometry.size.width >= 510 && !dynamicTypeSize.isAccessibilitySize {
                     HStack(spacing: 0) {
@@ -699,7 +699,7 @@ struct BrushThumbnail: View {
     @State private var thumbnail: UIImage?
     var body: some View {
         Group { if let thumbnail { Image(uiImage:thumbnail).resizable().scaledToFit() } else { Image(systemName:"paintbrush").foregroundStyle(.gray) } }
-            .frame(maxWidth:.infinity).frame(height:40).background(ReleaseAppearance.tile).clipShape(RoundedRectangle(cornerRadius:4))
+            .frame(maxWidth:.infinity).frame(height:40).background(ReleaseAppearance.tile).clipShape(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small))
             .task(id:brush.id) { if let bytes = try? zip.read(brush.id+"QuickLook/Thumbnail.png") { thumbnail = UIImage(data:bytes) } }
     }
 }

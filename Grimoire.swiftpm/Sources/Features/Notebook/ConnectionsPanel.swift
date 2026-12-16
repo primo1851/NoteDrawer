@@ -72,8 +72,8 @@ import UIKit
             }
         }
         .frame(width: 44, height: 60)
-        .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
+        .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
         .shadow(color: .black.opacity(0.08), radius: 2, y: 1)
         .onAppear { loadThumbnail(target) }
         .accessibilityHidden(true)
@@ -348,8 +348,8 @@ import UIKit
                 canvas(hood, notebooks: notebooks, size: geometry.size)
             }
             .frame(height: 420)
-            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 12))
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+            .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             .overlay(alignment: .bottomTrailing) {
                 if zoom != 1 || offset != .zero {
                     Button { withAnimation(.easeOut(duration: 0.2)) { resetView() } } label: {
@@ -506,7 +506,7 @@ import UIKit
             }
         }
         .padding(10)
-        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 10))
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
     private func legend(_ notebooks: [String], hood: GraphNeighborhood) -> some View {
@@ -566,7 +566,7 @@ import UIKit
         } catch { message = "Could not insert this asset. \(error.localizedDescription)" }
     }
     var body:some View { NavigationStack{ScrollView{VStack(alignment:.leading,spacing:16){
-        if let source {VStack(alignment:.leading,spacing:8){Text("Save selected layer").font(.headline);Text(source.name).foregroundStyle(.secondary);TextField("Asset name",text:$assetName).textFieldStyle(.roundedBorder);Button("Save reusable copy"){let name=assetName.trimmingCharacters(in:.whitespacesAndNewlines);commit(assets+[ReusableAsset(name:name.isEmpty ? source.name:name,layer:source)])}.disabled(!available || source.kind == .group)}.padding(12).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:10))}
+        if let source {VStack(alignment:.leading,spacing:8){Text("Save selected layer").font(.headline);Text(source.name).foregroundStyle(.secondary);TextField("Asset name",text:$assetName).textFieldStyle(.roundedBorder);Button("Save reusable copy"){let name=assetName.trimmingCharacters(in:.whitespacesAndNewlines);commit(assets+[ReusableAsset(name:name.isEmpty ? source.name:name,layer:source)])}.disabled(!available || source.kind == .group)}.padding(12).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}
         TextField("Search assets",text:$query).textFieldStyle(.roundedBorder)
         LazyVGrid(columns:[GridItem(.adaptive(minimum:120,maximum:180),spacing:12)],spacing:12){ForEach(assets.filter{$0.paperPreset == nil && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))}){asset in
             VStack(spacing:8){Button{insert(asset, linked: false)}label:{VStack{if let page=model.document.pages.first(where:{$0.id==pageID}){ReleaseLayerThumbnail(page:page,layer:asset.layer).scaleEffect(1.5).frame(height:80)};Text(asset.name).lineLimit(2).font(.caption)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)
@@ -583,7 +583,7 @@ import UIKit
                     }
                     Button("Delete asset",role:.destructive){commit(assets.filter{$0.id != asset.id})}
                 } label: {Image(systemName:"ellipsis").frame(maxWidth:.infinity,alignment:.trailing)}.grimoireTip("Asset actions")
-            }.padding(10).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:10))
+            }.padding(10).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
         }}
         if !assets.contains(where: { $0.paperPreset == nil }){ContentUnavailableView("No saved assets",systemImage:"square.on.square")};if !message.isEmpty{Text(message).font(.caption)}
     }.padding(16)}.grimoireSheetSurface().navigationTitle("Reusable assets").toolbar{Button("Close"){dismiss()}}.onAppear{do{assets=try store.load();available=true}catch{message="Cannot read asset library. Existing data preserved."}}} }

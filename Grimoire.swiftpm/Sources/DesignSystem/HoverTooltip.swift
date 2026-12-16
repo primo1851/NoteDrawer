@@ -65,8 +65,8 @@ extension View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                         .frame(width: frame.width, height: frame.height, alignment: .leading)
-                        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.12)))
+                        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(Color.primary.opacity(0.12)))
                         .shadow(color: .black.opacity(0.18), radius: 7, y: 3)
                         .position(x: frame.midX, y: frame.midY)
                     }

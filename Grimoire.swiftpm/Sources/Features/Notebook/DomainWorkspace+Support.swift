@@ -24,7 +24,7 @@ struct WorkspaceFloatingPanel<Content: View>: View {
     let content: Content
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14)
+        let shape = RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
         content
             .frame(width: size.width, height: size.height)
             .background(ReleaseAppearance.panel.opacity(opacity))
@@ -74,8 +74,8 @@ struct WelcomeCard: View {
         .font(.subheadline)
         .padding(16)
         .frame(maxWidth: 420, alignment: .leading)
-        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 14))
-        .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(ReleaseAppearance.border))
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
         .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Welcome to Grimoire")

@@ -56,7 +56,7 @@ struct StudioGroup<Content: View>: View {
             VStack(alignment: .leading, spacing: 8) { content }
                 .padding(12)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 10))
+                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             if let footer {
                 Text(footer).font(.caption).foregroundStyle(.secondary)
             }
@@ -93,8 +93,8 @@ struct PressureCurveEditor: View {
                 .gesture(SpatialTapGesture().onEnded { tap in addPoint(at: tap.location, width: w, height: h) })
             }
             .frame(height: 170)
-            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
             .accessibilityElement()
             .accessibilityLabel(title)
             .accessibilityValue(points == nil ? "Linear" : "\(current.count) points")

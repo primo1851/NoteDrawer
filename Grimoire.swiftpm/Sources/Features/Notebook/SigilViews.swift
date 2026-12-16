@@ -235,7 +235,7 @@ struct SigilThumbnail: View {
             }
             context.stroke(path, with: .color(ReleaseAppearance.accent), style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
         }
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .accessibilityHidden(true)
     }
 }

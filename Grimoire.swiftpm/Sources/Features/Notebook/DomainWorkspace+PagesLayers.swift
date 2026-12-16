@@ -22,9 +22,9 @@ extension DomainWorkspace {
                         ForEach(Array(model.document.pages.enumerated()), id: \.element.id) { index, entry in
                             Button{selectPage(entry.id)}label:{
                                 VStack(spacing:4){
-                                    PagePreview23(page:entry,maxWidth:78,maxDimension:160).overlay(RoundedRectangle(cornerRadius:4).strokeBorder(entry.id==page.id ? ReleaseAppearance.accent:Color.clear,lineWidth:2))
+                                    PagePreview23(page:entry,maxWidth:78,maxDimension:160).overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(entry.id==page.id ? ReleaseAppearance.accent:Color.clear,lineWidth:2))
                                     HStack(spacing:4){Text("\(index + 1)");if entry.hasBookmark{Image(systemName:"bookmark.fill")}}.font(.caption2)
-                                }.padding(5).background(entry.id == page.id ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                                }.padding(5).background(entry.id == page.id ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                             }.buttonStyle(.plain)
                                 .accessibilityLabel("Page \(index + 1), \(entry.name)")
                                 .accessibilityValue(entry.hasBookmark ? "Bookmarked" : "")
@@ -33,9 +33,9 @@ extension DomainWorkspace {
                         Button(action: newPage) {
                             Image(systemName: "plus")
                                 .frame(width: 70, height: 48)
-                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                                 .overlay {
-                                    RoundedRectangle(cornerRadius: 8)
+                                    RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
                                         .strokeBorder(ReleaseAppearance.border, style: StrokeStyle(dash: [4, 3]))
                                 }
                                 .contentShape(Rectangle())
@@ -43,7 +43,7 @@ extension DomainWorkspace {
                     }.padding(.bottom,8)
                 }.onAppear{reader.scrollTo(page.id)}.onChange(of:page.id){_,id in reader.scrollTo(id)}
             }
-        }.frame(width: 96).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 14))
+        }.frame(width: 96).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             .padding(5).background(Color(uiColor: ReleaseAppearance.desk))
     }
     var overviewPanel:some View {
@@ -54,17 +54,17 @@ extension DomainWorkspace {
                         VStack(spacing:8){
                             Button{selectPage(entry.id);overview=false}label:{
                                 PagePreview23(page:entry,maxWidth:220,maxDimension:280)
-                                    .overlay(RoundedRectangle(cornerRadius:5).strokeBorder(entry.id==page.id ? ReleaseAppearance.accent : Color.clear,lineWidth:3))
+                                    .overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(entry.id==page.id ? ReleaseAppearance.accent : Color.clear,lineWidth:3))
                             }.buttonStyle(.plain)
                             HStack{Text("\((model.document.pages.firstIndex(where:{$0.id==entry.id}) ?? 0)+1) · \(entry.name)").lineLimit(1);Spacer();if entry.hasBookmark{Image(systemName:"bookmark.fill")}}
                                 .font(.caption)
-                        }.padding(8).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:10)).id(entry.id)
+                        }.padding(8).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control)).id(entry.id)
                         .draggable(entry.id.uuidString).dropDestination(for:String.self){items,_ in
                             guard let raw=items.first,let source=UUID(uuidString:raw),source != entry.id,model.document.pages.contains(where:{$0.id==source}) else{return false}
                             model.execute([.reorderPages(source,entry.id)]);return true
                         }
                     }
-                    Button{newPage()}label:{VStack{Image(systemName:"plus").font(.title);Text("Add page")}.frame(maxWidth:.infinity,minHeight:160).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:10))}.buttonStyle(.plain)
+                    Button{newPage()}label:{VStack{Image(systemName:"plus").font(.title);Text("Add page")}.frame(maxWidth:.infinity,minHeight:160).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)
                 }.padding(20)}.onAppear{proxy.scrollTo(page.id,anchor:.top)}
             }.grimoireSheetSurface().navigationTitle("Page overview").toolbar{Button("Close"){overview=false}}
         }
@@ -252,7 +252,7 @@ extension DomainWorkspace {
         }
         .padding(6)
         .background(selected ? ReleaseAppearance.selection : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 10))
+                    in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
     var paperStyleBinding: Binding<NotebookPaperStyle> {
@@ -574,7 +574,7 @@ extension DomainWorkspace {
         }.padding(.vertical, 4)
             .padding(.leading, CGFloat(min(row.depth, 3)) * 12)
             .background(highlighted ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                        in: RoundedRectangle(cornerRadius: 8))
+                        in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .overlay(alignment: .leading) {
                 // Layers inside a group hang from a thin guide, like a folder tree.
                 if row.depth > 0 {
@@ -588,7 +588,7 @@ extension DomainWorkspace {
             }
             .overlay {
                 if highlighted {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.accent.opacity(0.6), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.accent.opacity(0.6), lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }

@@ -38,7 +38,7 @@ struct VectorHandleEditor:View {
                         let p=points[j]
                         Circle().fill(Color.accentColor).overlay{Circle().stroke(.white,lineWidth:2)}.frame(width:15,height:15).frame(width:44,height:44).contentShape(Rectangle()).position(x:CGFloat(p.x)*scale+tx,y:CGFloat(p.y)*scale+ty).gesture(DragGesture(minimumDistance:0,coordinateSpace:.named("handles")).onChanged{v in if viewport==nil{viewport=bounds};update(LassoPoint(x:Double((v.location.x-tx)/scale),y:Double((v.location.y-ty)/scale)),index:j)})
                     }
-                }.coordinateSpace(name:"handles").clipShape(RoundedRectangle(cornerRadius:12))
+                }.coordinateSpace(name:"handles").clipShape(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card))
             }else{Text("No editable path").frame(maxWidth:.infinity,maxHeight:.infinity)}
         }
         if points.isEmpty{Text("This command has no control handles.").font(.caption)}

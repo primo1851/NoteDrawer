@@ -66,8 +66,8 @@ extension DomainWorkspace {
     func floatingPageCard(in size: CGSize) -> some View {
         AnyView(pageCard)
             .frame(width: min(Self.pageCardWidth, max(1, size.width - 24)), height: min(560, max(1, size.height - 24)))
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.primary.opacity(0.08)))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).stroke(Color.primary.opacity(0.08)))
             .shadow(color: .black.opacity(0.14), radius: 18, y: 6)
             .padding(12)
     }

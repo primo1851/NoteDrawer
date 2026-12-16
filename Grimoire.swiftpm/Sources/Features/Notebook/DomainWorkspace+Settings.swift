@@ -51,7 +51,7 @@ extension DomainWorkspace {
                             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                             .padding(.horizontal, 10)
                             .background(settingsCategory == category ? ReleaseAppearance.selection : Color.clear,
-                                        in: RoundedRectangle(cornerRadius: 9))
+                                        in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                     }.buttonStyle(.plain).accessibilityAddTraits(settingsCategory == category ? .isSelected : [])
                 }
             }.padding(12)
@@ -121,13 +121,13 @@ extension DomainWorkspace {
                     Capsule().fill(Color(red: 0.73, green: 0.59, blue: 0.78))
                         .frame(width: 20, height: 7).padding(6)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                 .accessibilityHidden(true)
                 Text(label).font(.subheadline.weight(.medium))
             }.padding(7)
                 .frame(minWidth: limited ? 90 : 0, maxWidth: .infinity)
                 .background(appearance == label ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                            in: RoundedRectangle(cornerRadius: 8))
+                            in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }.buttonStyle(.plain).accessibilityAddTraits(appearance == label ? .isSelected : [])
     }
 

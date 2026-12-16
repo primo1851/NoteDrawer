@@ -46,8 +46,8 @@ struct TextBoxEditor: View {
                 formatBar
                 MarkupTextView(text: $text, selection: $selection, style: style)
                     .padding(10)
-                    .background(RoundedRectangle(cornerRadius: 10).fill(Color(red: 0.99, green: 0.98, blue: 0.95)))
-                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ReleaseAppearance.border))
+                    .background(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).fill(Color(red: 0.99, green: 0.98, blue: 0.95)))
+                    .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
                     .environment(\.colorScheme, .light)
                     .frame(minHeight: 220)
                 Text("# Heading   **bold**   *italic*   - bullet   1. numbered")

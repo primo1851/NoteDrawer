@@ -59,7 +59,7 @@ struct CoverOpeningView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22))
                     .padding(.horizontal, 36).padding(.vertical, 22)
-                    .background(Color(red: 0.96, green: 0.93, blue: 0.86), in: RoundedRectangle(cornerRadius: 6))
+                    .background(Color(red: 0.96, green: 0.93, blue: 0.86), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
                     .padding(60)
             }

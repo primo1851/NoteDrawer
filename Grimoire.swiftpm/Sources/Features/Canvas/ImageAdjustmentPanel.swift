@@ -23,7 +23,7 @@ import UIKit
             VStack(spacing: 10) {
                 if let preview {
                     Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: .infinity)
-                        .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                         .accessibilityLabel("Adjusted preview")
                 }
                 ScrollView {

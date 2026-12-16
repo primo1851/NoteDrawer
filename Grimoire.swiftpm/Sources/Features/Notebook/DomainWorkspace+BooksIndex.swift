@@ -274,7 +274,7 @@ extension DomainWorkspace {
             }
             .padding(20)
             .frame(maxWidth: 360)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
         }
         .accessibilityElement(children: .combine)
     }

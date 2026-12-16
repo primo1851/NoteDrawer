@@ -35,8 +35,8 @@ struct ReferenceWindow: View {
             }
             .padding(8)
             .frame(width: width, height: height)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             .overlay(alignment: .bottomTrailing) { resizeHandle(bounds: bounds) }
             .position(x: x, y: y)
@@ -61,7 +61,7 @@ struct ReferenceWindow: View {
                 Image(systemName: "eyedropper")
                     .foregroundStyle(picking ? ReleaseAppearance.accent : Color.primary)
                     .frame(width: 36, height: 36)
-                    .background(picking ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+                    .background(picking ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             }
             .buttonStyle(.plain)
             .grimoireTip(picking ? "Stop picking colors" : "Pick color", detail: "Tap the reference image to use its color.")
@@ -106,8 +106,8 @@ struct ReferenceWindow: View {
                 .accessibilityLabel("Reference image")
                 .accessibilityHint(picking ? "Tap to pick a color from the image." : "Pinch to zoom.")
         }
-        .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: 6))
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
     }
 
     private func resizeHandle(bounds: CGSize) -> some View {

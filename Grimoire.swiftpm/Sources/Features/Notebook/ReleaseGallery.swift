@@ -184,13 +184,13 @@ import UIKit
                     Text("Library").font(.subheadline.bold())
                         .padding(.horizontal, 16).frame(minHeight: 42)
                         .foregroundStyle(Color.primary)
-                        .background(ReleaseAppearance.chrome, in: RoundedRectangle(cornerRadius: 9))
+                        .background(ReleaseAppearance.chrome, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                         .accessibilityAddTraits(.isSelected)
                     ForEach(model.tabs.ids, id: \.self) { id in
                         Button { onOpen(id) } label: {
                             Text(model.title(id)).lineLimit(1)
                                 .padding(.horizontal, 12).frame(minHeight: 44)
-                                .background(ReleaseAppearance.inactiveTab, in: RoundedRectangle(cornerRadius: 9))
+                                .background(ReleaseAppearance.inactiveTab, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                         }.buttonStyle(.plain)
                     }
                 }
@@ -215,7 +215,7 @@ import UIKit
             }
         }
         .frame(minHeight: 44).padding(.horizontal, 10)
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 9))
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
     private func libraryActions(expanded: Bool) -> some View {
@@ -249,7 +249,7 @@ import UIKit
                 HStack(spacing: 6) { Image(systemName: "plus"); if expanded { Text("New notebook").fontWeight(.semibold) } }
                     .foregroundStyle(Color.white)
                     .padding(.horizontal, expanded ? 14 : 0).frame(minWidth: 44, minHeight: 44)
-                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: 9))
+                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             }.grimoireTip("New notebook").padding(.leading, 6)
         }.buttonStyle(.plain)
     }
@@ -285,7 +285,7 @@ import UIKit
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
                     }.padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 50)
-                        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 10))
+                        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 }.buttonStyle(.plain)
             }
         }
@@ -368,7 +368,7 @@ import UIKit
                 .padding(.horizontal, 10).padding(.vertical, 4)
         }
         ForEach(folderNames.filter{path in !collapsedFolders.contains(where:{path.hasPrefix($0+"/")})},id:\.self){path in
-            HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:8))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
+            HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
         }
         if !tags.isEmpty {sidebarHeading("Tags").padding(.top, 10);ForEach(tags,id:\.self){filterRow("Tag: "+$0,"tag")}}
     }.padding(12)}.background(ReleaseAppearance.chrome)}
@@ -391,7 +391,7 @@ import UIKit
             }
             .font(.subheadline.weight(selected ? .semibold : .regular))
             .padding(.horizontal, 10).frame(minHeight: 40)
-            .background(selected ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(selected ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -422,7 +422,7 @@ import UIKit
                         }.contentShape(Rectangle())
                     }.buttonStyle(.plain)
                     notebookActions(entry)
-                }.padding(8).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 10))
+                }.padding(8).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             }
         }
     }
@@ -514,14 +514,14 @@ import UIKit
                            startPoint: .leading, endPoint: .trailing)
                 .frame(width: grid ? 19 : 5)
             if grid {
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)
                     .strokeBorder(.white.opacity(0.34), lineWidth: 1)
                     .padding(8)
             }
         }
         .frame(width: grid ? nil : 52, height: grid ? 202 : 64)
-        .clipShape(RoundedRectangle(cornerRadius: 9))
-        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(ReleaseAppearance.border))
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
         .shadow(color: .black.opacity(0.14), radius: 4, y: 3)
         .accessibilityHidden(true)
     }
@@ -544,8 +544,8 @@ import UIKit
                         .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22))
                         .padding(.horizontal, 10).padding(.vertical, 8)
                         .frame(maxWidth: .infinity)
-                        .background(ReleaseAppearance.paper.opacity(0.94), in: RoundedRectangle(cornerRadius: 4))
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(color.opacity(0.5), lineWidth: 1).padding(2))
+                        .background(ReleaseAppearance.paper.opacity(0.94), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(color.opacity(0.5), lineWidth: 1).padding(2))
                     Spacer(minLength: 0)
                     Spacer(minLength: 0)
                 }
@@ -647,7 +647,7 @@ import UIKit
                 Image(systemName: space?.symbol ?? "book.closed.fill")
                     .font(.title3).foregroundStyle(Color.white)
                     .frame(width: 40, height: 50)
-                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: 6))
+                    .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(space == .reading ? "Continue reading" : "Continue writing").font(.caption.weight(.semibold))
@@ -666,8 +666,8 @@ import UIKit
             }
             .padding(10)
             .frame(width: 280)
-            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(ReleaseAppearance.border))
+            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -707,8 +707,8 @@ import UIKit
             Label(title, systemImage: symbol)
                 .font(.subheadline)
                 .padding(.horizontal, 12).frame(minHeight: 40)
-                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 9))
-                .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(ReleaseAppearance.border))
+                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
         }
         .buttonStyle(.plain)
     }
@@ -751,7 +751,7 @@ import UIKit
                                     }
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(8)
-                                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -762,7 +762,7 @@ import UIKit
             .frame(maxHeight: 280)
         }
         .padding(12)
-        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 12))
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
     static func notebookCount(_ count: Int) -> String { count == 1 ? "1 notebook" : "\(count) notebooks" }

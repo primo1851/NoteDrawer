@@ -120,7 +120,7 @@ struct HoverPreviewView: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
         .accessibilityElement(children: .combine)
     }

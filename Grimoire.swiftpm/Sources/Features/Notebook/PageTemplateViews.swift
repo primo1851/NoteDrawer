@@ -223,7 +223,7 @@ struct ChoiceFieldMenu: View {
                 Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, framed ? 10 : 0).padding(.vertical, framed ? 7 : 0)
-            .background(framed ? ReleaseAppearance.tile : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(framed ? ReleaseAppearance.tile : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }
         .accessibilityLabel(name)
         .accessibilityValue(value.isEmpty ? "None" : value)

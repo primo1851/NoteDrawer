@@ -160,7 +160,7 @@ struct PageCardTemplate: Equatable {
                             .lineLimit(template?.longFields.contains(key) == true ? 3...12 : 1...6)
                             .focused($focused, equals: "field." + key)
                             .padding(.horizontal, 10).padding(.vertical, 7)
-                            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+                            .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                         }
                     }
                 }

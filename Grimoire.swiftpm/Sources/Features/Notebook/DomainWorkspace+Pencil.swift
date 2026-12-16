@@ -74,7 +74,7 @@ extension DomainWorkspace {
                         Button{runShortcut(item.element)}label:{
                             VStack(spacing:4){Image(systemName:item.element.symbol).font(.system(size:19));Text(item.element.rawValue).font(.caption2).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)}
                                 .frame(maxWidth:.infinity).frame(height:56)
-                                .background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:9))
+                                .background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
                         }.buttonStyle(.plain).disabled(!shortcutEnabled(item.element)).opacity(shortcutEnabled(item.element) ? 1 : 0.42).grimoireTip(item.element.rawValue, detail: HoverHelp.detail(item.element.rawValue))
                     }
                 }

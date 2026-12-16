@@ -105,7 +105,7 @@ struct MoonCalendarView: View {
                 .frame(height: 12)
             }
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(isSelected ? ReleaseAppearance.accent.opacity(0.16) : ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 8))
+            .background(isSelected ? ReleaseAppearance.accent.opacity(0.16) : ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(day.day.formatted(date: .long, time: .omitted) + ", " + day.phaseName
@@ -153,7 +153,7 @@ struct MoonCalendarView: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: 12))
+        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
     private func title(of id: UUID) -> String {

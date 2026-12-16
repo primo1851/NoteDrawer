@@ -63,8 +63,8 @@ struct BrushWorkspace: View {
                 if ready, shape != nil {
                     testSurface
                         .frame(maxWidth: .infinity, minHeight: 170)
-                        .clipShape(RoundedRectangle(cornerRadius: 10))
-                        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
                 } else if ready {
                     ContentUnavailableView("No brush shape", systemImage: "paintbrush",
                                            description: Text("Choose a shape image in Shape and grain."))
@@ -94,7 +94,7 @@ struct BrushWorkspace: View {
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 8)
-            .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: 8))
+            .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -108,7 +108,7 @@ struct BrushWorkspace: View {
             }.padding(6)
         }
         .frame(width: 180)
-        .background(ReleaseAppearance.shelf, in: RoundedRectangle(cornerRadius: 10))
+        .background(ReleaseAppearance.shelf, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
     private var sectionChips: some View {
@@ -241,8 +241,8 @@ struct BrushWorkspace: View {
                     }
                 }
                 .frame(width: 72, height: 72)
-                .background(Color.black, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                .background(Color.black, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
                 Text(title).font(.caption)
             }
         }
@@ -337,7 +337,7 @@ struct BrushWorkspace: View {
                 if let preview {
                     Image(uiImage: preview).resizable().scaledToFit()
                         .frame(maxWidth: .infinity).frame(height: 64)
-                        .background(Color.gray, in: RoundedRectangle(cornerRadius: 6))
+                        .background(Color.gray, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                         .accessibilityLabel("Original brush preview")
                 }
                 HStack {
