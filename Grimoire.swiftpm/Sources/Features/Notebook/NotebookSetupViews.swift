@@ -39,7 +39,10 @@ enum PaperSpacingChoice: String, CaseIterable, Identifiable {
     }
 }
 
-/// A page-shaped paper preview drawn to scale: an A4 page is 842 pt tall.
+/// A page-shaped paper preview. Drawn to true scale the lines of a 112-point tile would be
+/// 4 points apart and fade into one haze, so the preview is stylised: standard spacing shows
+/// as 9 points, narrower and wider spacings in proportion, in ink strong enough to tell
+/// Ruled, Grid and Dotted apart at a glance.
 struct PaperPreview: View {
     var style: NotebookPaperStyle
     var spacing: Double = 32
@@ -47,9 +50,8 @@ struct PaperPreview: View {
 
     var body: some View {
         Canvas { context, size in
-            let scale = size.height / 842
-            let step = max(2.5, CGFloat(spacing) * scale)
-            let ink = Color(red: 0.57, green: 0.46, blue: 0.41).opacity(0.45)
+            let step = CGFloat(spacing) / 32 * 9 * size.height / 112
+            let ink = Color(red: 0.50, green: 0.40, blue: 0.36).opacity(0.7)
             var path = Path()
             switch style {
             case .blank:
@@ -65,21 +67,31 @@ struct PaperPreview: View {
                         path.addLine(to: CGPoint(x: x, y: size.height))
                     }
                 }
-                context.stroke(path, with: .color(ink), lineWidth: 0.6)
+                context.stroke(path, with: .color(ink), lineWidth: 0.75)
+                if style == .ruled {
+                    // The margin line of a ruled page.
+                    var margin = Path()
+                    margin.move(to: CGPoint(x: size.width * 0.18, y: 0))
+                    margin.addLine(to: CGPoint(x: size.width * 0.18, y: size.height))
+                    context.stroke(margin, with: .color(Color(red: 0.78, green: 0.36, blue: 0.36).opacity(0.65)), lineWidth: 0.75)
+                }
             case .dotted:
                 for x in stride(from: step, to: size.width, by: step) {
                     for y in stride(from: step, to: size.height, by: step) {
-                        path.addEllipse(in: CGRect(x: x - 0.7, y: y - 0.7, width: 1.4, height: 1.4))
+                        path.addEllipse(in: CGRect(x: x - 0.9, y: y - 0.9, width: 1.8, height: 1.8))
                     }
                 }
                 context.fill(path, with: .color(ink))
             case .triangle, .polar:
-                for line in GridPaper.lines(style: style.rawValue, spacing: spacing, width: 595, height: 842) {
+                // The same pattern as the page, at the preview's spacing.
+                let scale = size.height / 842
+                let pageSpacing = Double(step / scale)
+                for line in GridPaper.lines(style: style.rawValue, spacing: pageSpacing, width: 595, height: 842) {
                     guard let first = line.first else { continue }
                     path.move(to: CGPoint(x: first.x * scale, y: first.y * scale))
                     for point in line.dropFirst() { path.addLine(to: CGPoint(x: point.x * scale, y: point.y * scale)) }
                 }
-                context.stroke(path, with: .color(ink), lineWidth: 0.5)
+                context.stroke(path, with: .color(ink), lineWidth: 0.6)
             }
         }
         .frame(width: height * 210 / 297, height: height)

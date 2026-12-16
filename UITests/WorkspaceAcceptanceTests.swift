@@ -615,12 +615,13 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertLessThan(after.changedFraction(from: before), 0.01, "A finger drag changed the page in Page only")
         XCTAssertFalse(isOnScreen("Library"), "A finger drag left Page only")
 
-        // The two-finger hold and VoiceOver escape cannot be driven from XCUITest.
-        // A hardware Escape key is tried; restoring the toolbar is otherwise a device check.
+        // The two-finger hold and VoiceOver escape cannot be driven from XCUITest; the
+        // hardware Escape key can, and brings the toolbar back.
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         settle()
         let escaped = isOnScreen("Library")
-        record("GRI-303 · Toolbar restored by hardware Escape: \(escaped ? "yes" : "no; two-finger hold and VoiceOver escape remain device checks").")
+        record("GRI-303 · Toolbar restored by hardware Escape: \(escaped ? "yes" : "no").")
+        XCTAssertTrue(escaped, "Escape should leave Page only")
 
         relaunch()
         XCTAssertTrue(library.exists, "Relaunch should show the toolbar")

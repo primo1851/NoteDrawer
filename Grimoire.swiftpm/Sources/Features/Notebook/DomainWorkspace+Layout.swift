@@ -503,6 +503,11 @@ extension DomainWorkspace {
                 .keyboardShortcut(",", modifiers: .command)
             Button(focus ? "Show toolbar" : "Page only") { focus.toggle() }
                 .keyboardShortcut("f", modifiers: [.command, .control])
+            // Escape brings the toolbar back; it listens only in Page only, so text fields,
+            // sheets and the command palette keep their own Escape.
+            Button("Show toolbar") { focus = false }
+                .keyboardShortcut(.escape, modifiers: [])
+                .disabled(!focus)
         }
         .frame(width: 0, height: 0)
         .opacity(0)

@@ -133,37 +133,47 @@ extension DomainWorkspace {
         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
     }
 
-    /// The notebook's few controls while it sits beside a book.
+    /// The notebook's few controls while it sits beside a book, built from the same parts as
+    /// the main toolbar: 44-point tools, the Pages pill, Add page and Hide notes.
     var notesBar: some View {
-        HStack(spacing: 2) {
+        // A narrow panel drops Redo before it squeezes the notebook's title away.
+        ViewThatFits(in: .horizontal) {
+            notesBarRow(full: true)
+            notesBarRow(full: false)
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 52)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .background(ReleaseAppearance.chrome)
+    }
+
+    func notesBarRow(full: Bool) -> some View {
+        HStack(spacing: 0) {
             Button { choosingNotes = true } label: {
                 HStack(spacing: 4) {
-                    Text(model.document.title.isEmpty ? "Notes" : model.document.title).lineLimit(1)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
+                    Text(model.document.title.isEmpty ? "Notes" : model.document.title)
+                        .font(.headline)
+                        .foregroundStyle(Color.primary)
+                        .lineLimit(1)
+                        .frame(minWidth: full ? 80 : 40, alignment: .leading)
+                    Image(systemName: "chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
                 }
-                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityHint("Choose another notebook")
             .layoutPriority(1)
             Spacer(minLength: 6)
-            Button { model.undo() } label: { Image(systemName: "arrow.uturn.backward").frame(width: 36, height: 36) }
-                .disabled(!model.history.canUndo).accessibilityLabel("Undo")
-            Button { model.redo() } label: { Image(systemName: "arrow.uturn.forward").frame(width: 36, height: 36) }
-                .disabled(!model.history.canRedo).accessibilityLabel("Redo")
-            Button { navigate(-1) } label: { Image(systemName: "chevron.left").frame(width: 32, height: 36) }
-                .disabled(pageIndex == 0).accessibilityLabel("Previous page")
-            Text("\(pageIndex + 1)/\(model.document.pages.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-            Button { navigate(1) } label: { Image(systemName: "chevron.right").frame(width: 32, height: 36) }
-                .disabled(pageIndex + 1 >= model.document.pages.count).accessibilityLabel("Next page")
-            Button { newPage() } label: { Image(systemName: "plus").frame(width: 36, height: 36) }
-                .accessibilityLabel("Add page")
-            Button { notesOpen = false } label: { Image(systemName: "sidebar.trailing").frame(width: 36, height: 36) }
-                .accessibilityLabel("Hide notes")
+            workspaceUndoTool
+            if full { workspaceRedoTool }
+            workspacePagesMenu
+            tool("plus", "Add page") { newPage() }
+            tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
-        .padding(.horizontal, 10)
-        .frame(height: 48)
-        .background(ReleaseAppearance.chrome)
     }
 
     /// Simulator tests only: "-grimoire.uitest.book YES" puts a small test book and its notes
@@ -194,11 +204,8 @@ extension DomainWorkspace {
             book.id = id
             book.title = "Test Book"
             guard (try? books.save(book, images: [:])) != nil else { return }
-            openReadingNotebook(for: book)
+            openReadingNotebook(for: book, openBook: false)
             defaults.set(model.document.id.uuidString, forKey: notebookKey)
-            readingBookID = nil
-            // After the notebook change has been handled, so the book is closed for the test to open.
-            DispatchQueue.main.async { readingBookID = nil }
             return
         }
         if model.document.bookID != id,

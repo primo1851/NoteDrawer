@@ -173,14 +173,31 @@ extension DomainWorkspace {
                      blue: Double(n & 255) / 255)
     }
 
+    /// White on a dark swatch, near-black on a light one.
+    func swatchMark(hex: String) -> Color {
+        let n = UInt32(hex, radix: 16) ?? 0
+        let red = Double((n >> 16) & 255) / 255
+        let green = Double((n >> 8) & 255) / 255
+        let blue = Double(n & 255) / 255
+        let light = 0.299 * red + 0.587 * green + 0.114 * blue
+        return light > 0.6 ? Color.black.opacity(0.7) : Color.white.opacity(0.9)
+    }
+
     /// Previous colour on the left (tap to go back to it) and the current colour on the right.
+    /// The left half carries a back-arrow, so it needs no caption to explain it.
     var colorComparison: some View {
         let previous = colorAtOpen ?? currentHex() ?? "000000"
         let current = currentHex() ?? previous
         return HStack(spacing: 10) {
             HStack(spacing: 0) {
                 Button { inkColor = swatchColor(hex: previous) } label: {
+                    // The back-arrow marks the previous colour's half as a button.
                     Rectangle().fill(swatchColor(hex: previous))
+                        .overlay {
+                            Image(systemName: "arrow.uturn.backward")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(swatchMark(hex: previous))
+                        }
                 }
                 .buttonStyle(.plain)
                 .grimoireTip("Previous color", detail: "Go back to #" + previous)
@@ -189,13 +206,9 @@ extension DomainWorkspace {
             .frame(width: 96, height: 36)
             .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
-            VStack(alignment: .leading, spacing: 0) {
-                Text("#" + current).font(.subheadline.monospaced().weight(.medium))
-                Text("Tap the left half to go back").font(.caption2).foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Current color")
-            .accessibilityValue("#" + current)
+            Text("#" + current).font(.subheadline.monospaced().weight(.medium))
+                .accessibilityLabel("Current color")
+                .accessibilityValue("#" + current)
             Spacer(minLength: 0)
         }
     }

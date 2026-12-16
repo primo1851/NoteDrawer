@@ -133,7 +133,9 @@ extension DomainWorkspace {
         readingBookID = bookID
     }
 
-    func openReadingNotebook(for book: ReflowBook) {
+    /// `openBook` false (simulator tests only) makes the notebook without opening the book, so
+    /// nothing has to close it again afterwards and race a first tap on Read.
+    func openReadingNotebook(for book: ReflowBook, openBook: Bool = true) {
         let cardID = StarterTemplates.all.first { $0.name == "Book card" }?.id
         let card = templateLibrary.load().first { $0.id == cardID } ?? StarterTemplates.all.first { $0.id == cardID }
         var first = card?.instantiate(context: TemplateClock.context(pageNumber: 1, notebook: book.title),
@@ -146,7 +148,7 @@ extension DomainWorkspace {
         model.synchronizeAssets()
         model.assignSpace(model.document.id, to: .reading)
         library = false
-        readingBookID = book.id
+        if openBook { readingBookID = book.id }
         showToast("“\(book.title)” is ready", symbol: "book")
     }
 

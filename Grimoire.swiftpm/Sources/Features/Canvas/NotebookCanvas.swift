@@ -74,6 +74,8 @@ struct NotebookCanvas: UIViewRepresentable {
         view.pageMenu = pageMenu
         let around = desk ?? ReleaseAppearance.desk
         if view.backgroundColor != around { view.backgroundColor = around }
+        // Beside a book (where the desk takes the book's paper) the page starts at the top.
+        view.alignsPageToTop = desk != nil
         view.readingPosition = readingPosition
         readingPosition?.surface = view
         view.exitPageOnly = exitPageOnly

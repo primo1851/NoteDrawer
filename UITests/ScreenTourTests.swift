@@ -26,10 +26,15 @@ final class ScreenTourTests: WorkspaceTestCase {
         settle(1)
     }
 
+    /// The bare page: the toolbar is showing and no floating panel is left open over it.
+    private var onBarePage: Bool {
+        isOnScreen("More") && isOnScreen("Library") && !isOnScreen("Close colors")
+    }
+
     /// Back on the page with the toolbar, relaunching when a screen would not close.
     private func backToPage(_ arguments: [String], orientation: UIDeviceOrientation) {
-        for _ in 0..<2 where !(isOnScreen("More") && isOnScreen("Library")) { closeScreen() }
-        if !(isOnScreen("More") && isOnScreen("Library")) {
+        for _ in 0..<3 where !onBarePage { closeScreen() }
+        if !onBarePage {
             record("  - a screen would not close; relaunched")
             relaunch(orientation: orientation, arguments: arguments)
         }

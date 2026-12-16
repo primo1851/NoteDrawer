@@ -67,8 +67,24 @@ extension DomainWorkspace {
                 .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).grimoireTip(title).accessibilityAddTraits(active ? .isSelected : [])
+        // Bar icons keep their size at large text; a long press shows the large label instead.
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
     func closePanels(){showPenPresets=false;brushLibraryMode=nil;selectingLayers=false;selectedLayers=[];actionsSection=nil;backupActionsExpanded=false;if colors{rememberColor()};studio=false;layers=false;pages=false;colors=false;quickActions=false;panelPlacement = .toolbar;pickingColor=false;transforming=false;lassoMode=false;clearLasso()}
+    /// A toolbar menu opening over a floating panel closes the panel first, as one popover
+    /// replaces another. A selection or lasso in progress is left alone.
+    func closeFloatingPanels() {
+        guard colors || layers || pages || studio || quickActions || actionsSection != nil || showPenPresets else { return }
+        if colors { rememberColor() }
+        showPenPresets = false
+        actionsSection = nil
+        studio = false
+        layers = false
+        pages = false
+        colors = false
+        quickActions = false
+        panelPlacement = .toolbar
+    }
     func openActions(_ section:WorkspaceActionsSection){
         let next=actionsSection != section
         closePanels()
@@ -467,7 +483,9 @@ extension DomainWorkspace {
             }
         } label: {
             ReleaseToolLabel(symbol: "ellipsis.circle")
-        }.grimoireTip("More")
+        }
+        .simultaneousGesture(TapGesture().onEnded { closeFloatingPanels() })
+        .grimoireTip("More")
     }
 
     @ViewBuilder var morePageItems: some View {
@@ -695,6 +713,9 @@ extension DomainWorkspace {
         .padding(.horizontal, ReleaseAppearance.Spacing.control)
         .frame(maxWidth: .infinity)
         .background(ReleaseAppearance.chrome)
+        // The bar's text stops growing past the largest standard size: its icons have fixed
+        // sizes, and a long press on any of them shows the large content viewer.
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     /// Library and the notebook on the left, undo and redo in the middle, the page and
@@ -744,11 +765,12 @@ extension DomainWorkspace {
             Button("Page thumbnails", systemImage: "square.grid.2x2") { closePanels(); panelPlacement = .toolbarLeft; pages = true }
             Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
             Divider()
-            Button("Page setup") { closePanels(); showingSetups = true }
-            Button(page.ruling?.visible == true ? "Hide guides" : "Show guides", action: toggleGuides)
+            Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+            Button(page.ruling?.visible == true ? "Hide guides" : "Show guides",
+                   systemImage: page.ruling?.visible == true ? "eye.slash" : "eye", action: toggleGuides)
             Button(guidesPinned ? "Unpin guides" : "Pin guides to toolbar",
                    systemImage: guidesPinned ? "pin.slash" : "pin") { guidesPinned.toggle() }
-            Button("Edit guides") { closePanels(); editingRuling = true }
+            Button("Edit guides", systemImage: "slider.horizontal.3") { closePanels(); editingRuling = true }
             Button(writingMode ? "Close writing zoom" : "Writing zoom", systemImage: "magnifyingglass",
                    action: toggleWritingZoom)
             if !returnTrail.isEmpty {
@@ -767,6 +789,10 @@ extension DomainWorkspace {
             .background(ReleaseAppearance.tile, in: Capsule())
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
+        }
+        .simultaneousGesture(TapGesture().onEnded { closeFloatingPanels() })
+        .accessibilityShowsLargeContentViewer {
+            Label("Page \(pageIndex + 1) of \(model.document.pages.count)", systemImage: "square.grid.2x2")
         }
         .accessibilityLabel("Pages")
         .accessibilityValue("Page \(pageIndex + 1) of \(model.document.pages.count)")

@@ -94,7 +94,7 @@ enum HelpGuide {
             Item(name: "Footer", place: "Reader, bottom", how: "The page of the whole book and the time left in the chapter. Drag the scrubber to move; the arrows go to the previous or next chapter; Back returns after a jump."),
             Item(name: "Close book", place: "Reader, × at the top left", how: "Back to the notes notebook."),
             Item(name: "Marking text", place: "Select text in the book", how: "Highlight, Underline, Quote to notes or Remove mark. On Original PDF pages the same marks are in the bar under the page."),
-            Item(name: "Notes beside the book", place: "Reader, the tab at the right edge", how: "Choose the book's notes, the notebook open now, a recent one or another. Drag the panel's left edge for its width; Hide notes slides it away."),
+            Item(name: "Notes beside the book", place: "Reader, the tab at the right edge", how: "Choose the book's notes, the notebook open now, a recent one or another. Its bar has undo and redo, the Pages pill and +. Drag the panel's left edge for its width; Hide notes slides it away."),
             Item(name: "Read the PDF again", place: "Reader › More", how: "Remakes a PDF book with its pictures and symbols, keeping highlights, notes, bookmarks and your place."),
             Item(name: "Original pages", place: "Reader top bar, Original (in More on a narrow screen)", how: "The PDF as printed, with the same highlights."),
         ]),
@@ -124,7 +124,7 @@ enum HelpGuide {
             Item(name: "Hover over a quote or index row", place: "Over the page", how: "Previews the passage, or the page's fields and tags."),
             Item(name: "Draw a command", place: "Hold a finger on the page, or squeeze, and draw", how: "Square: checkbox. Arrow: link. Loop: select. Crescent: today's moon. Line: new section. Zigzag: undo. Your sigils: what you set."),
             Item(name: "Fingers", place: "On the page", how: "Pinch and drag to zoom and move; two-finger tap undoes, three-finger tap redoes; touch and hold to pick a colour."),
-            Item(name: "Page only", place: "More › Page only", how: "Hides everything but the page. Hold two fingers on the page to turn pages, add a page or show the toolbar."),
+            Item(name: "Page only", place: "More › Page only", how: "Hides everything but the page. Hold two fingers on the page to turn pages, add a page or show the toolbar; with a keyboard, press Escape or ⌃⌘F."),
         ]),
         Topic(title: "Keyboard", symbol: "keyboard", intro: "Hold ⌘ in the app to see these.", items: [
             Item(name: "Undo / Redo", place: "⌘Z / ⇧⌘Z", how: ""),
