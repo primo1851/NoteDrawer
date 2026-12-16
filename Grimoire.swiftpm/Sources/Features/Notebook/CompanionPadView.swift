@@ -221,9 +221,13 @@ final class PadDialControl: UIControl {
     private func drawNotch() {
         let centre = CGPoint(x: bounds.midX, y: bounds.midY)
         let radius = bounds.width / 2 - 8
-        let angle = rotation * .pi / 180 - .pi / 2
-        let outer = CGPoint(x: centre.x + cos(angle) * radius, y: centre.y + sin(angle) * radius)
-        let inner = CGPoint(x: centre.x + cos(angle) * (radius - 7), y: centre.y + sin(angle) * (radius - 7))
+        let angle: Double = rotation * Double.pi / 180 - Double.pi / 2
+        let cosine: Double = cos(angle)
+        let sine: Double = sin(angle)
+        let dx = CGFloat(cosine)
+        let dy = CGFloat(sine)
+        let outer = CGPoint(x: centre.x + dx * radius, y: centre.y + dy * radius)
+        let inner = CGPoint(x: centre.x + dx * (radius - 7), y: centre.y + dy * (radius - 7))
         let path = UIBezierPath()
         path.move(to: inner)
         path.addLine(to: outer)
