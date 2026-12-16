@@ -793,6 +793,7 @@ struct BookReaderView: View {
                     if paged, let pageMap {
                         HStack(spacing: 10) {
                             Text("Go to page")
+                                .onTapGesture { pageFieldFocused = true }
                             TextField(bookPage.map { String($0.number) } ?? "Page", text: $pageField)
                                 .keyboardType(.numberPad)
                                 .textFieldStyle(.roundedBorder)

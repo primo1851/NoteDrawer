@@ -69,8 +69,20 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         app.buttons["Contents"].tap()
         let field = app.textFields["Page"]
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Go to page is missing from Contents", file: file, line: line)
-        field.tap()
-        settle(0.3)
+        // Wait for the sheet to finish sliding up: a tap during the animation does not focus the field.
+        settle(1.0)
+        var focused = false
+        for attempt in 0..<4 where !focused {
+            if attempt % 2 == 0 { field.tap() } else { tapCenter(field) }
+            settle(0.6)
+            focused = (field.value(forKey: "hasKeyboardFocus") as? Bool) ?? false
+            if !focused { record("- Go to page \(number): tap \(attempt + 1) did not focus the field") }
+        }
+        guard focused else {
+            capture("1602-go-to-page-no-focus-\(number)", hierarchy: true)
+            XCTFail("The Go to page field never took the keyboard", file: file, line: line)
+            return
+        }
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "\(number)")
         let typed = (field.value as? String) ?? ""
         if typed != "\(number)" {
