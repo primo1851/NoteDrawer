@@ -4950,7 +4950,12 @@ func penFeelTest() {
     let arc = (0...60).map { i in VectorInkSample(x: 50 * cos(Double(i) * .pi / 60), y: 50 * sin(Double(i) * .pi / 60), radius: 1) }
     precondition(!InkStraightener.isLine(arc))
     precondition(!InkStraightener.isLine(Array(wobbly.prefix(20))), "a short dash stays as written")
-    let zigzag = (0..<100).map { i in VectorInkSample(x: Double(i % 20 < 10 ? i % 10 : 10 - i % 10) * 5 + Double(i) * 0.4, y: 0, radius: 1) }
+    var zigzag: [VectorInkSample] = []
+    for i in 0..<100 {
+        let step = i % 20 < 10 ? i % 10 : 10 - i % 10
+        let x = Double(step) * 5 + Double(i) * 0.4
+        zigzag.append(VectorInkSample(x: x, y: 0, radius: 1))
+    }
     precondition(!InkStraightener.isLine(zigzag))
     let straight = InkStraightener.line(wobbly)
     precondition(straight.first!.x == 0 && abs(straight.last!.x - 99) < 1e-9 && abs(straight.last!.y - wobbly.last!.y) < 1e-9)
