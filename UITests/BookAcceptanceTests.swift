@@ -11,8 +11,9 @@ final class BookAcceptanceTests: WorkspaceTestCase {
 
     // MARK: Helpers
 
-    private func openBook(orientation: UIDeviceOrientation = .portrait, file: StaticString = #filePath, line: UInt = #line) {
-        launch(orientation: orientation, arguments: bookArguments)
+    private func openBook(orientation: UIDeviceOrientation = .portrait, extra: [String] = [],
+                          file: StaticString = #filePath, line: UInt = #line) {
+        launch(orientation: orientation, arguments: bookArguments + extra)
         let read = app.buttons["Read"]
         XCTAssertTrue(read.waitForExistence(timeout: 10), "The Read button is missing", file: file, line: line)
         // The first launch opens the test book's notebook with its cover animation.
@@ -231,5 +232,51 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         capture("1603-old-book-page")
         XCTAssertFalse(isOnScreen("Library"), "Leaving the type sheet closed the book")
         record("- 1603 old-book look applied (see screenshots)")
+    }
+
+    // MARK: E17 tour
+
+    /// Closes the reader's sheet or menu by its Done or Cancel button, or a swipe down.
+    private func closeReaderSheet() {
+        for name in ["Done", "Cancel"] {
+            let button = app.navigationBars.buttons[name]
+            if button.exists && button.isHittable { button.tap(); settle(0.8); return }
+        }
+        dismissTransientUI()
+    }
+
+    private func readerTour(_ tag: String, appearance: String, orientation: UIDeviceOrientation) {
+        openBook(orientation: orientation, extra: ["-grimoire.appearance", appearance])
+        capture("1701-reader-\(tag)-page")
+        for name in ["Contents", "Text and font", "Highlights and bookmarks", "Search in book"] {
+            let button = onScreenButton(name)
+            guard button.exists else { record("  - reader \(tag): \(name) is not on screen"); continue }
+            tapCenter(button)
+            settle(1.5)
+            capture("1701-reader-\(tag)-" + name.lowercased().replacingOccurrences(of: " ", with: "-"))
+            closeReaderSheet()
+        }
+        tapCenter(onScreenButton("More"))
+        settle(1)
+        capture("1701-reader-\(tag)-more")
+        dismissTransientUI()
+        if isOnScreen("Open notes") {
+            app.buttons["Open notes"].tap()
+            let own = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch
+            if own.waitForExistence(timeout: 5) {
+                own.tap()
+                settle(2)
+                capture("1701-reader-\(tag)-notes")
+            }
+        }
+        record("- 1701 reader tour \(tag) captured")
+    }
+
+    func test1701_ReaderTourLightPortrait() throws {
+        readerTour("light-portrait", appearance: "Light", orientation: .portrait)
+    }
+
+    func test1701_ReaderTourDarkLandscape() throws {
+        readerTour("dark-landscape", appearance: "Dark", orientation: .landscapeLeft)
     }
 }
