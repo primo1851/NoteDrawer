@@ -235,7 +235,7 @@ extension DomainWorkspace {
         .accessibilityValue(activeBrush?.name ?? currentLayer?.vectorBrushProfile?.name ?? title)
         .accessibilityHint(selected ? "Opens pens, brushes, size and opacity." : "Resumes the current pen or brush.")
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .popover(isPresented: $showPenPresets, arrowEdge: .top) {
+        .popover(isPresented: $showPenPresets, arrowEdge: penPopoverEdge) {
             penPresetPopover.presentationCompactAdaptation(.popover)
         }
     }
@@ -270,6 +270,14 @@ extension DomainWorkspace {
         }
         .buttonStyle(.plain)
         .grimoireTip("Add page")
+    }
+
+    /// Which side of the pen button the pens popover opens from: away from the screen edge the
+    /// tool island sits against, so it always opens towards the page and stays on screen.
+    var penPopoverEdge: Edge {
+        guard floatingTools else { return .top }
+        if islandVertical { return islandX < 0.5 ? .leading : .trailing }
+        return islandY > 0.5 ? .bottom : .top
     }
 
     var penPresetPopover: some View {
