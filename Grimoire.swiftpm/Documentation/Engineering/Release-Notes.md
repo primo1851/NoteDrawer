@@ -25,6 +25,18 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The widget cannot list today's tasks (it cannot see the notebooks); Now opens the list in the app.
 - Move the page pans and flicks pages; pinching still needs two fingers.
 
+**Notes beside the book: room for both**
+- The book no longer sits under the notes: when the notes slide in, the book is set again in the space left, at the same place, as turning the iPad does. Before, the panel hid the right side of every line (and most of the right page in landscape).
+- The notes page keeps the zoom you give it when you turn or add a page, and when you drag the panel's width; a page wider than the panel starts at its left edge. Fit goes back to the whole page.
+- Quote to notes puts the quote below everything on the page, handwriting included, or on a new page after it when there is no room. Before, it only looked at typed text and could land on top of your writing.
+
+**Writing: lighter and steadier**
+- Lifting the Pencil does far less work: only the new stroke is saved anew, not every stroke on the page, and the workspace no longer redraws twice per stroke to say "Saving…" and "Saved". Busy pages should keep up with quick handwriting.
+- A long stroke is drawn in smooth curves as you write, as it will look once lifted, so its shape does not jump when the nib leaves.
+- See-through inks (highlighter, a dip pen running dry) no longer show dark spots along a long stroke or at the tip.
+- Smoothing follows the hand's speed on the glass, so the small page beside a book is as steady as a full page, and zooming in no longer adds lag.
+- Settings › Drawing › Steadiness sets how much slow, careful lines are steadied.
+
 **Notes beside the book**
 - The notes panel's bar has Adjust page (Aa): zoom out, fit and zoom in, the paper (Blank, Ruled, Grid, Dotted) and the size of its lines, with − and + or Narrow, Standard and Wide. Calligraphy guides and Page setup open from it too. Pinching zooms the notes page as well.
 

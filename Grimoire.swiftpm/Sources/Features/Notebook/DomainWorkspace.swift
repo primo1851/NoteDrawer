@@ -512,6 +512,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.wideGamut") var wideGamut=false
     @AppStorage("grimoire.liveMasks") var liveMasks = false
     @AppStorage("grimoire.pressureGamma") var globalPressure=1.0
+    @AppStorage("grimoire.ink.steadiness") var inkSteadiness = 0.6
     @AppStorage("grimoire.notebook.sidebar") var showSidebar = false
     @AppStorage("grimoire.appearance") var appearance="System"
     @AppStorage("grimoire.menu.opacity") var menuOpacity=ToolInteraction.defaultMenuOpacity

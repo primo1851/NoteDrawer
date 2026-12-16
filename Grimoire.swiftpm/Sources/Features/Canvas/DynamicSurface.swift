@@ -802,7 +802,30 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         revealObject(pendingObjectFocus)
         restoreReadingPosition()
     }
-    private func reset(){fittedLine=nil;hasCustomViewport=false;viewportDidSettle();guard paper.bounds.width>0,paper.bounds.height>0,bounds.width>0,bounds.height>0 else{return};scale=min(bounds.width/paper.bounds.width,bounds.height/paper.bounds.height)*(embedded ? 1 : 0.96);angle=0;paper.center=CGPoint(x:bounds.midX,y:alignsPageToTop ? min(bounds.midY,12+paper.bounds.height*scale/2) : bounds.midY);apply();applyWritingWindow();previous=nil;refreshPreviewResolution()}
+    private func reset(){fittedLine=nil;hasCustomViewport=false;viewportDidSettle();guard paper.bounds.width>0,paper.bounds.height>0,bounds.width>0,bounds.height>0 else{return};scale=fitScale;angle=0;paper.center=CGPoint(x:bounds.midX,y:alignsPageToTop ? min(bounds.midY,12+paper.bounds.height*scale/2) : bounds.midY)
+        if alignsPageToTop { placeNotesPage() }
+        apply();applyWritingWindow();previous=nil;refreshPreviewResolution()}
+    /// The whole page in view.
+    private var fitScale: CGFloat { min(bounds.width/paper.bounds.width,bounds.height/paper.bounds.height)*(embedded ? 1 : 0.96) }
+    /// Notes beside a book keep the zoom they were given, as a multiple of the whole page in
+    /// view, across page turns, new pages and the panel's width; a page wider than the panel
+    /// starts at its left edge, where writing starts.
+    static let notesZoomKey = "grimoire.notes.zoom"
+    private var notesZoom: CGFloat {
+        get { CGFloat(max(1, min(6, UserDefaults.standard.object(forKey: Self.notesZoomKey) as? Double ?? 1))) }
+        set { UserDefaults.standard.set(Double(max(1, min(6, newValue))), forKey: Self.notesZoomKey) }
+    }
+    private func placeNotesPage() {
+        scale = fitScale * notesZoom
+        let width = paper.bounds.width * scale, height = paper.bounds.height * scale
+        let x = width > bounds.width ? bounds.minX + width / 2 : bounds.midX
+        paper.center = CGPoint(x: x, y: min(bounds.midY, 12 + height / 2))
+    }
+    /// After a pinch or a zoom button in the notes panel, that zoom is the one kept.
+    private func rememberNotesZoom() {
+        guard alignsPageToTop, fitScale > 0 else { return }
+        notesZoom = scale / fitScale
+    }
     private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
     func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
         showsNibDirection = !eraseInk && !smudgeInk
@@ -1202,6 +1225,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     static let fitPage = Notification.Name("grimoire.page.fit")
     @objc private func fitRequested(_ note: Notification) {
         guard window?.isKeyWindow == true, writingWindow == nil else { return }
+        if alignsPageToTop { notesZoom = 1 }
         reset()
     }
     @objc private func padZoomed(_ note: Notification) {
@@ -1214,6 +1238,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         apply()
         let moved = paper.convert(anchor, to: self)
         paper.center = CGPoint(x: paper.center.x + centre.x - moved.x, y: paper.center.y + centre.y - moved.y)
+        rememberNotesZoom()
         refreshPreviewResolution()
     }
 
@@ -1442,7 +1467,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         animateCurl(complete: true)
     }
 
-    @objc private func pan(_ g:UIPanGestureRecognizer){guard g.state == .began || g.state == .changed,g.numberOfTouches==2 else{previous=nil;refreshPreviewResolution();return};let a=g.location(ofTouch:0,in:self),b=g.location(ofTouch:1,in:self);let m=CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2),d=hypot(b.x-a.x,b.y-a.y),r=atan2(b.y-a.y,b.x-a.x);guard d>8 else{return};if let old=previous{fittedLine=nil;hasCustomViewport=true;let anchor=paper.convert(old.0,from:self);scale=max(0.08,min(8,scale*d/old.1));angle += atan2(sin(r-old.2),cos(r-old.2));apply();let q=paper.convert(anchor,to:self);paper.center=CGPoint(x:paper.center.x+m.x-q.x,y:paper.center.y+m.y-q.y)};previous=(m,d,r)}
+    @objc private func pan(_ g:UIPanGestureRecognizer){guard g.state == .began || g.state == .changed,g.numberOfTouches==2 else{if previous != nil {rememberNotesZoom()};previous=nil;refreshPreviewResolution();return};let a=g.location(ofTouch:0,in:self),b=g.location(ofTouch:1,in:self);let m=CGPoint(x:(a.x+b.x)/2,y:(a.y+b.y)/2),d=hypot(b.x-a.x,b.y-a.y),r=atan2(b.y-a.y,b.x-a.x);guard d>8 else{return};if let old=previous{fittedLine=nil;hasCustomViewport=true;let anchor=paper.convert(old.0,from:self);scale=max(0.08,min(8,scale*d/old.1));angle += atan2(sin(r-old.2),cos(r-old.2));apply();let q=paper.convert(anchor,to:self);paper.center=CGPoint(x:paper.center.x+m.x-q.x,y:paper.center.y+m.y-q.y)};previous=(m,d,r)}
 }
 
 final class GeometryDisplay: UIView {

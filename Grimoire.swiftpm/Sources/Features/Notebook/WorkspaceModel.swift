@@ -87,15 +87,21 @@ import UniformTypeIdentifiers
     func scheduleSave(){
         guard !following, savedRevision != document.revision else{return}
         let snapshot=document
-        status="Saving…"
-        tabTitles[snapshot.id]=snapshot.title
+        // "Saving…" shows only when a save takes a while: setting it on every stroke redrew
+        // the whole workspace twice per stroke for a word that vanished at once.
+        let pending=snapshot.revision,documentID=snapshot.id
+        DispatchQueue.main.asyncAfter(deadline:.now()+1){[weak self] in
+            guard let self,self.document.id==documentID,(self.savedRevision ?? -1)<pending,self.status != "Saving…" else{return}
+            self.status="Saving…"
+        }
+        if tabTitles[snapshot.id] != snapshot.title {tabTitles[snapshot.id]=snapshot.title}
         writer.submit(snapshot,to:package(snapshot.id)){[weak self] id,revision,result in
             Task { @MainActor [weak self] in
                 guard let self,self.document.id==id,revision <= self.document.revision else{return}
                 switch result {
                 case .success:
                     if revision > (self.savedRevision ?? -1){self.savedRevision=revision}
-                    if self.savedRevision==self.document.revision {self.status="Saved"}
+                    if self.savedRevision==self.document.revision && self.status != "Saved" {self.status="Saved"}
                 case .failure(let error):
                     if revision==self.document.revision && self.savedRevision != revision {self.status="Save failed: \(error.localizedDescription)"}
                 }

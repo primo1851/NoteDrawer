@@ -377,12 +377,22 @@ extension DomainWorkspace {
                 Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip.")
             }
             Section {
+                LabeledContent("Steadiness") {
+                    Slider(value: $inkSteadiness, in: 0...1, step: 0.05) {
+                        Text("Steadiness")
+                    } minimumValueLabel: {
+                        Text("Light").font(.caption)
+                    } maximumValueLabel: {
+                        Text("Steady").font(.caption)
+                    }
+                    .frame(maxWidth: 260)
+                }
                 Toggle("Predictive preview", isOn: $predictivePreview)
                 Toggle("Responsive stroke tracking", isOn: $limitStrokeLag)
             } header: {
                 Text("Stroke")
             } footer: {
-                Text("Predictive preview draws slightly ahead of the tip to hide latency; the stroke settles to the real path when you lift.")
+                Text("Steadiness smooths the shake out of slow, careful lines; less of it keeps every small movement. It feels the same at any zoom. Predictive preview draws slightly ahead of the tip to hide latency; the stroke settles to the real path when you lift.")
             }
             Section {
                 Toggle("Two- and three-finger tap to undo and redo", isOn: $touchUndo)

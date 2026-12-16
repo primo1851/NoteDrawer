@@ -202,10 +202,19 @@ final class VectorInkView:UIView {
     /// Moves the written part of the live path into a finished section.
     private func setSectionAside(){
         guard let a=active else{return}
-        let finished=CAShapeLayer();finished.frame=bounds;finished.path=activePath.copy();finished.fillColor=a.ink;finished.fillRule = .nonZero
+        // A finished section is drawn as the stroke will be once lifted: smooth curves through
+        // its samples rather than straight pieces, so nothing jumps when the nib leaves.
+        let part=Array(a.samples[max(0,min(sectionStart,a.samples.count-1))...])
+        var fitted:CGPath?=activePath.copy()
+        if part.count>2 {fitted=VectorInkStroke(samples:part,rgba:a.rgba,curveFit:true,brushProfile:a.brushProfile).outline}
+        let finished=CAShapeLayer();finished.frame=bounds;finished.path=fitted;finished.fillColor=liveInk(a);finished.fillRule = .nonZero
         CATransaction.begin();CATransaction.setDisableActions(true);sections.addSublayer(finished);CATransaction.commit()
         activePath=CGMutablePath();sectionStart=speeds.count-1
     }
+    /// The live stroke's parts are filled solid and the whole live layer carries the ink's
+    /// opacity, so where parts meet, and under the prediction, see-through ink does not
+    /// darken in spots.
+    private func liveInk(_ a:VectorInkStroke)->CGColor {UIColor(red:CGFloat(a.rgba[0]),green:CGFloat(a.rgba[1]),blue:CGFloat(a.rgba[2]),alpha:1).cgColor}
     /// Draws the whole live stroke again, after its first samples changed.
     private func rebuildPreview(){
         guard let a=active else{return}
@@ -238,14 +247,14 @@ final class VectorInkView:UIView {
             rollStart=saved
         }
         CATransaction.begin();CATransaction.setDisableActions(true)
-        preview.path=activePath.copy();preview.fillColor=a.ink
-        predicted.path=predictions.isEmpty ? nil : ahead;predicted.fillColor=a.ink
+        preview.path=activePath.copy();preview.fillColor=liveInk(a)
+        predicted.path=predictions.isEmpty ? nil : ahead;predicted.fillColor=liveInk(a)
         CATransaction.commit()
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
         guard artworkValid,touch==nil,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
-        stabilizer=InkStabilizer();speeds=[];travels=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
+        stabilizer=InkStabilizer(minimumCutoff:Self.steadinessCutoff,speedResponse:0.075*screenZoom);speeds=[];travels=[];estimates=[:];sectionStart=0;pooled=1;rollStart=nil
         holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil
         WritingSound.shared.use(erasing ? nil:brushProfile?.pen)
         if !erasing {
@@ -256,6 +265,7 @@ final class VectorInkView:UIView {
                 alpha*=PenFeel.dipOpacity(load:Self.dipInk)
             }
             active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:brushProfile)
+            CATransaction.begin();CATransaction.setDisableActions(true);live.opacity=Float(active?.rgba[3] ?? 1);CATransaction.commit()
             showGrain(brushProfile?.pen == .pencil ? active?.rgba : nil)
         }
         append(t);refreshPreview()
@@ -293,6 +303,19 @@ final class VectorInkView:UIView {
         } else {
             UISelectionFeedbackGenerator().selectionChanged()
         }
+    }
+    /// Settings › Drawing › Steadiness, 0 to 1: how much the line is steadied while the nib
+    /// moves slowly. 0.6 is the old fixed amount.
+    static var steadiness:Double {max(0,min(1,UserDefaults.standard.object(forKey:"grimoire.ink.steadiness") as? Double ?? 0.6))}
+    /// The smoothing filter's slowest cutoff: 6 Hz barely steadies, 1 Hz steadies a lot.
+    static var steadinessCutoff:Double {6-5*steadiness}
+    /// How many screen points one page point covers here. Smoothing follows the hand's speed
+    /// on the glass, so a page shown small (beside a book) or zoomed in feels the same.
+    private var screenZoom:Double {
+        guard let window else {return 1}
+        let a=convert(CGPoint.zero,to:window),b=convert(CGPoint(x:1,y:0),to:window)
+        let zoom=Double(hypot(b.x-a.x,b.y-a.y))
+        return zoom.isFinite && zoom>0.01 ? zoom : 1
     }
     /// Whether a dip pen runs dry as it writes (Settings › Drawing).
     static var dipRunsDry:Bool {UserDefaults.standard.object(forKey:"grimoire.dip.runsDry") as? Bool ?? true}
@@ -361,10 +384,14 @@ final class VectorInkView:UIView {
         CATransaction.commit()
         if let wet { settle(wet) }
 
-        if before != artwork, let data = try? JSONEncoder().encode(artwork) {
+        if before != artwork, let data = encodedArtwork() {
             changed?(data)
         }
     }
+    /// Each stroke's saved form, kept so that lifting the Pencil encodes only the new stroke,
+    /// not every stroke on the page again.
+    private var encodedStrokes=VectorInkArtwork.EncodedStrokes()
+    private func encodedArtwork()->Data? {artwork.encoded(reusing:&encodedStrokes)}
     /// Fresh ink looks a little darker and fuller, as wet ink does, then settles as it dries.
     private func settle(_ stroke: VectorInkStroke) {
         guard UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true,

@@ -59,6 +59,30 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
 struct VectorInkArtwork: Codable, Equatable {
     var version=1
     var strokes:[VectorInkStroke]=[]
+    /// Strokes already encoded, by id, with the stroke they were encoded from.
+    typealias EncodedStrokes = [UUID: (stroke: VectorInkStroke, data: Data)]
+    /// The same JSON `JSONEncoder().encode(self)` gives, but strokes unchanged since the last
+    /// call are reused, so saving after each stroke encodes only what changed.
+    func encoded(reusing cache: inout EncodedStrokes) -> Data? {
+        let encoder = JSONEncoder()
+        var data = Data("{\"version\":\(version),\"strokes\":[".utf8)
+        var kept = EncodedStrokes()
+        for (index, stroke) in strokes.enumerated() {
+            let piece: Data
+            if let cached = cache[stroke.id], cached.stroke == stroke {
+                piece = cached.data
+            } else {
+                guard let fresh = try? encoder.encode(stroke) else { return try? encoder.encode(self) }
+                piece = fresh
+            }
+            kept[stroke.id] = (stroke, piece)
+            if index > 0 { data.append(UInt8(ascii: ",")) }
+            data.append(piece)
+        }
+        data.append(contentsOf: Array("]}".utf8))
+        cache = kept
+        return data
+    }
     static func decode(_ data:Data?) throws -> Self {
         guard let data,!data.isEmpty else{return Self()}
         let a=try JSONDecoder().decode(Self.self,from:data)

@@ -1,15 +1,22 @@
 import SwiftUI
 
 // The book first (E16): while a book is open it fills the page area, and a notebook slides in
-// over it from the right when wanted, at a width the reader drags. The book's pages never
-// reflow underneath, so its place cannot move. Split from DomainWorkspace+Layout.swift.
+// from the right when wanted, at a width the reader drags. The book is set again in the space
+// left, anchored to its place, so it is never hidden under the notes and never loses it.
+// Split from DomainWorkspace+Layout.swift.
 extension DomainWorkspace {
     static let notesWidths: ClosedRange<Double> = 0.25...0.8
 
     func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
         let width = notesPanelWidth(in: size.width)
+        // The book makes room for the notes rather than sitting under them: it is set again in
+        // the space left, at the same place, as turning the iPad does. While the edge is dragged
+        // the book waits for the drop, so it is not set again on every frame.
+        let bookWidth = notesOpen && width < size.width ? max(320, size.width - width) : size.width
         return ZStack(alignment: .trailing) {
             AnyView(bookPane(bookID))
+                .frame(width: bookWidth)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if notesOpen {
                 AnyView(notesPanel(width: width, total: size.width))
                     .transition(.move(edge: .trailing))

@@ -5079,6 +5079,24 @@ func penFeelTest() {
     precondition(fixedGuides.matching(penWidth: 10) == nil)
     precondition(guides.matching(penWidth: 6.0 * PenFeel.pointsPerMillimetre)!.nibWidth == 17.01)
     print("PASS: steady pressure, smooth width, curved strokes and the new pens")
+    // Saving after a stroke reuses the strokes already encoded, and reads back the same.
+    var inkCache = VectorInkArtwork.EncodedStrokes()
+    var cachedInk = VectorInkArtwork()
+    for index in 0..<3 {
+        let samples = (0..<5).map { VectorInkSample(x: Double($0 * 10 + index), y: Double(index * 30), radius: 1.5, pressure: 0.5) }
+        cachedInk.strokes.append(VectorInkStroke(samples: samples, rgba: [0.1, 0.2, 0.3, 1], curveFit: true))
+    }
+    let firstSave = cachedInk.encoded(reusing: &inkCache)!
+    let firstBack = (try? VectorInkArtwork.decode(firstSave)) ?? VectorInkArtwork(version: 0)
+    precondition(firstBack == cachedInk && inkCache.count == 3, "encoded ink reads back")
+    cachedInk.strokes[1].rgba = [1, 0, 0, 1]
+    cachedInk.strokes.removeFirst()
+    let secondSave = cachedInk.encoded(reusing: &inkCache)!
+    let secondBack = (try? VectorInkArtwork.decode(secondSave)) ?? VectorInkArtwork(version: 0)
+    precondition(secondBack == cachedInk && inkCache.count == 2, "a changed or removed stroke is encoded again")
+    let emptySave = VectorInkArtwork().encoded(reusing: &inkCache)!
+    precondition(((try? VectorInkArtwork.decode(emptySave)) ?? VectorInkArtwork(version: 0)) == VectorInkArtwork())
+    print("PASS: saving ink after a stroke encodes only the new stroke")
     // Manuscript inks: distinct, valid colours.
     precondition(Set(ManuscriptInk.allCases.map(\.hex)).count == ManuscriptInk.allCases.count)
     precondition(ManuscriptInk.allCases.allSatisfy { $0.hex.count == 6 && UInt32($0.hex, radix: 16) != nil })

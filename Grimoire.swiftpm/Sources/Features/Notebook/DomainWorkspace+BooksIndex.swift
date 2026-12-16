@@ -2,6 +2,7 @@ import SwiftUI
 import PhotosUI
 import UIKit
 import CryptoKit
+import PencilKit
 import UniformTypeIdentifiers
 import PDFKit
 
@@ -182,23 +183,34 @@ extension DomainWorkspace {
 
     func addQuote(_ quote: BookQuote) {
         guard var updated = model.document.pages.first(where: { $0.id == page.id }) else { return }
-        var bottom = 0.0
-        for row in LayerTree.rows(updated.layers) where row.layer.kind == .text {
-            guard let box = row.layer.textBox else { continue }
-            let text = row.layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
-            let perLine = max(1, box.width / (box.size * 0.5))
-            let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-                .reduce(0.0) { $0 + max(1, (Double($1.count) / perLine).rounded(.up)) }
-            bottom = max(bottom, box.y + lines * box.size * 1.45)
-        }
-        var box = TextBoxStyle.standard(on: updated)
-        box.size = 15
-        box.face = .serif
-        box.y = min(bottom > 0 ? bottom + 24 : box.y, max(box.y, updated.height - 160))
         let place = [quote.book.title, quote.chapter == quote.book.title ? nil : quote.chapter, quote.sourcePage.map { "p. \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
         let passage = quote.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        var layer = DomainLayer(name: "Quote", kind: .text, payload: Data("“\(passage)”\n*— \(place)*".utf8))
+        let text = "“\(passage)”\n*— \(place)*"
+        var box = TextBoxStyle.standard(on: updated)
+        box.size = 15
+        box.face = .serif
+        // Below everything already on the page, handwriting included; on a new page after
+        // this one when it would not fit, so a quote never lands on top of notes.
+        let lowest = Self.lowestContent(on: updated)
+        let needed = Self.textHeight(text, box: box)
+        var onNewPage = false
+        let sourceID = updated.id
+        if lowest > 0 {
+            let top = lowest + 24
+            if top + needed <= updated.height - box.x {
+                box.y = top
+            } else {
+                let created = model.document.newPage(following: updated, layers: writingLayersForNewPage())
+                if let nib = created.setupNib { writingLayers[created.page.id] = nib }
+                updated = created.page
+                box = TextBoxStyle.standard(on: updated)
+                box.size = 15
+                box.face = .serif
+                onNewPage = true
+            }
+        }
+        var layer = DomainLayer(name: "Quote", kind: .text, payload: Data(text.utf8))
         layer.textBox = box
         layer.bookLink = quote.link
         updated.layers.append(layer)
@@ -207,9 +219,47 @@ extension DomainWorkspace {
             properties["Book"] = String(quote.book.title.prefix(PageProperties.maxValueLength))
             if properties.count <= PageProperties.maxCount { updated.properties = properties }
         }
-        model.execute([.replacePage(updated)])
-        showToast("Quote added to the page", symbol: "text.quote")
+        if onNewPage {
+            model.execute([.insertPage(updated, after: sourceID), .selectPage(updated.id)])
+            showToast("Quote added on a new page", symbol: "text.quote")
+        } else {
+            model.execute([.replacePage(updated)])
+            showToast("Quote added to the page", symbol: "text.quote")
+        }
         Haptics.tap()
+    }
+
+    /// How far down the page its text and handwriting reach, in page points; 0 when empty.
+    static func lowestContent(on page: DomainPage) -> Double {
+        var bottom = 0.0
+        for row in LayerTree.rows(page.layers) where row.layer.visible {
+            let layer = row.layer
+            switch layer.kind {
+            case .text:
+                guard let box = layer.textBox else { continue }
+                let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                bottom = max(bottom, box.y + textHeight(text, box: box))
+            case .vectorInk:
+                guard let artwork = try? VectorInkArtwork.decode(layer.payload) else { continue }
+                for stroke in artwork.strokes {
+                    for sample in stroke.samples { bottom = max(bottom, sample.y + sample.radius) }
+                }
+            case .ink:
+                guard let data = layer.payload, let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty else { continue }
+                bottom = max(bottom, Double(drawing.bounds.maxY))
+            default:
+                continue
+            }
+        }
+        return bottom
+    }
+
+    /// A text box's height, roughly: its lines at about half its size per character.
+    static func textHeight(_ text: String, box: TextBoxStyle) -> Double {
+        let perLine = max(1, box.width / (box.size * 0.5))
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0.0) { $0 + max(1, (Double($1.count) / perLine).rounded(.up)) }
+        return lines * box.size * 1.45
     }
 
     func pagesMade(from template: PageTemplate) -> Int {
