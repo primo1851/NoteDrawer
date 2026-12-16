@@ -131,6 +131,7 @@ jobs:
         run: |
           set -o pipefail
           rm -rf /tmp/grimoire-ui
+          touch "$RUNNER_TEMP/tests-start"
           xcodebuild test \
             -project Grimoire.xcodeproj \
             -scheme Grimoire \
@@ -152,7 +153,15 @@ jobs:
           if [ -d "$RUNNER_TEMP/LaunchTests.xcresult" ]; then
             xcrun xcresulttool export attachments --path "$RUNNER_TEMP/LaunchTests.xcresult" --output-path "$out/xcresult" || true
           fi
-          find ~/Library/Logs/DiagnosticReports -name 'Grimoire*' -newer "$RUNNER_TEMP/DerivedData" -exec cp {} "$out/" \; 2>/dev/null || true
+          # Crash reports from the simulator land on the Mac; any written during the tests.
+          find ~/Library/Logs/DiagnosticReports -newer "$RUNNER_TEMP/tests-start" \( -name '*.ips' -o -name '*.crash' \) -exec cp {} "$out/" \; 2>/dev/null || true
+          ls -la ~/Library/Logs/DiagnosticReports 2>/dev/null | tail -20 || true
+          # The test steps just before the app stopped running.
+          if grep -q 'is not running' "$RUNNER_TEMP/xcodebuild-test.log" 2>/dev/null; then
+            echo "== APP STOPPED =="
+            grep -B40 'is not running' "$RUNNER_TEMP/xcodebuild-test.log" | grep -E 't = |error:|Test Case' | head -150
+            echo "== END APP STOPPED =="
+          fi
           ls -la "$out" "$out/xcresult" 2>/dev/null || true
           echo "### Simulator evidence" >> "$GITHUB_STEP_SUMMARY"
           if [ -f "$out/results.md" ]; then

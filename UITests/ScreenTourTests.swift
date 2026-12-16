@@ -59,10 +59,12 @@ final class ScreenTourTests: WorkspaceTestCase {
             openMore()
             let item = menuItem(name)
             guard item.exists else {
+                record("  - \(tag): \(name) not found in More")
                 missing.append(name)
                 backToPage(arguments, orientation: orientation)
                 continue
             }
+            record("  - \(tag): opening \(name)")
             if item.isHittable { item.tap() } else { tapCenter(item) }
             settle(1.5)
             let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")

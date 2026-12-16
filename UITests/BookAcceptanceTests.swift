@@ -261,7 +261,8 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         capture("1701-reader-\(tag)-more")
         dismissTransientUI()
         if isOnScreen("Open notes") {
-            app.buttons["Open notes"].tap()
+            // The tab sits half over the edge, so XCUITest cannot scroll it into view; tap it where it is.
+            tapCenter(onScreenButton("Open notes"))
             let own = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch
             if own.waitForExistence(timeout: 5) {
                 own.tap()
