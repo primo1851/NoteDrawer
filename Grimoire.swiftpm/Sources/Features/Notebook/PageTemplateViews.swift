@@ -184,7 +184,33 @@ enum TemplateClock {
         }
     }
 
-    private func reload() { templates = library.load() }
+    private func reload() {
+        templates = library.load()
+        addNewStarters()
+    }
+
+    /// Someone who already uses the starter set gets starters added in later versions (such as
+    /// the work and planning ones) without looking for a button. A starter they deleted stays
+    /// deleted: every starter offered once is remembered.
+    private func addNewStarters() {
+        let key = "grimoire.templates.starters.offered"
+        let defaults = UserDefaults.standard
+        var offered = Set(defaults.stringArray(forKey: key) ?? [])
+        let usesStarters = StarterTemplates.all.contains { s in templates.contains { $0.id == s.id } }
+        guard usesStarters else { return }
+        if offered.isEmpty {
+            // First look since this was added: only templates already saved count as offered.
+            offered = Set(StarterTemplates.all.filter { s in templates.contains { $0.id == s.id } }.map { $0.id.uuidString })
+        }
+        var added = false
+        for starter in StarterTemplates.all where !offered.contains(starter.id.uuidString) {
+            offered.insert(starter.id.uuidString)
+            guard !templates.contains(where: { $0.id == starter.id }) else { continue }
+            if (try? library.save(starter)) != nil { added = true }
+        }
+        defaults.set(Array(offered), forKey: key)
+        if added { templates = library.load() }
+    }
 
     private func saveRename() {
         guard var t = renaming else { return }

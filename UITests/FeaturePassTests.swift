@@ -115,6 +115,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             backToPage()
         }
         // The parallel pen, at each size, and its streaky ink.
+        if openPenMenu() { capture("2202-pen-menu-open", hierarchy: true); backToPage() }
         for size in ["1.5", "2.4", "3.8", "6.0"] {
             guard openPenMenu() else { continue }
             let chip = penItem("Parallel pen \(size) millimetres")
@@ -203,7 +204,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             if open.exists { tapCenter(open) }
             settle(1.2)
             panelsFit("Page templates")
-            capture("2204-templates")
+            capture("2204-templates", hierarchy: true)
             let add = onScreenButton("Add starter templates")
             if add.exists { tapCenter(add); settle(1.2) }
             for name in ["Meeting", "Stand-up", "Daily log", "Weekly plan", "Brain dump", "One thing today", "Habit tracker",
@@ -241,7 +242,7 @@ final class FeaturePassTests: WorkspaceTestCase {
                      "Go to notebook or page", "Search notebooks", "Notebook panel", "View panel", "Knowledge panel"]
         for name in items {
             let item = moreItem(name, startingWith: name.hasSuffix("window"))
-            guard item.exists else { check(false, "More has \(name)"); backToPage(); continue }
+            guard item.exists else { capture("2205-missing-\(slug(name))", hierarchy: true); check(false, "More has \(name)"); backToPage(); continue }
             if item.isHittable { item.tap() } else { tapCenter(item) }
             settle(1.5)
             capture("2205-\(slug(name))")
@@ -316,6 +317,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         guard settings.exists else { return }
         tapCenter(settings)
         settle(1.5)
+        capture("2207-settings-open", hierarchy: true)
         for section in ["Appearance", "Drawing", "Pencil quick actions", "Organising and calm", "Notebook", "Storage", "About", "Help"] {
             var row = onScreenButton(section)
             if !row.exists {
