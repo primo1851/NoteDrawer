@@ -145,6 +145,11 @@ enum DomainCommand {
     case restoreDocument(DomainDocument), removePage(UUID), movePage(UUID, Int), reorderPages(UUID, UUID), replacePage(DomainPage), renameDocument(String), selectPage(UUID), renamePage(UUID, String), addPage(DomainPage), insertPage(DomainPage, after: UUID), addLayer(UUID, DomainLayer), removeLayer(UUID, UUID)
     case setCover(Data?)
     case setRibbon(UUID?), setPaperFinish(String?)
+    /// Moves several pages, in their current order, so the first lands at `to` (0 is the start;
+    /// past the end is the end). Used to sort a notebook after the fact.
+    case movePages([UUID], to: Int)
+    /// Takes several pages out at once (moved to another notebook); at least one page stays.
+    case removePages([UUID])
     /// One paper image for every page of the notebook; nil removes custom paper from all pages.
     case setNotebookPaper(Data?)
     /// Links the notebook to a reflowed book it is read beside (E8); nil unlinks it.
@@ -162,6 +167,20 @@ enum DomainCommand {
             if document.selectedPageID == id || document.selectedPageID == nil { document.selectedPageID = document.pages[min(i,document.pages.count-1)].id }
         case let .movePage(id, delta):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; let j = i + delta; guard document.pages.indices.contains(j) else { return }; document.selectedPageID = id; document.pages.swapAt(i,j)
+        case let .movePages(ids, to):
+            let moving = Set(ids)
+            guard !moving.isEmpty, moving.allSatisfy({ id in document.pages.contains { $0.id == id } }) else { throw DomainError.missing }
+            document.pages = PageOrder.moving(document.pages, ids: moving, to: to)
+        case let .removePages(ids):
+            let leaving = Set(ids)
+            let kept = document.pages.filter { !leaving.contains($0.id) }
+            guard !leaving.isEmpty, !kept.isEmpty, kept.count < document.pages.count else { throw DomainError.invalid }
+            let firstGone = document.pages.firstIndex { leaving.contains($0.id) } ?? 0
+            document.pages = kept
+            if let ribbon = document.ribbonPageID, leaving.contains(ribbon) { document.ribbonPageID = nil }
+            if document.selectedPageID.map(leaving.contains) ?? true {
+                document.selectedPageID = kept[min(firstGone, kept.count - 1)].id
+            }
         case let .reorderPages(from, to):
             document.pages = InterfaceLibrary.move(document.pages,from:from,to:to)
         case let .replacePage(page):
@@ -229,5 +248,17 @@ extension DomainPage {
     func brushTarget(preferred:UUID?) -> UUID? {
         guard let layer=LayerTree.find(layers,preferred),layer.kind == .raster,layer.brushDefinition == nil,layer.payload == nil || layer.payload == Data() || layer.payload == Data("[]".utf8) else{return nil}
         return layer.id
+    }
+}
+
+/// Page order for sorting a notebook (moving several pages at once).
+enum PageOrder {
+    /// The pages with `ids` taken out, in their order, and put back so the first sits at `to`
+    /// counted among the pages that stay (clamped to the ends).
+    static func moving(_ pages: [DomainPage], ids: Set<UUID>, to: Int) -> [DomainPage] {
+        let moving = pages.filter { ids.contains($0.id) }
+        var rest = pages.filter { !ids.contains($0.id) }
+        rest.insert(contentsOf: moving, at: min(max(0, to), rest.count))
+        return rest
     }
 }

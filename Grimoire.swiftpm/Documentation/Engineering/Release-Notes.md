@@ -17,6 +17,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - **Capture and Now widget:** the small size opens a blank Inbox page, the medium adds Now.
 - **Backups** now carry tasks' reminders, Later and steps, routines and stop notes; restoring adds them without changing what is already here.
 - **A more visual graph** (Links and backlinks › Graph): nearby pages are small pictures of the page itself, in a frame of their notebook's colour, with the page you are on glowing in the middle. Links curve and take the colours of the pages they join. **Tags** adds a diamond for each tag two or more pages share, linked to those pages. Drag a page to move it; pages glide to their places when the view changes (not in Calm mode or with Reduce Motion). The expand button opens the graph full screen. Labels sit on small pills so they stay readable.
+- **Sorting pages later:** in Page overview (Pages panel, grid icon) tap **Select**, choose pages, then **To the start**, **To the end** or **To a notebook** (one of yours or a new one, named there). Dragging one of the chosen pages moves them all. Each page's … menu in the Pages panel also has Move to the start or end and Move to a notebook…. Undo in the message brings pages back.
 - Settings › Help has Staying organised and Companion pad pages.
 
 **Known limits**

@@ -52,22 +52,56 @@ extension DomainWorkspace {
                 ScrollView { LazyVGrid(columns:[GridItem(.adaptive(minimum:140,maximum:240),spacing:18)],spacing:20) {
                     ForEach(model.document.pages){entry in
                         VStack(spacing:8){
-                            Button{selectPage(entry.id);overview=false}label:{
+                            Button{
+                                if sortingPages {
+                                    if sortingSelection.contains(entry.id) { sortingSelection.remove(entry.id) } else { sortingSelection.insert(entry.id) }
+                                    Haptics.selection()
+                                } else { selectPage(entry.id);overview=false }
+                            }label:{
                                 PagePreview23(page:entry,maxWidth:220,maxDimension:280)
-                                    .overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(entry.id==page.id ? ReleaseAppearance.accent : Color.clear,lineWidth:3))
+                                    .overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(overviewRing(entry.id),lineWidth:3))
+                                    .overlay(alignment:.topTrailing){ if sortingPages { overviewCheck(sortingSelection.contains(entry.id)) } }
                             }.buttonStyle(.plain)
+                            .accessibilityAddTraits(sortingSelection.contains(entry.id) ? .isSelected : [])
                             HStack{Text("\((model.document.pages.firstIndex(where:{$0.id==entry.id}) ?? 0)+1) · \(entry.name)").lineLimit(1);Spacer();if entry.hasBookmark{Image(systemName:"bookmark.fill")}}
                                 .font(.caption)
                         }.padding(8).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control)).id(entry.id)
                         .draggable(entry.id.uuidString).dropDestination(for:String.self){items,_ in
                             guard let raw=items.first,let source=UUID(uuidString:raw),source != entry.id,model.document.pages.contains(where:{$0.id==source}) else{return false}
+                            // Dragging one of several chosen pages takes them all along.
+                            if sortingPages, sortingSelection.contains(source), sortingSelection.count > 1 {
+                                movePages(sortingSelection, before: entry.id); return true
+                            }
                             model.execute([.reorderPages(source,entry.id)]);return true
                         }
                     }
                     Button{newPage()}label:{VStack{Image(systemName:"plus").font(.title);Text("Add page")}.frame(maxWidth:.infinity,minHeight:160).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)
                 }.padding(20)}.onAppear{proxy.scrollTo(page.id,anchor:.top)}
-            }.grimoireSheetSurface().navigationTitle("Page overview").toolbar{Button("Done"){overview=false}}
+            }.grimoireSheetSurface().navigationTitle(sortingPages ? "Choose pages" : "Page overview")
+            .toolbar{
+                ToolbarItem(placement:.topBarLeading){
+                    Button(sortingPages ? "Cancel" : "Select"){ sortingPages.toggle(); sortingSelection = [] }
+                        .accessibilityHint("Choose several pages to move together")
+                }
+                ToolbarItem(placement:.confirmationAction){ Button("Done"){overview=false;sortingPages=false;sortingSelection=[]}.fontWeight(.semibold) }
+            }
+            .safeAreaInset(edge:.bottom){ if sortingPages { sortingBar } }
+            .sheet(isPresented:$choosingNotebookInOverview){ sendPagesSheet }
         }
+    }
+
+    private func overviewRing(_ id: UUID) -> Color {
+        if sortingPages { return sortingSelection.contains(id) ? ReleaseAppearance.accent : Color.clear }
+        return id == page.id ? ReleaseAppearance.accent : Color.clear
+    }
+
+    private func overviewCheck(_ on: Bool) -> some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+            .font(.title2)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(on ? Color.white : Color.secondary, on ? ReleaseAppearance.accent : Color.white.opacity(0.85))
+            .padding(8)
+            .accessibilityHidden(true)
     }
     var filteredPageEntries: [DomainPage] {
         model.document.pages.filter { !bookmarksOnly || $0.hasBookmark }
@@ -234,6 +268,15 @@ extension DomainWorkspace {
                         .disabled(index == 0)
                     Button("Move later", systemImage: "arrow.right") { model.execute([.movePage(entry.id, 1)]) }
                         .disabled(index + 1 >= count)
+                    Button("Move to the start", systemImage: "arrow.up.to.line") { movePagesToStart([entry.id]) }
+                        .disabled(index == 0)
+                    Button("Move to the end", systemImage: "arrow.down.to.line") { movePagesToEnd([entry.id]) }
+                        .disabled(index + 1 >= count)
+                    Button("Move to a notebook…", systemImage: "tray.and.arrow.up") { askWhereToSend([entry.id], fromOverview: false) }
+                        .disabled(count < 2)
+                    Button("Choose several pages…", systemImage: "checkmark.circle") {
+                        closePanels(); sortingPages = true; sortingSelection = [entry.id]; overview = true
+                    }
                     Button("Duplicate", systemImage: "plus.square.on.square") {
                         let copy = entry.duplicated()
                         model.execute([.insertPage(copy, after: entry.id)])

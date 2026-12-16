@@ -66,7 +66,8 @@ enum HelpGuide {
             Item(name: "Recognize handwriting", place: "More › Tools › Recognize handwriting", how: "Makes the page searchable."),
         ]),
         Topic(title: "Pages and paper", symbol: "doc.on.doc", intro: "Most page work starts from the Pages counter in the top bar.", items: [
-            Item(name: "Page thumbnails", place: "Pages panel", how: "Tap to go; Move page earlier or later, Duplicate page, Delete page."),
+            Item(name: "Page thumbnails", place: "Pages panel", how: "Tap to go. Each page's … menu: Move earlier or later, Move to the start or the end, Move to a notebook…, Choose several pages…, Duplicate, Delete."),
+            Item(name: "Sorting pages", place: "Pages panel › Page overview (the grid icon) › Select", how: "Tap pages to choose them, then To the start, To the end or To a notebook (one of yours or a new one). Drag a page to put it somewhere else; dragging one of the chosen pages takes them all. Undo in the message puts pages back."),
             Item(name: "From template", place: "Pages panel", how: "A new page from a template; + Add page uses the current page's paper."),
             Item(name: "Page layout", place: "Pages panel", how: "Single page, two-page spread or continuous scrolling, kept per notebook."),
             Item(name: "Paper", place: "Pages panel › Paper…, or More › Page › Page setup", how: "Blank, ruled, grid, dotted and more, spacing, a custom image and a finish. Touch and hold a finish to use it on this page only."),

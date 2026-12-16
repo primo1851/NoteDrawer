@@ -192,6 +192,7 @@ extension DomainWorkspace {
                 HandwritingPanel28(model: model, pageID: page.id, notebookID: model.document.id)
             }
             .sheet(isPresented: $overview) { overviewPanel }
+            .sheet(isPresented: $choosingNotebook) { sendPagesSheet }
             .sheet(isPresented: $creatingNotebook) {
                 CreateNotebookSheet(folders: InterfaceLibrary.folderTree(Array(folders.values)), onCreate: createNotebook)
                     .grimoireHoverHost()

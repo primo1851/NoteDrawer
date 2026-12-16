@@ -295,16 +295,22 @@ import UniformTypeIdentifiers
     /// Replaces a page of any notebook (E12): the open one in an undo step, one edited in another
     /// window there, and the rest in their open tab or on disk, as a new revision.
     @discardableResult func replacePage(_ page: DomainPage, in id: UUID) -> Bool {
-        if id == document.id { execute([.replacePage(page)]); return true }
-        if let other = ownership.owner(of: id, besides: self) { other.execute([.replacePage(page)]); return true }
+        apply([.replacePage(page)], in: id)
+    }
+
+    /// Runs commands on any notebook: the one open here, one open in another window, a tab kept
+    /// in memory, or one on disk, which is saved straight away.
+    @discardableResult func apply(_ commands: [DomainCommand], in id: UUID) -> Bool {
+        if id == document.id { execute(commands); return true }
+        if let other = ownership.owner(of: id, besides: self) { other.execute(commands); return true }
         do {
             if var cached = sessions[id] {
-                try cached.execute([.replacePage(page)])
+                try cached.execute(commands)
                 try package(id).save(cached.document)
                 sessions[id] = cached
             } else {
                 var stored = try DomainHistory(document: package(id).load())
-                try stored.execute([.replacePage(page)])
+                try stored.execute(commands)
                 try package(id).save(stored.document)
             }
             return true
@@ -312,6 +318,19 @@ import UniformTypeIdentifiers
             status = "The page could not be saved in its notebook. \(error.localizedDescription)"
             return false
         }
+    }
+
+    /// A new notebook holding these pages, saved without opening it (for sorting pages into).
+    func newNotebook(titled title: String, pages: [DomainPage], paperFinish: String? = nil) -> UUID? {
+        guard !pages.isEmpty else { return nil }
+        var doc = DomainDocument()
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        doc.title = name.isEmpty ? "Untitled notebook" : name
+        doc.pages = pages
+        doc.selectedPageID = pages.first?.id
+        doc.paperFinish = paperFinish
+        do { try package(doc.id).save(doc); refresh(); return doc.id }
+        catch { status = "Notebook creation failed: \(error.localizedDescription)"; return nil }
     }
 
     /// Every notebook: those open as they are now, the rest read from disk away from the main thread.

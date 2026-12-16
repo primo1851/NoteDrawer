@@ -5136,6 +5136,27 @@ func organisingTest() {
     print("PASS: organising: reminders, routines by weekday, Now, steps, moved tasks, store, focus timer")
 }
 organisingTest()
+do {
+    // Sorting a notebook: several pages to the start or the end, in their order; taking several out.
+    var document = DomainDocument()
+    document.pages = (0..<6).map { index in var page = DomainPage(); page.name = "P\(index)"; return page }
+    let ids = document.pages.map(\.id)
+    try DomainCommand.movePages([ids[4], ids[2]], to: 0).apply(to: &document)
+    precondition(document.pages.map(\.name) == ["P2", "P4", "P0", "P1", "P3", "P5"])
+    try DomainCommand.movePages([ids[2], ids[0]], to: 99).apply(to: &document)
+    precondition(document.pages.map(\.name) == ["P4", "P1", "P3", "P5", "P2", "P0"])
+    try DomainCommand.movePages([ids[5]], to: 1).apply(to: &document)
+    precondition(document.pages.map(\.name) == ["P4", "P5", "P1", "P3", "P2", "P0"])
+    do { try DomainCommand.movePages([UUID()], to: 0).apply(to: &document); preconditionFailure("unknown page") } catch {}
+    document.selectedPageID = ids[1]; document.ribbonPageID = ids[3]
+    try DomainCommand.removePages([ids[1], ids[3]]).apply(to: &document)
+    precondition(document.pages.map(\.name) == ["P4", "P5", "P2", "P0"] && document.ribbonPageID == nil && document.selectedPageID == ids[2])
+    do { try DomainCommand.removePages(document.pages.map(\.id)).apply(to: &document); preconditionFailure("keeps one page") } catch {}
+    var history = try DomainHistory(document: document)
+    try history.execute([.movePages([ids[0]], to: 0)])
+    precondition(history.document.pages.first?.id == ids[0]); history.undo(); precondition(history.document.pages.first?.id == ids[4])
+    print("PASS: page sorting: several pages to the start, end or a place, taken out together, with undo")
+}
 
 func companionPadTest() {
     // Every context has a full standard set; a stored set reads back, a damaged one falls back.

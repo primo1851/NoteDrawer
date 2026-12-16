@@ -538,6 +538,13 @@ struct DomainWorkspace: View {
     @State var layerDetails=false
     @State var flatteningLayer:UUID?
     @State var overview=false
+    /// Sorting pages (Page overview › Select, or a page's menu): the chosen pages, and where to send them.
+    @State var sortingPages = false
+    @State var sortingSelection: Set<UUID> = []
+    @State var sendingPages: [UUID] = []
+    @State var choosingNotebook = false
+    @State var choosingNotebookInOverview = false
+    @State var newNotebookTitle = ""
     @State var statusAlert=false
     @AppStorage("grimoire.notebook.continuous") var legacyContinuous = false
     @AppStorage("grimoire.notebook.layouts") var notebookLayouts = "{}"
