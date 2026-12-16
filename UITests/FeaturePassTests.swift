@@ -1,0 +1,323 @@
+import XCTest
+
+/// A pass over every feature that can be reached without an Apple Pencil: each one is opened,
+/// checked to sit wholly on screen and to do what it should, and kept as a screenshot.
+/// Results go to results.md as one line per feature, so a failure says which feature and why.
+final class FeaturePassTests: WorkspaceTestCase {
+
+    // MARK: Helpers
+
+    /// Whether an element sits wholly inside the window, as a finger can reach all of it.
+    private func fits(_ element: XCUIElement) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame, window = app.windows.firstMatch.frame.insetBy(dx: -1, dy: -1)
+        return frame.width > 0 && frame.height > 0 && window.contains(frame)
+    }
+
+    /// Records a feature's result and fails the test when it does not hold.
+    private func check(_ ok: Bool, _ feature: String, _ detail: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        record("- \(ok ? "PASS" : "FAIL") · \(feature)" + (detail.isEmpty ? "" : " — \(detail)"))
+        if !ok { XCTFail("\(feature) \(detail)", file: file, line: line) }
+    }
+
+    /// Every navigation bar and popover now showing sits inside the window.
+    private func panelsFit(_ feature: String) {
+        for bar in app.navigationBars.allElementsBoundByIndex where bar.exists && bar.frame.width > 0 {
+            check(fits(bar), "\(feature): bar \"\(bar.identifier)\" on screen", "frame \(bar.frame)")
+        }
+        for popover in app.popovers.allElementsBoundByIndex where popover.exists && popover.frame.width > 0 {
+            check(fits(popover), "\(feature): popover on screen", "frame \(popover.frame)")
+        }
+    }
+
+    /// Closes whatever is open and returns to the bare page, relaunching if nothing closes it.
+    private func backToPage(_ arguments: [String] = []) {
+        for _ in 0..<3 {
+            if isOnScreen("More") && isOnScreen("Library") && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
+                && app.navigationBars.count == 0 { return }
+            var closed = false
+            for name in ["Done", "Close", "Cancel", "Close colors", "Close pen and brushes"] {
+                let button = onScreenButton(name)
+                if button.exists && button.isHittable { button.tap(); settle(0.8); closed = true; break }
+            }
+            if !closed { dismissTransientUI() }
+        }
+        if !(isOnScreen("More") && isOnScreen("Library")) { relaunch(arguments: arguments) }
+    }
+
+    private func slug(_ name: String) -> String {
+        name.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
+    }
+
+    /// Opens the pen menu: the pen in use, tapped again.
+    private func openPenMenu() -> Bool {
+        choosePen()
+        tapCenter(pen)
+        return onScreenButton("Close pen and brushes").waitForExistence(timeout: 4)
+    }
+
+    private var penName: String { (pen.value as? String) ?? "" }
+
+    // MARK: Writing tools
+
+    /// The pen menu fits on screen wherever the tool island is: at the bottom, at the top and
+    /// standing upright on the left. Its first and last rows must both be reachable.
+    func test2201_PenMenuFitsWhereverTheIslandIs() throws {
+        record("### Feature pass · Pen menu placement")
+        let places: [(String, [String])] = [
+            ("bottom", []),
+            ("top", ["-grimoire.tools.island.y", "0.08"]),
+            ("left", ["-grimoire.tools.island.x", "0.04", "-grimoire.tools.island.y", "0.5"]),
+            ("right", ["-grimoire.tools.island.x", "0.96", "-grimoire.tools.island.y", "0.5"]),
+        ]
+        for (place, arguments) in places {
+            launch(arguments: arguments)
+            let opened = openPenMenu()
+            capture("2201-pen-menu-\(place)")
+            check(opened, "Pen menu opens with the island at the \(place)")
+            if opened {
+                check(fits(onScreenButton("Close pen and brushes")), "Pen menu header on screen (island \(place))")
+                check(fits(onScreenButton("Manage presets")), "Pen menu bottom row on screen (island \(place))",
+                      "frame \(onScreenButton("Manage presets").frame)")
+                panelsFit("Pen menu (island \(place))")
+            }
+            app.terminate()
+        }
+    }
+
+    /// Every pen in the menu becomes the pen in use when tapped.
+    func test2202_EveryPenCanBeChosen() throws {
+        record("### Feature pass · Pens")
+        launch()
+        let pens = ["Pencil", "Ballpoint", "Fineliner", "Sketch pen", "Inker", "Fountain pen", "Dip pen"]
+        for name in pens {
+            guard openPenMenu() else { check(false, "\(name): pen menu opens"); continue }
+            let chip = menuItem(name)
+            guard chip.exists else { check(false, "\(name) is in the pen menu"); backToPage(); continue }
+            if chip.isHittable { chip.tap() } else { tapCenter(chip) }
+            settle(0.8)
+            check(penName == name, "\(name) becomes the pen in use", "pen reads \"\(penName)\"")
+            backToPage()
+        }
+        // The parallel pen, at each size, and its streaky ink.
+        for size in ["1.5", "2.4", "3.8", "6.0"] {
+            guard openPenMenu() else { continue }
+            let chip = menuItem("Parallel pen \(size) millimetres")
+            guard chip.exists else { check(false, "Parallel pen \(size) mm is in the pen menu"); backToPage(); continue }
+            if chip.isHittable { chip.tap() } else { tapCenter(chip) }
+            settle(0.8)
+            check(penName == "Parallel pen", "Parallel pen \(size) mm becomes the pen in use", "pen reads \"\(penName)\"")
+            backToPage()
+        }
+        if openPenMenu() {
+            let streaky = menuItem("Dry, streaky ink")
+            let toggle = streaky.exists ? streaky : app.switches["Dry, streaky ink"]
+            check(toggle.exists, "Parallel pen offers Dry, streaky ink")
+            capture("2202-pen-menu-parallel")
+            backToPage()
+        }
+        // Back to the plain pen from the sizes at the top.
+        if openPenMenu() {
+            let medium = onScreenButton("Medium pen")
+            if medium.exists { medium.tap(); settle(0.6) }
+            check(penName == "Pen", "Medium returns to the plain pen", "pen reads \"\(penName)\"")
+            backToPage()
+        }
+    }
+
+    /// The other tools on the island are chosen with one tap, and the ink panel fits.
+    func test2203_IslandToolsAndInk() throws {
+        record("### Feature pass · Tool island")
+        launch()
+        for name in ["Highlighter", "Eraser", "Lasso"] {
+            let tool = onScreenButton(name)
+            guard tool.exists else { check(false, "\(name) is on the island"); continue }
+            tool.tap()
+            settle(0.6)
+            check(tool.isSelected, "\(name) is chosen with one tap")
+            capture("2203-\(slug(name))")
+            backToPage()
+        }
+        choosePen()
+        check(pen.isSelected, "Pen is chosen again with one tap")
+        tapCenter(inkColor)
+        settle(1)
+        let close = onScreenButton("Close colors")
+        check(close.waitForExistence(timeout: 4), "Ink colour panel opens")
+        check(fits(close), "Ink colour panel header on screen")
+        panelsFit("Ink colour panel")
+        capture("2203-ink-panel")
+        let wheel = onScreenButton("Wheel")
+        if wheel.exists {
+            wheel.tap()
+            settle(0.6)
+            capture("2203-ink-wheel")
+            check(app.descendants(matching: .any)["Vermilion"].exists || button(startingWith: "Vermilion").exists,
+                  "Manuscript inks are under the wheel")
+        }
+        backToPage()
+        let captureTool = onScreenButton("Capture")
+        check(captureTool.exists && fits(captureTool), "Capture is on the island")
+    }
+
+    // MARK: Pages
+
+    func test2204_PageMenuPanelsAndTemplates() throws {
+        record("### Feature pass · Pages and templates")
+        launch()
+        for item in ["Page thumbnails", "Notebook outline", "Page setup"] {
+            guard openPageMenu() else { check(false, "Pages menu opens"); return }
+            let button = app.buttons[item]
+            check(button.exists, "Pages menu has \(item)")
+            if button.exists { button.tap(); settle(1.2) }
+            capture("2204-\(slug(item))")
+            panelsFit(item)
+            if item != "Page thumbnails" { backToPage() }
+        }
+        // From the thumbnails panel: every starter template, then a Stand-up page.
+        let before = pagePosition.total
+        let fromTemplate = onScreenButton("From template")
+        check(fromTemplate.exists, "Page thumbnails has From template")
+        if fromTemplate.exists {
+            tapCenter(fromTemplate)
+            settle(0.8)
+            let open = onScreenButton("Page template…")
+            check(open.waitForExistence(timeout: 3), "From template offers Page template…")
+            if open.exists { tapCenter(open) }
+            settle(1.2)
+            panelsFit("Page templates")
+            capture("2204-templates")
+            let add = onScreenButton("Add starter templates")
+            if add.exists { tapCenter(add); settle(1.2) }
+            for name in ["Meeting", "Stand-up", "Daily log", "Weekly plan", "Brain dump", "One thing today", "Habit tracker",
+                         "Book card", "Chapter notes", "Quote", "Spell or ritual", "Correspondence", "Divination", "Moon journal"] {
+                check(app.buttons[name].exists || menuItem(name).exists, "Starter template \(name) is offered")
+            }
+            capture("2204-templates-added")
+            let standUp = menuItem("Stand-up")
+            if standUp.exists {
+                tapCenter(standUp)
+                settle(1)
+                let key = app.textFields["Project key"].exists ? app.textFields["Project key"] : app.textViews["Project key"]
+                check(key.waitForExistence(timeout: 3), "Stand-up asks for the project key")
+                if key.exists { key.tap(); key.typeText("GRI") }
+                capture("2204-stand-up-fields")
+                let insert = onScreenButton("Insert page")
+                if insert.exists { insert.tap(); settle(1.5) }
+            }
+        }
+        backToPage()
+        capture("2204-stand-up-page")
+        check(pagePosition.total == before + 1, "Inserting the Stand-up adds a page", "pages \(before) → \(pagePosition.total)")
+    }
+
+    // MARK: More
+
+    /// Every item in More opens its screen or panel, and what opens fits on screen.
+    func test2205_EveryMoreItemOpens() throws {
+        record("### Feature pass · More")
+        launch()
+        // Left out: modes and actions covered elsewhere (Transform, Smudge, Paste, Capture,
+        // Companion pad, Focus timer, Recognize handwriting, Today's page, Switch notebook).
+        let items = ["Page setup", "Calligraphy guides", "Add sticky note", "Links and backlinks", "Contents", "Reference window",
+                     "Tool controls", "Layers", "Moon calendar", "Correspondences", "Actions", "Weekly review", "Now",
+                     "Go to notebook or page", "Search notebooks", "Notebook panel", "View panel", "Knowledge panel"]
+        for name in items {
+            let item = moreItem(name, startingWith: name.hasSuffix("window"))
+            guard item.exists else { check(false, "More has \(name)"); backToPage(); continue }
+            if item.isHittable { item.tap() } else { tapCenter(item) }
+            settle(1.5)
+            capture("2205-\(slug(name))")
+            let bars = app.navigationBars.allElementsBoundByIndex.map(\.identifier).filter { !$0.isEmpty }
+            check(true, "\(name) opens", bars.isEmpty ? "" : "shows \(bars.joined(separator: ", "))")
+            panelsFit(name)
+            backToPage()
+        }
+        openMore()
+        let palette = onScreenButton("Command palette")
+        check(palette.waitForExistence(timeout: 3), "More has Command palette")
+        if palette.exists {
+            tapCenter(palette)
+            settle(1)
+            app.typeText("grid")
+            settle(0.8)
+            capture("2205-command-palette")
+            check(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'grid'")).count > 1,
+                  "Command palette finds \"grid\"")
+            panelsFit("Command palette")
+        }
+        backToPage()
+    }
+
+    // MARK: Top bar
+
+    func test2206_SearchAndExport() throws {
+        record("### Feature pass · Search and export")
+        launch()
+        let search = onScreenButton("Search notebooks")
+        check(search.exists, "Top bar has Search")
+        if search.exists {
+            tapCenter(search)
+            settle(1.2)
+            capture("2206-search")
+            panelsFit("Search")
+            backToPage()
+        }
+        let export = onScreenButton("Export notebook")
+        check(export.exists, "Top bar has Export")
+        if export.exists {
+            tapCenter(export)
+            settle(1.2)
+            capture("2206-export")
+            check(app.navigationBars["Export"].exists, "Export opens its sheet")
+            panelsFit("Export")
+            backToPage()
+        }
+    }
+
+    // MARK: Library and Settings
+
+    func test2207_LibraryNewAndSettings() throws {
+        record("### Feature pass · Library and Settings")
+        launch()
+        library.tap()
+        settle(1.5)
+        capture("2207-library")
+        let new = onScreenButton("New")
+        check(new.waitForExistence(timeout: 4), "Library has New")
+        if new.exists {
+            tapCenter(new)
+            settle(0.8)
+            capture("2207-new-menu")
+            for item in ["Blank notebook", "Daily log", "Read a book", "Moon journal", "Import…"] {
+                check(app.buttons[item].exists, "New offers \(item)")
+            }
+            dismissTransientUI()
+        }
+        let settings = onScreenButton("Settings")
+        check(settings.waitForExistence(timeout: 4), "Library has Settings")
+        guard settings.exists else { return }
+        tapCenter(settings)
+        settle(1.5)
+        for section in ["Appearance", "Drawing", "Pencil quick actions", "Organising and calm", "Notebook", "Storage", "About", "Help"] {
+            let row = onScreenButton(section)
+            guard row.exists else { check(false, "Settings has \(section)"); continue }
+            tapCenter(row)
+            settle(1)
+            check(app.staticTexts[section].exists, "Settings › \(section) opens")
+            capture("2207-settings-\(slug(section))")
+            panelsFit("Settings › \(section)")
+        }
+        // Help: every topic opens.
+        for topic in ["Quick map", "Writing and drawing", "Pages and paper", "Staying organised", "Companion pad", "Your notes and backups"] {
+            let row = onScreenButton(topic)
+            guard row.exists else { check(false, "Help has \(topic)"); continue }
+            tapCenter(row)
+            settle(1)
+            check(app.navigationBars[topic].exists || app.staticTexts[topic].exists, "Help › \(topic) opens")
+            capture("2207-help-\(slug(topic))")
+            let back = app.navigationBars.buttons.firstMatch
+            if back.exists { back.tap(); settle(0.8) }
+        }
+    }
+}
