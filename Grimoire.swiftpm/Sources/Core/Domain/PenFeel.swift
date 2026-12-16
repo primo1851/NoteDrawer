@@ -1,0 +1,154 @@
+import Foundation
+
+/// Real pens the writing pen can behave like. Each changes how width answers pressure and
+/// speed, how a stroke ends, and whether ink pools where the nib rests.
+enum PenKind: String, Codable, CaseIterable, Identifiable {
+    /// Even width; a little pressure, no pooling. A fineliner or a ballpoint.
+    case fineliner
+    /// Smooth, gently pressure-sensitive; slow writing lays down a slightly wider, wetter line.
+    case fountain
+    /// A pointed dip nib: hairlines when light, a strong swell under pressure, pooling at rest.
+    case dip
+    /// A flat parallel or broad-edge nib held at a fixed angle, for blackletter and italic.
+    case parallel
+
+    var id: String { rawValue }
+
+    var name: String {
+        switch self {
+        case .fineliner: return "Fineliner"
+        case .fountain: return "Fountain pen"
+        case .dip: return "Dip pen"
+        case .parallel: return "Parallel pen"
+        }
+    }
+}
+
+/// The physical behaviour of each pen, kept free of UIKit so the harness can check it.
+enum PenFeel {
+    /// Points per millimetre on the page (1 pt = 1/72 inch).
+    static let pointsPerMillimetre = 72 / 25.4
+    /// Parallel pen widths, in millimetres, as the pens are sold.
+    static let parallelSizes: [Double] = [1.5, 2.4, 3.8, 6.0]
+    /// The usual pen angle for blackletter: the nib's edge 40° up from the writing line.
+    static let blackletterAngle = 40.0
+
+    /// The profile a pen draws with. `width` is the nib's full width in points; `angle` is the
+    /// pen angle in degrees for flat nibs; `followsRoll` turns the nib with the barrel of a
+    /// Pencil that reports roll.
+    static func profile(_ kind: PenKind, width: Double, opacity: Double = 1, angle: Double = blackletterAngle,
+                        followsRoll: Bool = false) -> VectorBrushProfile {
+        var profile = VectorBrushProfile(name: kind.name, size: width, opacity: opacity, pressureGamma: 1, response: 1,
+                                         pressureEnabled: kind != .parallel, curve: nil)
+        profile.pen = kind
+        if kind == .parallel {
+            // Page y grows downward, so an edge rising to the right has a negative angle.
+            var nib = VectorNib(angle: -angle * .pi / 180, followsAzimuth: false, thickness: 0.08)
+            nib.followsRoll = followsRoll ? true : nil
+            profile.nib = nib
+        }
+        return profile
+    }
+
+    /// Half the line's width for one sample. `speed` is in points per second.
+    static func radius(_ kind: PenKind, diameter: Double, pressure: Double, speed: Double) -> Double {
+        let half = max(0.05, diameter / 2)
+        let p = max(0, min(1, pressure.isFinite ? pressure : 1))
+        let slow = 1 - max(0, min(1, (speed.isFinite ? speed : 0) / 320))
+        let fast = max(0, min(1, (speed.isFinite ? speed : 0) / 700))
+        switch kind {
+        case .fineliner:
+            return max(0.05, half * (0.88 + 0.12 * p))
+        case .fountain:
+            return max(0.05, half * (0.55 + 0.45 * pow(p, 0.8)) * (1 + 0.12 * slow))
+        case .dip:
+            return max(0.05, half * (0.06 + 0.94 * pow(p, 1.6)) * (1 - 0.18 * fast))
+        case .parallel:
+            return half
+        }
+    }
+
+    /// How much wider the first dab is after the nib rested `dwell` seconds before moving.
+    static func pooling(_ kind: PenKind, dwell: Double) -> Double {
+        guard dwell.isFinite, dwell > 0.12 else { return 1 }
+        let soaked = min(1, (dwell - 0.12) / 0.8)
+        switch kind {
+        case .dip: return 1 + 0.55 * soaked
+        case .fountain: return 1 + 0.3 * soaked
+        case .fineliner, .parallel: return 1
+        }
+    }
+
+    /// A quick lift leaves a tail, as a nib does leaving the paper; a slow lift ends square.
+    /// Flat nibs end on the nib's edge and are left alone.
+    static func taperEnd(_ samples: [VectorInkSample], kind: PenKind) -> [VectorInkSample] {
+        guard kind != .parallel, kind != .fineliner, samples.count > 3 else { return samples }
+        let last = samples[samples.count - 1]
+        let earlier = samples[max(0, samples.count - 5)]
+        let elapsed = last.time - earlier.time
+        guard elapsed > 0 else { return samples }
+        let speed = hypot(last.x - earlier.x, last.y - earlier.y) / elapsed
+        guard speed > 180 else { return samples }
+        let strength = min(1, (speed - 180) / 600)
+        let base = samples.map(\.radius).max() ?? last.radius
+        let reach = base * (kind == .dip ? 6 : 4) * strength
+        guard reach > 0 else { return samples }
+        var result = samples
+        var travelled = 0.0
+        var index = result.count - 1
+        while index > 0 {
+            let t = travelled / reach
+            if t >= 1 { break }
+            let thinnest = kind == .dip ? 0.15 : 0.35
+            result[index].radius = max(0.05, result[index].radius * (thinnest + (1 - thinnest) * t))
+            travelled += hypot(result[index].x - result[index - 1].x, result[index].y - result[index - 1].y)
+            index -= 1
+        }
+        return result
+    }
+}
+
+/// Smooths the Pencil's position as it arrives: steady when slow, so lines do not wobble,
+/// and quick to follow when fast, so ink does not trail the nib (a "one euro" filter). The
+/// same filter runs while writing and for the stored stroke, so nothing moves on lift.
+struct InkStabilizer {
+    /// Smoothing when the Pencil is nearly still, in hertz; lower is steadier.
+    var minimumCutoff = 3.0
+    /// How quickly smoothing falls away with speed.
+    var speedResponse = 0.075
+    private var x: Double?, y: Double?, dx = 0.0, dy = 0.0, time = 0.0
+    private var pressure: Double?
+
+    init(minimumCutoff: Double = 3, speedResponse: Double = 0.075) {
+        self.minimumCutoff = minimumCutoff
+        self.speedResponse = speedResponse
+    }
+
+    private static func alpha(_ cutoff: Double, _ dt: Double) -> Double {
+        let tau = 1 / (2 * .pi * cutoff)
+        return 1 / (1 + tau / dt)
+    }
+
+    /// The smoothed position and pressure for a raw sample at `t` seconds.
+    mutating func filter(x rawX: Double, y rawY: Double, pressure rawPressure: Double, time t: Double)
+        -> (x: Double, y: Double, pressure: Double) {
+        guard let px = x, let py = y, let pp = pressure else {
+            x = rawX; y = rawY; pressure = rawPressure; time = t
+            return (rawX, rawY, rawPressure)
+        }
+        let dt = max(1.0 / 480, min(0.1, t - time))
+        let derivativeAlpha = Self.alpha(8, dt)
+        dx += derivativeAlpha * ((rawX - px) / dt - dx)
+        dy += derivativeAlpha * ((rawY - py) / dt - dy)
+        let speed = hypot(dx, dy)
+        let a = Self.alpha(minimumCutoff + speedResponse * speed, dt)
+        let nx = px + a * (rawX - px), ny = py + a * (rawY - py)
+        // Pressure settles a little to hide sensor jitter, without dulling a quick swell.
+        let np = pp + 0.55 * (rawPressure - pp)
+        x = nx; y = ny; pressure = np; time = t
+        return (nx, ny, np)
+    }
+
+    /// The speed the filter last saw, in points per second.
+    var speed: Double { hypot(dx, dy) }
+}

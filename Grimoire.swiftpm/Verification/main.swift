@@ -4873,3 +4873,64 @@ func pdfReflowCleanupTest() {
 }
 pdfReflowCleanupTest()
 pdfPicturesTest()
+
+func penFeelTest() {
+    // Parallel pens: a flat nib at the blackletter angle, the nib's width whatever the pressure.
+    let mm = PenFeel.pointsPerMillimetre
+    let parallel = PenFeel.profile(.parallel, width: 3.8 * mm)
+    precondition(parallel.pen == .parallel && parallel.nib != nil && parallel.pressureEnabled == false)
+    precondition(abs(parallel.nib!.direction(azimuth: 1.2) + 40 * .pi / 180) < 1e-9, "a parallel nib keeps its angle")
+    precondition(PenFeel.radius(.parallel, diameter: 10, pressure: 0.1, speed: 50) == PenFeel.radius(.parallel, diameter: 10, pressure: 1, speed: 900))
+    // A nib that follows the barrel turns with the roll.
+    let rolling = PenFeel.profile(.parallel, width: 10, followsRoll: true).nib!
+    precondition(abs(rolling.direction(azimuth: 0, roll: 0.5) - (rolling.angle + 0.5)) < 1e-9)
+    precondition(abs(parallel.nib!.direction(azimuth: 0, roll: 0.5) - parallel.nib!.angle) < 1e-9)
+    // Old profiles without a pen still decode.
+    let old = #"{"name":"Pen","size":3,"opacity":1,"pressureGamma":1,"response":1,"pressureEnabled":true}"#
+    precondition((try? JSONDecoder().decode(VectorBrushProfile.self, from: Data(old.utf8)))?.pen == nil)
+    let saved = try! JSONEncoder().encode(parallel)
+    precondition(try! JSONDecoder().decode(VectorBrushProfile.self, from: saved) == parallel)
+
+    // A dip pen swells with pressure far more than a fineliner and thins when fast.
+    let dipLight = PenFeel.radius(.dip, diameter: 8, pressure: 0.1, speed: 100)
+    let dipHeavy = PenFeel.radius(.dip, diameter: 8, pressure: 1, speed: 100)
+    let fineLight = PenFeel.radius(.fineliner, diameter: 8, pressure: 0.1, speed: 100)
+    let fineHeavy = PenFeel.radius(.fineliner, diameter: 8, pressure: 1, speed: 100)
+    precondition(dipHeavy / dipLight > 5 && fineHeavy / fineLight < 1.2)
+    precondition(PenFeel.radius(.dip, diameter: 8, pressure: 1, speed: 900) < dipHeavy)
+    // A fountain pen is wider when slow.
+    precondition(PenFeel.radius(.fountain, diameter: 8, pressure: 0.6, speed: 0) > PenFeel.radius(.fountain, diameter: 8, pressure: 0.6, speed: 600))
+
+    // Ink pools where a dip nib rested, not where a fineliner did.
+    precondition(PenFeel.pooling(.dip, dwell: 0.05) == 1 && PenFeel.pooling(.dip, dwell: 1) > 1.4)
+    precondition(PenFeel.pooling(.fineliner, dwell: 1) == 1 && PenFeel.pooling(.parallel, dwell: 1) == 1)
+
+    // A quick lift tapers the end; a slow one and a flat nib do not.
+    func line(speed: Double) -> [VectorInkSample] {
+        (0..<20).map { i in VectorInkSample(x: Double(i) * speed / 100, y: 0, radius: 3, time: Double(i) / 100) }
+    }
+    let quick = PenFeel.taperEnd(line(speed: 800), kind: .dip)
+    precondition(quick.last!.radius < 1 && quick.first!.radius == 3, "\(quick.last!.radius)")
+    precondition(PenFeel.taperEnd(line(speed: 50), kind: .dip).last!.radius == 3)
+    precondition(PenFeel.taperEnd(line(speed: 800), kind: .parallel).last!.radius == 3)
+
+    // The stabilizer steadies a slow, shaky line and keeps up with a fast one.
+    var steady = InkStabilizer()
+    var wobble = 0.0
+    for i in 0..<240 {
+        let jitter = i % 2 == 0 ? 0.4 : -0.4
+        let out = steady.filter(x: Double(i) * 0.2, y: jitter, pressure: 0.5, time: Double(i) / 240)
+        if i > 20 { wobble = max(wobble, abs(out.y)) }
+    }
+    precondition(wobble < 0.2, "slow jitter of 0.4 pt left \(wobble)")
+    var quickFilter = InkStabilizer()
+    var lag = 0.0
+    for i in 0..<120 {
+        let x = Double(i) * 4 // 960 pt/s
+        let out = quickFilter.filter(x: x, y: 0, pressure: 0.5, time: Double(i) / 240)
+        if i > 20 { lag = max(lag, x - out.x) }
+    }
+    precondition(lag < 6, "fast writing trailed by \(lag) pt")
+    print("PASS: pens: parallel nib, pressure and speed, pooling, tapered lifts, steady lines")
+}
+penFeelTest()

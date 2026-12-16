@@ -269,7 +269,12 @@ extension DomainWorkspace {
                          },
                          penWidth: activeBrush == nil && activeWritingPresetID == nil && !eraseInk && !smudgeInk ? toolSize : nil,
                          inkColor: inkColor,
-                         openLibrary: { mode in openBrushLibrary(for: mode) })
+                         openLibrary: { mode in openBrushLibrary(for: mode) },
+                         activePen: currentLayer?.vectorBrushProfile?.pen,
+                         usePenKind: usePenKind,
+                         parallelAngle: $parallelAngle,
+                         parallelFollowsRoll: $parallelFollowsRoll,
+                         parallelChanged: refreshParallelNib)
     }
 
     func usePenFromPopover(width: Double? = nil) {
@@ -277,6 +282,29 @@ extension DomainWorkspace {
         showPenPresets = false
         activeWritingPresetID = nil
         activatePen(width: width)
+        // The plain pen is round: leave any real pen behind.
+        if let id = selected, currentLayer?.vectorBrushProfile?.pen != nil {
+            updateLayer(id) { $0.vectorBrushProfile = nil }
+        }
+    }
+
+    /// Writes with a real pen: fineliner, fountain, dip or parallel.
+    func usePenKind(_ kind: PenKind, width: Double) {
+        setToolMode(.write)
+        showPenPresets = false
+        activeWritingPresetID = nil
+        closePanels()
+        useVectorProfile(PenFeel.profile(kind, width: width, opacity: 1, angle: parallelAngle,
+                                         followsRoll: parallelFollowsRoll))
+        Haptics.selection()
+    }
+
+    /// A new nib angle, or barrel turning, applies to the parallel pen in use at once.
+    func refreshParallelNib() {
+        guard let id = selected, let profile = currentLayer?.vectorBrushProfile, profile.pen == .parallel else { return }
+        let next = PenFeel.profile(.parallel, width: profile.size, opacity: profile.opacity, angle: parallelAngle,
+                                   followsRoll: parallelFollowsRoll)
+        updateLayer(id) { $0.vectorBrushProfile = next }
     }
 
     var writingPresets: [WritingPreset] {

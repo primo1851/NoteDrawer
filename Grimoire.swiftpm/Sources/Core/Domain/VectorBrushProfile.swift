@@ -9,6 +9,8 @@ struct VectorBrushProfile:Codable,Equatable {
     var curve:[BrushPressurePoint]?
     /// A flat nib, as on parallel and broad-edge pens. Nil draws round ink.
     var nib:VectorNib? = nil
+    /// The real pen this profile behaves like; nil keeps the plain pressure pen.
+    var pen:PenKind? = nil
     func radius(diameter:Double,pressure:Double,globalGamma:Double)->Double{
         let force=BrushSensors.globalPressure(Float(pressure),gamma:Float(globalGamma))
         let response=BrushSensors.pressure(force,gamma:Float(pressureGamma),curve:curve,response:Float(response),enabled:pressureEnabled)
@@ -23,8 +25,14 @@ struct VectorNib:Codable,Equatable {
     var angle:Double
     var followsAzimuth:Bool
     var thickness:Double
+    /// Turns the nib with the Pencil's barrel, on a Pencil that reports roll.
+    var followsRoll:Bool? = nil
     var valid:Bool { angle.isFinite && abs(angle) <= 4 * .pi && thickness.isFinite && (0.01...1).contains(thickness) }
     func direction(azimuth:Double)->Double { angle + (followsAzimuth && azimuth.isFinite ? azimuth : 0) }
+    func direction(azimuth:Double, roll:Double?)->Double {
+        guard followsRoll == true, let roll, roll.isFinite else { return direction(azimuth: azimuth) }
+        return direction(azimuth: azimuth) + roll
+    }
 
     /// From a tip's extent in its image: the long side gives the nib's direction. Round or
     /// square tips are not nibs.
@@ -40,7 +48,7 @@ struct VectorNib:Codable,Equatable {
     /// Polygons whose non-zero union is the stroke, each wound with positive area.
     func polygons(_ samples:[VectorInkSample], _ visit:([LassoPoint])->Void) {
         func ends(_ s:VectorInkSample)->(LassoPoint,LassoPoint,Double,Double) {
-            let theta = direction(azimuth: s.azimuth), r = s.radius
+            let theta = direction(azimuth: s.azimuth, roll: s.roll), r = s.radius
             let ux = cos(theta), uy = sin(theta)
             return (LassoPoint(x: s.x - ux * r, y: s.y - uy * r), LassoPoint(x: s.x + ux * r, y: s.y + uy * r), ux, uy)
         }

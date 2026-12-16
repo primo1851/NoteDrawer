@@ -101,6 +101,12 @@ struct WritingNibPicker: View {
     var penWidth: Double? = nil
     var inkColor: Color = Color(red: 0.12, green: 0.09, blue: 0.18)
     var openLibrary: ((WorkspaceToolMode) -> Void)? = nil
+    /// The real pen in use and its width, if one is.
+    var activePen: PenKind? = nil
+    var usePenKind: (PenKind, Double) -> Void = { _, _ in }
+    @Binding var parallelAngle: Double
+    @Binding var parallelFollowsRoll: Bool
+    var parallelChanged: () -> Void = {}
 
     static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
 
@@ -121,6 +127,15 @@ struct WritingNibPicker: View {
                     HStack(spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(Self.nibs, id: \.name) { nib in nibChip(nib.name, width: nib.width) }
                     }
+                    sectionTitle("Real pens")
+                    HStack(spacing: ReleaseAppearance.Spacing.control) {
+                        ForEach(Self.realPens, id: \.kind) { pen in realPenChip(pen.kind, width: pen.width) }
+                    }
+                    sectionTitle("Parallel pen")
+                    HStack(spacing: ReleaseAppearance.Spacing.small) {
+                        ForEach(PenFeel.parallelSizes, id: \.self) { size in parallelChip(size) }
+                    }
+                    parallelSettings
                     if !presets.isEmpty {
                         sectionTitle("Pinned presets")
                         ForEach(presets) { preset in
@@ -177,9 +192,86 @@ struct WritingNibPicker: View {
             .foregroundStyle(ReleaseAppearance.accent)
             .padding(.horizontal, ReleaseAppearance.Spacing.panel)
         }
-        .frame(idealWidth: 320, maxWidth: 360, idealHeight: 400, maxHeight: 480)
+        .frame(idealWidth: 340, maxWidth: 380, idealHeight: 520, maxHeight: 620)
         .background(ReleaseAppearance.panel)
         .presentationBackground(ReleaseAppearance.panel)
+    }
+
+    static let realPens: [(kind: PenKind, width: Double)] = [(.fineliner, 1.4), (.fountain, 2.6), (.dip, 3.6)]
+
+    private func chipBackground(_ selected: Bool) -> some View {
+        RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+            .fill(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile)
+            .overlay {
+                if selected {
+                    RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+                        .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
+                }
+            }
+    }
+
+    /// A pen shows a short swelling stroke in its own manner.
+    private func realPenChip(_ kind: PenKind, width: Double) -> some View {
+        let selected = activePen == kind
+        return Button { usePenKind(kind, width) } label: {
+            VStack(spacing: 6) {
+                PenStrokeSample(kind: kind, width: width, angle: parallelAngle)
+                    .fill(inkColor)
+                    .frame(width: 52, height: 18)
+                Text(kind.name).font(.caption.weight(selected ? .semibold : .regular))
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(chipBackground(selected))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(kind.name)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private func parallelChip(_ millimetres: Double) -> some View {
+        let width = millimetres * PenFeel.pointsPerMillimetre
+        let selected = activePen == .parallel && (penWidth.map { abs($0 - width) < 0.05 } ?? false)
+        let label = millimetres.formatted(.number.precision(.fractionLength(1)))
+        return Button { usePenKind(.parallel, width) } label: {
+            VStack(spacing: 6) {
+                PenStrokeSample(kind: .parallel, width: min(width, 14), angle: parallelAngle)
+                    .fill(inkColor)
+                    .frame(width: 44, height: 22)
+                Text(label).font(.caption.monospacedDigit().weight(selected ? .semibold : .regular))
+            }
+            .frame(maxWidth: .infinity, minHeight: 64)
+            .background(chipBackground(selected))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Parallel pen \(label) millimetres")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var parallelSettings: some View {
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+            HStack {
+                Text("Nib angle").font(.subheadline)
+                Spacer(minLength: 8)
+                Picker("Nib angle", selection: $parallelAngle) {
+                    Text("30°").tag(30.0)
+                    Text("40°").tag(40.0)
+                    Text("45°").tag(45.0)
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 170)
+            }
+            Toggle("Turn the nib with the barrel", isOn: $parallelFollowsRoll)
+                .font(.subheadline)
+            Text("40° suits blackletter. With Apple Pencil Pro, twisting the barrel while writing turns the nib.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .onChange(of: parallelAngle) { _, _ in parallelChanged() }
+        .onChange(of: parallelFollowsRoll) { _, _ in parallelChanged() }
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -190,7 +282,7 @@ struct WritingNibPicker: View {
 
     /// A nib shows its own stroke, so sizes are compared by eye rather than by number.
     private func nibChip(_ name: String, width: Double) -> some View {
-        let selected = penWidth.map { abs($0 - width) < 0.05 } ?? false
+        let selected = activePen == nil && (penWidth.map { abs($0 - width) < 0.05 } ?? false)
         return Button { usePen(width) } label: {
             VStack(spacing: 6) {
                 Capsule()
@@ -217,6 +309,51 @@ struct WritingNibPicker: View {
         .accessibilityLabel("\(name) pen")
         .accessibilityValue("\(width.formatted(.number.precision(.fractionLength(0...1)))) points")
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// A short sample stroke for a pen chip: a swell for pointed pens, a thick-and-thin
+/// diagonal for a flat nib at its angle.
+struct PenStrokeSample: Shape {
+    let kind: PenKind
+    let width: Double
+    let angle: Double
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let h = rect.height, w = rect.width
+        if kind == .parallel {
+            // A flat nib drawn down and across: the edge sweeps a band along the curve.
+            let theta = -angle * .pi / 180
+            let half = CGFloat(max(2, min(width, Double(h) * 0.8))) / 2
+            let ux = CGFloat(cos(theta)) * half, uy = CGFloat(sin(theta)) * half
+            let steps = 24
+            var left: [CGPoint] = [], right: [CGPoint] = []
+            for i in 0...steps {
+                let t = CGFloat(i) / CGFloat(steps)
+                let x = rect.minX + half + (w - 2 * half) * t
+                let y = rect.midY + sin(t * .pi * 2) * (h / 2 - half * 0.6)
+                left.append(CGPoint(x: x - ux, y: y - uy))
+                right.append(CGPoint(x: x + ux, y: y + uy))
+            }
+            path.addLines(left + right.reversed())
+            path.closeSubpath()
+            return path
+        }
+        let steps = 28
+        var top: [CGPoint] = [], bottom: [CGPoint] = []
+        for i in 0...steps {
+            let t = Double(i) / Double(steps)
+            let pressure = sin(t * .pi)
+            let r = CGFloat(PenFeel.radius(kind, diameter: min(width * 1.6, Double(h) * 0.7), pressure: pressure, speed: 200))
+            let x = rect.minX + w * CGFloat(t)
+            let y = rect.midY + CGFloat(sin(t * .pi * 2)) * h * 0.18
+            top.append(CGPoint(x: x, y: y - r))
+            bottom.append(CGPoint(x: x, y: y + r))
+        }
+        path.addLines(top + bottom.reversed())
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -339,7 +476,8 @@ struct WritingNibPicker_Previews: PreviewProvider {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(ReleaseAppearance.chrome)
             WritingNibPicker(presets: [bodyHand, heading], selectedID: bodyHand.id,
-                             select: { _ in }, usePen: { _ in }, manage: {}, dismiss: {})
+                             select: { _ in }, usePen: { _ in }, manage: {}, dismiss: {},
+                             parallelAngle: .constant(40), parallelFollowsRoll: .constant(false))
                 .frame(height: 460)
         }
         .frame(width: width)

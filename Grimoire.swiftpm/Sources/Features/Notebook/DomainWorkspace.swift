@@ -270,6 +270,8 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.color.history") var colorHistory=""
     /// The drawing tools float over the page (E7) instead of sitting in the top bar.
     @AppStorage("grimoire.tools.floating") var floatingTools = true
+    @AppStorage("grimoire.parallel.angle") var parallelAngle = PenFeel.blackletterAngle
+    @AppStorage("grimoire.parallel.roll") var parallelFollowsRoll = false
     /// The tool island's centre, as a fraction of the page area.
     @AppStorage("grimoire.tools.island.x") var islandX = 0.5
     @AppStorage("grimoire.tools.island.y") var islandY = 0.93
