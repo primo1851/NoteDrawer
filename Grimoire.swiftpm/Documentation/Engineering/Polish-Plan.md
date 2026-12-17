@@ -5,7 +5,7 @@
 **Goal:** Fix the accessibility, motion, Dynamic Type and copy gaps found in the 17 December 2026 audit. Add the requested in-app feature walkthrough, and guard the fixes with a lint step in CI.
 
 **Architecture:**
-- A shell lint in `Scripts/polish-lint.sh` runs in the Linux domain-harness job and fails on regressions.
+- A shell lint in `scripts/ci/polish-lint.sh`, beside `summarize-warnings.sh`, runs in the Linux domain-harness job and fails on regressions.
 - The walkthrough content lives in `Sources/Core/Domain/FeatureTour.swift` as plain data, so the Verification harness can test it. A SwiftUI view in `Features/Notebook` presents it.
 - No new dependencies.
 
@@ -24,6 +24,7 @@
 - **Data stays as it is.** Never rename file names, storage keys or seeded data: `Organising.json`, `grimoire.*` keys, and the `Correspondences.swift` table names. Spelling changes apply to `Sources/Features` and `Sources/DesignSystem` only.
 - **Icon-only controls need a name.** Every one has an `accessibilityLabel` or `grimoireTip(_:)`; `grimoireTip` already sets the label and hint, in `HoverTooltip.swift:29-30`.
 - **Every `Slider` needs a label.** It must be inside `LabeledContent`, have a `label:` closure, or carry `.accessibilityLabel`.
+- **Run Task 6 first.** K1 is a live bug in exports that have already shipped.
 - **Respect Reduce Motion.** Anything that slides, springs or rotates uses no animation, or a cross-fade, when `accessibilityReduceMotion` is on.
 - **Exact matches stay exact.** UI tests match on visible strings. When a label changes, update every test that matches it in the same commit.
 
@@ -44,6 +45,21 @@
 |---|---|
 | C1 | Mixed spelling in UI strings: 32 "colour" against 85 "color"; "organised", "Organising", "Recognised" against 21 "recognize". |
 | C2 | Vague toasts: "Exported" doesn't say where; "Cannot read asset library. Existing data preserved." reads like a log line. |
+
+**Configuration placement (config review)**
+
+| # | Finding | Severity |
+|---|---|---|
+| K1 | `grimoire://` is not registered as a URL scheme. `project.yml` generates Info.plist without `CFBundleURLTypes`. Widget links still work because `widgetURL` goes to the host app. The "Open in Grimoire" links in exported Markdown and Obsidian notes from Phase 1 do nothing when tapped outside the app. | High |
+| K2 | `AppSupport/PrivacyInfo.xcprivacy` declares UserDefaults and SystemBootTime but not FileTimestamp. `PackageCache.swift:21` reads `.modificationDate`, so App Store Connect will flag ITMS-91053. | High before App Store |
+| K3 | Settings › Drawing › Apple Pencil (pressure, Find my pressure, Squeeze, Pencil cursor) is separate from the "Pencil quick actions" category (squeeze shortcuts, hover, double-tap). Squeeze appears in both. | Medium |
+| K4 | What's new is in About › Performance next to the benchmarks. It belongs in Help with the tour. | Medium |
+| K5 | Drawing › Notebook feel mixes notebook presentation (Ribbon bookmark, Page edges, Open the cover) with ink behavior. Notebook › Layout has only two switches. | Low |
+| K6 | Drawing › Touch holds Haptic feedback (app-wide) and "Center the drawing sidebar" (layout; the sidebar switches are in Appearance › Workspace). Drawing › Testing ("Create drawing test notebook") is a diagnostic tool sitting in a user section. | Low |
+| K7 | The pen menu's Keep corners, Steadiness and Continuous Parallel nib apply to every pen without saying so. Steadiness is also in Drawing › Stroke. | Low |
+| K8 | 30 storage keys are repeated as string literals in 2–5 files each, for example `grimoire.calm` in 5 files. Their defaults agree today (checked), but nothing keeps them aligned. | Tech debt (I3 R3 E3 = 18) |
+| K9 | The version lives in two places: `Package.swift`, which CI reads, and `project.yml`, twice. Comments in both still call Playgrounds the source of truth. | Low (needs a decision) |
+| K10 | 18 old status notes (`BETA*.md`, `DAILY*.md`, `CHECKPOINT*.md`) sit in the package root next to `Package.swift`. | Low |
 
 **Tech debt (score = (impact + risk) × (6 − effort))**
 
@@ -68,7 +84,7 @@
 ### Task 1: Polish lint in CI, labelled sliders, header comment
 
 **Files:**
-- Create: `Grimoire.swiftpm/Scripts/polish-lint.sh`
+- Create: `scripts/ci/polish-lint.sh`
 - Modify: `.github/workflows/build.yml` (header comment, lines 3–4; new step after "Build and run the Verification harness")
 - Modify, adding slider labels:
   - `Features/Notebook/DomainWorkspace+Controls.swift:22,24,33,41,42,78`
@@ -81,19 +97,19 @@
 - Test: `UITests/FeaturePassTests.swift`, new `test2207_LassoSlidersHaveNames`
 
 **Interfaces:**
-- Produces: `Scripts/polish-lint.sh [check…]`. Checks are `sliders` and `spelling`; no arguments runs all of them. It exits 1 and prints `file:line` for each violation. Task 3 adds the `spelling` check to it.
+- Produces: `scripts/ci/polish-lint.sh [check…]`, which finds `Grimoire.swiftpm/Sources` relative to its own location. Checks are `sliders` and `spelling`; no arguments runs all of them. It exits 1 and prints `file:line` for each violation. Task 3 adds the `spelling` check to it.
 
 - [ ] **Step 1: Write the lint.** The `sliders` check is the audit's heuristic. For every `Slider(value` in `Sources/`, look at that line and the next 5. Pass if any of them contains `accessibilityLabel`, `label:`, `minimumValueLabel` or `) { Text`. A slider inside `LabeledContent` passes if `LabeledContent` appears in the 3 lines above. Print each failure as `path:line: slider without a label`.
-- [ ] **Step 2: Run it and see it fail.** Run `bash Grimoire.swiftpm/Scripts/polish-lint.sh sliders`. Expected: exit 1, with the 19 lines in this task's file list. None from `BookReader.swift`; its five sliders are inside `LabeledContent`.
+- [ ] **Step 2: Run it and see it fail.** Run `bash scripts/ci/polish-lint.sh sliders`. Expected: exit 1, with the 19 lines in this task's file list. None from `BookReader.swift`; its five sliders are inside `LabeledContent`.
 - [ ] **Step 3: Write the UI test.** `test2207_LassoSlidersHaveNames` launches, taps `lasso`, opens its controls the way `test2203` does, and asserts:
   ```swift
   XCTAssertTrue(app.sliders["Scale"].waitForExistence(timeout: 5))
   XCTAssertTrue(app.sliders["Rotation"].exists)
   ```
 - [ ] **Step 4: Label each slider.** Use `.accessibilityLabel(Text(…))` with the words of the `Text` that sits above it, without the value: `"Scale"`, `"Rotation"`. Brush Studio's `control(_ name:…)` uses `name`.
-- [ ] **Step 5: Run the lint again.** Run `bash Grimoire.swiftpm/Scripts/polish-lint.sh sliders`. Expected: exit 0, no output.
+- [ ] **Step 5: Run the lint again.** Run `bash scripts/ci/polish-lint.sh sliders`. Expected: exit 0, no output.
 - [ ] **Step 6: Wire it into CI and fix the header.**
-  - In `build.yml` add a step "Polish lint" running `bash Scripts/polish-lint.sh` in the domain job.
+  - In `build.yml` add a step "Polish lint" running `bash ../scripts/ci/polish-lint.sh` in the domain job (its working directory is `Grimoire.swiftpm`).
   - Replace header lines 3–4 with: `# Compile checks and tests on every push. TestFlight uploads run only on main, when a manual run ticks "Upload to TestFlight" or a pushed commit says [testflight].`
 - [ ] **Step 7: Commit.** Message: `Name every slider for VoiceOver and lint for unnamed sliders`. Push. Expected CI result: Domain harness, including Polish lint, succeeds, and the iPad build succeeds.
 
@@ -128,7 +144,7 @@
 ### Task 3: Copy pass (US spelling, clearer messages)
 
 **Files:**
-- Modify: `Scripts/polish-lint.sh` (add the `spelling` check).
+- Modify: `scripts/ci/polish-lint.sh` (add the `spelling` check).
 - Modify: every `Sources/Features/**` and `Sources/DesignSystem/**` file the lint lists, including `HelpGuide.swift`, `GestureGuide.swift`, `PencilPractice.swift:258` and `BookReader.swift` (colour names).
 - Modify: `UITests/FeaturePassTests.swift:189-191,374,389`, plus any other test that matches a renamed string.
 - Modify: the two messages in C2.
@@ -139,7 +155,7 @@
 - [ ] **Step 1: Add the `spelling` check.**
   - Search string literals under `Sources/Features` and `Sources/DesignSystem` with the case-insensitive pattern `colour|organis|recognis|favourite|centre|grey`.
   - Skip literals that start with `grimoire.` or end in `.json`.
-- [ ] **Step 2: Run it and see it fail.** Run `bash Grimoire.swiftpm/Scripts/polish-lint.sh spelling`. Expected: exit 1, with about 40 lines listed.
+- [ ] **Step 2: Run it and see it fail.** Run `bash scripts/ci/polish-lint.sh spelling`. Expected: exit 1, with about 40 lines listed.
 - [ ] **Step 3: Rewrite the strings in US English.**
   - Section titles become `Organizing and calm` and `Staying organized`.
   - In the same commit, update the UI tests that match them.
@@ -148,7 +164,7 @@
   - The export toast becomes `Exported to <destination>`, using the destination name the share or export flow already has.
   - The asset message becomes `Couldn't open the asset library. Your files are safe; try again after restarting Grimoire.`
 - [ ] **Step 5: Run the lint and the data check.**
-  - Run `bash Grimoire.swiftpm/Scripts/polish-lint.sh`. Expected: exit 0.
+  - Run `bash scripts/ci/polish-lint.sh`. Expected: exit 0.
   - Run `grep -c '"Organising.json"' Grimoire.swiftpm/Sources/Core/Domain/Organising.swift`. Expected: 1.
 - [ ] **Step 6: Commit.** Message: `Use US spelling across UI copy and say where exports went [simulator]`. Push.
 
@@ -246,8 +262,64 @@
 - [ ] **Step 2: Check the size.** Run `wc -l Grimoire.swiftpm/Sources/Features/Books/BookReader.swift`. Expected: fewer than 1,300 lines.
 - [ ] **Step 3: Commit and run the tests.** Message: `Move the reader's marks and typography sheets into their own files [simulator]`. Expected: the iPad build is green and `BookAcceptanceTests` (11 tests) pass unchanged.
 
+### Task 6: Register the URL scheme and complete the privacy manifest (do first)
+
+**Files:**
+- Create: `AppSupport/GrimoireInfo.plist`. It holds only `CFBundleURLTypes`, with one entry: `CFBundleURLName` `com.primo.grimoire` and `CFBundleURLSchemes` `[grimoire]`.
+- Modify: `project.yml`, Grimoire target. Add `INFOPLIST_FILE: AppSupport/GrimoireInfo.plist` and keep `GENERATE_INFOPLIST_FILE: YES`. Xcode merges the two, as the widget target already does.
+- Modify: `AppSupport/PrivacyInfo.xcprivacy`. Add `NSPrivacyAccessedAPICategoryFileTimestamp` with reason `C617.1` (files inside the app's container).
+- Modify: `.github/workflows/build.yml`, iPad device job.
+
+- [ ] **Step 1: Write the failing check.** Add a step "Check Info.plist and privacy manifest" after "Compile for iOS devices":
+  ```bash
+  app=$(find "$RUNNER_TEMP/DerivedData" -name Grimoire.app -type d | head -1)
+  test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Info.plist")" = grimoire
+  grep -q NSPrivacyAccessedAPICategoryFileTimestamp "$app/PrivacyInfo.xcprivacy"
+  ```
+- [ ] **Step 2: Push and see it fail.** Expected: the step fails with `Entry, ":CFBundleURLTypes:0:CFBundleURLSchemes:0", Does Not Exist`.
+- [ ] **Step 3: Add the plist, the `project.yml` setting and the manifest entry.**
+- [ ] **Step 4: Push again.** Expected: the iPad job is green.
+- [ ] **Step 5: Commit.** Add a Verification line to `Reading-Hardening.md`: "Links in exported notes open the app". Commit message: `Register grimoire:// so exported links open the app; declare file timestamp use`.
+- [ ] **Step 6: Check on an iPad.** On the next TestFlight build, tap an "Open in Grimoire" link in Notes or Obsidian. Expected: the book opens at that highlight.
+
+### Task 7: Put each setting where people look for it
+
+These are moves only. No setting changes its key, default or meaning.
+
+**Files:**
+- Modify: `Features/Notebook/DomainWorkspace.swift:766`. Change `pencil = "Pencil quick actions"` to `pencil = "Apple Pencil"`.
+- Modify: `Features/Notebook/DomainWorkspace+Settings.swift`:
+  - Move Drawing's "Apple Pencil" section (Pressure, Find my pressure, Squeeze, Pencil cursor) to the top of `pencilSettings`. (K3)
+  - Move "What's new" from About › Performance to `helpSettings`, next to "Take the tour" from Task 4. (K4)
+  - Move Ribbon bookmark, Page edges and Open the cover from Notebook feel to `notebookSettings` › Layout. (K5)
+  - Move Haptic feedback and "Center the drawing sidebar" to Appearance › Workspace, under "Right-hand sidebar". (K6)
+  - Move the Testing section to About, after Report a problem. (K6)
+- Modify: `Features/Notebook/WritingPresetViews.swift`. Add a footer "Applies to every pen." to the pen-wide controls. (K7)
+- Modify: `Features/Notebook/HelpGuide.swift`. Update every `place:` that names an old location. Find them with `grep -n "Settings ›"`.
+- Modify: `UITests/FeaturePassTests.swift:374`. Use the new category names.
+- Add: `test2209_SettingsHomes` in the same file.
+
+- [ ] **Step 1: Write the UI test.** `test2209_SettingsHomes` opens Settings and asserts:
+  - In "Apple Pencil", `Pressure`, `Squeeze` and `Pencil cursor (hover and contact)` exist.
+  - In "Help", `What's new` exists.
+  - In "Notebook", `Ribbon bookmark` exists.
+  - In "Drawing", `Haptic feedback` does not exist.
+- [ ] **Step 2: Run it and see it fail.** Commit with `[simulator]`. Expected: the test fails at the first missing control.
+- [ ] **Step 3: Make the moves listed above.**
+- [ ] **Step 4: Run the tests again.** Expected: `test2209` and the updated settings test pass.
+- [ ] **Step 5: Commit.** Message: `Group Apple Pencil settings together and move What's new to Help [simulator]`.
+
+### Task 8: Housekeeping (Step 2 needs the owner's go-ahead on K9)
+
+- [ ] **Step 1: Move the old notes.** Run `git mv` to move `Grimoire.swiftpm/BETA*.md`, `DAILY*.md` and `CHECKPOINT*.md` into `Grimoire.swiftpm/Documentation/History/`. Fix any links found by `grep -rn "DAILY\|CHECKPOINT\|BETA[0-9]" --include=*.md .`.
+- [ ] **Step 2: Make `project.yml` the single version source (only if Playgrounds is retired).**
+  - Make `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` project-level settings in `project.yml`.
+  - Point the version steps in `build.yml` and `testflight.yml` at `project.yml`.
+  - Update the Playgrounds comments in `project.yml` and the README.
+- [ ] **Step 3: Commit.** Expected: the iPad job prints the same version and build number as before.
+
 ## Not in this plan
 
-- T4 (workspace state) needs an ADR first.
+- T4 (workspace state) needs an ADR first. K8 (one `SettingsKey` list holding each key and its default) belongs in that ADR.
 - T5 (long lines) is done opportunistically.
 - iPad-only checks stay on the GRI-304 list: VoiceOver order, contrast in light, dark and true black, and Pencil hover.
