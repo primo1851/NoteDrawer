@@ -35,7 +35,8 @@ extension DomainWorkspace {
                        onNotesPages: { title, texts in
                            addNotesPages(texts, name: "Highlights · " + title, properties: ["Book": String(title.prefix(PageProperties.maxValueLength))])
                        },
-                       onOpenNote: { openQuotedNote($0) })
+                       onOpenNote: { openQuotedNote($0) },
+                       onQuoteInView: { followQuote($0) })
             .id(id)
     }
 
@@ -183,8 +184,16 @@ extension DomainWorkspace {
     }
 
     func addQuote(_ quote: BookQuote) {
+        placeQuote(BookQuoteDrag(link: quote.link, text: quote.text, title: quote.book.title,
+                                 chapter: quote.chapter, sourcePage: quote.sourcePage), at: nil)
+    }
+
+    /// A quote on the current page. Without `point` it goes below what is already written;
+    /// dragged from the book it lands where it was dropped, `point` being on the page.
+    func placeQuote(_ quote: BookQuoteDrag, at point: CGPoint?) {
         guard var updated = model.document.pages.first(where: { $0.id == page.id }) else { return }
-        let place = [quote.book.title, quote.chapter == quote.book.title ? nil : quote.chapter, quote.sourcePage.map { "p. \($0)" }]
+        let chapter: String? = quote.chapter == quote.title ? nil : quote.chapter
+        let place = [quote.title, chapter, quote.sourcePage.map { "p. \($0)" }]
             .compactMap { $0 }.joined(separator: ", ")
         let passage = quote.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         let text = "“\(passage)”\n*— \(place)*"
@@ -197,7 +206,15 @@ extension DomainWorkspace {
         let needed = Self.textHeight(text, box: box)
         var onNewPage = false
         let sourceID = updated.id
-        if lowest > 0 {
+        if let point {
+            // Where it was dropped, kept on the page; an endless page grows rather than clip it.
+            let top = max(box.x * 0.5, Double(point.y) - 12)
+            if top + needed > updated.height - box.x, updated.kind == .infinite,
+               let grown = Self.grown(updated, by: top + needed + box.x - updated.height) {
+                updated = grown
+            }
+            box.y = min(top, max(box.x * 0.5, updated.height - box.x - needed))
+        } else if lowest > 0 {
             let top = lowest + 24
             if top + needed <= updated.height - box.x {
                 box.y = top
@@ -221,7 +238,7 @@ extension DomainWorkspace {
         updated.layers.append(layer)
         if updated.properties?["Book"] == nil {
             var properties = updated.properties ?? [:]
-            properties["Book"] = String(quote.book.title.prefix(PageProperties.maxValueLength))
+            properties["Book"] = String(quote.title.prefix(PageProperties.maxValueLength))
             if properties.count <= PageProperties.maxCount { updated.properties = properties }
         }
         if onNewPage {
@@ -229,9 +246,26 @@ extension DomainWorkspace {
             showToast("Quote added on a new page", symbol: "text.quote")
         } else {
             model.execute([.replacePage(updated)])
-            showToast("Quote added to the page", symbol: "text.quote")
+            showToast(point == nil ? "Quote added to the page" : "Quote placed", symbol: "text.quote", undo: { model.undo() })
         }
         Haptics.tap()
+        // The book marks the passage as quoted (a dragged one is not marked yet), so it leads back here.
+        NotificationCenter.default.post(name: .grimoireQuoteDropped, object: nil, userInfo: ["link": quote.link])
+    }
+
+    /// The book came to a passage quoted in these notes: turn the notes to its page, unless
+    /// the notes were written in during the last half minute or following is turned off.
+    func followQuote(_ link: BookLink) {
+        guard notesFollowBook, notesOpen, Date().timeIntervalSince(model.lastEdit) > 30 else { return }
+        let found = model.document.pages.first { candidate in
+            Self.quotes(on: candidate).contains { quote in
+                quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
+            }
+        }
+        guard let found, found.id != page.id else { return }
+        let back = page.id
+        model.execute([.selectPage(found.id)])
+        showToast("Notes turned to this passage's quote", symbol: "text.quote", undo: { selectPage(back) })
     }
 
     /// An endless page made longer by at least `extra` points, nothing on it moving; nil when

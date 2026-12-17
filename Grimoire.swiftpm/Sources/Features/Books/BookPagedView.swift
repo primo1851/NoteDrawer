@@ -53,6 +53,10 @@ struct BookPagedView: UIViewRepresentable {
     var furniture: PagedBookView.Furniture? = nil
     /// How far through the book, for the edges of the page stack; nil hides them.
     var edgeProgress: Double? = nil
+    /// Selected text dragged out becomes this linked quote; nil drags plain text.
+    var quoteForDrag: ((NSRange) -> BookQuoteDrag?)? = nil
+    /// The text on screen, after every turn.
+    var onVisible: (NSRange) -> Void = { _ in }
 
     func makeUIView(context: Context) -> PagedBookView { PagedBookView() }
 
@@ -67,6 +71,8 @@ struct BookPagedView: UIViewRepresentable {
         view.onTap = onTap
         view.onReading = onReading
         view.onPageSize = onPageSize
+        view.onVisible = onVisible
+        view.dragSource.quote = quoteForDrag
         view.tapForward = tapForward
         view.turnStyle = turnStyle
         view.backgroundColor = BookTheme.page(typography.theme)
@@ -105,6 +111,8 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     var onLink: (BookReaderLink) -> Void = { _ in }
     var onTap: () -> Void = {}
     var onReading: () -> Void = {}
+    var onVisible: (NSRange) -> Void = { _ in }
+    let dragSource = BookTextDragSource()
     var tapForward = false
     var turnStyle = "slide" {
         didSet { if turnStyle != oldValue { applyTurnStyle() } }
@@ -372,6 +380,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
             view.adjustsFontForContentSizeCategory = false
             view.linkTextAttributes = [.foregroundColor: BookTheme.tint]
             view.delegate = self
+            view.textDragDelegate = dragSource
             view.tintColor = tintColor
             scroll.addSubview(view)
             pages.append(view)
@@ -415,6 +424,16 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil).location
     }
 
+    /// The characters on the pages shown, one page or a spread.
+    private func visibleRange(from first: Int) -> NSRange? {
+        guard let manager, pages.indices.contains(first) else { return nil }
+        let last = min(pages.count - 1, first + columns - 1)
+        let head = manager.glyphRange(for: pages[first].textContainer)
+        let tail = manager.glyphRange(for: pages[last].textContainer)
+        let glyphs = NSRange(location: head.location, length: max(0, NSMaxRange(tail) - head.location))
+        return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
     /// `moved` is a turn by the reader, which moves the place; a relayout or jump only shows it.
     private func turn(toPage index: Int, animated: Bool, moved: Bool) {
         let screen = max(0, index) / columns
@@ -427,11 +446,13 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         let location = currentLocation
         if moved, let location { anchor = location }
         let reported = key
+        let visible = visibleRange(from: page)
         DispatchQueue.main.async { [weak self] in
             // A report from text that has since been replaced says nothing about the new text.
             guard let self, self.key == reported else { return }
             self.onPage(page + 1, max(1, count))
             if moved, let location { self.onScroll(location) }
+            if let visible { self.onVisible(visible) }
         }
     }
 

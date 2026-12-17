@@ -337,6 +337,8 @@ struct BookReaderView: View {
     var onNotesPages: ((String, [String]) -> Void)? = nil
     /// Opens the note a quoted passage was sent to, on the notes beside the book.
     var onOpenNote: ((BookLink) -> Void)? = nil
+    /// A quoted passage came into view, so the notes beside the book can turn to its note.
+    var onQuoteInView: ((BookLink) -> Void)? = nil
 
     @AppStorage("grimoire.book.typography") private var defaultTypographyJSON = ""
     @AppStorage("grimoire.book.paged") private var paged = true
@@ -347,6 +349,8 @@ struct BookReaderView: View {
     @AppStorage("grimoire.book.pace") private var savedPace = 0.0
     @AppStorage("grimoire.book.markColor") private var markColor = "#F3E2A6"
     @State private var book: ReflowBook?
+    /// The quoted passage last reported in view, so a page turn within it reports nothing.
+    @State private var quoteInView: UUID?
     @State private var state = BookState()
     @State private var chapter = 0
     @State private var layout: BookTextLayout?
@@ -464,6 +468,9 @@ struct BookReaderView: View {
                 BookPictureViewer(image: library.imageURL(bookID, shown.name).flatMap { UIImage(contentsOfFile: $0.path) }) { picture = nil }
             }
             .fileImporter(isPresented: $refreshing, allowedContentTypes: [.epub]) { result in refresh(result) }
+            .onReceive(NotificationCenter.default.publisher(for: .grimoireQuoteDropped)) { note in
+                if let link = note.userInfo?["link"] as? BookLink { quoteDropped(link) }
+            }
             .onChange(of: typography.theme, initial: true) { _, theme in readingPaper = theme.rawValue }
             .confirmationDialog("Read the PDF again?", isPresented: $askingReread, titleVisibility: .visible) {
                 Button("Read again") { rereadPDF() }
@@ -550,11 +557,15 @@ struct BookReaderView: View {
                                                         firstPage: pageMap?.firstPage(ofChapter: chapter),
                                                         family: typography.family, color: themeColors.secondary)
                               : nil,
-                          edgeProgress: typography.oldBook == true ? fraction : nil)
+                          edgeProgress: typography.oldBook == true ? fraction : nil,
+                          quoteForDrag: onOpenNote == nil ? nil : { dragQuote($0) },
+                          onVisible: { visibleChanged($0) })
         } else if let layout {
             BookTextView(layout: layout, key: layoutKey, typography: typography, margin: margin, target: target,
                          hasMark: { hasMark(in: $0) }, onMark: mark, isQuoted: { isQuoted($0) }, onScroll: scrolled,
-                         onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() })
+                         onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() },
+                         quoteForDrag: onOpenNote == nil ? nil : { dragQuote($0) },
+                         onVisible: { visibleChanged($0) })
         }
     }
 
@@ -1417,7 +1428,41 @@ struct BookReaderView: View {
         Haptics.tap()
     }
 
-    private func mark(from start: BookPosition, to end: BookPosition, _ action: BookMarkAction) {
+    /// Selected text as a quote to drag onto the notes: the passage and where it is.
+    private func dragQuote(_ range: NSRange) -> BookQuoteDrag? {
+        guard let book, let layout else { return nil }
+        let start = layout.position(at: range.location)
+        let end = layout.position(at: range.location + range.length)
+        guard start < end, book.chapters.indices.contains(start.chapter) else { return nil }
+        let text = String(book.excerpt(from: start, to: end).prefix(BookQuoteDrag.maxText))
+        let page: Int? = book.source == .pdf ? book.sourcePage(at: start) : nil
+        let link = BookLink(bookID: book.id, start: start, end: end)
+        return BookQuoteDrag(link: link, text: text, title: book.title, chapter: book.chapters[start.chapter].title, sourcePage: page)
+    }
+
+    /// A dragged passage landed in the notes: mark it as quoted, as Quote in the menu does.
+    private func quoteDropped(_ link: BookLink) {
+        guard let book, link.bookID == book.id else { return }
+        let marked = state.annotations.contains { mark in
+            mark.colorHex == Self.quoteColor && mark.start == link.start && mark.end == link.end
+        }
+        if !marked { mark(from: link.start, to: link.end, .quote, sendsQuote: false) }
+    }
+
+    /// The text on screen changed: report the first quoted passage in it, once.
+    private func visibleChanged(_ range: NSRange) {
+        guard let onQuoteInView, let book, let layout else { return }
+        let shown = state.annotations.first { mark in
+            guard mark.colorHex == Self.quoteColor, let r = layout.range(from: mark.start, to: mark.end) else { return false }
+            return NSIntersectionRange(r, range).length > 0
+        }
+        guard let shown else { quoteInView = nil; return }
+        guard shown.id != quoteInView else { return }
+        quoteInView = shown.id
+        onQuoteInView(BookLink(bookID: book.id, start: shown.start, end: shown.end))
+    }
+
+    private func mark(from start: BookPosition, to end: BookPosition, _ action: BookMarkAction, sendsQuote: Bool = true) {
         guard let book, start < end else { return }
         switch action {
         case .openNote:
@@ -1430,7 +1475,7 @@ struct BookReaderView: View {
             let style: BookAnnotation.Style = action == .underline ? .underline : .highlight
             state.annotations.append(BookAnnotation(style: style, colorHex: action == .quote ? Self.quoteColor : markColor,
                                                     start: start, end: end, excerpt: String(text.prefix(2000)), created: Date()))
-            if action == .quote {
+            if action == .quote && sendsQuote {
                 onQuote(BookQuote(book: book, link: BookLink(bookID: book.id, start: start, end: end), text: text,
                                   chapter: book.chapters[start.chapter].title, sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil))
             }

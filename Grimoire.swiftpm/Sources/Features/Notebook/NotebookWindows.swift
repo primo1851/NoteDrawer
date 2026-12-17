@@ -78,13 +78,20 @@ enum NotebookDrag {
     }
 
     /// What arrived in a drop, read on the main actor.
-    enum Payload { case page(DomainPage), clip(PageClip), image(Data), text(String) }
+    enum Payload { case page(DomainPage), clip(PageClip), image(Data), text(String), quote(BookQuoteDrag) }
 
     static func load(_ providers: [NSItemProvider], completion: @escaping @MainActor (Payload) -> Void) -> Bool {
         guard let provider = providers.first else { return false }
         func deliver(_ payload: Payload?) {
             guard let payload else { return }
             DispatchQueue.main.async { MainActor.assumeIsolated { completion(payload) } }
+        }
+        if provider.hasItemConformingToTypeIdentifier(BookQuoteDrag.type) {
+            _ = provider.loadDataRepresentation(forTypeIdentifier: BookQuoteDrag.type) { data, _ in
+                guard let data else { return }
+                deliver((try? JSONDecoder().decode(BookQuoteDrag.self, from: data)).map(Payload.quote))
+            }
+            return true
         }
         if provider.hasItemConformingToTypeIdentifier(pageType) {
             _ = provider.loadDataRepresentation(forTypeIdentifier: pageType) { data, _ in
@@ -115,7 +122,7 @@ enum NotebookDrag {
         return false
     }
 
-    static var dropTypes: [UTType] { [pageUTType, clipUTType, .image, .plainText, .text] }
+    static var dropTypes: [UTType] { [BookQuoteDrag.utType, pageUTType, clipUTType, .image, .plainText, .text] }
 }
 
 /// The banner on a window that shows a notebook another window is editing.

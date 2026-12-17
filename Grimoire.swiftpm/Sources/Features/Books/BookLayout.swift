@@ -511,6 +511,10 @@ struct BookTextView: UIViewRepresentable {
     var onTap: () -> Void = {}
     /// The reader started scrolling.
     var onReading: () -> Void = {}
+    /// Selected text dragged out becomes this linked quote; nil drags plain text.
+    var quoteForDrag: ((NSRange) -> BookQuoteDrag?)? = nil
+    /// The text on screen, after scrolling stops.
+    var onVisible: (NSRange) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -521,6 +525,7 @@ struct BookTextView: UIViewRepresentable {
         view.isSelectable = true
         view.alwaysBounceVertical = true
         view.delegate = context.coordinator
+        view.textDragDelegate = context.coordinator.dragSource
         view.dataDetectorTypes = []
         view.adjustsFontForContentSizeCategory = false
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:)))
@@ -533,6 +538,7 @@ struct BookTextView: UIViewRepresentable {
     func updateUIView(_ view: UITextView, context: Context) {
         let c = context.coordinator
         c.parent = self
+        c.dragSource.quote = quoteForDrag
         let colors = BookTheme.colors(typography.theme)
         view.backgroundColor = colors.background
         view.tintColor = BookTheme.tint
@@ -584,6 +590,7 @@ struct BookTextView: UIViewRepresentable {
         var key = ""
         var chapter = -1
         var target: UUID?
+        let dragSource = BookTextDragSource()
         private var selectionLength = 0
         private var cleared = Date.distantPast
 
@@ -624,7 +631,14 @@ struct BookTextView: UIViewRepresentable {
             guard let view = scrollView as? UITextView else { return }
             let point = CGPoint(x: view.textContainerInset.left + 4, y: view.contentOffset.y + view.textContainerInset.top + 4)
             guard let position = view.closestPosition(to: point) else { return }
-            parent?.onScroll(view.offset(from: view.beginningOfDocument, to: position))
+            let start = view.offset(from: view.beginningOfDocument, to: position)
+            parent?.onScroll(start)
+            let bottom = CGPoint(x: view.bounds.width - view.textContainerInset.right - 4,
+                                 y: view.contentOffset.y + view.bounds.height - view.textContainerInset.bottom)
+            if let foot = view.closestPosition(to: bottom) {
+                let end = view.offset(from: view.beginningOfDocument, to: foot)
+                if end > start { parent?.onVisible(NSRange(location: start, length: end - start)) }
+            }
         }
     }
 }

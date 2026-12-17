@@ -30,6 +30,9 @@ extension DomainWorkspace {
             Toggle("Notes below the book", isOn: $notesBelow)
             Text("When the iPad is upright, the book sits on top and the notes below it.")
                 .font(.caption).foregroundStyle(.secondary)
+            Toggle("Notes follow the book", isOn: $notesFollowBook)
+            Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
+                .font(.caption).foregroundStyle(.secondary)
             Divider()
             notesPageLinks
         }

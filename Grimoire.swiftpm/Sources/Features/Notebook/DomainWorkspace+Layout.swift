@@ -655,9 +655,18 @@ extension DomainWorkspace {
         ZStack {
             AnyView(workspaceCanvasContent)
                 .allowsHitTesting(!model.following)
-                .onDrop(of: NotebookDrag.dropTypes, isTargeted: nil) { providers in
+                .onDrop(of: NotebookDrag.dropTypes, isTargeted: nil) { providers, location in
                     guard !model.following else { return false }
-                    return NotebookDrag.load(providers) { payload in receiveDrop(payload) }
+                    let origin = canvasOrigin
+                    let point = CGPoint(x: origin.x + location.x, y: origin.y + location.y)
+                    return NotebookDrag.load(providers) { payload in receiveDrop(payload, at: point) }
+                }
+                .background {
+                    GeometryReader { area in
+                        Color.clear
+                            .onAppear { canvasOrigin = area.frame(in: .global).origin }
+                            .onChange(of: area.frame(in: .global).origin) { _, origin in canvasOrigin = origin }
+                    }
                 }
                 .overlay(alignment: .top) {
                     if model.following {

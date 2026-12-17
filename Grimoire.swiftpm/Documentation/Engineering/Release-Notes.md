@@ -42,6 +42,8 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - The notes bar has a quote button listing the quotes on the page; tap one to turn the book back to its passage.
 - In the book, quoted passages keep their soft purple mark. Select one and choose **Open note** (or Open note in Marks) to show the page with the quote.
 - **Endless notes page:** + in the notes bar offers Page or Endless page, and Aa has an Endless page switch. Quotes on an endless page make it longer instead of starting a new page.
+- **Drag a passage into the notes:** select text in the book and drag it onto the notes page. It becomes a quote where it is dropped, linked to the book, and the passage gets the quote mark. In continuous or spread layouts it goes below what is written.
+- **Notes follow the book** (Aa in the notes bar, on by default): when the book reaches a quoted passage, the notes turn to the page with its quote, unless you wrote in them in the last 30 seconds. Undo in the message turns them back.
 - **Notes below the book** (Aa in the notes bar): with the iPad upright, the book sits on top at full width and the notes below; drag the top edge for the height. The notes page fits its width, so it stays large enough to write on.
 
 **Notes beside the book**

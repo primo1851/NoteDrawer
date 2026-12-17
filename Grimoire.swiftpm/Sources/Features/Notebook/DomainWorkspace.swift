@@ -259,6 +259,10 @@ struct DomainWorkspace: View {
     @State var notesAfterSwitch = false
     @AppStorage("grimoire.reading.notesWidth") var notesFraction = 0.45
     @AppStorage("grimoire.reading.notesBelow") var notesBelow = false
+    /// Beside a book, the notes turn to a quote's page when the book reaches the passage.
+    @AppStorage("grimoire.reading.notesFollow") var notesFollowBook = true
+    /// Where the page area sits in the window, to place drops on the page.
+    @State var canvasOrigin: CGPoint = .zero
     @AppStorage("grimoire.reading.notesHeight") var notesHeightFraction = 0.5
     /// The open book's paper theme, kept by the reader, for the notes beside it (E16).
     @AppStorage("grimoire.reading.paper") var readingPaper = ""

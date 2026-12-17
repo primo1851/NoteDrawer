@@ -148,8 +148,14 @@ extension DomainWorkspace {
     }
 
     /// A page, layers, a picture or text dropped onto the page.
-    func receiveDrop(_ payload: NotebookDrag.Payload) {
+    /// `point` is where the drop landed, in window coordinates.
+    func receiveDrop(_ payload: NotebookDrag.Payload, at point: CGPoint? = nil) {
         switch payload {
+        case let .quote(quote):
+            // Single pages only: in continuous and spread layouts it goes below the writing.
+            let single = !continuous && !spreadMode && !writingMode
+            let onPage: CGPoint? = single ? point.flatMap { readingPosition.surface?.pagePoint(fromWindow: $0) } : nil
+            placeQuote(quote, at: onPage)
         case let .page(dropped):
             // A page from another notebook or window arrives as a copy after this page.
             guard !model.document.pages.contains(where: { $0.id == dropped.id }) else {

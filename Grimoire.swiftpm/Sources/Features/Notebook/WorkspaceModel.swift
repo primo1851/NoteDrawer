@@ -108,8 +108,12 @@ import UniformTypeIdentifiers
             }
         }
     }
+    /// When the notebook was last changed (not only turned), so the notes beside a book
+    /// do not turn away from a page being written on.
+    private(set) var lastEdit = Date.distantPast
     func execute(_ incoming:[DomainCommand]){
         let commands = DomainCommand.dating(incoming)
+        if !commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) { lastEdit = Date() }
         if commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) && following {
             // Turning pages in a following window is allowed; it is not saved.
             do { try history.execute(commands) } catch { status = error.localizedDescription }; return
@@ -118,7 +122,7 @@ import UniformTypeIdentifiers
         do{try history.execute(commands);scheduleSave();published()}catch{status=error.localizedDescription}
     }
     /// Like execute, but folded into the previous undo step.
-    func amend(_ incoming:[DomainCommand]){let commands = DomainCommand.dating(incoming);guard !refuseWhileFollowing() else{return};do{try history.amend(commands);scheduleSave();published()}catch{status=error.localizedDescription}}
+    func amend(_ incoming:[DomainCommand]){lastEdit = Date();let commands = DomainCommand.dating(incoming);guard !refuseWhileFollowing() else{return};do{try history.amend(commands);scheduleSave();published()}catch{status=error.localizedDescription}}
     /// Linked assets this notebook uses that the asset library no longer holds (GRI-903).
     @Published private(set) var missingAssets: Set<UUID> = []
     func synchronizeAssets(_ assets: [ReusableAsset]? = nil) {

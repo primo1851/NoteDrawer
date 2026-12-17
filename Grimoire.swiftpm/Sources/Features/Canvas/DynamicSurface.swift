@@ -155,6 +155,13 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         refreshPreviewResolution()
     }
 
+    /// A point in window coordinates as a point on the page, or nil when it is off the page.
+    func pagePoint(fromWindow point: CGPoint) -> CGPoint? {
+        guard window != nil, paper.bounds.width > 0 else { return nil }
+        let onPaper = paper.convert(point, from: nil)
+        return paper.bounds.contains(onPaper) ? onPaper : nil
+    }
+
     private func centerPagePoint(_ point: CGPoint) {
         let location = paper.convert(point, to: self)
         paper.center.x += bounds.midX - location.x
