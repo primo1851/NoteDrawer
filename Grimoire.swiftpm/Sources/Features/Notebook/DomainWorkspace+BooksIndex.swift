@@ -32,6 +32,21 @@ extension DomainWorkspace {
     func bookPane(_ id: UUID) -> some View {
         BookReaderView(library: BookLibrary(notebooks: model.root), fontsRoot: model.root, bookID: id, jump: $bookJump,
                        onQuote: { addQuote($0) }, onClose: { readingBookID = nil },
+                       onReference: { passage, action in
+                           guard readingBookID == passage.link.bookID else { return }
+                           pinnedPassage = passage
+                           notesDrag = nil
+                           notesOpen = true
+                           notesExpanded = true
+                           if action == .annotate { placeQuote(passage, at: nil) }
+                           if action == .linkNote {
+                               if linkTargets(for: passage).isEmpty {
+                                   showToast("Open a page with a text note, then use Quote actions to link it.", symbol: "link")
+                               } else {
+                                   choosingLink = true
+                               }
+                           }
+                       },
                        onNotesPages: { title, texts in
                            addNotesPages(texts, name: "Highlights · " + title, properties: ["Book": String(title.prefix(PageProperties.maxValueLength))])
                        },
@@ -123,8 +138,13 @@ extension DomainWorkspace {
                 let made: (book: ReflowBook, images: [String: Data], original: Data) = try await Task.detached(priority: .userInitiated) {
                     let merged = PDFDocument()
                     for data in sources {
-                        guard let one = PDFDocument(data: data) else { continue }
-                        for index in 0..<one.pageCount { if let page = one.page(at: index) { merged.insert(page, at: merged.pageCount) } }
+                        guard let one = PDFDocument(data: data), one.pageCount > 0 else { throw BookImport.Failure.invalid }
+                        for index in 0..<one.pageCount {
+                            guard let page = one.page(at: index), PDFGeometry.usable(page.bounds(for: .cropBox)) else {
+                                throw BookImport.Failure.invalidPage(merged.pageCount + 1)
+                            }
+                            merged.insert(page, at: merged.pageCount)
+                        }
                     }
                     guard merged.pageCount > 0, let bytes = merged.dataRepresentation() else { throw BookImport.Failure.invalid }
                     let converted = try BookImport.pdf(bytes, title: title)
@@ -163,7 +183,10 @@ extension DomainWorkspace {
     /// a new one when the book has none.
     func openBookHit(_ notebook: UUID?, _ link: BookLink) {
         if let notebook, model.books.contains(notebook) {
-            if notebook != model.document.id { openFromLibrary(notebook) }
+            if notebook != model.document.id {
+                openFromLibrary(notebook)
+                guard model.document.id == notebook else { return }
+            }
             library = false
         } else if model.document.bookID != link.bookID {
             guard let book = BookLibrary(notebooks: model.root).load(link.bookID) else {
@@ -176,6 +199,7 @@ extension DomainWorkspace {
         library = false
         guard model.document.bookID == link.bookID else { return }
         readingBookID = link.bookID
+        notesExpanded = false
         bookJump = link
     }
 
@@ -239,6 +263,25 @@ extension DomainWorkspace {
                                  chapter: quote.chapter, sourcePage: quote.sourcePage), at: nil)
     }
 
+    func linkTargets(for passage: BookQuoteDrag) -> [DomainLayer] {
+        LayerTree.rows(page.layers).map(\.layer).filter { layer in
+            layer.visible && layer.kind == .text && layer.bookLink != passage.link &&
+                (layer.bookLink == nil || layer.bookLink?.bookID == passage.link.bookID)
+        }
+    }
+
+    func relinkQuote(_ id: UUID, to passage: BookQuoteDrag) {
+        guard passage.link.bookID == readingBookID,
+              let original = LayerTree.find(page.layers, id),
+              original.kind == .text, original.bookLink == nil || original.bookLink?.bookID == readingBookID else { return }
+        var updated = page
+        guard LayerTree.edit(&updated.layers, id, { $0.bookLink = passage.link }) else { return }
+        model.execute([.replacePage(updated)])
+        guard LayerTree.find(page.layers, id)?.bookLink == passage.link else { return }
+        NotificationCenter.default.post(name: .grimoireQuoteDropped, object: nil, userInfo: ["link": passage.link])
+        showToast("Note linked to this passage", symbol: "link", undo: { model.undo() })
+    }
+
     /// A quote on the current page. Without `point` it goes below what is already written;
     /// dragged from the book it lands where it was dropped, `point` being on the page.
     func placeQuote(_ quote: BookQuoteDrag, at point: CGPoint?) {
@@ -300,6 +343,7 @@ extension DomainWorkspace {
             showToast(point == nil ? "Quote added to the page" : "Quote placed", symbol: "text.quote", undo: { model.undo() })
         }
         Haptics.tap()
+        if quoteGuideStep == 0 && pinnedPassage?.link == quote.link { quoteGuideStep = 1 }
         // The book marks the passage as quoted (a dragged one is not marked yet), so it leads back here.
         NotificationCenter.default.post(name: .grimoireQuoteDropped, object: nil, userInfo: ["link": quote.link])
     }
@@ -308,12 +352,12 @@ extension DomainWorkspace {
     /// the notes were written in during the last half minute or following is turned off.
     func followQuote(_ link: BookLink) {
         guard notesFollowBook, notesOpen, !notesExpanded, Date().timeIntervalSince(model.lastEdit) > 30 else { return }
-        let found = model.document.pages.first { candidate in
+        let matches = model.document.pages.filter { candidate in
             Self.quotes(on: candidate).contains { quote in
                 quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
             }
         }
-        guard let found, found.id != page.id else { return }
+        guard matches.count == 1, let found = matches.first, found.id != page.id else { return }
         let back = page.id
         model.execute([.selectPage(found.id)])
         showToast("Notes turned to this passage's quote", symbol: "text.quote", undo: { selectPage(back) })
@@ -345,16 +389,26 @@ extension DomainWorkspace {
 
     /// From a quoted passage in the book to its note: the page holding the quote, beside the book.
     func openQuotedNote(_ link: BookLink) {
-        let found = model.document.pages.first { candidate in
+        let matches = model.document.pages.filter { candidate in
             Self.quotes(on: candidate).contains { quote in
                 quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
             }
         }
-        guard let found else {
+        guard let found = matches.first else {
             showToast("This passage's note is not in \(model.document.title)", symbol: "note.text")
             return
         }
-        model.execute([.selectPage(found.id)])
+        if quoteGuideStep == 1 { quoteGuideStep = 2 }
+        if matches.count > 1 {
+            linkedNotePages = matches.map(\.id)
+            return
+        }
+        showLinkedNote(found.id)
+    }
+
+    func showLinkedNote(_ id: UUID) {
+        openingLinkedNote = !notesOpen
+        selectPage(id)
         notesOpen = true
         Haptics.tap()
     }

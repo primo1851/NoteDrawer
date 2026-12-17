@@ -261,7 +261,15 @@ struct DomainWorkspace: View {
     /// While reading, the notebook slid in over the book (E16), the book's own notes notebook,
     /// and the chooser that asks which notebook to open.
     @State var notesOpen = false
+    @Environment(\.layoutDirection) var workspaceDirection
     @State var notesExpanded = false
+    @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0
+    @State var pinnedPassage: BookQuoteDrag?
+    @State var choosingLink = false
+    @State var openingLinkedNote = false
+    @State var linkedNotePages: [UUID] = []
+    @AppStorage("grimoire.reading.tallReference") var tallReference = false
+    @AppStorage("grimoire.reading.notesLeading") var notesLeading = false
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
     @State var notesDrag: CGFloat?
@@ -687,6 +695,8 @@ struct DomainWorkspace: View {
                 }
             }
             .onChange(of: readingBookID) { _, id in
+                pinnedPassage = nil
+                linkedNotePages = []
                 notesExpanded = false
                 notesDrag = nil
                 if let id {

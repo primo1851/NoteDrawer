@@ -385,6 +385,8 @@ struct ReadingSplit: Codable, Equatable {
     var below: Bool
 
     var zoom: Double? = nil
+    var viewport: StoredPassage? = nil
+    var fittedPage: UUID? = nil
 
     enum Layout: String, CaseIterable {
         case read = "Read", study = "Study", write = "Write"

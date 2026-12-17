@@ -100,7 +100,7 @@ struct BookTypography: Codable, Equatable {
     /// Dusk is a warmer night; System follows the iPad's light and dark appearance (E13).
     /// Old paper is a warm aged page with a faint grain (E16).
     /// Black is true black, for OLED screens, with no flash of a lighter page.
-    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night, dusk, system, vellum, black }
+    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night, dusk, system, vellum, black, graphite, midnight }
     var family = "New York"
     var size = 19.0
     var lineSpacing = 1.45
@@ -152,7 +152,7 @@ struct BookTypography: Codable, Equatable {
     /// Whether the page is dark, for highlight strength; nil when it follows the system.
     var dark: Bool? {
         switch theme {
-        case .night, .dusk, .black: return true
+        case .night, .dusk, .black, .graphite, .midnight: return true
         case .system: return nil
         default: return false
         }
@@ -858,7 +858,12 @@ enum PDFReflow {
     /// scan under recognised text) and not a logo or border repeated at a page's edge (E16).
     static func keptFigures(_ figures: [PDFFigure], lines: [PDFTextLine]) -> [PDFFigure] {
         let pageCount = Set(lines.map(\.page)).count
-        var kept = figures.filter { $0.width >= 4 && $0.height >= 4 }
+        var kept = figures.filter { f in
+            f.width >= 4 && f.height >= 4 && f.pageWidth > 0 && f.pageHeight > 0 &&
+            [f.x, f.y, f.width, f.height, f.pageWidth, f.pageHeight].allSatisfy {
+                Int(exactly: $0.rounded()) != nil
+            }
+        }
         func underText(_ f: PDFFigure) -> Bool {
             let area: Double = f.width * f.height
             guard area >= f.pageWidth * f.pageHeight * 0.4 else { return false }
@@ -1205,11 +1210,14 @@ enum PDFReflow {
 
     /// Sets a small picture into a line, between the words nearest where it stands.
     static func insertPicture(_ f: PDFFigure, into line: inout PDFTextLine) {
+        guard [f.x, f.width, line.x, line.width].allSatisfy({ $0.isFinite }), line.width > 0 else { return }
         var characters = Array(line.text)
         let middle = f.x + f.width / 2
         var at: Int
         if middle <= line.x { at = 0 } else if middle >= line.x + line.width { at = characters.count } else {
-            at = Int((Double(characters.count) * (middle - line.x) / max(1, line.width)).rounded())
+            let fraction = (middle - line.x) / max(1, line.width)
+            guard fraction.isFinite else { return }
+            at = Int((Double(characters.count) * min(1, max(0, fraction))).rounded())
             at = min(characters.count, max(0, at))
             // The nearest gap between words, if one is close.
             var best: Int?

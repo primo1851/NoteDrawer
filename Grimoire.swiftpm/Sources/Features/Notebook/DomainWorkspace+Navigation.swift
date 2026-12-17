@@ -111,6 +111,15 @@ extension DomainWorkspace {
                                    scale: Double(position.scale), angle: Double(position.angle), updated: Date())
             libraryPositions[notebook] = position
         }
+        if readingBookID != nil && notesOpen {
+            var pair = readingSplit
+            let fitted = stored == nil ? page.id : nil
+            if pair.viewport == nil && pair.fittedPage == fitted && stored == nil { return }
+            pair.fittedPage = fitted
+            pair.viewport = stored
+            readingSplit = pair
+            return
+        }
         let next = PassageMemory.remember(stored, for: notebook, in: PassageMemory.decode(storedPassages))
         let data = PassageMemory.encode(next)
         if data != storedPassages { storedPassages = data }

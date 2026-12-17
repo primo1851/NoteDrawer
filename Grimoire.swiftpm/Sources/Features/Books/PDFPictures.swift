@@ -126,8 +126,9 @@ enum PDFPictures {
 
     /// Draws part of a page (in the page's own space) as a picture.
     static func render(_ page: PDFPage, rect: CGRect, scale: CGFloat, opaque: Bool) -> UIImage? {
-        guard let ref = page.pageRef, rect.width >= 0.5, rect.height >= 0.5, scale > 0 else { return nil }
+        guard let ref = page.pageRef, PDFGeometry.usable(rect), rect.width >= 0.5, rect.height >= 0.5, scale.isFinite, scale > 0 else { return nil }
         let size = CGSize(width: max(1, (rect.width * scale).rounded(.up)), height: max(1, (rect.height * scale).rounded(.up)))
+        guard PDFGeometry.canRender(size) else { return nil }
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = opaque
@@ -250,7 +251,7 @@ enum PDFPictures {
         var candidates: [(PDFFigure, Placement, CGFloat)] = []
         for (n, placement) in placements.enumerated() {
             let rect = placement.rect.intersection(box)
-            guard !rect.isNull, rect.width >= 4, rect.height >= 4 else { continue }
+            guard PDFGeometry.usable(rect), rect.width >= 4, rect.height >= 4 else { continue }
             // Drawn at two or three times its size on the page, and named for it ("@2x"), so it
             // opens at the size it has in the book.
             let longest = max(rect.width, rect.height)

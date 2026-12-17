@@ -17,9 +17,10 @@ struct BookQuote {
 
 enum BookImport {
     enum Failure: LocalizedError {
-        case invalid, locked, tooLarge, noText
+        case invalid, locked, tooLarge, noText, invalidPage(Int)
         var errorDescription: String? {
             switch self {
+            case .invalidPage(let number): return "Cannot read page \(number). Re-export the PDF or remove this page and try again."
             case .invalid: return "The file is not a readable PDF."
             case .locked: return "Unlock the PDF before importing it."
             case .tooLarge: return "Books can have up to 3,000 pages and 300 MB."
@@ -48,13 +49,15 @@ enum BookImport {
         var bytes = 0
         let coverage = PDFPictures.Coverage()
         for index in 0..<pdf.pageCount {
-            guard let page = pdf.page(at: index) else { continue }
+            guard let page = pdf.page(at: index) else { throw Failure.invalidPage(index + 1) }
             let box = page.bounds(for: .cropBox)
+            guard PDFGeometry.usable(box) else { throw Failure.invalidPage(index + 1) }
             var pageLines: [PDFTextLine] = []
             if let selection = page.selection(for: box) {
                 let pageText = page.string as NSString?
                 for line in selection.selectionsByLine() {
                     guard let raw = line.string, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+                    guard PDFGeometry.usable(line.bounds(for: page)) else { continue }
                     let shown = PDFPictures.symbols(in: line, text: raw, page: page, pageText: pageText, coverage: coverage,
                                                     pictures: &pictures, drawn: &drawn, bytes: &bytes)
                     let text = shown.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -69,6 +72,7 @@ enum BookImport {
                         bold = traits.contains(.traitBold) || font.fontName.localizedCaseInsensitiveContains("bold")
                         italic = traits.contains(.traitItalic) || font.fontName.localizedCaseInsensitiveContains("italic")
                     }
+                    guard size.isFinite, size > 0, size <= 100_000 else { continue }
                     var made = PDFTextLine(text: text, size: size, bold: bold, italic: italic,
                                            x: Double(rect.minX - box.minX), y: Double(box.maxY - rect.maxY), width: Double(rect.width),
                                            page: index, pageWidth: Double(box.width), pageHeight: Double(box.height))
@@ -333,6 +337,7 @@ struct BookReaderView: View {
     @Binding var jump: BookLink?
     let onQuote: (BookQuote) -> Void
     let onClose: () -> Void
+    let onReference: (BookQuoteDrag, BookMarkAction) -> Void
     /// Adds the highlights as notes pages (E12): the book's title and each page's text.
     var onNotesPages: ((String, [String]) -> Void)? = nil
     /// Opens the note a quoted passage was sent to, on the notes beside the book.
@@ -1018,25 +1023,7 @@ struct BookReaderView: View {
                     if state.bookmarks?.isEmpty == false { Text("Highlights") }
                 }
                 if let orphans = state.orphans, !orphans.isEmpty {
-                    Section {
-                        ForEach(orphans) { mark in
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(mark.excerpt).lineLimit(4).foregroundStyle(.secondary)
-                                if let text = mark.note, !text.isEmpty { Text(text).font(.callout).lineLimit(3) }
-                                HStack {
-                                    Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = mark.excerpt }
-                                    Button("Remove", systemImage: "trash", role: .destructive) { removeOrphans([mark.id]) }
-                                }
-                                .font(.caption).buttonStyle(.bordered)
-                            }
-                            .accessibilityElement(children: .contain)
-                        }
-                        .onDelete { offsets in removeOrphans(Set(offsets.map { orphans[$0].id })) }
-                    } header: {
-                        Text("Unanchored · \(orphans.count)")
-                    } footer: {
-                        Text("The book's text changed and these passages could not be found in it. They are kept here rather than attached to similar words elsewhere. Copy a passage to find and mark it again, or remove it.")
-                    }
+                    UnanchoredMarksSection(orphans: orphans, removeOrphans: removeOrphans)
                 }
             }
             .overlay {
@@ -1523,6 +1510,11 @@ struct BookReaderView: View {
         HStack(spacing: 4) {
             Button { markOriginal(.highlight) } label: { Label("Highlight", systemImage: "highlighter") }
             Button { markOriginal(.underline) } label: { Label("Underline", systemImage: "underline") }
+            Menu {
+                Button("Pin passage", systemImage: "pin") { markOriginal(.reference) }
+                Button("Annotate", systemImage: "pencil") { markOriginal(.annotate) }
+                Button("Link to note", systemImage: "link") { markOriginal(.linkNote) }
+            } label: { Label("Passage actions", systemImage: "pin").labelStyle(.iconOnly) }
             Button { markOriginal(.quote) } label: { Label("Quote", systemImage: "text.quote") }
             Button(role: .destructive) { markOriginal(.remove) } label: { Label("Remove marks", systemImage: "eraser") }
                 .labelStyle(.iconOnly)
@@ -1581,6 +1573,15 @@ struct BookReaderView: View {
     private func mark(from start: BookPosition, to end: BookPosition, _ action: BookMarkAction, sendsQuote: Bool = true) {
         guard let book, start < end else { return }
         switch action {
+        case .reference, .annotate, .linkNote:
+            guard book.chapters.indices.contains(start.chapter) else { return }
+            let text = book.excerpt(from: start, to: end)
+            guard !text.isEmpty else { return }
+            onReference(BookQuoteDrag(link: BookLink(bookID: book.id, start: start, end: end),
+                                      text: String(text.prefix(BookQuoteDrag.maxText)), title: book.title,
+                                      chapter: book.chapters[start.chapter].title,
+                                      sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil), action)
+            return
         case .openNote:
             return
         case .remove:
@@ -1714,183 +1715,3 @@ struct BookReaderView: View {
         do { try library.saveState(state, for: bookID) } catch { message = "Your place and marks could not be saved." }
     }
 }
-
-// MARK: - Typography
-
-struct BookTypographySheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @State var typography: BookTypography
-    let fontsRoot: URL
-    @Binding var markColor: String
-    let colors: [String]
-    /// Whether this book has its own settings rather than following those for all books.
-    let ownSettings: Bool
-    let apply: (BookTypography, BookTypographyScope) -> Void
-    @State private var scope = BookTypographyScope.thisBook
-    @State private var families: [String] = []
-    @State private var importing = false
-    @State private var message = ""
-    @AppStorage("grimoire.book.turn") private var turnStyle = "slide"
-    @AppStorage("grimoire.book.tapForward") private var tapForward = false
-    @AppStorage("grimoire.book.autoHide") private var autoHide = true
-
-    init(typography: BookTypography, fontsRoot: URL, markColor: Binding<String>, colors: [String], ownSettings: Bool,
-         apply: @escaping (BookTypography, BookTypographyScope) -> Void) {
-        _typography = State(initialValue: typography)
-        self.fontsRoot = fontsRoot
-        _markColor = markColor
-        self.colors = colors
-        self.ownSettings = ownSettings
-        self.apply = apply
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Apply to", selection: $scope) {
-                        Text("This book").tag(BookTypographyScope.thisBook)
-                        Text("All books").tag(BookTypographyScope.allBooks)
-                    }
-                    .pickerStyle(.segmented)
-                } footer: {
-                    Text(ownSettings ? "This book has its own settings." : "This book follows the settings for all books.")
-                }
-                Section {
-                    Text("The old practitioners kept their books in two hands: one for what was received, one for what was tried.")
-                        .font(Font(BookFonts.font(typography.family, size: CGFloat(typography.size)) as CTFont))
-                        .lineSpacing(CGFloat(typography.size * (typography.lineSpacing - 1)))
-                                                .foregroundStyle(Color(uiColor: BookTheme.colors(typography.theme).text))
-                        .padding(.vertical, 12).padding(.horizontal, CGFloat(min(typography.margin, 40)))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .listRowBackground(Color(uiColor: BookTheme.colors(typography.theme).background))
-                }
-                Section("Font") {
-                    Picker("Family", selection: $typography.family) {
-                        ForEach(families, id: \.self) { Text($0).font(Font(BookFonts.font($0, size: 17) as CTFont)).tag($0) }
-                    }.pickerStyle(.navigationLink)
-                    Button("Add your own font…", systemImage: "plus") { importing = true }
-                    if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
-                }
-                Section("Text") {
-                    LabeledContent("Size \(Int(typography.size))") {
-                        Slider(value: $typography.size, in: 12...36, step: 1).frame(maxWidth: 260)
-                    }
-                    LabeledContent("Line spacing") {
-                        Slider(value: $typography.lineSpacing, in: 1.0...2.2, step: 0.05).frame(maxWidth: 260)
-                    }
-                    LabeledContent("Margins") {
-                        Slider(value: $typography.margin, in: 8...120, step: 4).frame(maxWidth: 260)
-                    }
-                    Toggle("Justify", isOn: $typography.justified)
-                }
-                Section("Paragraphs") {
-                    Picker("Paragraphs", selection: Binding(get: { typography.indented == true },
-                                                            set: { typography.indented = $0 ? true : nil })) {
-                        Text("Space between").tag(false)
-                        Text("First line indented").tag(true)
-                    }
-                    LabeledContent("Hyphenation") {
-                        Slider(value: Binding(get: { typography.hyphenation ?? (typography.justified ? 0.85 : 0.4) },
-                                              set: { typography.hyphenation = $0 }), in: 0...1).frame(maxWidth: 260)
-                    }
-                    Toggle("Large first letter in each chapter", isOn: Binding(get: { typography.largeInitial == true },
-                                                                              set: { typography.largeInitial = $0 ? true : nil }))
-                    Toggle("Curly quotes and dashes", isOn: Binding(get: { typography.curlyQuotes != false },
-                                                                    set: { typography.curlyQuotes = $0 ? nil : false }))
-                }
-                Section {
-                    Toggle("Limit line length", isOn: Binding(get: { typography.lineLength != nil },
-                                                              set: { typography.lineLength = $0 ? 70 : nil }))
-                    if let length = typography.lineLength {
-                        LabeledContent("About \(Int(length)) letters a line") {
-                            Slider(value: Binding(get: { typography.lineLength ?? 70 }, set: { typography.lineLength = $0 }),
-                                   in: BookTypography.lineLengths, step: 5).frame(maxWidth: 260)
-                        }
-                    }
-                } footer: {
-                    Text("On a wide screen the margins grow so lines stay easy to follow.")
-                }
-                Section("Page") {
-                    Picker("Colour", selection: $typography.theme) {
-                        Text("Paper").tag(BookTypography.Theme.paper)
-                        Text("White").tag(BookTypography.Theme.white)
-                        Text("Sepia").tag(BookTypography.Theme.sepia)
-                        Text("Dusk").tag(BookTypography.Theme.dusk)
-                        Text("Night").tag(BookTypography.Theme.night)
-                        Text("Black").tag(BookTypography.Theme.black)
-                        Text("System").tag(BookTypography.Theme.system)
-                        Text("Old paper").tag(BookTypography.Theme.vellum)
-                    }.pickerStyle(.segmented)
-                    Toggle("Old book details", isOn: Binding(get: { typography.oldBook == true },
-                                                             set: { typography.oldBook = $0 ? true : nil }))
-                    Button("Set like an old book", systemImage: "book.closed") { typography = typography.asOldBook() }
-                    Picker("Pages side by side", selection: Binding(get: { typography.columns ?? 0 },
-                                                                    set: { typography.columns = $0 == 0 ? nil : $0 })) {
-                        Text("Automatic").tag(0)
-                        Text("One page").tag(1)
-                        Text("Two pages").tag(2)
-                    }
-                }
-                Section {
-                    Picker("Page turn", selection: $turnStyle) {
-                        Text("Slide").tag("slide")
-                        Text("Curl").tag("curl")
-                        Text("Instant").tag("none")
-                    }
-                    Toggle("Tap anywhere to go forward", isOn: $tapForward)
-                    Toggle("Hide controls while reading", isOn: $autoHide)
-                } header: {
-                    Text("Turning pages")
-                } footer: {
-                    Text("Tap the middle of the page to show or hide the controls. When taps go forward, tap the left edge to go back and the top of the page for the controls. Arrow keys, the space bar and Page Up and Down turn pages with a keyboard. The volume buttons cannot turn pages: iPadOS keeps them for the volume.")
-                }
-                Section("Highlighter") {
-                    HStack(spacing: 14) {
-                        ForEach(colors, id: \.self) { hex in
-                            Button { markColor = hex } label: {
-                                Circle().fill(Color(uiColor: BookTheme.color(hex: hex)))
-                                    .frame(width: 32, height: 32)
-                                    .overlay(Circle().strokeBorder(Color.primary.opacity(markColor == hex ? 0.8 : 0.15), lineWidth: markColor == hex ? 2 : 1))
-                            }.buttonStyle(.plain).accessibilityLabel("Highlight colour \(BookMarkColors.name(hex))")
-                            .accessibilityAddTraits(markColor == hex ? .isSelected : [])
-                        }
-                    }
-                }
-                Section {
-                    if ownSettings {
-                        Button("Use the settings for all books") { apply(typography, .followAllBooks); dismiss() }
-                    }
-                } footer: {
-                    Text(scope == .thisBook
-                         ? "Done keeps these settings for this book only. Other books are unchanged."
-                         : "Done uses these settings for every book that has no settings of its own, this one included.")
-                }
-            }
-            .navigationTitle("Text and font")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { apply(typography, scope); dismiss() } }
-            }
-            .onAppear { BookFonts.registerAll(fontsRoot); families = BookFonts.available(fontsRoot) }
-            .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { result in
-                do {
-                    let url = try result.get()
-                    let accessed = url.startAccessingSecurityScopedResource()
-                    defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                    let added = try BookFonts.importFont(url, root: fontsRoot)
-                    families = BookFonts.available(fontsRoot)
-                    if let first = added.first { typography.family = first }
-                    message = "Added \(added.joined(separator: ", "))."
-                } catch {
-                    message = "That file is not a font Grimoire can use. Choose a .ttf or .otf file."
-                }
-            }
-        }
-    }
-}
-
-/// Whom typography settings are for: this book alone, every book without its own, or this
-/// book going back to the settings for all books.
-enum BookTypographyScope: Hashable { case thisBook, allBooks, followAllBooks }

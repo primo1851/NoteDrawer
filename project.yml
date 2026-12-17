@@ -23,6 +23,15 @@ targets:
   Grimoire:
     type: application
     platform: iOS
+    info:
+      path: AppSupport/Grimoire-Info.plist
+      properties:
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleURLTypes:
+          - CFBundleURLName: com.primo.grimoire
+            CFBundleURLSchemes: [grimoire]
+            CFBundleTypeRole: Editor
     sources:
       - path: Grimoire.swiftpm/Sources
       # App Store privacy manifest; native builds only (Playgrounds ignores it).

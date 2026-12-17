@@ -15,6 +15,10 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Reading and writing · device acceptance pending
+
+[ADR 008](ADR/008.md) covers the five [reading and writing epics](Reading-Writing-Epics.md). Domain checks cover invalid geometry, response settings, paired positions and dark themes. Pending checks include archived links and privacy resources, damaged PDF recovery, 1,024-point layout, Pencil timing, export fidelity, VoiceOver, rotation and return to linked pages.
+
 ## Board and working agreement
 
 **Flow** · Backlog → Ready → In progress → Review → Verify on iPad → Done. An issue that does not require hardware can move from Review to Done when its acceptance checks pass. Use a **Blocked** flag with the blocker, owner, and next action. A failed acceptance check returns the issue to In progress with a reproduction and evidence.

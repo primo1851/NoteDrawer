@@ -2,6 +2,13 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Study and handwriting · device test candidate
+
+- Select text and choose Pin passage. Write across the full width, resize the strip and return to the book. Try Notes on the left in Page settings.
+- Try Annotate to add a quote and write beside it. Link to note connects a text note on the current page. Test two linked pages and Open note.
+- Switch between Writing, Calligraphy and Drawing in Pencil response. Compare slow curves and fast joins on the practice pad. Switch back and check your settings.
+- Try Graphite and Midnight. Reopen the same notebook with two books and check each writing position. Test a link from an exported highlight with the app closed and open.
+
 ## Reading workspace · candidate for device testing
 
 - From Continue, use Book and notes to reopen a reading notebook alongside its book. In Page settings choose Read, Study or Write. Drag the divider, pinch to zoom, then reopen the pair. Check the passage, divider and zoom. Try Expand notes and Restore split.

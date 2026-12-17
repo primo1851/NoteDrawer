@@ -501,3 +501,35 @@ struct ParallelSettings: Equatable {
                     relative: nib.relativeRoll == true, streaky: nib.streaks == true)
     }
 }
+
+
+/// Response preferences affect new strokes only. The first profile preserves existing settings.
+enum WritingResponseProfile: String, CaseIterable {
+    case everyday = "Writing", lettering = "Calligraphy", sketch = "Drawing"
+
+    struct Response: Codable, Equatable {
+        var steadiness: Double
+        var pressure: Double
+        var corners: Bool
+        var speedGain: Double = 1
+    }
+
+    func response(in data: Data, fallback: Response) -> Response {
+        if let saved = Self.saved(data)[rawValue] { return saved }
+        switch self {
+        case .everyday: return fallback
+        case .lettering: return Response(steadiness: 0.65, pressure: fallback.pressure, corners: true)
+        case .sketch: return Response(steadiness: 0.25, pressure: fallback.pressure, corners: false)
+        }
+    }
+
+    private static func saved(_ data: Data) -> [String: Response] {
+        (try? JSONDecoder().decode([String: Response].self, from: data)) ?? [:]
+    }
+
+    func saving(_ response: Response, in data: Data) -> Data {
+        var values = Self.saved(data)
+        values[rawValue] = response
+        return (try? JSONEncoder().encode(values)) ?? data
+    }
+}

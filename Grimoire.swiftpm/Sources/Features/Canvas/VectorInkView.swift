@@ -158,7 +158,7 @@ final class VectorInkView:UIView {
         if let pen=brushProfile?.pen {
             // Real pens follow Settings › Pressure too, so a light hand still reaches a full swell.
             let felt=Double(BrushSensors.globalPressure(Float(pressure),gamma:Float(gamma)))
-            let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
+            let thinning=pen == .dip && testSession == nil && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
             return PenFeel.radius(pen,diameter:diameter,pressure:felt,speed:speed,altitude:altitude)*thinning
         }
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? PenFeel.plainRadius(diameter:diameter,pressure:pressure,gamma:gamma)
@@ -290,6 +290,10 @@ final class VectorInkView:UIView {
         } else {
             stabilizer = InkStabilizer(minimumCutoff: Self.steadinessCutoff, speedResponse: 0.075 * zoom)
         }
+        if brushProfile == nil || brushProfile?.pen != nil {
+            let gain = UserDefaults.standard.object(forKey: "grimoire.ink.speedGain") as? Double ?? 1
+            stabilizer.speedResponse *= min(1.5, max(0.5, gain))
+        }
         speeds=[];travels=[];estimates=[:];sectionStart=0;pooled=1
         if !erasing, let nib = brushProfile?.nib, nib.followsRoll == true {
             barrel = testSession ?? BarrelSession.session(in: window)
@@ -300,7 +304,7 @@ final class VectorInkView:UIView {
         if !erasing {
             var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a)
             var alpha=Double(a)*opacity
-            if brushProfile?.pen == .dip && Self.dipRunsDry {
+            if brushProfile?.pen == .dip && testSession == nil && Self.dipRunsDry {
                 Self.dipInk=PenFeel.inkAtStart(left:Self.dipInk,pause:t.timestamp-Self.dipLifted)
                 alpha*=PenFeel.dipOpacity(load:Self.dipInk)
             }
@@ -426,7 +430,7 @@ final class VectorInkView:UIView {
         } else if var stroke = active, stroke.valid {
             if let pen = stroke.brushProfile?.pen {
                 if straightSource == nil { stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen) }
-                if pen == .dip {
+                if pen == .dip && testSession == nil {
                     Self.dipInk = PenFeel.inkLeft(Self.dipInk, after: stroke.samples)
                     Self.dipLifted = touch.timestamp
                 }

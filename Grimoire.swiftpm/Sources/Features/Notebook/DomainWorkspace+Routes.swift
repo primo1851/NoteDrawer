@@ -51,7 +51,7 @@ extension DomainWorkspace {
         case .book(let id, let loc):
             let link = BookLocator.link(book: id, loc: loc)
             guard BookLibrary(notebooks: model.root).load(link.bookID) != nil else {
-                routeFailed("That book is no longer in the Library.")
+                routeFailed("This link needs the original book. Restore it from your backup and open the link again.")
                 return
             }
             closePanels()

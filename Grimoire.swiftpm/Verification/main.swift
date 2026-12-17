@@ -5573,3 +5573,41 @@ companionPadTest()
 bookAnchoringTest()
 try bookHighlightsExportTest()
 try bookDuplicatesTest()
+
+do {
+    precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))
+    precondition(!PDFGeometry.usable(.infinite) && !PDFGeometry.usable(.zero))
+    for invalid in [Double.nan, Double.infinity, Double.greatestFiniteMagnitude, -1, 0] {
+        precondition(!PDFGeometry.canRender(CGSize(width: invalid, height: 200)))
+        let image = PDFFigure(name: "invalid", page: 0, x: 0, y: 0, width: invalid, height: 5, pageWidth: 600, pageHeight: 800)
+        precondition(PDFReflow.keptFigures([image], lines: []).isEmpty)
+    }
+    precondition(PDFGeometry.canRender(CGSize(width: 1800, height: 900)))
+    precondition(!PDFGeometry.canRender(CGSize(width: 10000, height: 10000)))
+    let initial = WritingResponseProfile.Response(steadiness: 0.42, pressure: 1.1, corners: false, speedGain: 1.25)
+    let writing = WritingResponseProfile.everyday
+    let stored = writing.saving(initial, in: Data())
+    let lettering = WritingResponseProfile.lettering.response(in: stored, fallback: initial)
+    precondition(lettering.corners)
+    let both = WritingResponseProfile.lettering.saving(lettering, in: stored)
+    precondition(writing.response(in: both, fallback: lettering) == initial)
+    precondition(WritingResponseProfile.sketch.response(in: both, fallback: initial).steadiness == 0.25)
+    print("PASS: PDF geometry rejection and independent Pencil response profiles")
+}
+
+do {
+    var first = ReadingSplit(book: UUID(), notebook: UUID(), width: 0.8, height: 0.6, below: false)
+    var second = ReadingSplit(book: UUID(), notebook: first.notebook, width: 0.6, height: 0.6, below: true)
+    second.fittedPage = UUID()
+    first.viewport = StoredPassage(pageID: UUID(), x: 220, y: 500, scale: 1.5, angle: 0, updated: Date(timeIntervalSinceReferenceDate: 123))
+    let data = second.saving(to: first.saving(to: Data()))
+    precondition(first.restored(from: data).viewport == first.viewport)
+    precondition(second.restored(from: data).viewport == nil)
+    precondition(second.restored(from: data).fittedPage == second.fittedPage)
+    for theme in [BookTypography.Theme.graphite, .midnight] {
+        let settings = BookTypography(theme: theme)
+        let encoded = try! JSONEncoder().encode(settings)
+        precondition(settings.dark == true && (try? JSONDecoder().decode(BookTypography.self, from: encoded)) == settings)
+    }
+    print("PASS: paired note viewport and dark reading themes")
+}
