@@ -523,6 +523,8 @@ struct PenStrokeSample: Shape {
 }
 
 struct WritingPresetEditor: View {
+    @AppStorage("grimoire.tools.favoritePens") private var favoritePensOnly = false
+    @AppStorage("grimoire.tools.hideWhileWriting") private var hideWhileWriting = false
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var editing: UUID?
@@ -538,6 +540,12 @@ struct WritingPresetEditor: View {
                     Button(editing == nil ? "Save current preset" : "Rename") { saveName() }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if editing != nil { Button("Cancel rename") { editing = nil; name = "" } }
+                }
+                Section {
+                    Toggle("Favorites palette in Write", isOn: $favoritePensOnly)
+                    Toggle("Hide tools while writing", isOn: $hideWhileWriting)
+                } footer: {
+                    Text("Pin pens below and use Edit to reorder them. The floating palette shows up to three in order. Hold the handle to reach all favorites.")
                 }
                 Section("Presets") {
                     ForEach(presets) { preset in

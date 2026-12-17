@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+The optional favorites palette reuses pinned presets in editor order. Domain checks cover space limits and ordering. Test one-tap switches, layer choice, legibility and Pencil contact on iPad.
+
 Floating passage, reader title shortcuts and optional progress hiding are in source. Panel bounds are covered in the domain harness. Check gesture conflicts, Pencil reach and VoiceOver on iPad.
 
 Natural strokes is available per Pencil profile. The domain checks exercise pressure response, fine turns, lift speed and profile compatibility. Pencil latency, estimated force corrections, small lettering and exported appearance await device review.

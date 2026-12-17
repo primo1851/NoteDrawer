@@ -33,6 +33,8 @@ struct DomainWorkspace: View {
     @State var editingPadContext: PadContext = .write
     @State var islandHidden = false
     @State var islandCollapsed = false
+    @AppStorage("grimoire.tools.favoritePens") var favoritePensOnly = false
+    @State var islandFavorites: [WritingPreset] = []
     @AppStorage("grimoire.tools.hideWhileWriting") var hideToolsWhileWriting = false
     @State var toolContact = PassthroughSubject<Bool, Never>()
     @State var islandSize: CGSize = .zero

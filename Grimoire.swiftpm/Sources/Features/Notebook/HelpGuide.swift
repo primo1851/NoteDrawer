@@ -29,6 +29,7 @@ enum HelpGuide {
             Item(name: "Add page", place: "Top bar, + beside the pages", how: "A new page after this one."),
             Item(name: "Search and Export", place: "Top bar, magnifier and share icons", how: "Search every notebook (⌘F); export the notebook (⌘E)."),
             Item(name: "More", place: "Top bar, far right (…)", how: "Page card; the Page, Tools, Grimoire, Work and Notebook groups; Command palette; Page only."),
+            Item(name: "Favorite pens", place: "Pen and brushes › Manage presets", how: "Save and pin your pens. Use Edit to move your favorites to the top and turn on Favorites palette in Write. Tap a pen to switch. Hold the floating handle for the full list. Hide tools while writing keeps the line clear."),
             Item(name: "Tool island", place: "Floating, bottom of the page", how: "Tap the handle to collapse the tools. Tap the small pen tip to expand them. Drag the handle to move the tools. Pen (tap it again for pens and brushes), highlighter, eraser, Lasso, then the current ink (ringed; tap for colours) and two recent inks."),
             Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Pencil quick actions, Notebook, Storage, About and Help."),
         ]),

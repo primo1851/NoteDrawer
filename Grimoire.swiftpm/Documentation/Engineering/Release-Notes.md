@@ -2,6 +2,10 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Favorite pens · device test candidate
+
+In Write, save three pens of different colors and widths in Manage presets. Pin them, reorder with Edit and enable Favorites palette in Write. Tap each pen after using the eraser and highlighter. Check its width, opacity, color and target layer. Try a narrow split and drag the palette to the left and right. Hold the handle for all favorites. Turn on Hide tools while writing and write to the edge. Check that the page stays still and the palette returns after a pause.
+
 ## Reading and floating passages · device test candidate
 
 - Pin a passage, tap the quotation marks and choose Float passage. Drag its title, resize from the lower corner, scroll the excerpt, then fold and dock it. Rotate the iPad and try a narrow window. Verify that writing outside the panel still works and that the last line remains accessible.

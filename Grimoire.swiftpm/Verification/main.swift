@@ -5731,3 +5731,26 @@ do {
     precondition(panel.moved(by: CGSize(width: CGFloat.nan, height: 0), in: landscape, folded: false) == panel)
     print("PASS: floating passage bounds, resizing, folding and rotation across iPad window sizes")
 }
+
+do {
+    let first = WritingPreset(name: "Fine", width: 1, opacity: 1, color: [0, 0, 0])
+    let second = WritingPreset(name: "Rubric", width: 3, opacity: 0.8, color: [1, 0, 0])
+    var hidden = first
+    hidden.id = UUID()
+    hidden.pinned = false
+    let broken = WritingPreset(name: "Missing ink", width: 1, opacity: 1, color: [])
+    let favorites = FavoritePenLayout.pinned(in: [hidden, second, broken, first, second])
+    precondition(favorites == [second, first])
+    for length in [200, 245, 246, 291, 292, 320, 337, 338, 1024] {
+        for vertical in [false, true] {
+            let size = CGSize(width: vertical ? 500 : length, height: vertical ? length : 500)
+            let layout = FavoritePenLayout(size: size, preferVertical: vertical)
+            precondition(layout.vertical == vertical && layout.slots * 46 + 16 <= length)
+            precondition(layout.favoriteCount == (length < 246 ? 0 : length < 292 ? 1 : length < 338 ? 2 : 3))
+        }
+    }
+    let short = FavoritePenLayout(size: CGSize(width: 320, height: 120), preferVertical: true)
+    precondition(!short.vertical && short.favoriteCount == 2)
+    precondition(FavoritePenLayout(size: .zero, preferVertical: true).slots == 1)
+    print("PASS: pinned pen order, duplicate filtering and floating palette capacity in both orientations")
+}
