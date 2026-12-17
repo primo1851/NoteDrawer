@@ -754,6 +754,7 @@ extension DomainWorkspace {
                 workspaceUndoTool
                 workspaceRedoTool
                 workspacePagesMenu
+                notesPageButton
                 addPageTool(labeled: false)
                 AnyView(moreTools)
             }
@@ -790,6 +791,7 @@ extension DomainWorkspace {
                     tool("text.book.closed", "Read reflowed") { reflowNotebook() }
                 }
                 workspacePagesMenu.padding(.trailing, 4)
+                notesPageButton
                 addPageTool(labeled: false)
                 // Calm mode (E19): Search and Export wait in More and the command palette.
                 if !calmMode {

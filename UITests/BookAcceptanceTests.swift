@@ -119,6 +119,28 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Library")), Open notes \(app.buttons["Open notes"].exists)")
     }
 
+    func testExpandNotesAndRestoreReadingSplit() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.reading.notesWidth", "0.55"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let grip = app.descendants(matching: .any)["Notes width"]
+        XCTAssertTrue(grip.waitForExistence(timeout: 10))
+        settle(0.6)
+        let original = grip.frame.midX
+        tapWhenReady(app.buttons["Expand notes"])
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Close book"].exists)
+        tapWhenReady(app.buttons["Page settings"])
+        XCTAssertTrue(app.staticTexts["This page"].waitForExistence(timeout: 5))
+        capture("reading-page-settings")
+        dismissTransientUI()
+        tapWhenReady(app.buttons["Restore split"])
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 5))
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(grip.frame.midX, original, accuracy: 2)
+    }
+
     func test1601_NotesSlideInAndHide() throws {
         openBook()
         app.buttons["Open notes"].tap()

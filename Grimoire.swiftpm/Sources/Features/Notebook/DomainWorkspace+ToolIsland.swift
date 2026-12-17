@@ -25,6 +25,7 @@ extension DomainWorkspace {
     func toolIsland(in size: CGSize) -> some View {
         let layout = islandVertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         let inkLayout = islandVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        let compact = (islandVertical ? size.height : size.width) < 480
         return layout {
             islandHandle(in: size)
             inkingTool(labeled: false)
@@ -32,12 +33,12 @@ extension DomainWorkspace {
             if !calmMode { highlighterTool }
             eraserTool
             if !calmMode { lassoTool }
-            if guidesPinned && !calmMode { guidesButton(labeled: false) }
-            tool("square.and.pencil", "Capture", action: startCapture)
+            if guidesPinned && !calmMode && !compact { guidesButton(labeled: false) }
+            if !compact { tool("square.and.pencil", "Capture", action: startCapture) }
             islandDivider
             inkLayout {
                 colorsTool
-                ForEach(calmMode ? [] : islandInks, id: \.self) { hex in
+                ForEach(calmMode || compact ? [] : islandInks, id: \.self) { hex in
                     Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
                         Circle().fill(swatchColor(hex: hex))
                             .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
@@ -56,9 +57,12 @@ extension DomainWorkspace {
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
         .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
         .fixedSize()
-        .position(x: islandX * size.width + islandDrag.width, y: islandY * size.height + islandDrag.height)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
+        .position(x: islandCenter(islandX * size.width + islandDrag.width, length: size.width, extent: islandSize.width),
+                  y: islandCenter(islandY * size.height + islandDrag.height, length: size.height, extent: islandSize.height))
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: islandVertical)
         .contextMenu {
+            if compact { Button("Capture", systemImage: "square.and.pencil", action: startCapture) }
             if !layoutLocked {
                 Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
                 Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
@@ -71,6 +75,12 @@ extension DomainWorkspace {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tools")
+    }
+
+    // A location saved on a wide page must still leave the handle reachable in split view.
+    private func islandCenter(_ desired: CGFloat, length: CGFloat, extent: CGFloat) -> CGFloat {
+        let inset = min(length / 2, extent / 2 + 4)
+        return min(length - inset, max(inset, desired))
     }
 
     private func islandHandle(in size: CGSize) -> some View {

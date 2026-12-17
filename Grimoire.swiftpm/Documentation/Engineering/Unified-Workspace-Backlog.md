@@ -319,3 +319,8 @@ Reconcile the E1 acceptance evidence and publish the handoff for the tested stan
 | Test data | Notebook copy, brush names, export format where relevant |
 | Result | Expected, observed, pass or fail, evidence link |
 | Follow-up | Defect ID, assignee, severity, retest build or documented deferral |
+
+### Writing beside a book
+
+- Implemented on the feature branch per [ADR 005](ADR/005.md). Added BookAcceptanceTests.testExpandNotesAndRestoreReadingSplit for the divider and shared Page settings.
+- Pending native CI and iPad acceptance. Check passage and handwriting position after changing width, stacked portrait, narrow windows, toolbar reachability and dark contrast. Pencil response still needs separate on-device evaluation.

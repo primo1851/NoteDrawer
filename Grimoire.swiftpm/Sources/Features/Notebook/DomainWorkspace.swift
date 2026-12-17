@@ -31,6 +31,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.pad.read") var padSetRead = ""
     @State var editingPadContext: PadContext = .write
     @State var islandHidden = false
+    @State var islandSize: CGSize = .zero
     @State var padPreviousTool: String?
     @State var padDial = DialStepper()
     /// The notebook this window was opened for (Open in new window), if any.
@@ -256,13 +257,14 @@ struct DomainWorkspace: View {
     /// While reading, the notebook slid in over the book (E16), the book's own notes notebook,
     /// and the chooser that asks which notebook to open.
     @State var notesOpen = false
+    @State var notesExpanded = false
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
     @State var notesDrag: CGFloat?
     @State var adjustingNotesPage = false
     @State var keepBookOnSwitch = false
     @State var notesAfterSwitch = false
-    @AppStorage("grimoire.reading.notesWidth") var notesFraction = 0.45
+    @AppStorage("grimoire.reading.notesWidth") var notesFraction = 2.0 / 3.0
     @AppStorage("grimoire.reading.notesBelow") var notesBelow = false
     /// Beside a book, the notes turn to a quote's page when the book reaches the passage.
     @AppStorage("grimoire.reading.notesFollow") var notesFollowBook = true
@@ -671,6 +673,8 @@ struct DomainWorkspace: View {
                 }
             }
             .onChange(of: readingBookID) { _, id in
+                notesExpanded = false
+                notesDrag = nil
                 if let id {
                     if model.document.bookID == id { readingNotesID = model.document.id }
                 } else {

@@ -7,16 +7,17 @@ extension DomainWorkspace {
     static let notesLineRange: ClosedRange<Double> = 12...72
 
     var notesPageButton: some View {
-        tool("textformat.size", "Adjust page", active: adjustingNotesPage) { adjustingNotesPage = true }
+        tool("doc.badge.gearshape", "Page settings", active: adjustingNotesPage) { adjustingNotesPage = true }
             .popover(isPresented: $adjustingNotesPage, arrowEdge: .top) {
-                notesPageControls
-                    .frame(width: 320)
+                ScrollView { notesPageControls }
+                    .frame(idealWidth: 340, idealHeight: 620)
                     .presentationCompactAdaptation(.popover)
             }
     }
 
     var notesPageControls: some View {
         VStack(alignment: .leading, spacing: 16) {
+            Text("This page").font(.headline)
             notesZoomRow
             Divider()
             notesPaperRow
@@ -27,14 +28,17 @@ extension DomainWorkspace {
                                                  set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
             Text("An endless page grows as you write near its foot.")
                 .font(.caption).foregroundStyle(.secondary)
-            Toggle("Notes below the book", isOn: $notesBelow)
-            Text("When the iPad is upright, the book sits on top and the notes below it.")
-                .font(.caption).foregroundStyle(.secondary)
-            Toggle("Notes follow the book", isOn: $notesFollowBook)
-            Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
-                .font(.caption).foregroundStyle(.secondary)
-            Divider()
             notesPageLinks
+            if readingBookID != nil {
+                Divider()
+                Text("Reading layout").font(.headline)
+                Toggle("Notes below the book", isOn: $notesBelow)
+                Text("When the iPad is upright, the book sits on top and the notes below it.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Notes follow the book", isOn: $notesFollowBook)
+                Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
         }
         .padding(18)
     }
@@ -137,7 +141,7 @@ extension DomainWorkspace {
             Menu {
                 Section("Back to the book") {
                     ForEach(quotes, id: \.id) { quote in
-                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") { bookJump = quote.link }
+                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") { notesExpanded = false; bookJump = quote.link }
                     }
                 }
             } label: {

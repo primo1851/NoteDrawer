@@ -19,6 +19,10 @@ extension DomainWorkspace {
             }
         }
         .animation(.snappy(duration: 0.28), value: notesOpen)
+        .onChange(of: notesOpen) { _, open in
+            if !open { notesExpanded = false; notesDrag = nil }
+        }
+        .onChange(of: size) { _, _ in notesDrag = nil }
         .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
             notesChoices(bookID)
         } message: {
@@ -26,7 +30,7 @@ extension DomainWorkspace {
         }
     }
 
-    /// In portrait, when chosen in the notes' Aa panel: the book on top, the notes below it,
+    /// In portrait, when chosen in Page settings: the book on top, the notes below it,
     /// both at full width. The book is set again in the height left once the edge is dropped.
     func readingStacked(_ bookID: UUID, in size: CGSize) -> some View {
         let height = notesPanelHeight(in: size.height)
@@ -34,6 +38,8 @@ extension DomainWorkspace {
         return ZStack(alignment: .bottom) {
             AnyView(bookPane(bookID))
                 .frame(height: bookHeight)
+                .accessibilityHidden(notesOpen && notesExpanded)
+                .allowsHitTesting(!notesExpanded)
                 .frame(maxHeight: .infinity, alignment: .top)
             if notesOpen {
                 AnyView(notesPanelBelow(height: height, total: size.height))
@@ -67,18 +73,22 @@ extension DomainWorkspace {
                         notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, fraction))
                         notesDrag = nil
                     })
+                .frame(height: notesExpanded ? 0 : 20)
+                .clipped()
+                .allowsHitTesting(!notesExpanded)
+                .accessibilityHidden(notesExpanded)
                 .accessibilityLabel("Notes height")
                 .accessibilityAdjustableAction { direction in
                     let step = direction == .increment ? 0.05 : -0.05
                     notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction + step))
                 }
-            notesBar
+            notesBar(canExpand: true)
             Divider()
             AnyView(workspaceCanvas)
                 .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
-        .frame(height: notesDrag ?? height)
+        .frame(height: notesExpanded ? total : (notesDrag ?? height))
         .shadow(color: .black.opacity(0.2), radius: 16, y: -4)
     }
 
@@ -91,6 +101,8 @@ extension DomainWorkspace {
         return ZStack(alignment: .trailing) {
             AnyView(bookPane(bookID))
                 .frame(width: bookWidth)
+                .accessibilityHidden(notesOpen && (notesExpanded || size.width < 640))
+                .allowsHitTesting(!notesOpen || (!notesExpanded && size.width >= 640))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if notesOpen {
                 AnyView(notesPanel(width: width, total: size.width))
@@ -108,9 +120,9 @@ extension DomainWorkspace {
     }
 
     func notesPanelWidth(in total: CGFloat) -> CGFloat {
-        guard total > 480 else { return total }
+        guard total >= 640 else { return total }
         let fraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, notesFraction))
-        return min(total - 120, max(320, total * CGFloat(fraction)))
+        return min(total - 320, max(320, total * CGFloat(fraction)))
     }
 
     /// A tab at the right edge: tap it or pull it left for notes.
@@ -178,44 +190,51 @@ extension DomainWorkspace {
 
     func notesPanel(width: CGFloat, total: CGFloat) -> some View {
         HStack(spacing: 0) {
-            // Drag the edge to choose how much of the book the notes cover.
-            Capsule()
-                .fill(Color.secondary.opacity(0.45))
-                .frame(width: 5, height: 48)
-                .frame(width: 20)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 2)
-                    .onChanged { value in notesDrag = min(total - 120, max(280, width - value.translation.width)) }
-                    .onEnded { value in
-                        let chosen = min(total - 120, max(280, width - value.translation.width))
-                        notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, Double(chosen / max(1, total))))
-                        notesDrag = nil
-                    })
-                .accessibilityLabel("Notes width")
-                .accessibilityAdjustableAction { direction in
-                    let step = direction == .increment ? 0.05 : -0.05
-                    notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, notesFraction + step))
-                }
+            // Keep at least 320 points for each pane. Smaller windows use an overlay.
+            if total >= 640 {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.45))
+                    .frame(width: 5, height: 48)
+                    .frame(width: 20)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 2)
+                        .onChanged { value in notesDrag = min(total - 320, max(320, width - value.translation.width)) }
+                        .onEnded { value in
+                            let chosen = min(total - 320, max(320, width - value.translation.width))
+                            notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, Double(chosen / max(1, total))))
+                            notesDrag = nil
+                        })
+                    .frame(width: notesExpanded ? 0 : 20)
+                    .clipped()
+                    .allowsHitTesting(!notesExpanded)
+                    .accessibilityHidden(notesExpanded)
+                    .accessibilityLabel("Notes width")
+                    .accessibilityAdjustableAction { direction in
+                        let step = direction == .increment ? 0.05 : -0.05
+                        notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, Double(width / total) + step))
+                    }
+            }
             VStack(spacing: 0) {
-                notesBar
+                notesBar(canExpand: total >= 640)
                 Divider()
                 AnyView(workspaceCanvas)
             }
             .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
-        .frame(width: notesDrag ?? width)
+        .frame(width: notesExpanded ? total : (notesDrag ?? width))
         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
     }
 
     /// The notebook's few controls while it sits beside a book, built from the same parts as
     /// the main toolbar: 44-point tools, the Pages pill, Add page and Hide notes.
-    var notesBar: some View {
+    func notesBar(canExpand: Bool) -> some View {
         // A narrow panel drops Redo before it squeezes the notebook's title away.
         ViewThatFits(in: .horizontal) {
-            notesBarRow(full: true)
-            notesBarRow(full: false)
+            notesBarRow(full: true, canExpand: canExpand)
+            notesBarRow(full: false, canExpand: canExpand)
+            compactNotesBar(canExpand: canExpand)
         }
         .padding(.horizontal, 6)
         .frame(height: 52)
@@ -223,7 +242,36 @@ extension DomainWorkspace {
         .background(ReleaseAppearance.chrome)
     }
 
-    func notesBarRow(full: Bool) -> some View {
+    // Leave the reader mounted at its split dimensions to retain the passage and pagination.
+    var expandNotesButton: some View {
+        tool(notesExpanded ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right",
+             notesExpanded ? "Restore split" : "Expand notes") {
+            notesDrag = nil
+            notesExpanded.toggle()
+        }
+    }
+
+    func compactNotesBar(canExpand: Bool) -> some View {
+        HStack(spacing: 0) {
+            Menu {
+                Button("Switch notebook", systemImage: "book.closed") { choosingNotes = true }
+                Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.history.canUndo)
+                Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
+                Button("Add page", systemImage: "plus", action: newPage)
+                Button("Endless page", systemImage: "arrow.down.doc", action: newEndlessPage)
+                notesQuotesMenu
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+            }.accessibilityLabel("Notes actions")
+            Spacer(minLength: 0)
+            workspacePagesMenu
+            notesPageButton
+            if canExpand { expandNotesButton }
+            tool("sidebar.trailing", "Hide notes") { notesOpen = false }
+        }
+    }
+
+    func notesBarRow(full: Bool, canExpand: Bool) -> some View {
         HStack(spacing: 0) {
             Button { choosingNotes = true } label: {
                 HStack(spacing: 4) {
@@ -250,6 +298,7 @@ extension DomainWorkspace {
             if full { notesQuotesMenu }
             notesPageButton
             notesAddPageMenu
+            if canExpand { expandNotesButton }
             tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }
