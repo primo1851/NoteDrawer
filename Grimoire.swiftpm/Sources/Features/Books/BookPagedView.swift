@@ -10,6 +10,9 @@ enum BookMarkMenu {
         var actions: [UIMenuElement] = [
             UIAction(title: "Highlight", image: UIImage(systemName: "highlighter")) { _ in onMark(range, .highlight) },
             UIAction(title: "Underline", image: UIImage(systemName: "underline")) { _ in onMark(range, .underline) },
+            UIAction(title: "Annotate", image: UIImage(systemName: "pencil")) { _ in onMark(range, .annotate) },
+            UIAction(title: "Link to note", image: UIImage(systemName: "link")) { _ in onMark(range, .linkNote) },
+            UIAction(title: "Pin passage", image: UIImage(systemName: "pin")) { _ in onMark(range, .reference) },
             UIAction(title: "Quote to notes", image: UIImage(systemName: "text.quote")) { _ in onMark(range, .quote) },
         ]
         // A passage quoted to the notes opens its note.

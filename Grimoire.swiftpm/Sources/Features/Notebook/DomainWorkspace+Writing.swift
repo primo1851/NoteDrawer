@@ -6,33 +6,92 @@ import UniformTypeIdentifiers
 
 // Beta 31/32 tools are grouped in Actions rather than changing the main toolbar.
 extension DomainWorkspace {
+    var writingPlaceKey: WritingPlace.Key {
+        let address = PageAddress(notebookID: model.document.id, pageID: page.id)
+        return .init(page: address, book: readingBookID)
+    }
+
+    var writingPlace: WritingPlace? {
+        // During a notebook switch the document can change one render before its layout.
+        // Never attach the outgoing coordinates to the incoming page.
+        guard writingMode, writingWindowOwner == writingPlaceKey else { return nil }
+        return WritingPlace(key: writingPlaceKey,
+                            window: WritingViewport(x: writingX, y: writingY, zoom: writingZoom))
+    }
+
+    func saveWritingPlace(_ place: WritingPlace?) {
+        guard let place else { return }
+        let data = place.saving(to: writingPlaces)
+        if data != writingPlaces { writingPlaces = data }
+    }
+
+    func restoreWritingPlace() {
+        guard writingMode else { return }
+        writingWindowOwner = writingPlaceKey
+        showPinnedOverview = false
+        if let saved = WritingPlace.restore(writingPlaceKey, from: writingPlaces) {
+            writingX = saved.x
+            writingY = saved.y
+            writingZoom = saved.zoom
+        } else {
+            startWritingPage()
+        }
+    }
+
+    func startWritingPage() {
+        writingX = WritingViewport.lineStart(visibleWidth: writingWidth(at: writingZoom))
+        writingY = 0.15
+    }
+
+    func writingWidth(at zoom: Double) -> Double {
+        readingPosition.surface?.visibleWritingWidth(for: zoom) ?? 1 / max(1, zoom)
+    }
+
     var writingWorkspace:some View {
         GeometryReader{g in
             VStack(spacing:8){
-                GeometryReader{area in
-                    let w=max(1,min(area.size.width-20,max(1,(area.size.height-12)*CGFloat(page.width/page.height))))
-                    let h=w*CGFloat(page.height/page.width)
-                    ZStack{
-                        PagePreview23(page:page,maxWidth:w,maxDimension:640).frame(width:w,height:h)
-                        Circle().strokeBorder(ReleaseAppearance.accent,lineWidth:2).frame(width:16,height:16).position(x:w*CGFloat(writingX),y:h*CGFloat(writingY)).allowsHitTesting(false)
-                    }.frame(width:w,height:h).contentShape(Rectangle())
-                        .gesture(SpatialTapGesture().onEnded { event in
-                            let x = event.location.x / w
-                            let y = event.location.y / h
-                            if pickingColor {
-                                pickColor(at: CGPoint(x: x, y: y), from: page)
-                            } else {
-                                writingX = min(0.95, max(0.05, Double(x)))
-                                writingY = min(0.95, max(0.05, Double(y)))
-                            }
-                        })
-                        .frame(maxWidth:.infinity,maxHeight:.infinity)
-                }.accessibilityLabel("Page overview. Tap to choose writing position.")
-                VStack(spacing:0){writingControls;editableCanvas(page,embedded:false).frame(height:max(100,min(260,g.size.height*0.34))).clipped()}
-                    .background(ReleaseAppearance.panel,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).clipShape(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).padding(8)
+                let pinned = notesExpanded && pinnedPassage != nil
+                let showOverview = !pinned || showPinnedOverview
+                if showOverview {
+                    writingPageOverview
+                }
+                VStack(spacing: 0) {
+                    writingControls
+                    editableCanvas(page, embedded: false)
+                        .frame(height: showOverview ? max(100, min(260, g.size.height * 0.34)) : nil)
+                        .frame(maxWidth: .infinity, maxHeight: showOverview ? nil : .infinity)
+                        .clipped()
+                }
+                .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+                .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+                .padding(pinned ? 0 : 8)
             }.background(Color(uiColor:ReleaseAppearance.desk))
         }
     }
+
+    private var writingPageOverview: some View {
+        GeometryReader{area in
+            let w=max(1,min(area.size.width-20,max(1,(area.size.height-12)*CGFloat(page.width/page.height))))
+            let h=w*CGFloat(page.height/page.width)
+            ZStack{
+                PagePreview23(page:page,maxWidth:w,maxDimension:640).frame(width:w,height:h)
+                Circle().strokeBorder(ReleaseAppearance.accent,lineWidth:2).frame(width:16,height:16).position(x:w*CGFloat(writingX),y:h*CGFloat(writingY)).allowsHitTesting(false)
+            }.frame(width:w,height:h).contentShape(Rectangle())
+                .gesture(SpatialTapGesture().onEnded { event in
+                    let x = event.location.x / w
+                    let y = event.location.y / h
+                    if pickingColor {
+                        pickColor(at: CGPoint(x: x, y: y), from: page)
+                    } else {
+                        showPinnedOverview = false
+                        writingX = min(0.95, max(0.05, Double(x)))
+                        writingY = min(0.95, max(0.05, Double(y)))
+                    }
+                })
+                .frame(maxWidth:.infinity,maxHeight:.infinity)
+        }.accessibilityLabel("Page overview. Tap to choose writing position.")
+    }
+
     var writingControls: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
@@ -52,7 +111,18 @@ extension DomainWorkspace {
             tool("arrow.right.circle", "Automatic writing advance", active: writingAutoAdvance) {
                 writingAutoAdvance.toggle()
             }.accessibilityValue(writingAutoAdvance ? "On" : "Off")
-            Slider(value: $writingZoom, in: 1.5...5)
+            if notesExpanded && pinnedPassage != nil {
+                tool("doc.viewfinder", "Page overview", active: showPinnedOverview) {
+                    showPinnedOverview.toggle()
+                }
+            }
+            Slider(value: Binding(get: { writingZoom }, set: { zoom in
+                let start = WritingViewport.lineStart(visibleWidth: writingWidth(at: writingZoom))
+                if abs(writingX - start) < 0.001 {
+                    writingX = WritingViewport.lineStart(visibleWidth: writingWidth(at: zoom))
+                }
+                writingZoom = zoom
+            }), in: 1.5...5) { Text("Writing magnification") }
                 .frame(minHeight: 44)
                 .grimoireTip("Writing magnification")
                 .accessibilityValue("\(writingZoom.formatted(.number.precision(.fractionLength(0...1)))) times")
@@ -64,9 +134,14 @@ extension DomainWorkspace {
             tool("chevron.left", "Previous writing region") { writingX = max(0.1, writingX - 0.2) }
             tool("chevron.right", "Next writing region") { writingX = min(0.9, writingX + 0.2) }
             tool("chevron.up", "Previous line") { writingY = max(0.05, writingY - page.guideSpacing / page.height) }
+                .contextMenu {
+                    Button("Return to top of page", systemImage: "arrow.up.to.line", action: startWritingPage)
+                }
+                .accessibilityAction(named: "Return to top of page") { startWritingPage() }
             tool("arrow.turn.down.left", "Next line") {
                 let next = WritingViewport(x: writingX, y: writingY, zoom: writingZoom)
-                    .nextLine(pageHeight: page.height, spacing: page.guideSpacing)
+                    .nextLine(pageHeight: page.height, spacing: page.guideSpacing,
+                              visibleWidth: writingWidth(at: writingZoom))
                 writingX = next.x
                 writingY = next.y
             }

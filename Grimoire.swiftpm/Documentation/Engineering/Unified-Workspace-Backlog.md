@@ -15,6 +15,20 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Reading and writing · device acceptance pending
+
+The optional favorites palette reuses pinned presets in editor order. Domain checks cover space limits and ordering. Test one-tap switches, layer choice, legibility and Pencil contact on iPad.
+
+Floating passage, reader title shortcuts and optional progress hiding are in source. Panel bounds are covered in the domain harness. Check gesture conflicts, Pencil reach and VoiceOver on iPad.
+
+Natural strokes is available per Pencil profile. The domain checks exercise pressure response, fine turns, lift speed and profile compatibility. Pencil latency, estimated force corrections, small lettering and exported appearance await device review.
+
+Writing position memory now covers page and book changes, including a separate position for standalone use. The domain harness checks isolation, invalid values and history eviction. Page transitions and backgrounding still require iPad acceptance.
+
+Pinned writing zoom now uses the available height and offers an optional overview. Verify the last word and left margin on three successive lines at each zoom in the [device checklist](Release-Notes.md).
+
+[ADR 008](ADR/008.md) covers the five [reading and writing epics](Reading-Writing-Epics.md). Domain checks cover invalid geometry, response settings, paired positions and dark themes. Pending checks include archived links and privacy resources, damaged PDF recovery, 1,024-point layout, Pencil timing, export fidelity, VoiceOver, rotation and return to linked pages.
+
 ## Board and working agreement
 
 **Flow** · Backlog → Ready → In progress → Review → Verify on iPad → Done. An issue that does not require hardware can move from Review to Done when its acceptance checks pass. Use a **Blocked** flag with the blocker, owner, and next action. A failed acceptance check returns the issue to In progress with a reproduction and evidence.

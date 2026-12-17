@@ -77,6 +77,8 @@ final class VectorInkView:UIView {
     /// Where the Pencil is about to be, drawn ahead of the ink and replaced every frame.
     private let predicted=CAShapeLayer()
     private var stabilizer=InkStabilizer()
+    private var strokeZoom = 1.0
+    private var speedScale = 1.0
     /// The speed each sample was written at, to work its width out again when pressure is corrected.
     private var speeds:[Double]=[]
     /// How far the nib had travelled at each sample, for pens whose line tapers in as it lands.
@@ -158,8 +160,9 @@ final class VectorInkView:UIView {
         if let pen=brushProfile?.pen {
             // Real pens follow Settings › Pressure too, so a light hand still reaches a full swell.
             let felt=Double(BrushSensors.globalPressure(Float(pressure),gamma:Float(gamma)))
-            let thinning=pen == .dip && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
-            return PenFeel.radius(pen,diameter:diameter,pressure:felt,speed:speed,altitude:altitude)*thinning
+            let thinning=pen == .dip && testSession == nil && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
+            let velocity = speed * speedScale
+            return PenFeel.radius(pen,diameter:diameter,pressure:felt,speed:velocity,altitude:altitude)*thinning
         }
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? PenFeel.plainRadius(diameter:diameter,pressure:pressure,gamma:gamma)
     }
@@ -215,7 +218,7 @@ final class VectorInkView:UIView {
         // The line tapers in as it lands for some pens, and its width never jumps with the
         // Pencil's force jitter.
         let travelled=(travels.last ?? 0)+(previous.map{hypot(s.x-$0.x,s.y-$0.y)} ?? 0)
-        s.radius=PenFeel.steadyRadius(s.radius*PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travelled),after:previous,at:s.x,s.y)
+        s.radius=PenFeel.steadyRadius(s.radius*PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travelled,natural:stabilizer.natural),after:previous,at:s.x,s.y)
         active?.samples.append(s);speeds.append(speed);travels.append(travelled)
         if barrel != nil {
             rollHistory.append((before, rollReading(t)))
@@ -272,7 +275,19 @@ final class VectorInkView:UIView {
             var probe=stabilizer
             var previous=a.samples.last
             var predictedRotation = rotation
-            for t in predictions {let (s,_)=sample(t,filter:&probe,rotation:&predictedRotation);guard s.valid else{continue};addFragment(previous,s,to:ahead);previous=s}
+            var distance = travels.last ?? 0
+            for t in predictions {
+                var (s, _) = sample(t, filter: &probe, rotation: &predictedRotation)
+                guard s.valid else { continue }
+                if probe.natural, let last = previous {
+                    distance += hypot(s.x - last.x, s.y - last.y)
+                    let factor = PenFeel.landingFactor(brushProfile?.pen, diameter: diameter,
+                                                       travelled: distance, natural: true)
+                    s.radius = PenFeel.steadyRadius(s.radius * factor, after: last, at: s.x, s.y)
+                }
+                addFragment(previous, s, to: ahead)
+                previous = s
+            }
         }
         CATransaction.begin();CATransaction.setDisableActions(true)
         preview.path=activePath.copy();preview.fillColor=liveInk(a)
@@ -283,6 +298,7 @@ final class VectorInkView:UIView {
         guard artworkValid,touch==nil,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
         let zoom = screenZoom
+        strokeZoom = zoom
         let corners = UserDefaults.standard.bool(forKey: "grimoire.ink.corners")
         if corners && (brushProfile == nil || brushProfile?.pen != nil) {
             stabilizer = .writing(steadiness: Self.steadiness, zoom: zoom,
@@ -290,6 +306,13 @@ final class VectorInkView:UIView {
         } else {
             stabilizer = InkStabilizer(minimumCutoff: Self.steadinessCutoff, speedResponse: 0.075 * zoom)
         }
+        if brushProfile == nil || brushProfile?.pen != nil {
+            let gain = UserDefaults.standard.object(forKey: "grimoire.ink.speedGain") as? Double ?? 1
+            stabilizer.speedResponse *= min(1.5, max(0.5, gain))
+        }
+        stabilizer.natural = (brushProfile == nil || brushProfile?.pen != nil)
+            && UserDefaults.standard.bool(forKey: "grimoire.ink.natural")
+        speedScale = stabilizer.natural ? zoom : 1
         speeds=[];travels=[];estimates=[:];sectionStart=0;pooled=1
         if !erasing, let nib = brushProfile?.nib, nib.followsRoll == true {
             barrel = testSession ?? BarrelSession.session(in: window)
@@ -300,7 +323,7 @@ final class VectorInkView:UIView {
         if !erasing {
             var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a)
             var alpha=Double(a)*opacity
-            if brushProfile?.pen == .dip && Self.dipRunsDry {
+            if brushProfile?.pen == .dip && testSession == nil && Self.dipRunsDry {
                 Self.dipInk=PenFeel.inkAtStart(left:Self.dipInk,pause:t.timestamp-Self.dipLifted)
                 alpha*=PenFeel.dipOpacity(load:Self.dipInk)
             }
@@ -388,7 +411,7 @@ final class VectorInkView:UIView {
             let pressure=force(t)
             var radius=width(pressure:pressure,speed:speeds[index],altitude:active?.samples[index].altitude ?? .pi/2)
             if index==0 {radius*=pooled}
-            if index<travels.count {radius*=PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travels[index])}
+            if index<travels.count {radius*=PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travels[index],natural:stabilizer.natural)}
             if index>0, let samples=active?.samples {radius=PenFeel.steadyRadius(radius,after:samples[index-1],at:samples[index].x,samples[index].y)}
             active?.samples[index].pressure=pressure;active?.samples[index].radius=radius
             if t.estimatedPropertiesExpectingUpdates.isEmpty {estimates[key]=nil}
@@ -425,8 +448,11 @@ final class VectorInkView:UIView {
             // Already erased and redrawn while moving; the last segment was applied in append.
         } else if var stroke = active, stroke.valid {
             if let pen = stroke.brushProfile?.pen {
-                if straightSource == nil { stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen) }
-                if pen == .dip {
+                if straightSource == nil {
+                    stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen, natural: stabilizer.natural,
+                                                      zoom: strokeZoom)
+                }
+                if pen == .dip && testSession == nil {
                     Self.dipInk = PenFeel.inkLeft(Self.dipInk, after: stroke.samples)
                     Self.dipLifted = touch.timestamp
                 }

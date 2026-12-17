@@ -112,6 +112,104 @@ struct WritingNibPicker: View {
     @AppStorage("grimoire.ink.steadiness") private var steadiness = 0.6
     @AppStorage("grimoire.parallel.continuous") private var continuousNib = false
 
+    @AppStorage("grimoire.ink.profile") private var responseProfile = WritingResponseProfile.everyday
+    @AppStorage("grimoire.ink.profiles") private var savedResponses = Data()
+    @AppStorage("grimoire.pressureGamma") private var pressureGamma = 1.0
+
+    @AppStorage("grimoire.ink.speedGain") private var speedGain = 1.0
+
+    @AppStorage("grimoire.ink.natural") private var natural = false
+    @State private var calibrating = false
+
+    private var responseControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("Pencil response", selection: Binding(
+                get: { responseProfile },
+                set: { next in
+                    guard next != responseProfile else { return }
+                    let current = WritingResponseProfile.Response(steadiness: steadiness, pressure: pressureGamma, corners: keepCorners, speedGain: speedGain, natural: natural)
+                    let saved = responseProfile.saving(current, in: savedResponses)
+                    let value = next.response(in: saved, fallback: current)
+                    savedResponses = saved
+                    steadiness = value.steadiness
+                    pressureGamma = value.pressure
+                    keepCorners = value.corners
+                    speedGain = value.speedGain
+                    natural = value.natural ?? false
+                    responseProfile = next
+                    testReset += 1
+                })) {
+                ForEach(WritingResponseProfile.allCases, id: \.self) { profile in
+                    Text(profile.rawValue).tag(profile)
+                }
+            }.pickerStyle(.segmented)
+            Toggle("Natural strokes", isOn: $natural)
+            if natural {
+                Text(activePen == .parallel
+                     ? "Turn on Preserve corners to follow small turns. The flat edge stays square."
+                     : "Follows pressure changes and softens quick lifts on fountain, dip, sketch and inking pens. Turn on Preserve corners for small turns.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            LabeledContent("Steadiness") {
+                Slider(value: $steadiness, in: 0...1, step: 0.05) { Text("Steadiness") }
+                    .accessibilityValue(steadiness.formatted(.percent))
+            }
+            LabeledContent("Speed response") {
+                Slider(value: $speedGain, in: 0.5...1.5, step: 0.05) { Text("Speed response") }
+                    .accessibilityValue(speedGain.formatted(.percent))
+            }
+            Text("Higher values reduce smoothing during fast strokes.")
+                .font(.caption).foregroundStyle(.secondary)
+            Toggle("Preserve corners", isOn: $keepCorners)
+            Picker("Pressure", selection: $pressureGamma) {
+                ForEach(PressureCalibration.choices, id: \.gamma) { choice in
+                    Text(choice.name).tag(choice.gamma)
+                }
+                if !PressureCalibration.choices.contains(where: { $0.gamma == pressureGamma }) {
+                    Text("My hand").tag(pressureGamma)
+                }
+            }
+            .disabled(activePen == .parallel)
+            if activePen != .parallel {
+                Button("Find my pressure", systemImage: "pencil.and.scribble") { calibrating = true }
+                    .frame(minHeight: 44)
+                    .sheet(isPresented: $calibrating) {
+                        NavigationStack {
+                            ScrollView {
+                                PressureCalibrationView(current: pressureGamma) { value in
+                                    pressureGamma = value
+                                    testReset += 1
+                                    calibrating = false
+                                }
+                            }
+                            .navigationTitle("Calibrate · " + responseProfile.rawValue)
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("Cancel") { calibrating = false }
+                                }
+                            }
+                        }
+                    }
+                let kind = activePen ?? .fountain
+                let profile = PenFeel.profile(kind, width: penWidth ?? 3)
+                HStack {
+                    Text("Practice · " + kind.name)
+                    Spacer()
+                    Button("Clear") { testReset += 1 }.frame(minHeight: 44)
+                }
+                VectorBrushTestSurface(profile: profile, reset: testReset)
+                    .frame(height: 112)
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .accessibilityLabel("Practice Pencil response")
+            } else {
+                Text("The Parallel pen keeps a constant width as pressure changes.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .font(.subheadline)
+    }
+
     static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
 
     var body: some View {
@@ -143,6 +241,9 @@ struct WritingNibPicker: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                    DisclosureGroup("Pencil response · " + responseProfile.rawValue) {
+                        responseControls.padding(.top, 6)
+                    }
                     if activePen == .parallel { parallelSection }
                     sectionTitle("Pen")
                     HStack(spacing: ReleaseAppearance.Spacing.control) {
@@ -334,12 +435,6 @@ struct WritingNibPicker: View {
             Toggle("Dry, streaky ink", isOn: $settings.streaky)
                 .font(.subheadline)
             Divider()
-            Toggle("Preserve corners", isOn: $keepCorners).font(.subheadline)
-            Text("For handwriting and calligraphy. Follows fast turns more closely.")
-                .font(.caption2).foregroundStyle(.secondary)
-            LabeledContent("Steadiness") {
-                Slider(value: $steadiness, in: 0...1, step: 0.05) { Text("Steadiness") }
-            }.font(.subheadline)
             parallelTest
         }
         .onChange(of: settings) { _, _ in parallelChanged() }
@@ -428,6 +523,8 @@ struct PenStrokeSample: Shape {
 }
 
 struct WritingPresetEditor: View {
+    @AppStorage("grimoire.tools.favoritePens") private var favoritePensOnly = false
+    @AppStorage("grimoire.tools.hideWhileWriting") private var hideWhileWriting = false
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var editing: UUID?
@@ -443,6 +540,12 @@ struct WritingPresetEditor: View {
                     Button(editing == nil ? "Save current preset" : "Rename") { saveName() }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     if editing != nil { Button("Cancel rename") { editing = nil; name = "" } }
+                }
+                Section {
+                    Toggle("Favorites palette in Write", isOn: $favoritePensOnly)
+                    Toggle("Hide tools while writing", isOn: $hideWhileWriting)
+                } footer: {
+                    Text("Pin pens below and use Edit to reorder them. The floating palette shows up to three in order. Hold the handle to reach all favorites.")
                 }
                 Section("Presets") {
                     ForEach(presets) { preset in

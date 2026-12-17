@@ -12,7 +12,7 @@ import PDFKit
             case .limit: return "Import supports up to 100 pages and 100 MB of source data."
             case .locked: return "Unlock the PDF before importing it."
             case .restricted: return "This PDF's security settings do not allow copying its pages. Save an unrestricted copy, for example with Print > Save to Files, and import that."
-            case .page(let n): return "Page \(n) could not be imported safely."
+            case .page(let n): return "Page \(n) could not be imported safely. Re-export the PDF or remove this page and try again."
             }
         }
     }
@@ -27,13 +27,14 @@ import PDFKit
         var pages:[DomainPage]=[]
         var total=0
         for i in 0..<pdf.pageCount {
-            guard let source=pdf.page(at:i), let ref=source.pageRef, let bytes=source.dataRepresentation else {throw ImportError.page(i+1)}
+            guard let source=pdf.page(at:i), let ref=source.pageRef else {throw ImportError.page(i+1)}
             let box=ref.getBoxRect(.cropBox)
+            guard PDFGeometry.usable(box) else { throw ImportError.page(i + 1) }
             let rotation=((ref.rotationAngle % 360)+360)%360
             let sideways=rotation==90 || rotation==270
             var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
             p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
-            guard p.printDPI != nil else {throw ImportError.page(i+1)}
+            guard p.printDPI != nil, let bytes = source.dataRepresentation else {throw ImportError.page(i+1)}
             total += bytes.count; guard total <= 100_000_000 else {throw ImportError.limit}
             p.pdfBackground=bytes; p.layers[0].name="Annotations";pages.append(p)
         }

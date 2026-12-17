@@ -33,6 +33,8 @@ struct DomainWorkspace: View {
     @State var editingPadContext: PadContext = .write
     @State var islandHidden = false
     @State var islandCollapsed = false
+    @AppStorage("grimoire.tools.favoritePens") var favoritePensOnly = false
+    @State var islandFavorites: [WritingPreset] = []
     @AppStorage("grimoire.tools.hideWhileWriting") var hideToolsWhileWriting = false
     @State var toolContact = PassthroughSubject<Bool, Never>()
     @State var islandSize: CGSize = .zero
@@ -67,6 +69,9 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.precision.grid-kind") var gridKindName = PrecisionGrid.Kind.square.rawValue
     @AppStorage("grimoire.precision.grid-mm") var gridMillimetres = 5.0
     @AppStorage("grimoire.precision.grid-spokes") var gridSpokes = 12
+    @State var showPinnedOverview = false
+    @State var writingWindowOwner: WritingPlace.Key?
+    @State var beforeWritingZoom: (key: WritingPlace.Key, position: ReadingPosition)?
     @State var writingMode=false
     @State var writingX=0.25
     @State var writingY=0.15
@@ -261,7 +266,18 @@ struct DomainWorkspace: View {
     /// While reading, the notebook slid in over the book (E16), the book's own notes notebook,
     /// and the chooser that asks which notebook to open.
     @State var notesOpen = false
+    @Environment(\.layoutDirection) var workspaceDirection
     @State var notesExpanded = false
+    @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0
+    @State var pinnedPassage: BookQuoteDrag?
+    @State var passageFloats = false
+    @State var passageFolded = false
+    @State var passageLayout = PassagePanelLayout()
+    @State var choosingLink = false
+    @State var openingLinkedNote = false
+    @State var linkedNotePages: [UUID] = []
+    @AppStorage("grimoire.reading.tallReference") var tallReference = false
+    @AppStorage("grimoire.reading.notesLeading") var notesLeading = false
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
     @State var notesDrag: CGFloat?
@@ -557,6 +573,7 @@ struct DomainWorkspace: View {
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") var resumeInk = ""
     @AppStorage("grimoire.resume.tool") var resumeTool = ToolResume.Tool.pen.rawValue
+    @AppStorage("grimoire.writing.places.v1") var writingPlaces = Data()
     @AppStorage("grimoire.resume.passages") var storedPassages = Data()
     @State var passageRestored = false
     @State var toolStateRestored = false
@@ -687,6 +704,8 @@ struct DomainWorkspace: View {
                 }
             }
             .onChange(of: readingBookID) { _, id in
+                pinnedPassage = nil
+                linkedNotePages = []
                 notesExpanded = false
                 notesDrag = nil
                 if let id {

@@ -1,0 +1,41 @@
+Summary,Issue Type,Epic Name,Description,Labels
+Protect notebooks during PDF import and source-link recovery,Epic,Document safety,"Suggested priority P0
+
+Validate page and image geometry before allocating memory. Identify the failing page and offer recovery. Verify the URL scheme and privacy manifest in the distributed app.
+
+Acceptance criteria
+Import valid, truncated and invalid-size PDFs. Cancel and retry failures without partial copies or lost ink. Open an exported link with the app running and closed. Missing sources must preserve the current session.
+
+Related work: KAN-2, KAN-3 (in review), KAN-6",grimoire-p0
+Write at full width with a pinned book passage,Epic,Compact reference,"Suggested priority P1
+
+Pin a selected passage in a resizable strip. Support swapping sides and left- or right-handed tools. Integrate existing automatic writing advance and restore the previous split in one tap.
+
+Acceptance criteria
+At 1024 pt compare the current 704 pt notes panel with the full safe width in compact mode. Write three lines without horizontal dragging or covered line endings. Rotate and restore the split with the passage, zoom and writing line visible.
+
+Related work: KAN-5",grimoire-p1
+"Tune Apple Pencil response for handwriting, calligraphy and drawing",Epic,Pencil profiles,"Suggested priority P1
+
+Save independent profiles using the practice pad. Tune speed, smoothing and pressure. Compare 2.4 mm at 40 degrees with 1.5 mm and supported rotation modes. Preserve existing ink.
+
+Acceptance criteria
+Write minimum, illuminate and a quick note at three zoom levels. Check open counters, fine joins and sharp corners through lift, reopen and PDF export. Compare three sets of 30 strokes on the same iPad. Record dropped frames, lift cost and perceived lag separately. Restore settings on profile switch.
+
+Related work: KAN-4",grimoire-p1
+Resume reading and handwriting at the same passage and line,Epic,Reading comfort,"Suggested priority P2
+
+Group typography and spacing controls. Evaluate Paper, Sepia, Graphite and Midnight. Restore content location and notebook viewport per pair. Extract typography and marks controls into separate components.
+
+Acceptance criteria
+Resize text, rotate and reopen from Continue. Confirm the sentence and writing line are visible. Verify independent preferences for two books. Test four themes with large text, VoiceOver and Reduce Motion.
+
+Related work: KAN-4, KAN-5",grimoire-p2
+Navigate both ways between book passages and handwritten notes,Epic,Linked study,"Suggested priority P2
+
+Reuse existing anchors for Highlight, Annotate, Quote and Link. Show source details and linked notes. Add resumable first-use guidance and manual relinking. Depends on source-link recovery.
+
+Acceptance criteria
+Link two notes to one passage and return from each after text reflow. Open an exported link from cold start. Preserve notes and request a destination for missing or ambiguous sources. Resume guidance after interruption.
+
+Related work: KAN-2, KAN-6, KAN-7",grimoire-p2

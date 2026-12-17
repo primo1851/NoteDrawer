@@ -149,6 +149,10 @@ jobs:
           set -o pipefail
           archive="$RUNNER_TEMP/Grimoire.xcarchive"
           app="$archive/Products/Applications/Grimoire.app"
+          # Check the actual archived resources before distribution.
+          plutil -lint "$app/PrivacyInfo.xcprivacy" || exit 1
+          scheme=$(plutil -extract CFBundleURLTypes.0.CFBundleURLSchemes.0 raw -o - "$app/Info.plist")
+          test "$scheme" = grimoire || exit 1
           out="$RUNNER_TEMP/provenance"
           mkdir -p "$out"
           {

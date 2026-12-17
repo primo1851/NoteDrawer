@@ -58,6 +58,8 @@ enum BookTheme {
         case .paper: return (rgb(0xFAF2E6), rgb(0x2A2228), rgb(0x6B5E68))
         case .white: return (rgb(0xFFFFFF), rgb(0x1C1A1D), rgb(0x66606A))
         case .sepia: return (rgb(0xF4ECD8), rgb(0x4B3A2A), rgb(0x7A6650))
+        case .graphite: return (rgb(0x202124), rgb(0xE4DFD5), rgb(0xB0ABA2))
+        case .midnight: return (rgb(0x090A0C), rgb(0xC9C5BD), rgb(0xA49F98))
         case .night: return (rgb(0x1E1B1F), rgb(0xDAD2CE), rgb(0x9C928F))
         case .dusk: return (rgb(0x2A231F), rgb(0xE6D2BA), rgb(0xA8937C))
         case .vellum: return (rgb(0xF0E3C8), rgb(0x2B2016), rgb(0x7A6249))
@@ -490,7 +492,7 @@ struct BookTextLayout {
 
 // MARK: - Text view
 
-enum BookMarkAction { case highlight, underline, quote, remove, openNote }
+enum BookMarkAction { case highlight, underline, quote, reference, annotate, linkNote, remove, openNote }
 
 /// A place to bring into view, with a token so the same place can be asked for again.
 typealias BookTarget = (location: Int, length: Int, token: UUID)

@@ -525,7 +525,7 @@ do {
     var page=DomainPage();page.paperStyle="Dotted";page.paperSpacing=24;page.bookmarked=true;page.paperBackground=Data([1]);page.referenceImage=Data([2]);page.referenceOpacity=0.25
     let inherited=DomainPage().inheritPaper(from:page);precondition(inherited.paperStyle=="Dotted" && inherited.guideSpacing==24 && inherited.paperBackground==Data([1]) && inherited.referenceImage==nil && !inherited.hasBookmark)
     let copy=try JSONDecoder().decode(DomainPage.self,from:JSONEncoder().encode(page));precondition(copy==page && copy.hasBookmark && copy.tracingOpacity==0.25)
-    let next=WritingViewport(x:0.8,y:0.1,zoom:3).nextLine(pageHeight:800,spacing:24);precondition(next.x==0.25 && abs(next.y-0.13)<0.0001 && next.zoom==3)
+    let next=WritingViewport(x:0.8,y:0.1,zoom:3).nextLine(pageHeight:800,spacing:24);precondition(abs(next.x - (0.05 + 0.5 / 3)) < 0.0001 && abs(next.y-0.13)<0.0001 && next.zoom==3)
     print("PASS: custom paper inheritance, bookmark and reference persistence, writing viewport advancement")
 }
 do {
@@ -5574,3 +5574,184 @@ bookAnchoringTest()
 try bookHighlightsExportTest()
 try bookDuplicatesTest()
 pdfGeometryTest()
+
+do {
+    precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))
+    precondition(!PDFGeometry.usable(.infinite) && !PDFGeometry.usable(.zero))
+    for invalid in [Double.nan, Double.infinity, Double.greatestFiniteMagnitude, -1, 0] {
+        precondition(!PDFGeometry.canRender(CGSize(width: invalid, height: 200)))
+        let image = PDFFigure(name: "invalid", page: 0, x: 0, y: 0, width: invalid, height: 5, pageWidth: 600, pageHeight: 800)
+        precondition(PDFReflow.keptFigures([image], lines: []).isEmpty)
+    }
+    precondition(PDFGeometry.canRender(CGSize(width: 1800, height: 900)))
+    precondition(!PDFGeometry.canRender(CGSize(width: 10000, height: 10000)))
+    let initial = WritingResponseProfile.Response(steadiness: 0.42, pressure: 1.1, corners: false, speedGain: 1.25)
+    let writing = WritingResponseProfile.everyday
+    let stored = writing.saving(initial, in: Data())
+    let lettering = WritingResponseProfile.lettering.response(in: stored, fallback: initial)
+    precondition(lettering.corners)
+    let both = WritingResponseProfile.lettering.saving(lettering, in: stored)
+    precondition(writing.response(in: both, fallback: lettering) == initial)
+    precondition(WritingResponseProfile.sketch.response(in: both, fallback: initial).steadiness == 0.25)
+    print("PASS: PDF geometry rejection and independent Pencil response profiles")
+}
+
+do {
+    var first = ReadingSplit(book: UUID(), notebook: UUID(), width: 0.8, height: 0.6, below: false)
+    var second = ReadingSplit(book: UUID(), notebook: first.notebook, width: 0.6, height: 0.6, below: true)
+    second.fittedPage = UUID()
+    first.viewport = StoredPassage(pageID: UUID(), x: 220, y: 500, scale: 1.5, angle: 0, updated: Date(timeIntervalSinceReferenceDate: 123))
+    let data = second.saving(to: first.saving(to: Data()))
+    precondition(first.restored(from: data).viewport == first.viewport)
+    precondition(second.restored(from: data).viewport == nil)
+    precondition(second.restored(from: data).fittedPage == second.fittedPage)
+    for theme in [BookTypography.Theme.graphite, .midnight] {
+        let settings = BookTypography(theme: theme)
+        let encoded = try! JSONEncoder().encode(settings)
+        precondition(settings.dark == true && (try? JSONDecoder().decode(BookTypography.self, from: encoded)) == settings)
+    }
+    print("PASS: paired note viewport and dark reading themes")
+}
+
+do {
+    for zoom in [1.5, 2.5, 5.0] {
+        let width = 1 / zoom
+        let start = WritingViewport.lineStart(visibleWidth: width)
+        var window = WritingViewport(x: start, y: 0.15, zoom: zoom)
+        for line in 1...3 {
+            for _ in 0..<10 {
+                let edge = min(0.92, window.x + 0.4 * width)
+                let moved = window.advancing(at: edge, visibleWidth: width, pageHeight: 800, spacing: 32)
+                if moved == window { break }
+                precondition(moved.x > window.x && moved.y == window.y)
+                precondition(moved.x - width / 2 <= edge)
+                window = moved
+            }
+            precondition(abs(window.x + width / 2 - 0.95) < 0.0001)
+            let manual = window.nextLine(pageHeight: 800, spacing: 32)
+            window = window.advancing(at: 0.94, visibleWidth: width, pageHeight: 800, spacing: 32)
+            precondition(window == manual && abs(window.x - width / 2 - 0.05) < 0.0001)
+            precondition(abs(window.y - (0.15 + Double(line) * 0.04)) < 0.0001)
+        }
+    }
+    let last = WritingViewport(x: 0.9, y: 0.99)
+    precondition(last.advancing(at: 0.95, visibleWidth: 0.4, pageHeight: 800, spacing: 32) == last)
+    precondition(last.nextLine(pageHeight: 0, spacing: 32) == last)
+    print("PASS: three writing lines at three zoom levels retain margins, overlap and baseline spacing")
+}
+
+do {
+    let page = PageAddress(notebookID: UUID(), pageID: UUID())
+    let book = UUID()
+    let first = WritingPlace.Key(page: page, book: book)
+    let second = WritingPlace.Key(page: page, book: UUID())
+    let solo = WritingPlace.Key(page: page, book: nil)
+    let line = WritingViewport(x: 0.65, y: 0.34, zoom: 4.5)
+    let following = line.nextLine(pageHeight: 800, spacing: 32)
+    var data = WritingPlace(key: first, window: line).saving(to: Data("broken".utf8))
+    data = WritingPlace(key: second, window: following).saving(to: data)
+    data = WritingPlace(key: solo, window: WritingViewport()).saving(to: data)
+    precondition(WritingPlace.restore(first, from: data) == line)
+    precondition(WritingPlace.restore(second, from: data) == following)
+    precondition(WritingPlace.restore(solo, from: data) == WritingViewport())
+    var other = page
+    other.notebookID = UUID()
+    precondition(WritingPlace.restore(.init(page: other, book: book), from: data) == nil)
+    for invalid in [WritingViewport(x: .nan), WritingViewport(y: -1), WritingViewport(zoom: 6)] {
+        precondition(WritingPlace(key: first, window: invalid).saving(to: data) == data)
+    }
+    data = WritingPlace(key: first, window: following).saving(to: data)
+    precondition(WritingPlace.restore(first, from: data) == following)
+    for _ in 0..<(WritingPlace.limit - 1) {
+        other.pageID = UUID()
+        data = WritingPlace(key: .init(page: other, book: book), window: line).saving(to: data)
+    }
+    precondition(WritingPlace.restore(first, from: data) == following)
+    precondition(WritingPlace.restore(solo, from: data) == nil)
+    print("PASS: writing zoom resumes independently per page and book with bounded, validated local history")
+}
+
+do {
+    var original = InkStabilizer.writing(steadiness: 0.6, zoom: 1, pressureSensitive: true)
+    var natural = original
+    natural.natural = true
+    for i in 0...4 {
+        let x = Double(i) * 0.25
+        let light = original.filter(x: x, y: 0, pressure: 0.3 + x * 0.02, time: Double(i) / 240)
+        let tuned = natural.filter(x: x, y: 0, pressure: 0.3 + x * 0.02, time: Double(i) / 240)
+        precondition(abs(light.pressure - tuned.pressure) < 0.00001)
+    }
+    for i in 1...4 {
+        let y = Double(i) * 0.25
+        let old = original.filter(x: 1, y: y, pressure: 0.9, time: Double(i + 4) / 240)
+        let new = natural.filter(x: 1, y: y, pressure: 0.9, time: Double(i + 4) / 240)
+        precondition(new.pressure > old.pressure && new.pressure <= 0.9)
+        if i == 4 { precondition(new.x == 1 && new.y == 1) }
+    }
+    func end(_ speed: Double, _ zoom: Double, _ pen: PenKind) -> Double {
+        let samples = (0..<12).map { i in VectorInkSample(x: Double(i) * speed / 120, y: 0, radius: 2, time: Double(i) / 120) }
+        return PenFeel.taperEnd(samples, kind: pen, natural: true, zoom: zoom).last!.radius
+    }
+    precondition(end(181, 1, .dip) > 1.99 && end(400, 1, .dip) < 1.9)
+    precondition(abs(end(400, 1, .dip) - end(100, 4, .dip)) < 0.00001)
+    precondition(end(800, 1, .parallel) == 2)
+    precondition(PenFeel.landingFactor(.fountain, diameter: 2, travelled: 0, natural: true) == 0.65)
+    precondition(PenFeel.landingFactor(.dip, diameter: 2, travelled: 3, natural: true) == 1)
+    precondition(PenFeel.landingFactor(.parallel, diameter: 2, travelled: 0, natural: true) == 1)
+    let legacy = WritingResponseProfile.Response(steadiness: 0.4, pressure: 1, corners: true)
+    var tuned = legacy
+    tuned.natural = true
+    let stored = WritingResponseProfile.everyday.saving(legacy, in: Data())
+    let updated = WritingResponseProfile.lettering.saving(tuned, in: stored)
+    precondition(WritingResponseProfile.everyday.response(in: updated, fallback: tuned) == legacy)
+    precondition(WritingResponseProfile.lettering.response(in: updated, fallback: legacy) == tuned)
+    print("PASS: natural Pencil response preserves small turns, filters jitter and grades lifts across zoom levels")
+}
+
+do {
+    let landscape = CGSize(width: 1024, height: 660)
+    let panel = PassagePanelLayout()
+    let moved = panel.moved(by: CGSize(width: -450, height: 190), in: landscape, folded: false)
+    let larger = moved.resized(by: CGSize(width: 90, height: 100), in: landscape)
+    let original = moved.frame(in: landscape, folded: false)
+    let resized = larger.frame(in: landscape, folded: false)
+    precondition(abs(resized.minX - original.minX) < 0.001 && abs(resized.minY - original.minY) < 0.001)
+    precondition(resized.width == original.width + 90 && resized.height == original.height + 100)
+    for size in [landscape, CGSize(width: 320, height: 700), CGSize(width: 680, height: 200), CGSize(width: 215, height: 92)] {
+        for folded in [true, false] {
+            for direction in [-1.0, 1.0] {
+                let delta = CGSize(width: direction * 2000, height: direction * 2000)
+                let state = larger.moved(by: delta, in: size, folded: folded).resized(by: delta, in: size)
+                let rect = state.frame(in: size, folded: folded)
+                precondition(CGRect(origin: .zero, size: size).contains(rect))
+                if folded { precondition(rect.height == 44) }
+            }
+        }
+    }
+    precondition(panel.frame(in: .zero, folded: true).isEmpty)
+    precondition(panel.moved(by: CGSize(width: CGFloat.nan, height: 0), in: landscape, folded: false) == panel)
+    print("PASS: floating passage bounds, resizing, folding and rotation across iPad window sizes")
+}
+
+do {
+    let first = WritingPreset(name: "Fine", width: 1, opacity: 1, color: [0, 0, 0])
+    let second = WritingPreset(name: "Rubric", width: 3, opacity: 0.8, color: [1, 0, 0])
+    var hidden = first
+    hidden.id = UUID()
+    hidden.pinned = false
+    let broken = WritingPreset(name: "Missing ink", width: 1, opacity: 1, color: [])
+    let favorites = FavoritePenLayout.pinned(in: [hidden, second, broken, first, second])
+    precondition(favorites == [second, first])
+    for length in [200, 245, 246, 291, 292, 320, 337, 338, 1024] {
+        for vertical in [false, true] {
+            let size = CGSize(width: vertical ? 500 : length, height: vertical ? length : 500)
+            let layout = FavoritePenLayout(size: size, preferVertical: vertical)
+            precondition(layout.vertical == vertical && layout.slots * 46 + 16 <= length)
+            precondition(layout.favoriteCount == (length < 246 ? 0 : length < 292 ? 1 : length < 338 ? 2 : 3))
+        }
+    }
+    let short = FavoritePenLayout(size: CGSize(width: 320, height: 120), preferVertical: true)
+    precondition(!short.vertical && short.favoriteCount == 2)
+    precondition(FavoritePenLayout(size: .zero, preferVertical: true).slots == 1)
+    print("PASS: pinned pen order, duplicate filtering and floating palette capacity in both orientations")
+}

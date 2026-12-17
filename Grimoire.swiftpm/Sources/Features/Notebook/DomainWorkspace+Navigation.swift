@@ -111,6 +111,15 @@ extension DomainWorkspace {
                                    scale: Double(position.scale), angle: Double(position.angle), updated: Date())
             libraryPositions[notebook] = position
         }
+        if readingBookID != nil && notesOpen {
+            var pair = readingSplit
+            let fitted = stored == nil ? page.id : nil
+            if pair.viewport == nil && pair.fittedPage == fitted && stored == nil { return }
+            pair.fittedPage = fitted
+            pair.viewport = stored
+            readingSplit = pair
+            return
+        }
         let next = PassageMemory.remember(stored, for: notebook, in: PassageMemory.decode(storedPassages))
         let data = PassageMemory.encode(next)
         if data != storedPassages { storedPassages = data }
@@ -189,11 +198,20 @@ extension DomainWorkspace {
     func openWritingZoom() {
         guard !writingMode else { return }
         layoutBeforeWritingZoom = spreadMode ? .spread : (continuous ? .scrolling : .single)
+        beforeWritingZoom = nil
+        if layoutBeforeWritingZoom == .single, let surface = readingPosition.surface,
+           case .custom(let position) = surface.persistentViewport(for: page.id) {
+            beforeWritingZoom = (writingPlaceKey, position)
+        }
         setToolMode(.write)
         applyNotebookLayout(.writing, remember: false)
     }
 
     func closeWritingZoom() {
+        if let previous = beforeWritingZoom, previous.key == writingPlaceKey, layoutBeforeWritingZoom == .single {
+            readingPosition.pending = previous.position
+        }
+        beforeWritingZoom = nil
         applyNotebookLayout(layoutBeforeWritingZoom)
     }
 
@@ -202,7 +220,11 @@ extension DomainWorkspace {
         spreadMode = layout == .spread
         continuous = layout == .scrolling
         precisionMode = false
-        if layout == .writing { writingX = 0.25; writingY = 0.15 }
+        if layout == .writing {
+            restoreWritingPlace()
+        } else {
+            showPinnedOverview = false
+        }
         if continuous { scrollPage = page.id }
         fit += 1
         guard remember else { return }

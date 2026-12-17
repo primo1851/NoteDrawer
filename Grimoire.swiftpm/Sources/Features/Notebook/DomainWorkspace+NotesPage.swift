@@ -37,6 +37,7 @@ extension DomainWorkspace {
                 }
                 Text("Choose Write for the widest notes, or drag the divider. This book and notebook remember the layout and zoom.")
                     .font(.caption).foregroundStyle(.secondary)
+                Toggle("Notes on the left", isOn: $notesLeading)
                 Toggle("Notes below the book in portrait", isOn: Binding(
                     get: { readingSplit.below }, set: { readingSplit.below = $0 }
                 ))
@@ -130,7 +131,15 @@ extension DomainWorkspace {
             Menu {
                 Section("Back to the book") {
                     ForEach(quotes, id: \.id) { quote in
-                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") { notesExpanded = false; bookJump = quote.link }
+                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") {
+                            guard BookLibrary(notebooks: model.root).load(quote.link.bookID) != nil else {
+                                showToast("Restore the original book to open this quote.", symbol: "book.closed")
+                                return
+                            }
+                            notesExpanded = false
+                            readingBookID = quote.link.bookID
+                            bookJump = quote.link
+                        }
                     }
                 }
             } label: {

@@ -10,6 +10,19 @@ struct PagePixels: Equatable {
 // One limit for every full-resolution raster: pages, exports, fills and Metal
 // surfaces. 16384 is the Metal texture side limit on Apple silicon; 36 MP fits an
 // A4 or US Letter page at 600 DPI.
+enum PDFGeometry {
+    static func usable(_ rect: CGRect) -> Bool {
+        guard !rect.isNull, !rect.isInfinite, rect.size.width > 0, rect.size.height > 0 else { return false }
+        return [rect.minX, rect.minY, rect.maxX, rect.maxY].allSatisfy { $0.isFinite && abs($0) <= 10_000_000 }
+    }
+
+    static func canRender(_ size: CGSize) -> Bool {
+        guard let w = Int(exactly: size.width.rounded(.up)),
+              let h = Int(exactly: size.height.rounded(.up)) else { return false }
+        return RasterLimits.allows(width: w, height: h)
+    }
+}
+
 enum RasterLimits {
     static let supportedDPI = [72, 150, 300, 600]
     static let maxSide = 16384

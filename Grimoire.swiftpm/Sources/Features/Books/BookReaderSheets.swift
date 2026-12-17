@@ -169,3 +169,31 @@ struct BookNoteEditor: View {
         }
     }
 }
+
+
+struct UnanchoredMarksSection: View {
+    let orphans: [BookAnnotation]
+    let removeOrphans: (Set<UUID>) -> Void
+
+    var body: some View {
+        Section {
+            ForEach(orphans) { mark in
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(mark.excerpt).lineLimit(4).foregroundStyle(.secondary)
+                    if let text = mark.note, !text.isEmpty { Text(text).font(.callout).lineLimit(3) }
+                    HStack {
+                        Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = mark.excerpt }
+                        Button("Remove", systemImage: "trash", role: .destructive) { removeOrphans([mark.id]) }
+                    }
+                    .font(.caption).buttonStyle(.bordered)
+                }
+                .accessibilityElement(children: .contain)
+            }
+            .onDelete { offsets in removeOrphans(Set(offsets.map { orphans[$0].id })) }
+        } header: {
+            Text("Unanchored · \(orphans.count)")
+        } footer: {
+            Text("The book's text changed and these passages could not be found in it. They are kept here rather than attached to similar words elsewhere. Copy a passage to find and mark it again, or remove it.")
+        }
+    }
+}

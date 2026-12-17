@@ -22,6 +22,21 @@ extension DomainWorkspace {
         }
     }
 
+    private func restoreNotesViewport() {
+        guard !writingMode, !continuous, !spreadMode, pinnedPassage == nil, bookJump == nil else { return }
+        let pair = readingSplit
+        guard let saved = pair.viewport else {
+            if let fitted = pair.fittedPage { selectPage(fitted) }
+            return
+        }
+        guard saved.isValid, model.document.pages.contains(where: { $0.id == saved.pageID }) else { return }
+        selectPage(saved.pageID)
+        guard page.id == saved.pageID else { return }
+        readingPosition.pending = ReadingPosition(pageID: page.id, center: CGPoint(x: saved.x, y: saved.y),
+                                                   scale: CGFloat(saved.scale), angle: CGFloat(saved.angle))
+        readingPosition.surface?.restoreReadingPosition()
+    }
+
     func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
         let below = readingSplit.below && size.height > size.width && size.height > 600
         return Group {
@@ -31,16 +46,52 @@ extension DomainWorkspace {
                 readingSideBySide(bookID, in: size)
             }
         }
-        .animation(.snappy(duration: 0.28), value: notesOpen)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: notesOpen)
+        .onChange(of: notesExpanded) { _, expanded in
+            if !expanded { pinnedPassage = nil; showPinnedOverview = false }
+        }
+        .confirmationDialog("Link a text note on this page", isPresented: $choosingLink, titleVisibility: .visible) {
+            if let passage = pinnedPassage {
+                ForEach(linkTargets(for: passage)) { layer in
+                    let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? layer.name
+                    let prefix = layer.bookLink == nil ? "Link" : "Replace link"
+                    Button(prefix + " · " + Self.quoteTitle(text)) { relinkQuote(layer.id, to: passage) }
+                }
+            }
+        }
+        .confirmationDialog("Notes for this passage", isPresented: Binding(
+            get: { !linkedNotePages.isEmpty }, set: { if !$0 { linkedNotePages = [] } }
+        ), titleVisibility: .visible) {
+            ForEach(linkedNotePages, id: \.self) { id in
+                if let index = model.document.pages.firstIndex(where: { $0.id == id }) {
+                    Button("Page \(index + 1) · \(model.document.pages[index].name)") {
+                        showLinkedNote(id)
+                    }
+                }
+            }
+        }
         // Decode once when the pair or local settings change, outside the drag loop.
+        .onChange(of: notesOpen, initial: true) { _, open in
+            if open {
+                if !openingLinkedNote { restoreNotesViewport() }
+                openingLinkedNote = false
+            } else {
+                notesExpanded = false
+                notesDrag = nil
+                pinnedPassage = nil
+            }
+        }
         .onChange(of: readingSplits, initial: true) { _, data in splitSnapshot = (data, readingSplit) }
-        .onChange(of: bookID) { _, _ in splitSnapshot = (readingSplits, readingSplit) }
-        .onChange(of: notesOpen) { _, open in
-            if !open { notesExpanded = false; notesDrag = nil }
+        .onChange(of: bookID) { _, _ in
+            splitSnapshot = (readingSplits, readingSplit)
+            if notesOpen { restoreNotesViewport() }
         }
         .onChange(of: model.document.id) { _, _ in
             notesDrag = nil
+            linkedNotePages = []
+            pinnedPassage = nil
             splitSnapshot = (readingSplits, readingSplit)
+            if notesOpen { restoreNotesViewport() }
         }
         .onChange(of: size) { _, _ in notesDrag = nil }
         .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
@@ -105,6 +156,7 @@ extension DomainWorkspace {
             notesBar(canExpand: true)
             Divider()
             AnyView(workspaceCanvas)
+                .overlay { floatingPassage(canExpand: true) }
                 .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
@@ -118,15 +170,15 @@ extension DomainWorkspace {
         // the space left, at the same place, as turning the iPad does. While the edge is dragged
         // the book waits for the drop, so it is not set again on every frame.
         let bookWidth = notesOpen && width < size.width ? max(320, size.width - width) : size.width
-        return ZStack(alignment: .trailing) {
+        return ZStack(alignment: notesLeading ? .leading : .trailing) {
             AnyView(bookPane(bookID))
                 .frame(width: bookWidth)
                 .accessibilityHidden(notesOpen && (notesExpanded || size.width < 640))
                 .allowsHitTesting(!notesOpen || (!notesExpanded && size.width >= 640))
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: notesLeading ? .trailing : .leading)
             if notesOpen {
                 AnyView(notesPanel(width: width, total: size.width))
-                    .transition(.move(edge: .trailing))
+                    .transition(.move(edge: notesLeading ? .leading : .trailing))
             } else {
                 notesTab
             }
@@ -223,9 +275,9 @@ extension DomainWorkspace {
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 2)
-                        .onChanged { value in notesDrag = min(total - 320, max(320, width - value.translation.width)) }
+                        .onChanged { value in notesDrag = min(total - 320, max(320, width + (notesLeading == (workspaceDirection == .leftToRight) ? 1 : -1) * value.translation.width)) }
                         .onEnded { value in
-                            let chosen = min(total - 320, max(320, width - value.translation.width))
+                            let chosen = min(total - 320, max(320, width + (notesLeading == (workspaceDirection == .leftToRight) ? 1 : -1) * value.translation.width))
                             readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(chosen / max(1, total))))
                             notesDrag = nil
                         })
@@ -243,17 +295,94 @@ extension DomainWorkspace {
                 notesBar(canExpand: total >= 640)
                 Divider()
                 AnyView(workspaceCanvas)
+                    .overlay { floatingPassage(canExpand: total >= 640) }
             }
+            .environment(\.layoutDirection, workspaceDirection)
             .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
+        .environment(\.layoutDirection, notesLeading ? (workspaceDirection == .leftToRight ? .rightToLeft : .leftToRight) : workspaceDirection)
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         .frame(width: notesExpanded ? total : (notesDrag ?? width))
         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
     }
 
-    /// The notebook's few controls while it sits beside a book, built from the same parts as
-    /// the main toolbar: 44-point tools, the Pages pill, Add page and Hide notes.
-    func notesBar(canExpand: Bool) -> some View {
+    private func returnToBook(_ passage: BookQuoteDrag, canExpand: Bool) {
+        notesExpanded = false
+        bookJump = passage.link
+        if !canExpand { notesOpen = false }
+    }
+
+    @ViewBuilder private func passageActions(_ passage: BookQuoteDrag, canExpand: Bool) -> some View {
+        Button("Quote to notes", systemImage: "text.quote") { placeQuote(passage, at: nil) }
+        if !linkTargets(for: passage).isEmpty {
+            Button("Link to note", systemImage: "link") { choosingLink = true }
+        }
+        Button(writingMode ? "Exit writing zoom" : "Writing zoom",
+               systemImage: "magnifyingglass", action: toggleWritingZoom)
+        if passageFloats {
+            Button("Return to passage", systemImage: "book") { returnToBook(passage, canExpand: canExpand) }
+        }
+        Button("Restart tips", systemImage: "questionmark.circle") {
+            passageFloats = false
+            quoteGuideStep = 0
+        }
+    }
+
+    @ViewBuilder private func floatingPassage(canExpand: Bool) -> some View {
+        if notesExpanded, passageFloats, let passage = pinnedPassage {
+            FloatingPassage(passage: passage, layout: $passageLayout, folded: $passageFolded,
+                            dock: { passageFloats = false }) {
+                passageActions(passage, canExpand: canExpand)
+            }
+        }
+    }
+
+    @ViewBuilder private func passageStrip(canExpand: Bool) -> some View {
+        if notesExpanded, !passageFloats, let passage = pinnedPassage {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(passage.chapter).font(.caption.weight(.semibold)).lineLimit(1)
+                    ScrollView {
+                        Text(passage.text).font(.system(.body, design: .serif))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .id(passage.text)
+                }
+                Menu {
+                    passageActions(passage, canExpand: canExpand)
+                    Button("Float passage", systemImage: "rectangle.on.rectangle") {
+                        passageFolded = false
+                        passageFloats = true
+                    }
+                } label: {
+                    Image(systemName: "text.quote").frame(width: 44, height: 44)
+                }.accessibilityLabel("Quote actions")
+                tool("arrow.up.and.down", "Resize reference") { tallReference.toggle() }
+                tool("book", "Return to passage") {
+                    returnToBook(passage, canExpand: canExpand)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(height: tallReference ? 148 : 86)
+            .background(ReleaseAppearance.panel)
+            if quoteGuideStep < 2 {
+                HStack {
+                    Text(quoteGuideStep == 0
+                         ? "Tap the quotation marks to add this passage to your notes."
+                         : "Tap the book to return. Select the quoted passage and choose Open note.")
+                        .font(.caption)
+                    Spacer()
+                    tool("xmark", "Dismiss tips") { quoteGuideStep = 2 }
+                }
+                .padding(.leading, 10)
+                .background(ReleaseAppearance.panel)
+            }
+            Divider()
+        }
+    }
+
+    @ViewBuilder func notesBar(canExpand: Bool) -> some View {
+        passageStrip(canExpand: canExpand)
         // A narrow panel drops Redo before it squeezes the notebook's title away.
         ViewThatFits(in: .horizontal) {
             notesBarRow(full: true, canExpand: canExpand)
@@ -290,7 +419,7 @@ extension DomainWorkspace {
             Spacer(minLength: 0)
             workspacePagesMenu
             notesPageButton
-            if canExpand { expandNotesButton }
+            if canExpand || notesExpanded { expandNotesButton }
             tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }
@@ -331,7 +460,7 @@ extension DomainWorkspace {
             }
             notesPageButton
             notesAddPageMenu
-            if canExpand { expandNotesButton }
+            if canExpand || notesExpanded { expandNotesButton }
             tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }
