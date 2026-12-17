@@ -88,6 +88,14 @@ jobs:
             | tee "$RUNNER_TEMP/xcodebuild.log" \
             | grep -E 'error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)|\*\* ' || true
           grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/xcodebuild.log"
+      - name: Check Info.plist and privacy manifest
+        # Links in exported notes need the grimoire:// scheme registered with iOS, and App Store
+        # Connect rejects required-reason APIs the manifest does not declare.
+        run: |
+          app=$(find "$RUNNER_TEMP/DerivedData/Build/Products" -name Grimoire.app -type d | head -1)
+          test -n "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$app/Info.plist")" = grimoire
+          grep -q NSPrivacyAccessedAPICategoryFileTimestamp "$app/PrivacyInfo.xcprivacy"
       - name: Summarize compiler warnings
         if: always()
         run: scripts/ci/summarize-warnings.sh "$RUNNER_TEMP/xcodebuild.log" "Device build (Release)"
