@@ -31,6 +31,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.pad.read") var padSetRead = ""
     @State var editingPadContext: PadContext = .write
     @State var islandHidden = false
+    @State var islandCollapsed = false
     @State var islandSize: CGSize = .zero
     @State var padPreviousTool: String?
     @State var padDial = DialStepper()
@@ -264,6 +265,8 @@ struct DomainWorkspace: View {
     @State var adjustingNotesPage = false
     @State var keepBookOnSwitch = false
     @State var notesAfterSwitch = false
+    @State var splitSnapshot: (data: Data, split: ReadingSplit)?
+    @AppStorage("grimoire.reading.splits.v1") var readingSplits = Data()
     @AppStorage("grimoire.reading.notesWidth") var notesFraction = 2.0 / 3.0
     @AppStorage("grimoire.reading.notesBelow") var notesBelow = false
     /// Beside a book, the notes turn to a quote's page when the book reaches the passage.
@@ -575,6 +578,8 @@ struct DomainWorkspace: View {
     @State var activeWritingPresetID: UUID?
     @State var writingPresetInkOpacity: (layer: UUID, opacity: Double)?
     @State var showPenPresets = false
+    @State var showPenGuides = false
+    @State var parallelDraft = ParallelSettings()
     @State var bookmarksOnly = false
     @AppStorage("grimoire.layers.dock") var dockLayersInLandscape = true
     @State var showingSetups = false

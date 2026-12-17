@@ -318,13 +318,15 @@ extension DomainWorkspace {
                     }
                 )
             }
-            .sheet(isPresented: $editingRuling) {
-                CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling(),
-                                      penNib: parallelNibWidth) { ruling in
-                    edit { $0.ruling = ruling }
-                }
-            }
+            .sheet(isPresented: $editingRuling) { calligraphyGuideEditor }
             .sheet(isPresented: $editingPageSettings) { pageSettingsPanel }
+    }
+
+    var calligraphyGuideEditor: some View {
+        CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling(),
+                              penNib: parallelNibWidth) { ruling in
+            edit { $0.ruling = ruling }
+        }
     }
 
     var workspaceConnectionSheets: some View {
@@ -688,7 +690,7 @@ extension DomainWorkspace {
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
             else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
-            if !focus && floatingTools && !precisionMode && !islandHidden {
+            if !focus && floatsOnPage && !precisionMode && !islandHidden {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
             }
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {

@@ -487,3 +487,17 @@ enum PressureCalibration {
         choices.min { abs($0.gamma - gamma) < abs($1.gamma - gamma) }?.name ?? "Neutral"
     }
 }
+
+/// Local to a pen picker. Opening a saved pen should not change another window's defaults.
+struct ParallelSettings: Equatable {
+    var angle: Double = PenFeel.blackletterAngle
+    var followsRoll = false
+    var relative = false
+    var streaky = false
+
+    func forPen(_ profile: VectorBrushProfile?) -> Self {
+        guard let profile, profile.pen == .parallel, let nib = profile.nib else { return self }
+        return Self(angle: (-nib.angle * 180 / .pi).rounded(), followsRoll: nib.followsRoll == true,
+                    relative: nib.relativeRoll == true, streaky: nib.streaks == true)
+    }
+}

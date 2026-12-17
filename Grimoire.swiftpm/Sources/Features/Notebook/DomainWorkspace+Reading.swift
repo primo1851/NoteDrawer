@@ -5,12 +5,25 @@ import SwiftUI
 // left, anchored to its place, so it is never hidden under the notes and never loses it.
 // Split from DomainWorkspace+Layout.swift.
 extension DomainWorkspace {
-    static let notesWidths: ClosedRange<Double> = 0.25...0.8
-
-    static let notesHeights: ClosedRange<Double> = 0.3...0.75
+    /// Keep the old app-wide preferences as defaults for a new pair.
+    var readingSplit: ReadingSplit {
+        get {
+            if let snapshot = splitSnapshot, snapshot.split.book == readingBookID,
+               snapshot.split.notebook == model.document.id, snapshot.data == readingSplits {
+                return snapshot.split
+            }
+            return ReadingSplit(book: readingBookID ?? model.document.id, notebook: model.document.id,
+                         width: notesFraction, height: notesHeightFraction, below: notesBelow)
+                .restored(from: readingSplits)
+        }
+        nonmutating set {
+            guard newValue.book == readingBookID, newValue.notebook == model.document.id else { return }
+            readingSplits = newValue.saving(to: readingSplits)
+        }
+    }
 
     func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
-        let below = notesBelow && size.height > size.width && size.height > 600
+        let below = readingSplit.below && size.height > size.width && size.height > 600
         return Group {
             if below {
                 readingStacked(bookID, in: size)
@@ -19,8 +32,15 @@ extension DomainWorkspace {
             }
         }
         .animation(.snappy(duration: 0.28), value: notesOpen)
+        // Decode once when the pair or local settings change, outside the drag loop.
+        .onChange(of: readingSplits, initial: true) { _, data in splitSnapshot = (data, readingSplit) }
+        .onChange(of: bookID) { _, _ in splitSnapshot = (readingSplits, readingSplit) }
         .onChange(of: notesOpen) { _, open in
             if !open { notesExpanded = false; notesDrag = nil }
+        }
+        .onChange(of: model.document.id) { _, _ in
+            notesDrag = nil
+            splitSnapshot = (readingSplits, readingSplit)
         }
         .onChange(of: size) { _, _ in notesDrag = nil }
         .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
@@ -52,7 +72,7 @@ extension DomainWorkspace {
     }
 
     func notesPanelHeight(in total: CGFloat) -> CGFloat {
-        let fraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction))
+        let fraction = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, readingSplit.height))
         return min(total - 240, max(260, total * CGFloat(fraction)))
     }
 
@@ -70,7 +90,7 @@ extension DomainWorkspace {
                     .onEnded { value in
                         let chosen = min(total - 240, max(260, height - value.translation.height))
                         let fraction = Double(chosen / max(1, total))
-                        notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, fraction))
+                        readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, fraction))
                         notesDrag = nil
                     })
                 .frame(height: notesExpanded ? 0 : 20)
@@ -80,7 +100,7 @@ extension DomainWorkspace {
                 .accessibilityLabel("Notes height")
                 .accessibilityAdjustableAction { direction in
                     let step = direction == .increment ? 0.05 : -0.05
-                    notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction + step))
+                    readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, Double(height / total) + step))
                 }
             notesBar(canExpand: true)
             Divider()
@@ -121,7 +141,7 @@ extension DomainWorkspace {
 
     func notesPanelWidth(in total: CGFloat) -> CGFloat {
         guard total >= 640 else { return total }
-        let fraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, notesFraction))
+        let fraction = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, readingSplit.width))
         return min(total - 320, max(320, total * CGFloat(fraction)))
     }
 
@@ -202,7 +222,7 @@ extension DomainWorkspace {
                         .onChanged { value in notesDrag = min(total - 320, max(320, width - value.translation.width)) }
                         .onEnded { value in
                             let chosen = min(total - 320, max(320, width - value.translation.width))
-                            notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, Double(chosen / max(1, total))))
+                            readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(chosen / max(1, total))))
                             notesDrag = nil
                         })
                     .frame(width: notesExpanded ? 0 : 20)
@@ -212,7 +232,7 @@ extension DomainWorkspace {
                     .accessibilityLabel("Notes width")
                     .accessibilityAdjustableAction { direction in
                         let step = direction == .increment ? 0.05 : -0.05
-                        notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, Double(width / total) + step))
+                        readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(width / total) + step))
                     }
             }
             VStack(spacing: 0) {
@@ -295,7 +315,16 @@ extension DomainWorkspace {
             workspaceUndoTool
             if full { workspaceRedoTool }
             workspacePagesMenu
-            if full { notesQuotesMenu }
+            if full {
+                notesQuotesMenu
+                if !notesExpanded {
+                    tool("link", "Follow book", active: notesFollowBook) {
+                        notesFollowBook.toggle()
+                    }
+                    .accessibilityValue(notesFollowBook ? "On" : "Off")
+                    .accessibilityHint("Turns to the page containing a quoted passage when you reach it in the book.")
+                }
+            }
             notesPageButton
             notesAddPageMenu
             if canExpand { expandNotesButton }

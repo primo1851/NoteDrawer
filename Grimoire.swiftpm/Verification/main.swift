@@ -3290,6 +3290,27 @@ func templateUpdateTest() throws {
 }
 try templateUpdateTest()
 
+func readingSplitTest() {
+    let book = UUID(), notebook = UUID()
+    let original = ReadingSplit(book: book, notebook: notebook, width: 0.45, height: 0.5, below: false)
+    var adjusted = original
+    adjusted.width = 0.64
+    adjusted.height = 0.57
+    adjusted.below = true
+    let otherBook = ReadingSplit(book: UUID(), notebook: notebook, width: 0.5, height: 0.6, below: false)
+    let otherNotes = ReadingSplit(book: book, notebook: UUID(), width: 0.42, height: 0.55, below: true)
+    let first = adjusted.saving(to: Data())
+    precondition(otherBook.restored(from: first) == otherBook)
+    precondition(otherNotes.restored(from: first) == otherNotes)
+    let saved = otherNotes.saving(to: otherBook.saving(to: first))
+    precondition(original.restored(from: saved) == adjusted)
+    let reset = original.saving(to: saved)
+    precondition(adjusted.restored(from: reset) == original)
+    precondition(original.restored(from: Data([0xff])) == original)
+    print("PASS: independent divider positions and portrait layout per reading pair")
+}
+readingSplitTest()
+
 func reflowBookTest() throws {
     // HTML: entities, attributes, comments and script bodies.
     let tokens = HTMLScanner.tokens("<!-- c --><p class=\"a\" id=x>Caf&eacute; &amp; tea&#8212;<i>now</i><br/></p><script>if (a<b) {}</script>")
@@ -5000,6 +5021,9 @@ func writingResponseTest() {
     precondition(other.resolve(1.5, altitude: 1, at: 2) == 0)
     precondition(abs(NibRoll.delta(2 * .pi - 0.1) + 0.1) < 1e-9)
     let profile = PenFeel.profile(.parallel, width: 6, followsRoll: true, relativeRoll: true)
+    let defaults = ParallelSettings(angle: 30, streaky: true)
+    precondition(defaults.forPen(profile) == ParallelSettings(angle: 40, followsRoll: true, relative: true))
+    precondition(defaults.forPen(PenFeel.profile(.fountain, width: 3)) == defaults)
     let encoded = try! JSONEncoder().encode(profile)
     precondition((try? JSONDecoder().decode(VectorBrushProfile.self, from: encoded)) == profile)
     precondition(profile.nib?.relativeRoll == true && profile.nib?.followsRoll == true)

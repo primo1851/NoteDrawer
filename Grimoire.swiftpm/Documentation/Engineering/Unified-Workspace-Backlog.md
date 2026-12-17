@@ -324,3 +324,8 @@ Reconcile the E1 acceptance evidence and publish the handoff for the tested stan
 
 - Implemented on the feature branch per [ADR 005](ADR/005.md). Added BookAcceptanceTests.testExpandNotesAndRestoreReadingSplit for the divider and shared Page settings.
 - Pending native CI and iPad acceptance. Check passage and handwriting position after changing width, stacked portrait, narrow windows, toolbar reachability and dark contrast. Pencil response still needs separate on-device evaluation.
+
+### Writing controls and space
+
+- Implemented on the reading branch: collapsible palette, per-pair divider settings, Follow book shortcut, pinned pen menu and shared calligraphy guide editor. See [ADR 005](ADR/005.md).
+- Added readingSplitTest and saved-pen assertions to the domain harness. Added testFloatingToolsCollapseAndReturn for future UI runs. Native build monitoring stays with the owner. Verify on iPad that switching from a pinned writing pen to Parallel and back leaves the zoom, passage and divider unchanged.

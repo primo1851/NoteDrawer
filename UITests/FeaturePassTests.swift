@@ -89,6 +89,18 @@ final class FeaturePassTests: WorkspaceTestCase {
 
     // MARK: Writing tools
 
+    func testFloatingToolsCollapseAndReturn() {
+        launch(orientation: .landscapeLeft, arguments: ["-grimoire.tools.floating", "YES"])
+        tapWhenReady(app.buttons["Collapse tools"])
+        XCTAssertTrue(app.buttons["Expand tools"].waitForExistence(timeout: 5))
+        XCTAssertTrue(fits(app.buttons["Expand tools"]))
+        tapWhenReady(app.buttons["Expand tools"])
+        XCTAssertTrue(app.buttons["Collapse tools"].waitForExistence(timeout: 5))
+        XCTAssertTrue(openPenMenu())
+        tapWhenReady(penItem("Calligraphy guides"))
+        XCTAssertTrue(app.navigationBars["Calligraphy guides"].waitForExistence(timeout: 5))
+    }
+
     /// The pen menu fits on screen wherever the tool island is: at the bottom, at the top and
     /// standing upright on the left. Its first and last rows must both be reachable.
     func test2201_PenMenuFitsWhereverTheIslandIs() throws {
