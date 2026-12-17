@@ -27,6 +27,8 @@ struct VectorNib:Codable,Equatable {
     var thickness:Double
     /// Turns the nib with the Pencil's barrel, on a Pencil that reports roll.
     var followsRoll:Bool? = nil
+    /// Input only. Saved samples already contain the resolved turn.
+    var relativeRoll: Bool? = nil
     /// A drying nib: ink leaves fine gaps along the stroke.
     var streaks:Bool? = nil
     /// Absent on legacy strokes. Version 1 sweeps the complete fixed nib footprint.

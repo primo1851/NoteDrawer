@@ -465,7 +465,7 @@ to later (the ink is erased live, before the highlight pass runs)
 
 **E21.2 A steady broad nib** (medium)
 
-First increment on the reading branch: opt-in fixed Parallel sweep, 0.5 mm minimum hairline for preset sizes and matching live and saved geometry. See [ADR 006](ADR/006.md) and continuousParallelTest in Verification/main.swift. Rotation modes, filter tuning and physical Pencil acceptance remain open.
+First increment on the reading branch: opt-in fixed Parallel sweep, 0.5 mm minimum hairline for preset sizes and matching live and saved geometry. See [ADR 006](ADR/006.md) and continuousParallelTest in Verification/main.swift. Second increment adds rotation modes, per-window calibration, prediction isolation and a disposable Parallel practice surface. Physical Pencil acceptance remains open.
 
 See the [implementation and acceptance plan](Writing-Feel-Plan.md) for E21.2 and E21.3. The proposed release uses domain checks, an unsigned device build and physical iPad acceptance.
 - The nib keeps its chosen angle (30°, 40°, 45° presets) by default; turning with the barrel
@@ -482,6 +482,8 @@ See the [implementation and acceptance plan](Writing-Feel-Plan.md) for E21.2 and
   and owner check of Textura at 40° with each available mode on iPad.
 
 **E21.3 Smoothing that keeps corners** (medium)
+
+Reading branch trial: Preserve corners is opt-in. The filter responds to pressure on sensitive pens, limits incoming lag during deliberate motion and passes turns over 35° through. Parallel ink keeps the sampled outline. See writingResponseTest for synthetic zoom, jitter and turn checks. Physical loop quality and end-to-end latency remain pending.
 - Less smoothing at sharp turns and at light pressure, so blackletter diamonds and hairline
   entries stay crisp; strokes end exactly where the Pencil lifts, with no shift after lifting.
 - Steadiness moves both filter terms together, tuned the documented way: remove slow jitter

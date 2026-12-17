@@ -70,6 +70,33 @@ struct ReadingPosition {
     let angle: CGFloat
 }
 
+/// Hover and contact share the same grip within one window. Only real
+/// Pencil readings can establish it. Entries expire with their windows.
+@MainActor final class BarrelSession {
+    private static let windows = NSMapTable<UIWindow, BarrelSession>.weakToStrongObjects()
+    var origin: Double?
+    var contactTurn: Double?
+
+    static func session(in window: UIWindow?) -> BarrelSession {
+        guard let window else { return BarrelSession() }
+        if let existing = windows.object(forKey: window) { return existing }
+        let created = BarrelSession()
+        windows.setObject(created, forKey: window)
+        return created
+    }
+
+    static func reset(in window: UIWindow?) {
+        if let window { windows.removeObject(forKey: window) }
+    }
+
+    func hover(_ reading: Double?, relative: Bool) -> Double {
+        if let contactTurn { return contactTurn }
+        guard !relative, let reading, reading.isFinite else { return 0 }
+        if origin == nil { origin = reading }
+        return NibRoll.delta(reading - (origin ?? reading))
+    }
+}
+
 @MainActor final class ReadingPositionBridge {
     weak var surface: DynamicSurface?
     var pending: ReadingPosition?
@@ -381,7 +408,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         hoverTip.opacity = depth
         if showsNibDirection, hoverNib != nil || (hoverTipShape != nil && hoverTipMask.contents != nil) {
             // A flat nib that follows the barrel turns here as it will on the page.
-            let nibRoll: CGFloat = hoverNib?.followsRoll == true ? CGFloat(NibRoll.turn(Double(roll ?? 0))) : 0
+            let nibRoll: CGFloat = hoverNib?.followsRoll == true
+                ? CGFloat(BarrelSession.session(in: window).hover(roll.map { Double($0) }, relative: hoverNib?.relativeRoll == true)) : 0
             let turn = tipOffset + (tipUsesAzimuth ? azimuth : 0) + (hoverNib == nil && hoverUsesRoll ? roll ?? 0 : nibRoll)
             let thickness = hoverNib.map { max(1.5 / max(scale, 0.08), diameter * CGFloat($0.thickness)) } ?? diameter
             hoverTip.mask = hoverNib == nil ? hoverTipMask : nil

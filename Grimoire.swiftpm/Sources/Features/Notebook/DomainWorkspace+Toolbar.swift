@@ -318,9 +318,9 @@ extension DomainWorkspace {
         showPenPresets = false
         activeWritingPresetID = nil
         closePanels()
-        NibRoll.reset()
+        BarrelSession.reset(in: readingPosition.surface?.window)
         useVectorProfile(PenFeel.profile(kind, width: width, opacity: 1, angle: parallelAngle,
-                                         followsRoll: parallelFollowsRoll,
+                                         followsRoll: parallelFollowsRoll, relativeRoll: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
                                          streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")))
         Haptics.selection()
         if kind == .parallel { matchGuidesToPen() }
@@ -342,9 +342,9 @@ extension DomainWorkspace {
     /// A new nib angle, or barrel turning, applies to the parallel pen in use at once.
     func refreshParallelNib() {
         guard let id = selected, let profile = currentLayer?.vectorBrushProfile, profile.pen == .parallel else { return }
-        NibRoll.reset()
+        BarrelSession.reset(in: readingPosition.surface?.window)
         let next = PenFeel.profile(.parallel, width: profile.size, opacity: profile.opacity, angle: parallelAngle,
-                                   followsRoll: parallelFollowsRoll,
+                                   followsRoll: parallelFollowsRoll, relativeRoll: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
                                    streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"))
         updateLayer(id) { $0.vectorBrushProfile = next }
     }

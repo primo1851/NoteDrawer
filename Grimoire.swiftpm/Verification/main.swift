@@ -4984,6 +4984,57 @@ func continuousParallelTest() {
 }
 continuousParallelTest()
 
+func writingResponseTest() {
+    var relative = NibRoll()
+    precondition(relative.resolve(nil, altitude: 1, at: 0) == 0 && relative.origin == nil)
+    precondition(relative.resolve(3.1, altitude: 1, at: 1) == 0)
+    var prediction = relative
+    let turned = prediction.resolve(-3.1, altitude: 1, at: 1.02)
+    precondition(turned > 0 && turned < 0.084 && relative.turn == 0)
+    precondition(relative.resolve(-3.1, altitude: 1, at: 1.02) == turned)
+    precondition(relative.resolve(0, altitude: .pi / 2, at: 1.03) == turned)
+    precondition(relative.resolve(1, altitude: 1, at: 1.04) == turned)
+    var follow = NibRoll(origin: 1)
+    var other = NibRoll()
+    precondition(abs(follow.resolve(1.5, altitude: 1, at: 2) - 0.5) < 1e-9)
+    precondition(other.resolve(1.5, altitude: 1, at: 2) == 0)
+    precondition(abs(NibRoll.delta(2 * .pi - 0.1) + 0.1) < 1e-9)
+    let profile = PenFeel.profile(.parallel, width: 6, followsRoll: true, relativeRoll: true)
+    let encoded = try! JSONEncoder().encode(profile)
+    precondition((try? JSONDecoder().decode(VectorBrushProfile.self, from: encoded)) == profile)
+    precondition(profile.nib?.relativeRoll == true && profile.nib?.followsRoll == true)
+    precondition(PenFeel.profile(.parallel, width: 6, followsRoll: true).nib?.relativeRoll == nil)
+
+    for zoom in [0.5, 1.0, 2.0] {
+        for hz in [60.0, 120.0] {
+            var ink = InkStabilizer.writing(steadiness: 0.6, zoom: zoom, pressureSensitive: false)
+            let step = 180 / hz
+            for i in 0...40 {
+                let x = Double(i) * step, y = Double(abs(i % 16 - 8)) * step
+                let out = ink.filter(x: x / zoom, y: y / zoom, pressure: 0.5, time: Double(i) / hz)
+                let error = hypot(out.x * zoom - x, out.y * zoom - y)
+                if i % 8 == 0 { precondition(error < 0.5, "missed corner") }
+                if i > 1 && i % 8 == 1 { precondition(error < 1e-8, "rounded exit") }
+            }
+            var slow = InkStabilizer.writing(steadiness: 0.6, zoom: zoom, pressureSensitive: true)
+            var sum = 0.0
+            for i in 0..<120 {
+                let jitter = i % 2 == 0 ? 0.35 : -0.35
+                let out = slow.filter(x: Double(i) * 0.2 / zoom, y: jitter / zoom,
+                                      pressure: 0.6, time: Double(i) / hz)
+                if i >= 20 { sum += out.y * out.y * zoom * zoom }
+            }
+            precondition(sqrt(sum / 100) < 0.2, "slow jitter")
+        }
+    }
+    var light = InkStabilizer.writing(steadiness: 0.6, zoom: 1, pressureSensitive: true)
+    _ = light.filter(x: 0, y: 0, pressure: 0, time: 0)
+    var heavy = light
+    let entry = light.filter(x: 0.5, y: 0, pressure: 0.05, time: 0.01)
+    precondition(entry.x > heavy.filter(x: 0.5, y: 0, pressure: 0.7, time: 0.01).x)
+    print("PASS: barrel rotation, prediction isolation, corners and slow jitter at three zooms")
+}
+
 func penFeelTest() {
     // Parallel pens: a flat nib at the blackletter angle, the nib's width whatever the pressure.
     let mm = PenFeel.pointsPerMillimetre
@@ -5143,13 +5194,7 @@ func penFeelTest() {
     PenFeel.profile(.parallel, width: 10).nib!.polygons(nibStroke) { _ in solidParts += 1 }
     streaky.polygons(nibStroke) { _ in streakyParts += 1 }
     precondition(solidParts == 3 && streakyParts == 15, "nib parts \(solidParts) and \(streakyParts)")
-    // The nib turns from how the Pencil was held when the pen was chosen, between strokes too.
-    NibRoll.reset()
-    precondition(NibRoll.turn(1.0) == 0, "the first reading is the chosen angle")
-    precondition(abs(NibRoll.turn(1.5) - 0.5) < 1e-9)
-    precondition(abs(NibRoll.turn(1.0 + 2 * .pi - 0.1) + 0.1) < 1e-9, "turns wrap round, not jump")
-    NibRoll.reset()
-    precondition(NibRoll.turn(-2) == 0)
+    writingResponseTest()
     // The guides follow the Parallel pen's width unless told not to.
     let guides = CalligraphyRuling(nibWidth: 4)
     let followed = guides.matching(penWidth: 3.8 * PenFeel.pointsPerMillimetre)!

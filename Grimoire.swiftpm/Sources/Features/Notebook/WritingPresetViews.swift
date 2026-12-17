@@ -107,7 +107,10 @@ struct WritingNibPicker: View {
     @Binding var parallelAngle: Double
     @Binding var parallelFollowsRoll: Bool
     var parallelChanged: () -> Void = {}
-    /// The parallel pen leaves fine gaps along the stroke, as a drying nib does.
+    @State private var testReset = 0
+    @AppStorage("grimoire.parallel.relative") private var relativeRoll = false
+    @AppStorage("grimoire.ink.corners") private var keepCorners = false
+    @AppStorage("grimoire.ink.steadiness") private var steadiness = 0.6
     @AppStorage("grimoire.parallel.continuous") private var continuousNib = false
     @AppStorage("grimoire.parallel.streaky") private var parallelStreaky = false
 
@@ -255,6 +258,28 @@ struct WritingNibPicker: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    private var parallelTest: some View {
+        let fallback = 2.4 * PenFeel.pointsPerMillimetre
+        let width = activePen == .parallel ? (penWidth ?? fallback) : fallback
+        let profile = PenFeel.profile(.parallel, width: width, angle: parallelAngle,
+                                      followsRoll: parallelFollowsRoll, relativeRoll: relativeRoll,
+                                      streaky: parallelStreaky)
+        return VStack(spacing: 4) {
+            HStack {
+                Text("Try the nib · \((width / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))) mm")
+                    .font(.subheadline)
+                Spacer()
+                Button("Clear") { testReset += 1 }.frame(minHeight: 44)
+            }
+            VectorBrushTestSurface(profile: profile, reset: testReset)
+                .frame(height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .accessibilityLabel("Parallel pen practice area")
+            Text("Practice strokes disappear when you close the pen menu.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
     private var parallelSettings: some View {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
             HStack {
@@ -268,8 +293,19 @@ struct WritingNibPicker: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 170)
             }
-            Toggle("Turn the nib with the barrel", isOn: $parallelFollowsRoll)
-                .font(.subheadline)
+            Picker("Nib rotation", selection: Binding<Int>(
+                get: { parallelFollowsRoll ? (relativeRoll ? 1 : 2) : 0 },
+                set: { relativeRoll = $0 == 1; parallelFollowsRoll = $0 != 0 }
+            )) {
+                Text("Fixed").tag(0)
+                Text("Relative").tag(1)
+                Text("Follow").tag(2)
+            }
+            .pickerStyle(.segmented)
+            Text(!parallelFollowsRoll ? "The nib holds its angle. Try 40° for blackletter." :
+                 relativeRoll ? "Start at the chosen angle on every stroke. Twist Apple Pencil Pro to turn the nib." :
+                 "Apple Pencil Pro keeps its turn between strokes. Choose the pen again to reset.")
+                .font(.caption2).foregroundStyle(.secondary)
             Toggle("Continuous hairlines", isOn: $continuousNib)
                 .font(.subheadline)
                 .disabled(parallelFollowsRoll)
@@ -278,11 +314,17 @@ struct WritingNibPicker: View {
                 .font(.caption2).foregroundStyle(.secondary)
             Toggle("Dry, streaky ink", isOn: $parallelStreaky)
                 .font(.subheadline)
-            Text("40° suits blackletter. With Apple Pencil Pro, twisting the barrel while writing turns the nib.")
+            Divider()
+            Toggle("Preserve corners", isOn: $keepCorners).font(.subheadline)
+            Text("For handwriting and calligraphy. Follows fast turns more closely.")
                 .font(.caption2).foregroundStyle(.secondary)
+            LabeledContent("Steadiness") {
+                Slider(value: $steadiness, in: 0...1, step: 0.05) { Text("Steadiness") }
+            }.font(.subheadline)
+            parallelTest
         }
         .onChange(of: parallelAngle) { _, _ in parallelChanged() }
-        .onChange(of: parallelFollowsRoll) { _, _ in parallelChanged() }
+        .onChange(of: parallelFollowsRoll ? (relativeRoll ? 1 : 2) : 0) { _, _ in parallelChanged() }
         .onChange(of: parallelStreaky) { _, _ in parallelChanged() }
     }
 

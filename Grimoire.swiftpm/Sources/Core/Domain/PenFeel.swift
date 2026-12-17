@@ -49,7 +49,7 @@ enum PenFeel {
     /// pen angle in degrees for flat nibs; `followsRoll` turns the nib with the barrel of a
     /// Pencil that reports roll.
     static func profile(_ kind: PenKind, width: Double, opacity: Double = 1, angle: Double = blackletterAngle,
-                        followsRoll: Bool = false, streaky: Bool = false) -> VectorBrushProfile {
+                        followsRoll: Bool = false, relativeRoll: Bool = false, streaky: Bool = false) -> VectorBrushProfile {
         var profile = VectorBrushProfile(name: kind.name, size: width, opacity: opacity, pressureGamma: 1, response: 1,
                                          pressureEnabled: kind != .parallel, curve: nil)
         profile.pen = kind
@@ -57,6 +57,7 @@ enum PenFeel {
             // Page y grows downward, so an edge rising to the right has a negative angle.
             var nib = VectorNib(angle: -angle * .pi / 180, followsAzimuth: false, thickness: 0.08)
             nib.followsRoll = followsRoll ? true : nil
+            nib.relativeRoll = followsRoll && relativeRoll ? true : nil
             // A drying nib leaves fine gaps along the stroke.
             nib.streaks = streaky ? true : nil
             profile.nib = nib
@@ -244,25 +245,38 @@ enum PenFeel {
     }
 }
 
-/// How far the Pencil's barrel has been turned, for a nib that turns with it. The turn is
-/// measured from how the Pencil was held when the pen was chosen (or the setting turned on),
-/// so the nib starts at its chosen angle and twisting the barrel turns it, between strokes too.
-enum NibRoll {
-    /// The barrel's roll, in radians, that leaves the nib at its chosen angle.
-    static var zero: Double?
+/// Per-stroke state. A prediction gets a copy, never the live calibration.
+struct NibRoll {
+    private(set) var origin: Double?
+    private var last: Double?
+    private var time: Double?
+    private(set) var turn = 0.0
 
-    /// The nib's turn for a roll reading, in radians between -π and π. The first reading after
-    /// a reset becomes the zero.
-    static func turn(_ roll: Double) -> Double {
-        guard roll.isFinite else { return 0 }
-        let start = zero ?? roll
-        zero = start
-        let d = roll - start
-        return atan2(sin(d), cos(d))
+    init(origin: Double? = nil) { self.origin = origin }
+
+    static func delta(_ angle: Double) -> Double { atan2(sin(angle), cos(angle)) }
+
+    mutating func resolve(_ reading: Double?, altitude: Double, at timestamp: Double) -> Double {
+        guard let value = reading, value.isFinite, timestamp.isFinite,
+              altitude.isFinite, altitude < 80 * .pi / 180 else {
+            // Near vertical, roll is unstable. Rebase on the first reliable reading.
+            if last != nil { last = nil }
+            return turn
+        }
+        if let previous = last, let time {
+            let dt = min(0.1, max(0, timestamp - time))
+            let target = turn + Self.delta(value - (origin ?? previous) - turn)
+            turn += (target - turn) * (1 - exp(-dt / 0.012))
+        } else if time != nil {
+            origin = value - turn
+        } else {
+            origin = origin ?? value
+            turn = Self.delta(value - (origin ?? value))
+        }
+        last = value
+        time = timestamp
+        return turn
     }
-
-    /// The next reading becomes the zero: the way the Pencil is held then is the chosen angle.
-    static func reset() { zero = nil }
 }
 
 /// Smooths the Pencil's position as it arrives: steady when slow, so lines do not wobble,
@@ -275,6 +289,21 @@ struct InkStabilizer {
     var speedResponse = 0.075
     private var x: Double?, y: Double?, dx = 0.0, dy = 0.0, time = 0.0
     private var pressure: Double?
+    private var raw: LassoPoint?
+    private var heading: LassoPoint?
+    private var zoom = 1.0
+    private var preserveCorners = false
+    private var respondsToPressure = false
+
+    static func writing(steadiness: Double, zoom: Double, pressureSensitive: Bool) -> Self {
+        let strength = min(1, max(0, steadiness))
+        var result = Self(minimumCutoff: 6 - 5 * strength,
+                          speedResponse: (0.12 - 0.075 * strength) * zoom)
+        result.zoom = zoom
+        result.preserveCorners = true
+        result.respondsToPressure = pressureSensitive
+        return result
+    }
     /// How long pressure takes to settle, in seconds.
     static let pressureSettle = 0.025
 
@@ -291,6 +320,8 @@ struct InkStabilizer {
     /// The smoothed position and pressure for a raw sample at `t` seconds.
     mutating func filter(x rawX: Double, y rawY: Double, pressure rawPressure: Double, time t: Double)
         -> (x: Double, y: Double, pressure: Double) {
+        let previous = raw
+        raw = LassoPoint(x: rawX, y: rawY)
         guard let px = x, let py = y, let pp = pressure else {
             x = rawX; y = rawY; pressure = rawPressure; time = t
             return (rawX, rawY, rawPressure)
@@ -300,7 +331,24 @@ struct InkStabilizer {
         dx += derivativeAlpha * ((rawX - px) / dt - dx)
         dy += derivativeAlpha * ((rawY - py) / dt - dy)
         let speed = hypot(dx, dy)
-        let a = Self.alpha(minimumCutoff + speedResponse * speed, dt)
+        var cutoff = minimumCutoff + speedResponse * speed
+        if respondsToPressure { cutoff *= 1 + max(0, 1 - 4 * rawPressure) }
+        var a = Self.alpha(cutoff, dt)
+        if preserveCorners, let previous {
+            let vx = rawX - previous.x, vy = rawY - previous.y
+            let length = hypot(vx, vy)
+            // Ignore sub-point wobble. Bound lag on the incoming edge too, since
+            // the outgoing sample is the first evidence of a deliberate turn.
+            if length * zoom >= 0.9 {
+                let direction = LassoPoint(x: vx / length, y: vy / length)
+                let distance = hypot(rawX - px, rawY - py) * zoom
+                if distance > 0.42 { a = max(a, 1 - 0.42 / distance) }
+                if let heading, heading.x * direction.x + heading.y * direction.y < 0.819152 {
+                    a = 1
+                }
+                heading = direction
+            }
+        }
         let nx = px + a * (rawX - px), ny = py + a * (rawY - py)
         // Pressure settles over about 25 ms: the sensor's jitter goes, a real swell still shows.
         let np = pp + dt / (Self.pressureSettle + dt) * (rawPressure - pp)
