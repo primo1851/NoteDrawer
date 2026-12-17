@@ -23,6 +23,25 @@ enum PDFGeometry {
     }
 }
 
+/// Pages a PDF import left out because they could not be read safely (KAN-86).
+enum UnreadablePages {
+    /// What to tell the person after an import that skipped `pages` (numbered from 1), or nil when none were.
+    static func note(_ pages: [Int]) -> String? {
+        guard !pages.isEmpty else { return nil }
+        guard pages.count > 1 else { return "Page \(pages[0]) could not be read and was left out." }
+        let shown = pages.prefix(5).map(String.init)
+        let list = pages.count > 5
+            ? shown.joined(separator: ", ") + " and \(pages.count - 5) more"
+            : shown.dropLast().joined(separator: ", ") + " and " + shown.last!
+        return "Pages \(list) could not be read and were left out."
+    }
+
+    /// An import may leave pages out only while at least one page is still readable.
+    static func canSkip(skipped: [Int], total: Int) -> Bool {
+        total > 0 && Set(skipped).count < total
+    }
+}
+
 enum RasterLimits {
     static let supportedDPI = [72, 150, 300, 600]
     static let maxSide = 16384

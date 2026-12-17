@@ -16,7 +16,8 @@ import PDFKit
             }
         }
     }
-    static func make(data: Data, title: String) throws -> DomainDocument {
+    /// With `skipUnreadable`, pages that cannot be read safely are left out and listed in `skipped` (numbered from 1).
+    static func make(data: Data, title: String, skipUnreadable: Bool = false) throws -> (document: DomainDocument, skipped: [Int]) {
         guard data.count <= 100_000_000 else {throw ImportError.limit}
         guard let pdf = PDFDocument(data:data) else {throw ImportError.invalid}
         guard !pdf.isLocked else {throw ImportError.locked}
@@ -26,19 +27,26 @@ import PDFKit
         guard pdf.pageCount <= 100 else {throw ImportError.limit}
         var pages:[DomainPage]=[]
         var total=0
+        var skipped:[Int]=[]
         for i in 0..<pdf.pageCount {
-            guard let source=pdf.page(at:i), let ref=source.pageRef else {throw ImportError.page(i+1)}
+            guard let source=pdf.page(at:i), let ref=source.pageRef, PDFGeometry.usable(ref.getBoxRect(.cropBox)) else {
+                if skipUnreadable { skipped.append(i+1); continue }
+                throw ImportError.page(i+1)
+            }
             let box=ref.getBoxRect(.cropBox)
-            guard PDFGeometry.usable(box) else { throw ImportError.page(i + 1) }
             let rotation=((ref.rotationAngle % 360)+360)%360
             let sideways=rotation==90 || rotation==270
             var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
             p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
-            guard p.printDPI != nil, let bytes = source.dataRepresentation else {throw ImportError.page(i+1)}
+            guard p.printDPI != nil, let bytes = source.dataRepresentation else {
+                if skipUnreadable { skipped.append(i+1); continue }
+                throw ImportError.page(i+1)
+            }
             total += bytes.count; guard total <= 100_000_000 else {throw ImportError.limit}
             p.pdfBackground=bytes; p.layers[0].name="Annotations";pages.append(p)
         }
-        var doc=DomainDocument();doc.title=title;doc.pages=pages;doc.selectedPageID=pages.first?.id;try doc.validate();return doc
+        guard UnreadablePages.canSkip(skipped: skipped, total: pdf.pageCount) else { throw ImportError.page(skipped.first ?? 1) }
+        var doc=DomainDocument();doc.title=title;doc.pages=pages;doc.selectedPageID=pages.first?.id;try doc.validate();return (doc, skipped)
     }
     @discardableResult static func draw(_ data:Data, in rect:CGRect, context:CGContext) -> Bool {
         guard let provider=CGDataProvider(data:data as CFData), let pdf=CGPDFDocument(provider), let p=pdf.page(at:1) else{return false}

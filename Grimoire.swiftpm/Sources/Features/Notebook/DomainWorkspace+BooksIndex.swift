@@ -63,7 +63,7 @@ extension DomainWorkspace {
     /// Converts an EPUB or PDF to a reflowable book away from the main thread, then opens a notes notebook beside it.
     /// The same file imported again opens the book already in the Library; a book with nearly
     /// the same title and author asks first.
-    func importBook(_ data: Data, name: String, isPDF: Bool) {
+    func importBook(_ data: Data, name: String, isPDF: Bool, skipUnreadable: Bool = false) {
         let books = BookLibrary(notebooks: model.root)
         Task {
             let found: (hash: String, existing: UUID?) = await Task.detached(priority: .userInitiated) {
@@ -79,13 +79,15 @@ extension DomainWorkspace {
             }
             showToast("Converting “\(name)”…", symbol: "book")
             do {
-                let converted: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
-                    if isPDF { return try BookImport.pdf(data, title: name) }
+                let converted: (book: ReflowBook, images: [String: Data], skipped: [Int]) = try await Task.detached(priority: .userInitiated) {
+                    if isPDF { return try BookImport.pdf(data, title: name, skipUnreadable: skipUnreadable) }
                     let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("epub")
                     try data.write(to: temporary)
                     defer { try? FileManager.default.removeItem(at: temporary) }
-                    return try BookImport.epub(temporary, fallback: name)
+                    let book = try BookImport.epub(temporary, fallback: name)
+                    return (book.book, book.images, [])
                 }.value
+                if let note = UnreadablePages.note(converted.skipped) { showToast(note, symbol: "exclamationmark.triangle") }
                 let pending = PendingBookImport(book: converted.book, images: converted.images, original: isPDF ? data : nil, sha256: hash)
                 if let similar = books.similarBook(title: converted.book.title, author: converted.book.author) {
                     pending.similar = similar
@@ -93,10 +95,22 @@ extension DomainWorkspace {
                 } else {
                     finishBookImport(pending)
                 }
+            } catch BookImport.Failure.invalidPage(let page) where isPDF && !skipUnreadable {
+                unreadablePDF = UnreadablePDFImport(data: data, name: name, asBook: true, page: page)
             } catch {
                 model.status = "The book could not be imported. \(error.localizedDescription)"
                 statusAlert = true
             }
+        }
+    }
+
+    /// Imports the PDF again, leaving out the pages that cannot be read.
+    func importSkippingUnreadable(_ failed: UnreadablePDFImport) {
+        if failed.asBook {
+            importBook(failed.data, name: failed.name, isPDF: true, skipUnreadable: true)
+        } else {
+            model.importPDF(failed.data, title: failed.name, skipUnreadable: true)
+            statusAlert = true
         }
     }
 
@@ -582,6 +596,15 @@ extension DomainWorkspace {
 }
 
 /// A converted book not yet saved, and the similar book already in the Library.
+/// A PDF whose import stopped at a page that cannot be read safely, kept so it can be imported without that page.
+struct UnreadablePDFImport: Identifiable {
+    let id = UUID()
+    let data: Data
+    let name: String
+    let asBook: Bool
+    let page: Int
+}
+
 final class PendingBookImport: Identifiable {
     let id = UUID()
     let book: ReflowBook

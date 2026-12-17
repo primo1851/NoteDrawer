@@ -229,6 +229,14 @@ extension DomainWorkspace {
                     if replaced { replacedTemplate = template }
                 }
             }
+            .alert("A page can’t be read",
+                   isPresented: Binding(get: { unreadablePDF != nil }, set: { if !$0 { unreadablePDF = nil } }),
+                   presenting: unreadablePDF) { failed in
+                Button("Import Without It") { unreadablePDF = nil; importSkippingUnreadable(failed) }
+                Button("Cancel", role: .cancel) { unreadablePDF = nil }
+            } message: { failed in
+                Text("Page \(failed.page) of “\(failed.name)” could not be read safely. You can import the other pages, or re-export the PDF and try again. Nothing was changed.")
+            }
             .confirmationDialog("A similar book is already in your Library",
                                 isPresented: Binding(get: { pendingBookImport != nil }, set: { if !$0 { pendingBookImport = nil } }),
                                 titleVisibility: .visible, presenting: pendingBookImport) { pending in
@@ -1032,7 +1040,12 @@ extension DomainWorkspace {
                 }
                 switch ext {
                 case "svg": try importSVG(data, name: name)
-                case "pdf": model.importPDF(data, title: name)
+                case "pdf":
+                    if let page = model.importPDF(data, title: name) {
+                        unreadablePDF = UnreadablePDFImport(data: data, name: name, asBook: false, page: page)
+                        library = false
+                        return
+                    }
                 default: model.importData(data)
                 }
             }

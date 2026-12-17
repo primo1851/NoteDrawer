@@ -483,6 +483,17 @@ import UniformTypeIdentifiers
         if id == document.id { return document }
         return sessions[id]?.document ?? (try? package(id).load())
     }
-    func importPDF(_ data:Data,title:String){do{let doc=try PDFNotebook.make(data:data,title:title);insert(doc)}catch{status="PDF import failed: \(error.localizedDescription)"}}
+    /// Imports a PDF as a notebook. Returns the number of the first unreadable page when the
+    /// import stopped there, so the caller can offer to import the other pages.
+    @discardableResult func importPDF(_ data:Data,title:String,skipUnreadable:Bool=false)->Int? {
+        do {
+            let made=try PDFNotebook.make(data:data,title:title,skipUnreadable:skipUnreadable)
+            if insert(made.document), let note=UnreadablePages.note(made.skipped) { status=note }
+            return nil
+        } catch PDFNotebook.ImportError.page(let page) where !skipUnreadable {
+            status=PDFNotebook.ImportError.page(page).localizedDescription
+            return page
+        } catch {status="PDF import failed: \(error.localizedDescription)";return nil}
+    }
     func importData(_ data:Data){do{var doc:DomainDocument;if let envelope=try? JSONDecoder().decode(Envelope.self,from:data){_ = try envelope.decode();doc=try JSONDecoder().decode(LegacyNotebookPayload.self,from:envelope.payload).migrate()}else{doc=try JSONDecoder().decode(DomainDocument.self,from:data)};doc.assignImportedIdentity(UUID());doc.revision=0;doc.title += " (imported)";insert(doc)}catch{status="Import rejected: \(error.localizedDescription)"}}
 }

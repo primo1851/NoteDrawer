@@ -305,6 +305,7 @@ struct DomainWorkspace: View {
     @State var bookJump: BookLink?
     /// A converted book waiting while the person chooses between it and a similar one already in the Library.
     @State var pendingBookImport: PendingBookImport?
+    @State var unreadablePDF: UnreadablePDFImport?
     @State var choosingExport = false
     @State var pendingExport: NotebookExportRequest?
     @State var pendingRevision: Int?

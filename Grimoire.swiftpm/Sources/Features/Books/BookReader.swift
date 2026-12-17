@@ -37,6 +37,12 @@ enum BookImport {
     /// Reads every line of the PDF with its font, and its pictures, then rebuilds paragraphs
     /// and headings. Symbols no font can show are drawn from the page (E16).
     static func pdf(_ data: Data, title fallback: String) throws -> (book: ReflowBook, images: [String: Data]) {
+        let made = try pdf(data, title: fallback, skipUnreadable: false)
+        return (made.book, made.images)
+    }
+
+    /// With `skipUnreadable`, pages that cannot be read safely are left out and listed in `skipped` (numbered from 1).
+    static func pdf(_ data: Data, title fallback: String, skipUnreadable: Bool) throws -> (book: ReflowBook, images: [String: Data], skipped: [Int]) {
         guard data.count <= 300_000_000 else { throw Failure.tooLarge }
         guard let pdf = PDFDocument(data: data) else { throw Failure.invalid }
         guard !pdf.isLocked else { throw Failure.locked }
@@ -48,10 +54,13 @@ enum BookImport {
         var drawn: [Data: String] = [:]
         var bytes = 0
         let coverage = PDFPictures.Coverage()
+        var skipped: [Int] = []
         for index in 0..<pdf.pageCount {
-            guard let page = pdf.page(at: index) else { throw Failure.invalidPage(index + 1) }
+            guard let page = pdf.page(at: index), PDFGeometry.usable(page.bounds(for: .cropBox)) else {
+                if skipUnreadable { skipped.append(index + 1); continue }
+                throw Failure.invalidPage(index + 1)
+            }
             let box = page.bounds(for: .cropBox)
-            guard PDFGeometry.usable(box) else { throw Failure.invalidPage(index + 1) }
             var pageLines: [PDFTextLine] = []
             if let selection = page.selection(for: box) {
                 let pageText = page.string as NSString?
@@ -85,6 +94,7 @@ enum BookImport {
                 PDFReflow.keptFigures($0, lines: pageLines)
             }
         }
+        guard UnreadablePages.canSkip(skipped: skipped, total: pdf.pageCount) else { throw Failure.invalidPage(skipped.first ?? 1) }
         guard lines.reduce(0, { $0 + $1.text.count }) >= 200 else { throw Failure.noText }
         let attributes = pdf.documentAttributes ?? [:]
         let named = (attributes[PDFDocumentAttribute.titleAttribute] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -101,7 +111,7 @@ enum BookImport {
                 for run in block.runs { if let name = run.image { used.insert(name) } }
             }
         }
-        return (book, pictures.filter { used.contains($0.key) })
+        return (book, pictures.filter { used.contains($0.key) }, skipped)
     }
 }
 

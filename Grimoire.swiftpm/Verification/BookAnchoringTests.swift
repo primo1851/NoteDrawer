@@ -229,3 +229,17 @@ func pdfGeometryTest() {
     precondition(text.contains("Hello") && !text.contains("Lost"), text)
     print("PASS: pdf geometry: odd numbers are dropped, text kept")
 }
+
+func unreadablePagesTest() {
+    // A PDF with an unreadable page can still be imported without it; the person is told which pages were left out.
+    precondition(UnreadablePages.note([]) == nil)
+    precondition(UnreadablePages.note([7]) == "Page 7 could not be read and was left out.")
+    precondition(UnreadablePages.note([3, 7]) == "Pages 3 and 7 could not be read and were left out.")
+    precondition(UnreadablePages.note([2, 5, 9]) == "Pages 2, 5 and 9 could not be read and were left out.")
+    precondition(UnreadablePages.note(Array(1...8)) == "Pages 1, 2, 3, 4, 5 and 3 more could not be read and were left out.")
+    // Skipping is offered only while some page is still readable.
+    precondition(UnreadablePages.canSkip(skipped: [4], total: 10))
+    precondition(!UnreadablePages.canSkip(skipped: [1, 2], total: 2))
+    precondition(!UnreadablePages.canSkip(skipped: [], total: 0))
+    print("PASS: unreadable PDF pages are named and can be skipped")
+}
