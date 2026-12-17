@@ -249,14 +249,16 @@ final class FeaturePassTests: WorkspaceTestCase {
     func test2205_EveryMoreItemOpens() throws {
         record("### Feature pass · More")
         launch()
-        // Notebook, View and Knowledge are the tabs at the top of More.
+        // Notebook, View and Knowledge are the tabs of the panel that the Notebook row opens.
         openMore()
-        for tab in ["Notebook", "View", "Knowledge"] {
+        let notebookRow = onScreenButton("Notebook")
+        if notebookRow.waitForExistence(timeout: 3) { tapCenter(notebookRow); settle(0.8) }
+        for tab in ["View", "Knowledge", "Notebook"] {
             let button = onScreenButton(tab)
             check(button.waitForExistence(timeout: 3), "More has the \(tab) tab")
             if button.exists { tapCenter(button); settle(0.8); capture("2205-tab-\(slug(tab))") }
         }
-        dismissTransientUI()
+        backToPage()
         // Left out: modes and actions covered elsewhere (Transform, Smudge, Paste, Capture,
         // Companion pad, Focus timer, Recognize handwriting, Today's page, Switch notebook).
         let items = ["Page setup", "Calligraphy guides", "Add sticky note", "Links and backlinks", "Contents", "Reference window",
@@ -361,7 +363,17 @@ final class FeaturePassTests: WorkspaceTestCase {
         }
         // Help: every topic opens.
         for topic in ["Quick map", "Writing and drawing", "Pages and paper", "Staying organised", "Companion pad", "Your notes and backups"] {
-            let row = onScreenButton(topic)
+            var row = onScreenButton(topic)
+            // Later topics sit below the fold of the Help list.
+            var tries = 0
+            while !(row.exists && row.isHittable) && tries < 6 {
+                let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }
+                guard let list = lists.last else { break }
+                list.swipeUp(velocity: .slow)
+                settle(0.4)
+                tries += 1
+                row = onScreenButton(topic)
+            }
             guard row.exists else { check(false, "Help has \(topic)"); continue }
             tapCenter(row)
             settle(1)
