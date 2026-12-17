@@ -48,7 +48,7 @@ swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/main.swift -o /
 
 ## Continuous integration
 
-Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow** with *Also run the iPad simulator suite* ticked, or a commit message containing `[simulator]`. A manual run without it uploads to TestFlight after the quick checks.
+Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow** with *Also run the iPad simulator suite* ticked, or a commit message containing `[simulator]`. The separate **Upload to TestFlight** checkbox defaults to off. Select the release branch `claude/vigilant-archimedes-7a83kc` to use it.
 
 | Job | Runner | Checks |
 |---|---|---|
@@ -56,6 +56,6 @@ Every push and pull request runs the domain harness and the device build (about 
 | iPad app (Xcode, unsigned) | macOS | Release build for `generic/platform=iOS`; lists Swift compiler warnings in the job summary. |
 | iPad simulator tests (on demand) | macOS | Runs the acceptance suite in `UITests/` on an iPad simulator and records screenshots, the accessibility hierarchy and per-issue results in the job log. Evidence is uploaded as the `simulator-evidence` artifact. |
 
-When the harness and device build pass on the development branch (and the simulator suite, when it ran) and the app changed, a fourth job archives, signs and uploads the build to TestFlight (`.github/workflows/testflight.yml`). It stays inactive until its App Store Connect secrets are set; see [TestFlight setup](Grimoire.swiftpm/Documentation/Engineering/TestFlight-Setup.md). No certificate or profile is stored: signing uses an App Store Connect API key with Apple-managed certificates.
+On that branch, checking the upload option or pushing a commit marked `[testflight]` requests a release. After the harness and any selected simulator tests pass, a fourth job archives, signs and uploads the build to TestFlight (`.github/workflows/testflight.yml`). It stays inactive until its App Store Connect secrets are set; see [TestFlight setup](Grimoire.swiftpm/Documentation/Engineering/TestFlight-Setup.md). No certificate or profile is stored: signing uses an App Store Connect API key with Apple-managed certificates.
 
 Simulator results are supplemental evidence; device acceptance still happens on a physical iPad.

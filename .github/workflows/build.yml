@@ -8,6 +8,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      testflight:
+        description: Upload to TestFlight (claude/vigilant-archimedes-7a83kc only)
+        type: boolean
+        default: false
       simulator:
         description: Also run the iPad simulator suite (about 25 minutes) before any TestFlight upload
         type: boolean
@@ -209,14 +213,15 @@ jobs:
   testflight:
     name: TestFlight
     # One TestFlight build per finished epic: pushes upload only when the head commit message
-    # contains [testflight]; manual runs always upload. Every push still runs the harness and
+    # contains [testflight]; manual runs require the TestFlight checkbox. Every push still runs the harness and
     # the unsigned device build, so mistakes surface within minutes without a new build.
     # The upload waits for the harness (and the simulator suite, when it runs) but not for the
     # unsigned device build: the archive compiles the same app, so the two run side by side.
     if: >-
-      always() && github.event_name != 'pull_request' &&
+      always() && !cancelled() &&
       github.ref == 'refs/heads/claude/vigilant-archimedes-7a83kc' &&
-      (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[testflight]')) &&
+      ((github.event_name == 'workflow_dispatch' && inputs.testflight) ||
+       (github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]'))) &&
       needs.domain-tests.result == 'success' &&
       (needs.ios-simulator.result == 'success' || needs.ios-simulator.result == 'skipped')
     needs: [domain-tests, ios-simulator]
