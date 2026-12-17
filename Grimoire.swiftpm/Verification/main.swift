@@ -525,7 +525,7 @@ do {
     var page=DomainPage();page.paperStyle="Dotted";page.paperSpacing=24;page.bookmarked=true;page.paperBackground=Data([1]);page.referenceImage=Data([2]);page.referenceOpacity=0.25
     let inherited=DomainPage().inheritPaper(from:page);precondition(inherited.paperStyle=="Dotted" && inherited.guideSpacing==24 && inherited.paperBackground==Data([1]) && inherited.referenceImage==nil && !inherited.hasBookmark)
     let copy=try JSONDecoder().decode(DomainPage.self,from:JSONEncoder().encode(page));precondition(copy==page && copy.hasBookmark && copy.tracingOpacity==0.25)
-    let next=WritingViewport(x:0.8,y:0.1,zoom:3).nextLine(pageHeight:800,spacing:24);precondition(next.x==0.25 && abs(next.y-0.13)<0.0001 && next.zoom==3)
+    let next=WritingViewport(x:0.8,y:0.1,zoom:3).nextLine(pageHeight:800,spacing:24);precondition(abs(next.x - (0.05 + 0.5 / 3)) < 0.0001 && abs(next.y-0.13)<0.0001 && next.zoom==3)
     print("PASS: custom paper inheritance, bookmark and reference persistence, writing viewport advancement")
 }
 do {
@@ -5610,4 +5610,31 @@ do {
         precondition(settings.dark == true && (try? JSONDecoder().decode(BookTypography.self, from: encoded)) == settings)
     }
     print("PASS: paired note viewport and dark reading themes")
+}
+
+do {
+    for zoom in [1.5, 2.5, 5.0] {
+        let width = 1 / zoom
+        let start = WritingViewport.lineStart(visibleWidth: width)
+        var window = WritingViewport(x: start, y: 0.15, zoom: zoom)
+        for line in 1...3 {
+            for _ in 0..<10 {
+                let edge = min(0.92, window.x + 0.4 * width)
+                let moved = window.advancing(at: edge, visibleWidth: width, pageHeight: 800, spacing: 32)
+                if moved == window { break }
+                precondition(moved.x > window.x && moved.y == window.y)
+                precondition(moved.x - width / 2 <= edge)
+                window = moved
+            }
+            precondition(abs(window.x + width / 2 - 0.95) < 0.0001)
+            let manual = window.nextLine(pageHeight: 800, spacing: 32)
+            window = window.advancing(at: 0.94, visibleWidth: width, pageHeight: 800, spacing: 32)
+            precondition(window == manual && abs(window.x - width / 2 - 0.05) < 0.0001)
+            precondition(abs(window.y - (0.15 + Double(line) * 0.04)) < 0.0001)
+        }
+    }
+    let last = WritingViewport(x: 0.9, y: 0.99)
+    precondition(last.advancing(at: 0.95, visibleWidth: 0.4, pageHeight: 800, spacing: 32) == last)
+    precondition(last.nextLine(pageHeight: 0, spacing: 32) == last)
+    print("PASS: three writing lines at three zoom levels retain margins, overlap and baseline spacing")
 }

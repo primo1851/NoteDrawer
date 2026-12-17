@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Pinned writing zoom now uses the available height and offers an optional overview. Verify the last word and left margin on three successive lines at each zoom in the [device checklist](Release-Notes.md).
+
 [ADR 008](ADR/008.md) covers the five [reading and writing epics](Reading-Writing-Epics.md). Domain checks cover invalid geometry, response settings, paired positions and dark themes. Pending checks include archived links and privacy resources, damaged PDF recovery, 1,024-point layout, Pencil timing, export fidelity, VoiceOver, rotation and return to linked pages.
 
 ## Board and working agreement

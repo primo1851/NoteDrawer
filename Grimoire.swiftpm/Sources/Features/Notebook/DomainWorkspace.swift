@@ -67,6 +67,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.precision.grid-kind") var gridKindName = PrecisionGrid.Kind.square.rawValue
     @AppStorage("grimoire.precision.grid-mm") var gridMillimetres = 5.0
     @AppStorage("grimoire.precision.grid-spokes") var gridSpokes = 12
+    @State var showPinnedOverview = false
     @State var writingMode=false
     @State var writingX=0.25
     @State var writingY=0.15

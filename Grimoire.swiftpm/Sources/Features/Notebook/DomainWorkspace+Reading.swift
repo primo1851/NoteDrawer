@@ -48,7 +48,7 @@ extension DomainWorkspace {
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: notesOpen)
         .onChange(of: notesExpanded) { _, expanded in
-            if !expanded { pinnedPassage = nil }
+            if !expanded { pinnedPassage = nil; showPinnedOverview = false }
         }
         .confirmationDialog("Link a text note on this page", isPresented: $choosingLink, titleVisibility: .visible) {
             if let passage = pinnedPassage {
@@ -322,6 +322,8 @@ extension DomainWorkspace {
                     if !linkTargets(for: passage).isEmpty {
                         Button("Link to note", systemImage: "link") { choosingLink = true }
                     }
+                    Button(writingMode ? "Exit writing zoom" : "Writing zoom",
+                           systemImage: "magnifyingglass", action: toggleWritingZoom)
                     Button("Restart tips", systemImage: "questionmark.circle") { quoteGuideStep = 0 }
                 } label: {
                     Image(systemName: "text.quote").frame(width: 44, height: 44)

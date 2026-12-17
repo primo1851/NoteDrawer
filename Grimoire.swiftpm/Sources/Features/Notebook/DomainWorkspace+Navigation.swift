@@ -211,7 +211,12 @@ extension DomainWorkspace {
         spreadMode = layout == .spread
         continuous = layout == .scrolling
         precisionMode = false
-        if layout == .writing { writingX = 0.25; writingY = 0.15 }
+        if layout == .writing {
+            writingX = WritingViewport.lineStart(visibleWidth: writingWidth(at: writingZoom))
+            writingY = 0.15
+        } else {
+            showPinnedOverview = false
+        }
         if continuous { scrollPage = page.id }
         fit += 1
         guard remember else { return }

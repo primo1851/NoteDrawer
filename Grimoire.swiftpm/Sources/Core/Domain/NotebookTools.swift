@@ -2,20 +2,30 @@ import Foundation
 
 struct WritingViewport: Equatable {
     var x:Double=0.25, y:Double=0.15, zoom:Double=2.5
-    func nextLine(pageHeight:Double, spacing:Double)->Self {
-        var next=self;next.x=0.25;next.y=min(1,y+max(1,spacing)/max(1,pageHeight));return next
+    /// Keep the same five percent paper margin at every magnification.
+    static func lineStart(visibleWidth: Double) -> Double {
+        min(0.5, 0.05 + visibleWidth / 2)
+    }
+
+    func nextLine(pageHeight: Double, spacing: Double, visibleWidth: Double? = nil) -> Self {
+        guard pageHeight.isFinite, pageHeight > 0, spacing.isFinite, spacing > 0 else { return self }
+        let baseline = y + spacing / pageHeight
+        guard baseline <= 1 else { return self }
+        var next = self
+        next.x = Self.lineStart(visibleWidth: visibleWidth ?? 1 / max(1, zoom))
+        next.y = baseline
+        return next
     }
 
     func advancing(at writingX: Double, visibleWidth: Double, pageHeight: Double, spacing: Double) -> Self {
         guard writingX.isFinite, visibleWidth.isFinite, visibleWidth > 0,
-              writingX >= x + 0.32 * visibleWidth else { return self }
-        let lastCenter = max(0.05, 0.95 - visibleWidth / 2)
-        if x >= lastCenter - 0.001 || writingX >= 0.95 {
-            var next = nextLine(pageHeight: pageHeight, spacing: spacing)
-            guard next.y > y else { return self }
-            next.x = min(0.25, max(0.05, visibleWidth / 2))
-            return next
+              writingX >= 0, writingX <= 1 else { return self }
+        // Test the paper edge first. A manually positioned window can extend past the page.
+        if writingX >= 0.93 {
+            return nextLine(pageHeight: pageHeight, spacing: spacing, visibleWidth: visibleWidth)
         }
+        let lastCenter = 1 - Self.lineStart(visibleWidth: visibleWidth)
+        guard x < lastCenter, writingX >= x + 0.32 * visibleWidth else { return self }
         var next = self
         next.x = min(lastCenter, x + visibleWidth * 0.68)
         return next

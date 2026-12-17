@@ -694,7 +694,26 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             }
         }
     }
-    private func applyWritingWindow(){guard let w=writingWindow else{return};scale=min(8,max(scale,bounds.width/paper.bounds.width)*CGFloat(w.zoom));angle=0;apply();let point=paper.convert(CGPoint(x:paper.bounds.width*CGFloat(w.x),y:paper.bounds.height*CGFloat(w.y)),to:self);paper.center=CGPoint(x:paper.center.x+bounds.midX-point.x,y:paper.center.y+bounds.midY-point.y)}
+    // Writing zoom is relative to page width, independent of the saved notes zoom.
+    private func writingScale(for zoom: Double) -> CGFloat {
+        min(8, bounds.width / paper.bounds.width * CGFloat(zoom))
+    }
+
+    func visibleWritingWidth(for zoom: Double) -> Double {
+        guard bounds.width > 0, paper.bounds.width > 0 else { return 1 / max(1, zoom) }
+        return Double(bounds.width / (writingScale(for: zoom) * paper.bounds.width))
+    }
+
+    private func applyWritingWindow() {
+        guard let window = writingWindow else { return }
+        scale = writingScale(for: window.zoom)
+        angle = 0
+        apply()
+        let point = paper.convert(CGPoint(x: paper.bounds.width * CGFloat(window.x),
+                                          y: paper.bounds.height * CGFloat(window.y)), to: self)
+        paper.center = CGPoint(x: paper.center.x + bounds.midX - point.x,
+                               y: paper.center.y + bounds.midY - point.y)
+    }
     private var backgroundData:Data?
     private var previewBudget:PagePixels?
     private var previewIsShared=false

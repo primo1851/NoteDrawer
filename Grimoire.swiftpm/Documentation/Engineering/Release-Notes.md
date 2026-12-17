@@ -5,6 +5,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 ## Study and handwriting · device test candidate
 
 - Select text and choose Pin passage. Write across the full width, resize the strip and return to the book. Try Notes on the left in Page settings.
+- While a passage is pinned, tap the quotation marks and choose Writing zoom. Turn on Automatic writing advance. Write three lines each at 1.5×, 2.5× and 5×. Compare Next line with an automatic return. Open Page overview, tap a line and check the writing area expands again.
 - Try Annotate to add a quote and write beside it. Link to note connects a text note on the current page. Test two linked pages and Open note.
 - Switch between Writing, Calligraphy and Drawing in Pencil response. Compare slow curves and fast joins on the practice pad. Switch back and check your settings.
 - Try Graphite and Midnight. Reopen the same notebook with two books and check each writing position. Test a link from an exported highlight with the app closed and open.
