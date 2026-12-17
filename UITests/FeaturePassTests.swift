@@ -249,15 +249,22 @@ final class FeaturePassTests: WorkspaceTestCase {
     func test2205_EveryMoreItemOpens() throws {
         record("### Feature pass · More")
         launch()
-        // Notebook, View and Knowledge are the tabs of the panel that the Notebook row opens.
-        openMore()
-        let notebookRow = onScreenButton("Notebook")
-        if notebookRow.waitForExistence(timeout: 3) { tapCenter(notebookRow); settle(0.8) }
-        for tab in ["View", "Knowledge", "Notebook"] {
-            let button = onScreenButton(tab)
-            check(button.waitForExistence(timeout: 3), "More has the \(tab) tab")
-            if button.exists { tapCenter(button); settle(0.8); capture("2205-tab-\(slug(tab))") }
+        // Notebook, View and Knowledge are the tabs of the panel that the "View panel" row
+        // (at the foot of More › Notebook) opens.
+        let viewPanel = moreItem("View panel")
+        check(viewPanel.exists, "More has View panel")
+        if viewPanel.exists {
+            if viewPanel.isHittable { viewPanel.tap() } else { tapCenter(viewPanel) }
+            settle(1)
+            for tab in ["View", "Knowledge", "Notebook"] {
+                let button = onScreenButton(tab)
+                check(button.waitForExistence(timeout: 3), "The panel has the \(tab) tab")
+                if button.exists { tapCenter(button); settle(0.8); capture("2205-tab-\(slug(tab))") }
+            }
+            let close = onScreenButton("Close actions")
+            if close.exists { tapCenter(close); settle(0.8) }
         }
+        dismissTransientUI()
         backToPage()
         // Left out: modes and actions covered elsewhere (Transform, Smudge, Paste, Capture,
         // Companion pad, Focus timer, Recognize handwriting, Today's page, Switch notebook).
@@ -265,7 +272,12 @@ final class FeaturePassTests: WorkspaceTestCase {
                      "Tool controls", "Layers", "Moon calendar", "Correspondences", "Actions", "Weekly review", "Now",
                      "Go to notebook or page", "Search notebooks"]
         for name in items {
-            let item = moreItem(name, startingWith: name.hasSuffix("window"))
+            var item = moreItem(name, startingWith: name.hasSuffix("window"))
+            if !item.exists {
+                // A menu left open by the step before swallows the first tap on More: try once more.
+                dismissTransientUI()
+                item = moreItem(name, startingWith: name.hasSuffix("window"))
+            }
             guard item.exists else { capture("2205-missing-\(slug(name))", hierarchy: true); check(false, "More has \(name)"); backToPage(); continue }
             if item.isHittable { item.tap() } else { tapCenter(item) }
             settle(1.5)
