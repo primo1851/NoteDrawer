@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import PhotosUI
 import UIKit
 import CryptoKit
@@ -32,6 +33,8 @@ struct DomainWorkspace: View {
     @State var editingPadContext: PadContext = .write
     @State var islandHidden = false
     @State var islandCollapsed = false
+    @AppStorage("grimoire.tools.hideWhileWriting") var hideToolsWhileWriting = false
+    @State var toolContact = PassthroughSubject<Bool, Never>()
     @State var islandSize: CGSize = .zero
     @State var padPreviousTool: String?
     @State var padDial = DialStepper()

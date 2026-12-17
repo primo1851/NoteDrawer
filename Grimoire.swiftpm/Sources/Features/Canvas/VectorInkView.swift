@@ -431,7 +431,7 @@ final class VectorInkView:UIView {
                     Self.dipLifted = touch.timestamp
                 }
             }
-            // Keep the exact live sweep, including sharp joins, on the new fixed pen.
+            // Keep the exact live sweep, including sharp joins, on continuous Parallel strokes.
             if !keepLiveOutline {
                 stroke.samples = PenFeel.simplify(stroke.samples)
                 stroke.curveFit = true

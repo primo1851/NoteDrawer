@@ -334,3 +334,10 @@ Reconcile the E1 acceptance evidence and publish the handoff for the tested stan
 
 - Implemented on the reading branch per [ADR 007](ADR/007.md). Current-page paper, size, guides, template actions and future-page defaults share one sheet. Applying a finish to every page requires confirmation.
 - Pending owner acceptance on iPad. Check both scopes from the notebook and beside a book. Confirm that changing defaults leaves existing notes untouched, resizing can be undone, and an explicit template retains its own layout.
+
+### Reading, writing and library integration
+
+- Implemented on the reading branch per [ADR 005](ADR/005.md) and [ADR 006](ADR/006.md). Added rotating continuous ink, pair-specific zoom, layout presets, optional automatic tool hiding and Book and notes from Continue.
+- The shelf scrolls past Continue and book search results in short windows. Page search excerpts include the matching text. A failed return from Capture can be retried.
+- Added testWritingLayoutGivesNotesMoreSpace for future UI runs. On iPad check brief dots, long pauses, rapid strokes, stacked portrait, zoom after reopening, exports and library navigation. Follow the [candidate device checklist](Release-Notes.md) and [writing protocol](Writing-Feel-Plan.md).
+- Local Swift 6.0.3 on Linux in Swift 5 mode completed the full domain harness with exit code 0 and 208 PASS lines. Coverage includes independent divider positions and zoom, search excerpts, legacy ink, rotating hulls, prediction isolation, erase, reopen, paper defaults and undo. All changed Swift sources passed frontend parsing. The Apple SDK build, UI tests and physical acceptance remain unverified.

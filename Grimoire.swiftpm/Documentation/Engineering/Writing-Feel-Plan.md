@@ -1,6 +1,6 @@
 # Writing feel · E21.2 and E21.3
 
-Proposed for the reading workspace. Code baseline [5660ee1](https://github.com/primo1851/NoteDrawer/commit/5660ee18206f568f580a08133d3338284c16f521). No new behavior ships with this plan.
+Implemented on the reading branch with physical acceptance pending. Code baseline [5660ee1](https://github.com/primo1851/NoteDrawer/commit/5660ee18206f568f580a08133d3338284c16f521). The original sequence below records the design. See [ADR 006](ADR/006.md) for the implemented format and compatibility limits.
 
 ## What the writer should be able to do
 

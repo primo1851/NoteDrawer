@@ -329,9 +329,7 @@ struct WritingNibPicker: View {
                 .font(.caption2).foregroundStyle(.secondary)
             Toggle("Continuous hairlines", isOn: $continuousNib)
                 .font(.subheadline)
-                .disabled(settings.followsRoll)
-            Text(settings.followsRoll ? "Turn off barrel rotation for continuous hairlines." :
-                 "Fixed nib only. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
+            Text("Connects thin strokes even as you turn the nib. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
                 .font(.caption2).foregroundStyle(.secondary)
             Toggle("Dry, streaky ink", isOn: $settings.streaky)
                 .font(.subheadline)

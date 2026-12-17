@@ -155,7 +155,7 @@ extension DomainWorkspace {
             .font(.callout.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.vertical, 16)
-            .padding(.horizontal, 7)
+            .frame(minWidth: 44)
             .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12))
             .shadow(color: .black.opacity(0.12), radius: 6, x: -1)
         }
@@ -192,6 +192,10 @@ extension DomainWorkspace {
         if id != model.document.id {
             keepBookOnSwitch = true
             openFromLibrary(id)
+            guard model.document.id == id else {
+                keepBookOnSwitch = false
+                return
+            }
         }
         notesOpen = true
     }

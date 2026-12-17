@@ -31,11 +31,11 @@ struct VectorNib:Codable,Equatable {
     var relativeRoll: Bool? = nil
     /// A drying nib: ink leaves fine gaps along the stroke.
     var streaks:Bool? = nil
-    /// Absent on legacy strokes. Version 1 sweeps the complete fixed nib footprint.
+    /// Absent on legacy strokes. Version 1 sweeps a fixed rectangle, version 2 a rotating one.
     var sweepVersion: Int? = nil
     /// The parts of the nib that carry ink when it streaks, from one end (0) to the other (1).
     static let streakBands:[(Double,Double)] = [(0,0.14),(0.19,0.41),(0.45,0.57),(0.62,0.86),(0.9,1)]
-    var valid:Bool { (sweepVersion == nil || (sweepVersion == 1 && !followsAzimuth && followsRoll != true)) && angle.isFinite && abs(angle) <= 4 * .pi && thickness.isFinite && (0.01...1).contains(thickness) }
+    var valid:Bool { (sweepVersion == nil || (!followsAzimuth && sweepVersion == (followsRoll == true ? 2 : 1))) && angle.isFinite && abs(angle) <= 4 * .pi && thickness.isFinite && (0.01...1).contains(thickness) }
     func direction(azimuth:Double)->Double { angle + (followsAzimuth && azimuth.isFinite ? azimuth : 0) }
     func direction(azimuth:Double, roll:Double?)->Double {
         guard followsRoll == true, let roll, roll.isFinite else { return direction(azimuth: azimuth) }
@@ -55,8 +55,8 @@ struct VectorNib:Codable,Equatable {
 
     /// Polygons whose non-zero union is the stroke, each wound with positive area.
     func polygons(_ samples:[VectorInkSample], _ visit:([LassoPoint])->Void) {
-        if sweepVersion == 1 {
-            fixedSweep(samples, visit)
+        if sweepVersion != nil {
+            rectangleSweep(samples, visit)
             return
         }
         func ends(_ s:VectorInkSample)->(LassoPoint,LassoPoint,Double,Double) {
@@ -91,12 +91,14 @@ struct VectorNib:Codable,Equatable {
 
     /// Convex hull of consecutive rectangular prints. The two short edges carry
     /// ink even when the direction of travel is parallel to the nib.
-    private func fixedSweep(_ samples: [VectorInkSample], _ visit: ([LassoPoint]) -> Void) {
+    private func rectangleSweep(_ samples: [VectorInkSample], _ visit: ([LassoPoint]) -> Void) {
         guard let first = samples.first else { return }
-        let ux = cos(angle), uy = sin(angle)
+        let rotating = sweepVersion == 2
         let bands = streaks == true ? Self.streakBands : [(0.0, 1.0)]
         for (start, end) in bands {
             func printAt(_ s: VectorInkSample) -> [LassoPoint] {
+                let theta = direction(azimuth: s.azimuth, roll: s.roll)
+                let ux = cos(theta), uy = sin(theta)
                 let h = max(0.05, s.radius * thickness)
                 let left = (2 * start - 1) * s.radius
                 let right = (2 * end - 1) * s.radius
@@ -107,10 +109,16 @@ struct VectorNib:Codable,Equatable {
             }
             var previous = printAt(first)
             if samples.count == 1 { visit(previous) }
-            for sample in samples.dropFirst() {
-                let next = printAt(sample)
-                visit(Self.hull(previous + next))
-                previous = next
+            for (a, b) in zip(samples, samples.dropFirst()) {
+                // Limit each turn to five degrees so an abrupt twist doesn't fill a counter.
+                let turn = rotating ? a.shortestTurn(to: b) : 0
+                let steps = max(1, Int(ceil(abs(turn) * 36 / .pi)))
+                for step in 1...steps {
+                    let sample = step == steps ? b : a.interpolated(to: b, Double(step) / Double(steps), rotating: true)
+                    let next = printAt(sample)
+                    visit(Self.hull(previous + next))
+                    previous = next
+                }
             }
         }
     }

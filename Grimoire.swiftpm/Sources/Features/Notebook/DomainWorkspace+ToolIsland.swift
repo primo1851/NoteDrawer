@@ -1,5 +1,33 @@
 import SwiftUI
 import UIKit
+import Combine
+
+/// Only the overlay observes contact. A stroke never resizes the page or rebuilds the canvas.
+struct WritingToolVisibility: ViewModifier {
+    let contact: PassthroughSubject<Bool, Never>
+    let enabled: Bool
+    @State private var lift: UUID?
+    @State private var hidden = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(enabled && hidden ? 0 : 1)
+            .allowsHitTesting(!enabled || !hidden)
+            .accessibilityHidden(enabled && hidden)
+            .onReceive(contact) { active in
+                guard enabled else { return }
+                // Even a tap can begin and end before SwiftUI renders a frame.
+                lift = active ? nil : UUID()
+                hidden = true
+            }
+            .onChange(of: enabled) { _, _ in hidden = false; lift = nil }
+            .task(id: lift) {
+                guard let current = lift else { return }
+                try? await Task.sleep(for: .milliseconds(750))
+                if !Task.isCancelled && lift == current { hidden = false }
+            }
+    }
+}
 
 /// The floating tool island (E7): the drawing tools and recent inks in a small bar that can be
 /// dragged anywhere over the page. Against the left or right edge it stands upright.
@@ -73,6 +101,7 @@ extension DomainWorkspace {
             Button(islandCollapsed ? "Expand tools" : "Collapse tools",
                    systemImage: islandCollapsed ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                    action: toggleIslandSize)
+            Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
             if short && !calmMode {
                 Button("Highlighter", systemImage: "highlighter") {
                     if highlighting { endHighlighter() } else { startHighlighter() }

@@ -19,6 +19,7 @@ extension DomainWorkspace {
             layerID = active
         }
         let documentID=model.document.id
+        let pair = readingDesk == nil ? nil : readingSplit
         var display=entry
         if floatingReference { display.referenceImage = nil }
         if transforming && lassoMode,let region=lassoRegion,let original=lassoOriginal,LayerTree.find(entry.layers,original.id)==original,lassoTransform != LassoTransform(){
@@ -158,6 +159,12 @@ extension DomainWorkspace {
             },
             onCommandCancel: { drawingCommand = false },
             desk: readingDesk,
+            split: pair,
+            savePairZoom: { zoom in
+                guard let pair, pair.book == readingBookID, documentID == model.document.id else { return }
+                readingSplit.zoom = zoom
+            },
+            onWritingContact: { [toolContact] down in toolContact.send(down) },
             changed: saveArtwork
         ).id(entry.id)
     }

@@ -384,6 +384,24 @@ struct ReadingSplit: Codable, Equatable {
     var height: Double
     var below: Bool
 
+    var zoom: Double? = nil
+
+    enum Layout: String, CaseIterable {
+        case read = "Read", study = "Study", write = "Write"
+        var notesShare: Double {
+            switch self {
+            case .read: return 0.35
+            case .study: return 0.60
+            case .write: return 0.80
+            }
+        }
+    }
+
+    mutating func apply(_ layout: Layout) {
+        width = layout.notesShare
+        height = min(Self.heights.upperBound, layout.notesShare)
+    }
+
     static let widths = 0.25...0.8
     static let heights = 0.3...0.75
 

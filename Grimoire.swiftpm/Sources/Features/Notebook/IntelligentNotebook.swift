@@ -260,7 +260,7 @@ private enum HandwritingVision {
                     Text(hit.kind == "Page" ? hit.kind : hit.kind + " · " + (hit.page.isEmpty ? "Untitled page" : hit.page))
                         .font(.caption).foregroundStyle(.secondary)
                     if !hit.content.isEmpty {
-                        Text(MatchHighlight.terms(hit.content, query: query)).font(.subheadline)
+                        Text(MatchHighlight.terms(hit.excerpt(for: query), query: query)).font(.subheadline)
                             .foregroundStyle(.secondary).lineLimit(3)
                     }
                 }

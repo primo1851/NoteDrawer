@@ -68,8 +68,8 @@ enum PenFeel {
     /// Capture the choice once per stroke. Never re-interpret a saved brush or imported tip.
     static func continuousParallel(_ profile: VectorBrushProfile?, diameter: Double) -> VectorBrushProfile? {
         guard var pen = profile, pen.pen == .parallel, var nib = pen.nib,
-              nib.followsRoll != true, !nib.followsAzimuth, diameter.isFinite, diameter > 0 else { return profile }
-        nib.sweepVersion = 1
+              !nib.followsAzimuth, diameter.isFinite, diameter > 0 else { return profile }
+        nib.sweepVersion = nib.followsRoll == true ? 2 : 1
         nib.thickness = min(1, max(nib.thickness, 0.5 * pointsPerMillimetre / diameter))
         pen.nib = nib
         return pen

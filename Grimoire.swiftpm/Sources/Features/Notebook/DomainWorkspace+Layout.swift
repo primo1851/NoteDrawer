@@ -688,6 +688,7 @@ extension DomainWorkspace {
             else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
             if !focus && floatsOnPage && !precisionMode && !islandHidden {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
+                    .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
             }
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {
                 AnyView(floatingReferencePanel(image))

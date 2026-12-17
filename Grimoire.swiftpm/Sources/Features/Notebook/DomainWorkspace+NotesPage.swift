@@ -14,9 +14,30 @@ extension DomainWorkspace {
     var readingLayoutControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             if readingBookID != nil {
-                Text("Divider position and layout are saved for this book and notebook.")
+                Text("Writing space").font(.subheadline.weight(.semibold))
+                HStack {
+                    ForEach(ReadingSplit.Layout.allCases, id: \.self) { layout in
+                        let chosen = readingSplit.width == layout.notesShare
+                            && readingSplit.height == min(ReadingSplit.heights.upperBound, layout.notesShare)
+                        Button {
+                            readingSplit.apply(layout)
+                            notesExpanded = false
+                        } label: {
+                            Text(layout.rawValue)
+                                .font(.subheadline.weight(chosen ? .semibold : .regular))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(chosen ? ReleaseAppearance.selection : ReleaseAppearance.tile,
+                                            in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("reading.layout." + layout.rawValue)
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+                Text("Choose Write for the widest notes, or drag the divider. This book and notebook remember the layout and zoom.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Notes below the book", isOn: Binding(
+                Toggle("Notes below the book in portrait", isOn: Binding(
                     get: { readingSplit.below }, set: { readingSplit.below = $0 }
                 ))
                 Button("Reset divider") {
@@ -24,7 +45,7 @@ extension DomainWorkspace {
                     split.width = 2.0 / 3.0
                     split.height = 0.5
                     readingSplit = split
-                }.frame(minHeight: 44)
+                }.buttonStyle(.borderless).frame(minHeight: 44)
                 Toggle("Notes follow the book", isOn: $notesFollowBook)
                 Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
                     .font(.caption).foregroundStyle(.secondary)

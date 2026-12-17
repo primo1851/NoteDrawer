@@ -3353,6 +3353,16 @@ func readingSplitTest() {
     let book = UUID(), notebook = UUID()
     let original = ReadingSplit(book: book, notebook: notebook, width: 0.45, height: 0.5, below: false)
     var adjusted = original
+    adjusted.zoom = 2.25
+    for layout in ReadingSplit.Layout.allCases {
+        adjusted.apply(layout)
+        precondition(ReadingSplit.widths.contains(adjusted.width) && ReadingSplit.heights.contains(adjusted.height))
+        precondition(adjusted.zoom == 2.25 && adjusted.width == layout.notesShare)
+    }
+    let hit = NotebookSearchEntry(notebookID: notebook, pageID: UUID(), notebook: "Diary", page: "Today",
+                                  kind: "Text", title: "", content: String(repeating: "🌱\n", count: 180) + "Café by the river")
+    let snippet = hit.excerpt(for: "diary cafe")
+    precondition(snippet.contains("Café") && !snippet.contains("\n") && snippet.count <= 152)
     adjusted.width = 0.64
     adjusted.height = 0.57
     adjusted.below = true
@@ -4424,7 +4434,10 @@ func sacredGeometryTest() {
     for planet in PlanetarySquare.allCases {
         let n = planet.order, rows = planet.numbers
         precondition(rows.count == n && rows.allSatisfy { $0.count == n } && rows.flatMap { $0 }.sorted() == Array(1...(n * n)))
-        let lines = rows + (0..<n).map { c in rows.map { $0[c] } } + [(0..<n).map { rows[$0][$0] }, (0..<n).map { rows[$0][n - 1 - $0] }]
+        let columns = (0..<n).map { c in rows.map { $0[c] } }
+        let diagonal = (0..<n).map { rows[$0][$0] }
+        let opposite = (0..<n).map { rows[$0][n - 1 - $0] }
+        let lines = rows + columns + [diagonal, opposite]
         precondition(lines.allSatisfy { $0.reduce(0, +) == planet.magicSum })
     }
     precondition(PlanetarySquare.saturn.magicSum == 15 && PlanetarySquare.moon.magicSum == 369)
@@ -5040,7 +5053,65 @@ func continuousParallelTest() {
         }
     }
     let rolling = PenFeel.profile(.parallel, width: 6, followsRoll: true)
-    precondition(PenFeel.continuousParallel(rolling, diameter: 6) == rolling)
+    let rotating = PenFeel.continuousParallel(rolling, diameter: 6)!
+    var tip = rotating.nib!
+    precondition(tip.valid && tip.sweepVersion == 2)
+    tip.angle = 0
+    var a = pair[0], b = pair[1]
+    a.roll = .pi - 0.01
+    b.roll = -.pi + 0.01
+    precondition(covers(tip, [a, b], 12, 0) && !covers(tip, [a, b], 12, 1))
+    precondition(covers(tip, [a], 0, 0))
+    a.roll = 0
+    b.roll = .pi / 2
+    var segments = 0
+    tip.polygons([a, b]) { _ in segments += 1 }
+    precondition(segments == 18 && covers(tip, [a, b], 13.5, 1.5))
+    for count in [4, 60] {
+        var loop: [VectorInkSample] = []
+        for i in 0...count {
+            let t = 2 * Double.pi * Double(i) / Double(count)
+            loop.append(VectorInkSample(x: 14 * cos(t), y: 8 * sin(t), radius: 3, roll: t))
+        }
+        precondition(!covers(tip, loop, 0, 0))
+        for sample in loop { precondition(covers(tip, loop, sample.x, sample.y)) }
+    }
+    // Vertical stems with short joining strokes. Compare incremental confirmed paths
+    // against the persisted outline after prediction has run on copies of both filters.
+    func trace(predict: Bool) -> [VectorInkSample] {
+        var ink = InkStabilizer.writing(steadiness: 0.6, zoom: 1, pressureSensitive: false)
+        var roll = NibRoll()
+        var points: [VectorInkSample] = []
+        for i in 0...48 {
+            let x = Double(i / 12) * 9 + Double(max(0, i % 12 - 8)) * 2
+            let y = Double(min(i % 12, 12 - i % 12)) * 3
+            let time = Double(i) / 120
+            let p = ink.filter(x: x, y: y, pressure: 0.5, time: time)
+            let turn = roll.resolve(Double(i) * 0.12, altitude: 1, at: time)
+            points.append(VectorInkSample(x: p.x, y: p.y, radius: 3, time: time, roll: turn))
+            if predict {
+                var future = ink, twist = roll
+                _ = future.filter(x: x + 4, y: y - 4, pressure: 1, time: time + 0.02)
+                _ = twist.resolve(-2, altitude: 1, at: time + 0.02)
+            }
+        }
+        return points
+    }
+    let confirmed = trace(predict: true)
+    precondition(confirmed == trace(predict: false))
+    let line = VectorInkStroke(samples: confirmed, rgba: [0,0,0,1], brushProfile: rotating)
+    let stored = try! JSONDecoder().decode(VectorInkStroke.self, from: JSONEncoder().encode(line))
+    var preview: [[LassoPoint]] = [], committed: [[LassoPoint]] = []
+    for (start, end) in zip(confirmed, confirmed.dropFirst()) {
+        rotating.nib!.polygons([start, end]) { preview.append($0) }
+    }
+    stored.brushProfile!.nib!.polygons(stored.renderedSamples) { committed.append($0) }
+    precondition(preview == committed)
+    var art = VectorInkArtwork(strokes: [VectorInkStroke(samples: [a, b], rgba: [0,0,0,1], brushProfile: rotating)])
+    _ = art.erase(path: [LassoPoint(x: 12, y: 0)], radius: 1)
+    precondition(art.strokes.count == 2 && art.strokes.allSatisfy { $0.brushProfile == rotating })
+    let roundTrip = try! JSONEncoder().encode(art)
+    precondition((try? VectorInkArtwork.decode(roundTrip)) == art)
     let old = VectorInkStroke(samples: pair, rgba: [0,0,0,1], brushProfile: legacy)
     var fresh = old
     fresh.id = UUID()
@@ -5195,7 +5266,11 @@ func penFeelTest() {
     precondition(PenFeel.radius(.pencil, diameter: 4, pressure: 1, speed: 0) > PenFeel.radius(.pencil, diameter: 4, pressure: 0, speed: 0))
     precondition(PenFeel.pooling(.pencil, dwell: 2) == 1)
     // Hold to straighten: a wobbly line snaps; a curve, a short dash and a zigzag do not.
-    let wobbly = (0..<100).map { i in VectorInkSample(x: Double(i), y: sin(Double(i) / 6) * 2, radius: 1 + Double(i % 3) * 0.2, time: Double(i) / 100) }
+    let wobbly = (0..<100).map { i -> VectorInkSample in
+        let x = Double(i)
+        let radius = 1.0 + Double(i % 3) * 0.2
+        return VectorInkSample(x: x, y: sin(x / 6) * 2, radius: radius, time: x / 100)
+    }
     precondition(InkStraightener.isLine(wobbly))
     let arc = (0...60).map { i in VectorInkSample(x: 50 * cos(Double(i) * .pi / 60), y: 50 * sin(Double(i) * .pi / 60), radius: 1) }
     precondition(!InkStraightener.isLine(arc))

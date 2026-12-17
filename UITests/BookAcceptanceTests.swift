@@ -145,6 +145,32 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertEqual(grip.frame.midX, original, accuracy: 2)
     }
 
+    func testWritingLayoutGivesNotesMoreSpace() {
+        openBook(orientation: .landscapeLeft)
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let grip = app.descendants(matching: .any)["Notes width"]
+        func choose(_ name: String) -> CGFloat {
+            tapWhenReady(app.buttons["Page settings"])
+            let choice = app.buttons["reading.layout." + name]
+            if !choice.waitForExistence(timeout: 2) || !choice.isHittable { app.swipeUp() }
+            tapWhenReady(choice)
+            tapWhenReady(app.buttons["Done"])
+            XCTAssertTrue(grip.waitForExistence(timeout: 5))
+            settle(0.6)
+            return grip.frame.midX
+        }
+        let read = choose("Read")
+        let write = choose("Write")
+        XCTAssertLessThan(write, read)
+        tapWhenReady(app.buttons["Hide notes"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(grip.frame.midX, write, accuracy: 2)
+    }
+
     func test1601_NotesSlideInAndHide() throws {
         openBook()
         app.buttons["Open notes"].tap()

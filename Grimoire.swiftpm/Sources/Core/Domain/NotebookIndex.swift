@@ -56,6 +56,17 @@ struct NotebookSearchEntry: Identifiable, Equatable {
     var title: String
     var content: String
     var id: String { "\(notebookID)/\(pageID)/\(layerID?.uuidString ?? "page")/\(kind)" }
+    /// Keep a body match visible even when the page starts with several lines of unrelated text.
+    func excerpt(for query: String) -> String {
+        let match = query.split(whereSeparator: { $0.isWhitespace }).compactMap {
+            content.range(of: String($0), options: [.caseInsensitive, .diacriticInsensitive])?.lowerBound
+        }.min() ?? content.startIndex
+        let start = content.index(match, offsetBy: -24, limitedBy: content.startIndex) ?? content.startIndex
+        let end = content.index(start, offsetBy: 150, limitedBy: content.endIndex) ?? content.endIndex
+        let body = content[start..<end].split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return (start == content.startIndex ? "" : "…") + body + (end == content.endIndex ? "" : "…")
+    }
+
     func matches(_ query: String) -> Bool {
         let terms = query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
         guard !terms.isEmpty else { return false }

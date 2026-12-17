@@ -7,9 +7,15 @@ struct VectorInkSample: Codable, Equatable {
     var roll:Double? = nil
     var point: LassoPoint { LassoPoint(x:x,y:y) }
     var valid: Bool { [x,y,radius,pressure,altitude,azimuth,time].allSatisfy{$0.isFinite} && (roll?.isFinite ?? true) && radius>0 && radius<=10000 && abs(x)<=1e7 && abs(y)<=1e7 && (0...1).contains(pressure) }
-    func interpolated(to b:Self, _ t:Double)->Self {
+    func shortestTurn(to b: Self) -> Double {
+        let delta = (b.roll ?? 0) - (roll ?? 0)
+        return delta.isFinite ? NibRoll.delta(delta) : 0
+    }
+    func interpolated(to b:Self, _ t:Double, rotating: Bool = false)->Self {
         func mix(_ a:Double,_ b:Double)->Double{a+(b-a)*t}
-        return Self(x:mix(x,b.x),y:mix(y,b.y),radius:mix(radius,b.radius),pressure:mix(pressure,b.pressure),altitude:mix(altitude,b.altitude),azimuth:mix(azimuth,b.azimuth),time:mix(time,b.time),roll:(roll == nil && b.roll == nil) ? nil : mix(roll ?? b.roll ?? 0,b.roll ?? roll ?? 0))
+        let rotation: Double? = rotating ? (roll ?? 0) + shortestTurn(to: b) * t
+            : ((roll == nil && b.roll == nil) ? nil : mix(roll ?? b.roll ?? 0, b.roll ?? roll ?? 0))
+        return Self(x:mix(x,b.x),y:mix(y,b.y),radius:mix(radius,b.radius),pressure:mix(pressure,b.pressure),altitude:mix(altitude,b.altitude),azimuth:mix(azimuth,b.azimuth),time:mix(time,b.time),roll:rotation)
     }
 }
 struct VectorInkStroke: Codable, Equatable, Identifiable {
@@ -54,7 +60,7 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
     }
     func transformed(_ t:LassoTransform,around c:LassoPoint)->Self {
         var copy = self
-        if var nib = copy.brushProfile?.nib, nib.sweepVersion == 1 {
+        if var nib = copy.brushProfile?.nib, nib.sweepVersion != nil {
             let rotated = nib.angle + t.rotation * .pi / 180
             nib.angle = atan2(sin(rotated), cos(rotated))
             copy.brushProfile?.nib = nib
@@ -162,7 +168,7 @@ struct VectorInkArtwork: Codable, Equatable {
             accept(first)
             for (a,b) in zip(rendered,rendered.dropFirst()) {
                 let steps=max(1,Int(min(4096,ceil(hypot(b.x-a.x,b.y-a.y)/max(0.25,min(2,radius/3))))))
-                for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps)))}
+                for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps), rotating: stroke.brushProfile?.nib?.sweepVersion == 2))}
             }
             if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return []}
             return runs.enumerated().flatMap{ index,points in
