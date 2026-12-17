@@ -394,24 +394,14 @@ extension DomainWorkspace {
                     }
                     Button("Custom paper from Files…", systemImage: "folder") { importingPaperFile = true }
                     PhotosPicker(selection:$paperPhoto,matching:.images){Label("Custom paper for this page only…",systemImage:"photo")}
-                    Text("A scanned or photographed sheet, such as a paper texture, stretched to fill each page. New pages use it too, and it appears in exports.")
+                    Text("A scanned or photographed sheet, such as a paper texture, stretched to fit. The image appears in exports.")
                         .font(.caption).foregroundStyle(.secondary)
                     if page.paperBackground != nil {Button("Remove custom paper from this page",role:.destructive){edit{$0.paperBackground=nil}}}
                     if model.document.pagesWithPaper > 1 {
                         Button("Remove custom paper from every page", role: .destructive) { model.execute([.setNotebookPaper(nil)]) }
                     }
-                    TextField("Template name", text: $paperName)
-                    Button("Save current paper as template") { savePaperPreset() }
-                        .disabled(paperName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    if !paperPresets.isEmpty {
-                        Menu("Apply saved template") {
-                            ForEach(paperPresets) { preset in
-                                Button(preset.name) { edit { target in preset.paperPreset?.applying(preset.layer.payload, to: &target) } }
-                            }
-                        }
-                    }
-                    if !paperMessage.isEmpty { Text(paperMessage).font(.caption) }
-                    Text("New pages inherit the current page's paper style, spacing and custom image.").font(.caption)
+                    paperTemplateControls
+                    Text("Choose how new pages get their paper in Page settings under Notebook defaults.").font(.caption)
                 }
                 Section("Reference and tracing") {
                     PhotosPicker(selection:$referencePhoto,matching:.images){Label("Import tracing reference",systemImage:"photo.on.rectangle")}
@@ -468,6 +458,20 @@ extension DomainWorkspace {
                 do { paperPresets = try AssetLibrary(notebooks: model.root).load().filter { $0.paperPreset != nil } }
                 catch { paperMessage = "Could not read saved paper templates." }
             }
+    }
+
+    @ViewBuilder var paperTemplateControls: some View {
+        TextField("Paper template name", text: $paperName)
+        Button("Save current paper as template") { savePaperPreset() }
+            .disabled(paperName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        if !paperPresets.isEmpty {
+            Menu("Apply paper template to this page") {
+                ForEach(paperPresets) { preset in
+                    Button(preset.name) { edit { target in preset.paperPreset?.applying(preset.layer.payload, to: &target) } }
+                }
+            }
+        }
+        if !paperMessage.isEmpty { Text(paperMessage).font(.caption) }
     }
 
     func savePaperPreset() {

@@ -533,7 +533,7 @@ extension DomainWorkspace {
     }
 
     @ViewBuilder var morePageItems: some View {
-        Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+        Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); editingPageSettings = true }
         Button("Calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
         Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
         PhotosPicker(selection: $clipPhoto, matching: .images) {
@@ -837,7 +837,7 @@ extension DomainWorkspace {
             Button("Page thumbnails", systemImage: "square.grid.2x2") { closePanels(); panelPlacement = .toolbarLeft; pages = true }
             Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
             Divider()
-            Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+            Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); editingPageSettings = true }
             Button(page.ruling?.visible == true ? "Hide guides" : "Show guides",
                    systemImage: page.ruling?.visible == true ? "eye.slash" : "eye", action: toggleGuides)
             Button(guidesPinned ? "Unpin guides" : "Pin guides to toolbar",

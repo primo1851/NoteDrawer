@@ -329,3 +329,8 @@ Reconcile the E1 acceptance evidence and publish the handoff for the tested stan
 
 - Implemented on the reading branch: collapsible palette, per-pair divider settings, Follow book shortcut, pinned pen menu and shared calligraphy guide editor. See [ADR 005](ADR/005.md).
 - Added readingSplitTest and saved-pen assertions to the domain harness. Added testFloatingToolsCollapseAndReturn for future UI runs. Native build monitoring stays with the owner. Verify on iPad that switching from a pinned writing pen to Parallel and back leaves the zoom, passage and divider unchanged.
+
+### Page settings
+
+- Implemented on the reading branch per [ADR 007](ADR/007.md). Current-page paper, size, guides, template actions and future-page defaults share one sheet. Applying a finish to every page requires confirmation.
+- Pending owner acceptance on iPad. Check both scopes from the notebook and beside a book. Confirm that changing defaults leaves existing notes untouched, resizing can be undone, and an explicit template retains its own layout.

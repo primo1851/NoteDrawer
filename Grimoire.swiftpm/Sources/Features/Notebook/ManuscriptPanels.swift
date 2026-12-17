@@ -3,13 +3,6 @@ import PhotosUI
 
 @MainActor struct PageSetupLibrary: View {
     @ObservedObject var model: WorkspaceModel
-    let page: DomainPage
-    let changePaper: (String) -> Void
-    let changeRuling: (CalligraphyRuling) -> Void
-    let loadTexture: (PhotosPickerItem?) -> Void
-    let removeTexture: () -> Void
-    @State private var texture: PhotosPickerItem?
-    @State private var editGuides = false
     let capture: (String) -> ManuscriptSetup
     let apply: (ManuscriptSetup) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -21,16 +14,6 @@ import PhotosUI
     var body: some View {
         NavigationStack {
             Form {
-                Section("This page") {
-                    PaperStylePicker(selection: Binding(get: { NotebookPaperStyle(stored: page.paperStyle) },
-                                                        set: { changePaper($0.rawValue) }),
-                                     spacing: page.guideSpacing, previewHeight: 84)
-                    PhotosPicker(selection: $texture, matching: .images) {
-                        Label("Choose paper texture", systemImage: "photo")
-                    }
-                    if page.paperBackground != nil { Button("Remove texture", action: removeTexture) }
-                    Button("Edit calligraphy guides") { editGuides = true }
-                }
                 Section("Save this page’s paper, guides and nib") {
                     TextField("Setup name", text: $name)
                     Button("Save current setup") {
@@ -58,6 +41,7 @@ import PhotosUI
                             Button(model.document.defaultSetupID == setup.id ? "Use previous page for new pages" : "Use for new pages") {
                                 var doc = model.document
                                 doc.defaultSetupID = doc.defaultSetupID == setup.id ? nil : setup.id
+                                doc.newPagePaper = nil
                                 model.execute([.restoreDocument(doc)])
                             }
                             Button("Rename") { newName = setup.name; rename = setup.id }
@@ -66,11 +50,8 @@ import PhotosUI
                         }
                     }
                 }
-            }.onChange(of: texture) { _, item in loadTexture(item) }
-                .sheet(isPresented: $editGuides) {
-                    CalligraphyGuidePanel(draft: page.ruling ?? CalligraphyRuling(), save: changeRuling)
-                }
-                .navigationTitle("Page setup").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
+            }
+                .navigationTitle("Saved setups").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
                 .alert("Rename setup", isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } })) {
                     TextField("Name", text: $newName)
                     Button("Save") {

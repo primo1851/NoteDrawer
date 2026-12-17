@@ -27,19 +27,60 @@ extension DomainPage {
     }
 }
 
+/// Small enough to render at every supported DPI. Size changes leave document coordinates intact.
+struct NotebookPageFormat: Codable, Equatable {
+    enum Size: String, Codable, CaseIterable {
+        case a4 = "A4", a5 = "A5", letter = "US Letter"
+
+        var points: (Double, Double) {
+            switch self {
+            case .a4: return (210.0 / 25.4 * 72, 297.0 / 25.4 * 72)
+            case .a5: return (148.0 / 25.4 * 72, 210.0 / 25.4 * 72)
+            case .letter: return (612, 792)
+            }
+        }
+    }
+
+    var size: Size = .a4
+    var landscape = false
+
+    var dimensions: (width: Double, height: Double) {
+        let (w, h) = size.points
+        return landscape ? (h, w) : (w, h)
+    }
+
+    static func matching(_ page: DomainPage) -> Self? {
+        for size in Size.allCases {
+            let format = Self(size: size, landscape: page.width > page.height)
+            let d = format.dimensions
+            if abs(page.width - d.width) < 0.01 && abs(page.height - d.height) < 0.01 { return format }
+        }
+        return nil
+    }
+
+    func apply(to page: inout DomainPage) {
+        let d = dimensions
+        page.width = d.width
+        page.height = d.height
+    }
+}
+
 extension DomainDocument {
     /// The page Add page creates after `source`. Order of precedence:
-    /// the source page's paper and section, then the notebook's default setup
+    /// source paper and section, then custom paper or the notebook's default setup
     /// (which also supplies the writing nib), then an explicitly chosen template.
     func newPage(following source: DomainPage, layers: [DomainLayer],
                  template: PaperPreset? = nil, image: Data? = nil) -> (page: DomainPage, setupNib: UUID?) {
         var next = DomainPage().inheritPaper(from: source)
+        newPageFormat?.apply(to: &next)
         next.sectionID = source.sectionID
         next.layers = layers
         var nib: UUID?
         if let setup = defaultSetup {
             next.layers = []
             nib = setup.apply(to: &next)
+        } else {
+            newPagePaper?.applying(nil, to: &next)
         }
         template?.applying(image, to: &next)
         return (next, nib)

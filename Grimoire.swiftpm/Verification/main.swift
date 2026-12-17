@@ -2302,6 +2302,65 @@ func notebookCopyTest() throws {
 }
 try notebookCopyTest()
 
+func notebookPageDefaultsTest() throws {
+    var original = DomainDocument()
+    original.pages[0].paperStyle = "Ruled"
+    original.pages[0].paperSpacing = 26
+    original.pages[0].paperFinish = "Cotton"
+    let first = original.pages[0]
+    let baseline = try JSONEncoder().encode(original)
+    let legacy = try JSONDecoder().decode(DomainDocument.self, from: baseline)
+    precondition(legacy.newPageFormat == nil && legacy.newPagePaper == nil)
+    let inherited = legacy.newPage(following: first, layers: []).page
+    precondition(inherited.paperStyle == "Ruled" && inherited.paperSpacing == 26)
+    precondition(NotebookPageFormat.matching(inherited) == NotebookPageFormat())
+
+    for size in NotebookPageFormat.Size.allCases {
+        for landscape in [true, false] {
+            let format = NotebookPageFormat(size: size, landscape: landscape)
+            var resized = first
+            format.apply(to: &resized)
+            precondition(resized.id == first.id && resized.layers == first.layers)
+            precondition(NotebookPageFormat.matching(resized) == format)
+            precondition((resized.width > resized.height) == landscape)
+            for dpi in RasterLimits.supportedDPI {
+                resized.printDPI = dpi
+                precondition(resized.rasterPixels != nil)
+            }
+        }
+    }
+
+    var defaults = original
+    defaults.newPageFormat = NotebookPageFormat(size: .a5, landscape: true)
+    defaults.newPagePaper = PaperPreset(style: "Grid", spacing: 20)
+    defaults.paperFinish = "Kraft"
+    var history = try DomainHistory(document: original)
+    try history.execute([.restoreDocument(defaults)])
+    precondition(history.document.pages == original.pages)
+    history.undo()
+    precondition(history.document.newPageFormat == nil && history.document.newPagePaper == nil)
+    history.redo()
+    let created = history.document.newPage(following: first, layers: [.vectorInk()]).page
+    try history.execute([.addPage(created)])
+    precondition(history.document.pages[0] == first)
+    let added = history.document.pages[1]
+    precondition(added.paperFinish == "Kraft" && added.paperStyle == "Grid" && added.paperSpacing == 20)
+    precondition(NotebookPageFormat.matching(added) == defaults.newPageFormat)
+    let explicit = defaults.newPage(following: first, layers: [], template: PaperPreset(style: "Dotted", spacing: 18)).page
+    precondition(explicit.paperStyle == "Dotted" && explicit.paperSpacing == 18)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    try package.save(history.document)
+    let reloaded = try package.load()
+    precondition(reloaded == history.document)
+    var invalid = defaults
+    invalid.newPagePaper = PaperPreset(style: "Ruled", spacing: -1)
+    do { try invalid.validate(); preconditionFailure("invalid default spacing") } catch DomainError.invalid {}
+    print("PASS: scoped notebook paper and size, legacy inheritance, undo, templates and reload")
+}
+try notebookPageDefaultsTest()
+
 func pageOrganizationTest() throws {
     // GRI-602: pages with different paper and setup survive reorder, undo, section moves,
     // duplication, save and reopen, and a backup round trip.

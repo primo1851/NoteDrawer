@@ -266,11 +266,7 @@ extension DomainWorkspace {
     var workspaceManuscriptSheets: some View {
         AnyView(workspaceConnectionSheets)
             .sheet(isPresented: $showingSetups) {
-                PageSetupLibrary(model: model, page: page,
-                    changePaper: { style in edit { $0.paperStyle = style } },
-                    changeRuling: { ruling in edit { $0.ruling = ruling } },
-                    loadTexture: { loadNotebookImage($0, reference: false) },
-                    removeTexture: { edit { $0.paperBackground = nil } }, capture: { name in
+                PageSetupLibrary(model: model, capture: { name in
                     var pen = currentLayer
                     if activeWritingLayer != nil {
                         pen?.brushSize = sizeDraft
@@ -319,7 +315,7 @@ extension DomainWorkspace {
                 )
             }
             .sheet(isPresented: $editingRuling) { calligraphyGuideEditor }
-            .sheet(isPresented: $editingPageSettings) { pageSettingsPanel }
+            .sheet(isPresented: $editingPageSettings, onDismiss: finishPageSettings) { pageSettingsPanel }
     }
 
     var calligraphyGuideEditor: some View {

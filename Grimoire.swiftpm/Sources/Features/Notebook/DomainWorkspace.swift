@@ -262,7 +262,11 @@ struct DomainWorkspace: View {
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
     @State var notesDrag: CGFloat?
-    @State var adjustingNotesPage = false
+    @State var editingPageDefaults = false
+    @State var afterPageSettings: PageSettingsDestination?
+    @State var pendingPageFormat: NotebookPageFormat?
+    @State var confirmNotebookFinish = false
+    @State var pageTextureItem: PhotosPickerItem?
     @State var keepBookOnSwitch = false
     @State var notesAfterSwitch = false
     @State var splitSnapshot: (data: Data, split: ReadingSplit)?

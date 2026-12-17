@@ -1,37 +1,19 @@
 import SwiftUI
 
-/// The notes panel beside a book has no top bar, so its page is adjusted from one button:
-/// zoom, the paper and the size of its lines, with the guides and page setup a tap further.
+/// Reading controls shared by the notebook and the notes beside a book.
 extension DomainWorkspace {
-    static let notesPaperStyles: [NotebookPaperStyle] = [.blank, .ruled, .grid, .dotted]
     static let notesLineRange: ClosedRange<Double> = 12...72
 
     var notesPageButton: some View {
-        tool("doc.badge.gearshape", "Page settings", active: adjustingNotesPage) { adjustingNotesPage = true }
-            .popover(isPresented: $adjustingNotesPage, arrowEdge: .top) {
-                ScrollView { notesPageControls }
-                    .frame(idealWidth: 340, idealHeight: 620)
-                    .presentationCompactAdaptation(.popover)
-            }
+        tool("doc.badge.gearshape", "Page settings", active: editingPageSettings) {
+            closeFloatingPanels()
+            editingPageSettings = true
+        }
     }
 
-    var notesPageControls: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("This page").font(.headline)
-            notesZoomRow
-            Divider()
-            notesPaperRow
-            if NotebookPaperStyle(stored: page.paperStyle) != .blank {
-                notesLineRow
-            }
-            Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite },
-                                                 set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
-            Text("An endless page grows as you write near its foot.")
-                .font(.caption).foregroundStyle(.secondary)
-            notesPageLinks
+    var readingLayoutControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
             if readingBookID != nil {
-                Divider()
-                Text("Reading layout").font(.headline)
                 Text("Divider position and layout are saved for this book and notebook.")
                     .font(.caption).foregroundStyle(.secondary)
                 Toggle("Notes below the book", isOn: Binding(
@@ -48,7 +30,6 @@ extension DomainWorkspace {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(18)
     }
 
     var notesZoomRow: some View {
@@ -68,18 +49,6 @@ extension DomainWorkspace {
         }
     }
 
-    var notesPaperRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Paper").font(.subheadline.weight(.semibold))
-            Picker("Paper", selection: paperStyleBinding) {
-                ForEach(Self.notesPaperStyles) { style in
-                    Text(style.rawValue).tag(style)
-                }
-            }
-            .pickerStyle(.segmented)
-        }
-    }
-
     var notesLineRow: some View {
         let spacing = page.guideSpacing
         let millimetres = String(format: "%.1f mm", spacing / 72 * 25.4)
@@ -95,15 +64,6 @@ extension DomainWorkspace {
             }
             PaperSpacingPicker(spacing: Binding(get: { page.paperSpacing },
                                                 set: { value in edit { $0.paperSpacing = value } }))
-        }
-    }
-
-    var notesPageLinks: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button("Calligraphy guides…") { openFromNotesPage { editingRuling = true } }
-                .frame(minHeight: 40)
-            Button("Page setup…") { openFromNotesPage { editingPageSettings = true } }
-                .frame(minHeight: 40)
         }
     }
 
@@ -184,10 +144,5 @@ extension DomainWorkspace {
         guard next != page.guideSpacing else { return }
         edit { $0.paperSpacing = next == 32 ? nil : next }
         Haptics.selection()
-    }
-
-    func openFromNotesPage(_ open: @escaping () -> Void) {
-        adjustingNotesPage = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: open)
     }
 }
