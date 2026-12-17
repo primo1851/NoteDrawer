@@ -45,10 +45,23 @@ extension DomainWorkspace {
     }
 
     /// Converts an EPUB or PDF to a reflowable book away from the main thread, then opens a notes notebook beside it.
+    /// The same file imported again opens the book already in the Library; a book with nearly
+    /// the same title and author asks first.
     func importBook(_ data: Data, name: String, isPDF: Bool) {
-        showToast("Converting “\(name)”…", symbol: "book")
         let books = BookLibrary(notebooks: model.root)
         Task {
+            let found: (hash: String, existing: UUID?) = await Task.detached(priority: .userInitiated) {
+                let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                return (hash, books.book(withHash: hash))
+            }.value
+            let hash = found.hash
+            if let existing = found.existing, let book = books.load(existing) {
+                showToast("“\(book.title)” is already in your Library", symbol: "books.vertical")
+                let start = books.state(existing).position ?? BookPosition(chapter: 0, block: 0, offset: 0)
+                openBookHit(readingNotebook(for: existing), BookLink(bookID: existing, start: start, end: start))
+                return
+            }
+            showToast("Converting “\(name)”…", symbol: "book")
             do {
                 let converted: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
                     if isPDF { return try BookImport.pdf(data, title: name) }
@@ -57,13 +70,38 @@ extension DomainWorkspace {
                     defer { try? FileManager.default.removeItem(at: temporary) }
                     return try BookImport.epub(temporary, fallback: name)
                 }.value
-                try books.save(converted.book, images: converted.images, original: isPDF ? data : nil)
-                openReadingNotebook(for: converted.book)
+                let pending = PendingBookImport(book: converted.book, images: converted.images, original: isPDF ? data : nil, sha256: hash)
+                if let similar = books.similarBook(title: converted.book.title, author: converted.book.author) {
+                    pending.similar = similar
+                    pendingBookImport = pending
+                } else {
+                    finishBookImport(pending)
+                }
             } catch {
                 model.status = "The book could not be imported. \(error.localizedDescription)"
                 statusAlert = true
             }
         }
+    }
+
+    /// Saves a converted book with what identifies its file, and opens notes beside it.
+    func finishBookImport(_ pending: PendingBookImport) {
+        let books = BookLibrary(notebooks: model.root)
+        do {
+            try books.save(pending.book, images: pending.images, original: pending.original)
+            try? books.saveIdentity(BookIdentity(sha256: pending.sha256, title: pending.book.title, author: pending.book.author), for: pending.book.id)
+            openReadingNotebook(for: pending.book)
+        } catch {
+            model.status = "The book could not be imported. \(error.localizedDescription)"
+            statusAlert = true
+        }
+    }
+
+    /// Opens the book already in the Library instead of importing a near copy.
+    func openSimilarBook(_ pending: PendingBookImport) {
+        guard let id = pending.similar else { return }
+        let start = BookLibrary(notebooks: model.root).state(id).position ?? BookPosition(chapter: 0, block: 0, offset: 0)
+        openBookHit(readingNotebook(for: id), BookLink(bookID: id, start: start, end: start))
     }
 
     /// Whether this notebook holds PDF pages that could be read as a reflowed book.
@@ -106,6 +144,19 @@ extension DomainWorkspace {
                 statusAlert = true
             }
         }
+    }
+
+    /// The notebook kept beside a book: the open one first, then from the notebooks' summaries.
+    func readingNotebook(for bookID: UUID) -> UUID? {
+        if model.document.bookID == bookID { return model.document.id }
+        for id in model.books {
+            if let open = model.openDocument(id) {
+                if open.bookID == bookID { return id }
+            } else if (try? model.package(id).summary())?.bookID == bookID {
+                return id
+            }
+        }
+        return nil
     }
 
     /// Opens a passage found by searching the Library (E10): beside its reading notebook, or in
@@ -472,5 +523,21 @@ extension DomainWorkspace {
         model.assignSpace(model.document.id, to: space)
         rememberToolMode(.write)
         library = false
+    }
+}
+
+/// A converted book not yet saved, and the similar book already in the Library.
+final class PendingBookImport: Identifiable {
+    let id = UUID()
+    let book: ReflowBook
+    let images: [String: Data]
+    let original: Data?
+    let sha256: String
+    var similar: UUID?
+    init(book: ReflowBook, images: [String: Data], original: Data?, sha256: String) {
+        self.book = book
+        self.images = images
+        self.original = original
+        self.sha256 = sha256
     }
 }

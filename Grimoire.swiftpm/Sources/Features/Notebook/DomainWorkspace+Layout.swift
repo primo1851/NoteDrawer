@@ -229,6 +229,15 @@ extension DomainWorkspace {
                     if replaced { replacedTemplate = template }
                 }
             }
+            .confirmationDialog("A similar book is already in your Library",
+                                isPresented: Binding(get: { pendingBookImport != nil }, set: { if !$0 { pendingBookImport = nil } }),
+                                titleVisibility: .visible, presenting: pendingBookImport) { pending in
+                Button("Open the book in the Library") { openSimilarBook(pending); pendingBookImport = nil }
+                Button("Import as another book") { finishBookImport(pending); pendingBookImport = nil }
+                Button("Cancel", role: .cancel) { pendingBookImport = nil }
+            } message: { pending in
+                Text("“\(pending.book.title)” has nearly the same title and author as a book you imported before.")
+            }
             .confirmationDialog("Update pages made from this template?",
                                 isPresented: Binding(get: { offeringTemplateUpdate != nil }, set: { if !$0 { offeringTemplateUpdate = nil } }),
                                 titleVisibility: .visible, presenting: offeringTemplateUpdate) { template in

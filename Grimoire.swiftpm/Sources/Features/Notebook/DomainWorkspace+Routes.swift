@@ -48,6 +48,14 @@ extension DomainWorkspace {
             closePanels()
             library = false
             showingNow = true
+        case .book(let id, let loc):
+            let link = BookLocator.link(book: id, loc: loc)
+            guard BookLibrary(notebooks: model.root).load(link.bookID) != nil else {
+                routeFailed("That book is no longer in the Library.")
+                return
+            }
+            closePanels()
+            openBookHit(readingNotebook(for: link.bookID), link)
         }
     }
 

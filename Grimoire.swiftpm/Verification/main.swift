@@ -5281,3 +5281,7 @@ func companionPadTest() {
     print("PASS: companion pad: standard sets, storage, slots, dial steps")
 }
 companionPadTest()
+
+bookAnchoringTest()
+try bookHighlightsExportTest()
+try bookDuplicatesTest()

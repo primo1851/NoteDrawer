@@ -392,9 +392,14 @@ struct BookReaderView: View {
     @AppStorage("grimoire.reading.paper") private var readingPaper = ""
     @State private var working = false
     @State private var images = BookImageCache()
+    /// The highlight whose note is being written.
+    @State private var editingNote: BookAnnotation?
+    /// An export written to a file, being shared.
+    @State private var shareFile: SharedFile?
+    @State private var importingMarks = false
 
-    static let highlightColors = ["#F3E2A6", "#CDE7C4", "#F2C9C9", "#C9DDF2"]
-    static let quoteColor = "#DCC8EC"
+    static let highlightColors = BookMarkColors.hexes
+    static let quoteColor = BookMarkColors.quote
     /// Space kept for the header and the footer over the text, which runs under them.
     static let headerHeight: CGFloat = 52
     static let footerHeight: CGFloat = 64
@@ -454,9 +459,18 @@ struct BookReaderView: View {
         page
             .sheet(isPresented: $showingType) {
                 BookTypographySheet(typography: typography, fontsRoot: fontsRoot,
-                                    markColor: $markColor, colors: Self.highlightColors) { updated, everywhere in
-                    state.typography = updated
-                    if everywhere, let data = try? JSONEncoder().encode(updated) { defaultTypographyJSON = String(decoding: data, as: UTF8.self) }
+                                    markColor: $markColor, colors: Self.highlightColors,
+                                    ownSettings: state.typography != nil) { updated, scope in
+                    switch scope {
+                    case .thisBook:
+                        state.typography = updated
+                    case .allBooks:
+                        // Every book without its own settings follows these, and so does this one now.
+                        if let data = try? JSONEncoder().encode(updated) { defaultTypographyJSON = String(decoding: data, as: UTF8.self) }
+                        state.typography = nil
+                    case .followAllBooks:
+                        state.typography = nil
+                    }
                     persist(); rebuild()
                 }
             }
@@ -991,26 +1005,7 @@ struct BookReaderView: View {
                             showingMarks = false
                             go(to: mark.start, remember: true)
                         } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(mark.excerpt)
-                                    .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex)))
-                                    .lineLimit(3)
-                                    .padding(.horizontal, 4)
-                                    .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
-                                HStack {
-                                    Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
-                                    Spacer()
-                                    if mark.colorHex == Self.quoteColor && onOpenNote != nil {
-                                        Button {
-                                            showingMarks = false
-                                            openNote(mark)
-                                        } label: {
-                                            Label("Open note", systemImage: "note.text").font(.caption)
-                                        }
-                                        .buttonStyle(.bordered)
-                                    }
-                                }
-                            }
+                            markRow(mark)
                         }.buttonStyle(.plain)
                     }
                     .onDelete { offsets in
@@ -1022,9 +1017,30 @@ struct BookReaderView: View {
                 } header: {
                     if state.bookmarks?.isEmpty == false { Text("Highlights") }
                 }
+                if let orphans = state.orphans, !orphans.isEmpty {
+                    Section {
+                        ForEach(orphans) { mark in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(mark.excerpt).lineLimit(4).foregroundStyle(.secondary)
+                                if let text = mark.note, !text.isEmpty { Text(text).font(.callout).lineLimit(3) }
+                                HStack {
+                                    Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = mark.excerpt }
+                                    Button("Remove", systemImage: "trash", role: .destructive) { removeOrphans([mark.id]) }
+                                }
+                                .font(.caption).buttonStyle(.bordered)
+                            }
+                            .accessibilityElement(children: .contain)
+                        }
+                        .onDelete { offsets in removeOrphans(Set(offsets.map { orphans[$0].id })) }
+                    } header: {
+                        Text("Unanchored · \(orphans.count)")
+                    } footer: {
+                        Text("The book's text changed and these passages could not be found in it. They are kept here rather than attached to similar words elsewhere. Copy a passage to find and mark it again, or remove it.")
+                    }
+                }
             }
             .overlay {
-                if state.annotations.isEmpty && (state.bookmarks ?? []).isEmpty {
+                if state.annotations.isEmpty && (state.bookmarks ?? []).isEmpty && (state.orphans ?? []).isEmpty {
                     ContentUnavailableView("No highlights yet", systemImage: "highlighter",
                                            description: Text("Select text in the book to highlight, underline or quote it to your notes. Bookmarks you add are listed here too."))
                 }
@@ -1034,25 +1050,124 @@ struct BookReaderView: View {
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { showingMarks = false } }
                 ToolbarItem(placement: .primaryAction) {
-                    if let book, !state.annotations.isEmpty {
-                        let entries = BookNotesExport.entries(book: book, annotations: state.annotations, quoteColor: Self.quoteColor)
-                        Menu {
-                            ShareLink(item: BookNotesExport.markdown(book: book, entries: entries),
-                                      preview: SharePreview(book.title + " highlights")) {
-                                Label("Share as Markdown", systemImage: "square.and.arrow.up")
-                            }
-                            if let onNotesPages {
-                                Button("Add as notes pages", systemImage: "doc.text") {
-                                    showingMarks = false
-                                    onNotesPages(book.title, BookNotesExport.notePages(book: book, entries: entries))
-                                }
-                            }
-                        } label: {
-                            Label("Export", systemImage: "square.and.arrow.up")
-                        }
-                    }
+                    if let book { exportMenu(book) }
                 }
             }
+            .sheet(item: $editingNote) { mark in noteEditor(mark) }
+            .sheet(item: $shareFile) { file in ShareFileSheet(url: file.url).ignoresSafeArea() }
+            .fileImporter(isPresented: $importingMarks, allowedContentTypes: [.json]) { result in importMarks(result) }
+        }
+    }
+
+    /// A highlight in the list: its words in its colour, its note, and where it is.
+    private func markRow(_ mark: BookAnnotation) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(mark.excerpt)
+                .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex)))
+                .lineLimit(3)
+                .padding(.horizontal, 4)
+                .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
+            if let text = mark.note, !text.isEmpty {
+                Text(text).font(.callout).lineLimit(4).padding(.leading, 4)
+            }
+            HStack {
+                Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
+                if mark.anchor == .fuzzy {
+                    Label("Text changed since marked", systemImage: "arrow.triangle.branch")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button {
+                    editingNote = mark
+                } label: {
+                    Label(mark.note?.isEmpty == false ? "Edit note" : "Add note", systemImage: "square.and.pencil").font(.caption)
+                }
+                .buttonStyle(.bordered)
+                if mark.colorHex == Self.quoteColor && onOpenNote != nil {
+                    Button {
+                        showingMarks = false
+                        openNote(mark)
+                    } label: {
+                        Label("Open note", systemImage: "note.text").font(.caption)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private func exportMenu(_ book: ReflowBook) -> some View {
+        let empty = state.annotations.isEmpty && (state.orphans ?? []).isEmpty
+        return Menu {
+            Section("Export highlights and notes") {
+                ForEach(BookHighlightsExport.Format.allCases) { format in
+                    Button(format.title, systemImage: format == .json ? "curlybraces" : format == .csv ? "tablecells" : "doc.plaintext") {
+                        export(format, book: book)
+                    }
+                    .disabled(empty)
+                }
+            }
+            if let onNotesPages, !state.annotations.isEmpty {
+                Button("Add as notes pages", systemImage: "doc.text") {
+                    showingMarks = false
+                    let entries = BookNotesExport.entries(book: book, annotations: state.annotations, quoteColor: Self.quoteColor)
+                    onNotesPages(book.title, BookNotesExport.notePages(book: book, entries: entries))
+                }
+            }
+            Button("Import highlights (JSON)…", systemImage: "square.and.arrow.down") { importingMarks = true }
+        } label: {
+            Label("Export", systemImage: "square.and.arrow.up")
+        }
+    }
+
+    private func export(_ format: BookHighlightsExport.Format, book: ReflowBook) {
+        let data = BookHighlightsExport.data(format, book: book, marks: state.annotations, orphans: state.orphans ?? [])
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Highlights", isDirectory: true)
+        let url = folder.appendingPathComponent(BookHighlightsExport.fileName(book, format))
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try data.write(to: url, options: .atomic)
+            shareFile = SharedFile(url: url)
+        } catch {
+            message = "The highlights could not be written for sharing. \(error.localizedDescription)"
+        }
+    }
+
+    /// Highlights from a JSON export, of this book or another copy of it, found in this book's text.
+    private func importMarks(_ result: Result<URL, Error>) {
+        guard let book, case .success(let url) = result else { return }
+        let accessed = url.startAccessingSecurityScopedResource()
+        let data = try? Data(contentsOf: url)
+        if accessed { url.stopAccessingSecurityScopedResource() }
+        guard let data else { message = "That file could not be read."; return }
+        do {
+            let read = try BookHighlightsExport.read(data)
+            let merged = BookHighlightsExport.merge(read.marks, into: state, book: book)
+            state = merged.state
+            persist(); rebuild()
+            var told = "Added \(merged.added) highlight\(merged.added == 1 ? "" : "s")"
+            if read.bookID != book.id && read.title != book.title { told += " from “\(read.title)”" }
+            told += merged.orphaned > 0 ? ". \(merged.orphaned) could not be found in this book and are listed under Unanchored." : "."
+            message = told
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func removeOrphans(_ ids: Set<UUID>) {
+        let kept = (state.orphans ?? []).filter { !ids.contains($0.id) }
+        state.orphans = kept.isEmpty ? nil : kept
+        persist()
+    }
+
+    private func noteEditor(_ mark: BookAnnotation) -> some View {
+        BookNoteEditor(excerpt: mark.excerpt, note: mark.note ?? "") { text in
+            guard let i = state.annotations.firstIndex(where: { $0.id == mark.id }) else { return }
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            state.annotations[i].note = trimmed.isEmpty ? nil : String(trimmed.prefix(BookAnnotation.maxNote))
+            state.annotations[i].modified = Date()
+            persist()
         }
     }
 
@@ -1150,6 +1265,8 @@ struct BookReaderView: View {
         }
         book = loaded
         state = library.state(bookID)
+        // Marks made before their surroundings were kept get them now, while the text is as marked.
+        state.annotations = BookAnchoring.withContext(state.annotations, in: loaded)
         progressIndex = BookProgress(loaded)
         contents = BookContents.entries(loaded)
         pace = ReadingPace(charactersPerMinute: state.pace ?? (savedPace > 0 ? savedPace : nil))
@@ -1425,7 +1542,6 @@ struct BookReaderView: View {
         }
         mark(from: found.start, to: found.end, action)
         originalSelection = nil
-        Haptics.tap()
     }
 
     /// Selected text as a quote to drag onto the notes: the passage and where it is.
@@ -1473,8 +1589,11 @@ struct BookReaderView: View {
             let text = book.excerpt(from: start, to: end)
             guard state.annotations.count < BookState.maxAnnotations else { message = "This book has the most marks it can hold."; return }
             let style: BookAnnotation.Style = action == .underline ? .underline : .highlight
+            let context = BookAnchoring.context(start: start, end: end, in: book)
             state.annotations.append(BookAnnotation(style: style, colorHex: action == .quote ? Self.quoteColor : markColor,
-                                                    start: start, end: end, excerpt: String(text.prefix(2000)), created: Date()))
+                                                    start: start, end: end, excerpt: String(text.prefix(2000)), created: Date(),
+                                                    prefix: context?.prefix, suffix: context?.suffix))
+            Haptics.tap()
             if action == .quote && sendsQuote {
                 onQuote(BookQuote(book: book, link: BookLink(bookID: book.id, start: start, end: end), text: text,
                                   chapter: book.chapters[start.chapter].title, sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil))
@@ -1557,8 +1676,9 @@ struct BookReaderView: View {
         if let data = try? JSONEncoder().encode(before) {
             try? data.write(to: library.directory(bookID).appendingPathComponent("state-before-refresh.json"), options: .atomic)
         }
-        let moved = BookReanchor.annotations(state.annotations, in: updated)
-        state.annotations = moved.kept
+        let moved = BookAnchoring.reanchor(state.annotations + (state.orphans ?? []), from: old, in: updated)
+        state.annotations = Array(moved.kept.prefix(BookState.maxAnnotations))
+        state.orphans = moved.orphans.isEmpty ? nil : moved.orphans
         if let marks = state.bookmarks { state.bookmarks = BookReanchor.bookmarks(marks, in: updated) }
         if let p = state.position { state.position = BookReanchor.place(p, from: old, to: updated) }
         if let p = state.furthest { state.furthest = BookReanchor.place(p, from: old, to: updated) }
@@ -1578,9 +1698,12 @@ struct BookReaderView: View {
         persist()
         rebuild()
         if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
-        message = moved.lost == 0
+        let lost = moved.orphans.count
+        var told = lost == 0
             ? "The book was read again from the file. Your marks and place were kept."
-            : "The book was read again from the file. \(moved.lost) of your marks could not be found in the new text and were left out; a copy of the earlier marks is kept with the book."
+            : "The book was read again from the file. \(lost) of your marks could not be found in the new text. They are kept under Unanchored in Highlights, not attached to other words."
+        if moved.fuzzy > 0 { told += " \(moved.fuzzy) were found with small changes to their words." }
+        message = told
     }
 
     private func persist() {
@@ -1600,7 +1723,10 @@ struct BookTypographySheet: View {
     let fontsRoot: URL
     @Binding var markColor: String
     let colors: [String]
-    let apply: (BookTypography, Bool) -> Void
+    /// Whether this book has its own settings rather than following those for all books.
+    let ownSettings: Bool
+    let apply: (BookTypography, BookTypographyScope) -> Void
+    @State private var scope = BookTypographyScope.thisBook
     @State private var families: [String] = []
     @State private var importing = false
     @State private var message = ""
@@ -1608,17 +1734,28 @@ struct BookTypographySheet: View {
     @AppStorage("grimoire.book.tapForward") private var tapForward = false
     @AppStorage("grimoire.book.autoHide") private var autoHide = true
 
-    init(typography: BookTypography, fontsRoot: URL, markColor: Binding<String>, colors: [String], apply: @escaping (BookTypography, Bool) -> Void) {
+    init(typography: BookTypography, fontsRoot: URL, markColor: Binding<String>, colors: [String], ownSettings: Bool,
+         apply: @escaping (BookTypography, BookTypographyScope) -> Void) {
         _typography = State(initialValue: typography)
         self.fontsRoot = fontsRoot
         _markColor = markColor
         self.colors = colors
+        self.ownSettings = ownSettings
         self.apply = apply
     }
 
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Apply to", selection: $scope) {
+                        Text("This book").tag(BookTypographyScope.thisBook)
+                        Text("All books").tag(BookTypographyScope.allBooks)
+                    }
+                    .pickerStyle(.segmented)
+                } footer: {
+                    Text(ownSettings ? "This book has its own settings." : "This book follows the settings for all books.")
+                }
                 Section {
                     Text("The old practitioners kept their books in two hands: one for what was received, one for what was tried.")
                         .font(Font(BookFonts.font(typography.family, size: CGFloat(typography.size)) as CTFont))
@@ -1681,6 +1818,7 @@ struct BookTypographySheet: View {
                         Text("Sepia").tag(BookTypography.Theme.sepia)
                         Text("Dusk").tag(BookTypography.Theme.dusk)
                         Text("Night").tag(BookTypography.Theme.night)
+                        Text("Black").tag(BookTypography.Theme.black)
                         Text("System").tag(BookTypography.Theme.system)
                         Text("Old paper").tag(BookTypography.Theme.vellum)
                     }.pickerStyle(.segmented)
@@ -1714,19 +1852,26 @@ struct BookTypographySheet: View {
                                 Circle().fill(Color(uiColor: BookTheme.color(hex: hex)))
                                     .frame(width: 32, height: 32)
                                     .overlay(Circle().strokeBorder(Color.primary.opacity(markColor == hex ? 0.8 : 0.15), lineWidth: markColor == hex ? 2 : 1))
-                            }.buttonStyle(.plain).accessibilityLabel("Highlight colour \(hex)")
+                            }.buttonStyle(.plain).accessibilityLabel("Highlight colour \(BookMarkColors.name(hex))")
+                            .accessibilityAddTraits(markColor == hex ? .isSelected : [])
                         }
                     }
                 }
                 Section {
-                    Button("Use for every book") { apply(typography, true); dismiss() }
+                    if ownSettings {
+                        Button("Use the settings for all books") { apply(typography, .followAllBooks); dismiss() }
+                    }
+                } footer: {
+                    Text(scope == .thisBook
+                         ? "Done keeps these settings for this book only. Other books are unchanged."
+                         : "Done uses these settings for every book that has no settings of its own, this one included.")
                 }
             }
             .navigationTitle("Text and font")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { apply(typography, false); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { apply(typography, scope); dismiss() } }
             }
             .onAppear { BookFonts.registerAll(fontsRoot); families = BookFonts.available(fontsRoot) }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.font]) { result in
@@ -1745,3 +1890,7 @@ struct BookTypographySheet: View {
         }
     }
 }
+
+/// Whom typography settings are for: this book alone, every book without its own, or this
+/// book going back to the settings for all books.
+enum BookTypographyScope: Hashable { case thisBook, allBooks, followAllBooks }

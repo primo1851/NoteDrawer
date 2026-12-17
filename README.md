@@ -42,7 +42,7 @@ Keep the bundle ID, version and build number in `project.yml` in step with `Grim
 **Domain tests (macOS or Linux, any Swift 5.9+ toolchain).** From `Grimoire.swiftpm/`:
 
 ```sh
-swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/main.swift -o /tmp/grimoire-verification
+swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/*.swift -o /tmp/grimoire-verification
 /tmp/grimoire-verification
 ```
 

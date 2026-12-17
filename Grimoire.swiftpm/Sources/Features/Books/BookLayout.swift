@@ -61,6 +61,7 @@ enum BookTheme {
         case .night: return (rgb(0x1E1B1F), rgb(0xDAD2CE), rgb(0x9C928F))
         case .dusk: return (rgb(0x2A231F), rgb(0xE6D2BA), rgb(0xA8937C))
         case .vellum: return (rgb(0xF0E3C8), rgb(0x2B2016), rgb(0x7A6249))
+        case .black: return (rgb(0x000000), rgb(0xCFCAC6), rgb(0x8E8985))
         case .system:
             let light = colors(.paper), dark = colors(.night)
             return (dynamic(light: light.background, dark: dark.background), dynamic(light: light.text, dark: dark.text),
