@@ -1,6 +1,6 @@
 # TestFlight setup (GRI-501)
 
-Once this is set up, every push to the development branch that changes the app and passes the domain harness and the device build (and the iPad simulator tests, when they run) is signed and uploaded to TestFlight. With Automatic Updates on, the iPad installs each new build by itself. Pushes that only change documentation do not upload a build.
+Uploads are opt-in on the release branch `claude/vigilant-archimedes-7a83kc`. The domain harness and any requested simulator tests must pass. The unsigned device build runs independently.
 
 Everything below works in Safari on the iPad; no Mac is needed. It takes about 20 minutes, once.
 
@@ -66,7 +66,7 @@ Secrets are encrypted by GitHub, are never printed in logs, and are not availabl
 
 ## 7. First upload
 
-Push any app change, or on GitHub open **Actions** → **Build** → **Run workflow**. The TestFlight job runs after the tests (about 10 minutes; add about 25 if the simulator suite is ticked or the commit message contains `[simulator]`) and reports the build number, for example `0.2.0 (97.41.1)`: the package build number, the CI run and the attempt. Apple then processes the build, usually within 30 minutes, and TestFlight installs it.
+Open **Actions → Build → Run workflow**, select the release branch and check **Upload to TestFlight**. The simulator checkbox is independent. Both default to off. For a push, include `[testflight]` in the head commit message to request an upload. The TestFlight job runs after the tests (about 10 minutes; add about 25 if the simulator suite is ticked or the commit message contains `[simulator]`) and reports the build number, for example `0.2.0 (97.41.1)`: the package build number, the CI run and the attempt. Apple then processes the build, usually within 30 minutes, and TestFlight installs it.
 
 Until the four secrets exist, the TestFlight job only reports that it is not configured.
 
