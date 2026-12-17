@@ -318,6 +318,26 @@ These are moves only. No setting changes its key, default or meaning.
   - Update the Playgrounds comments in `project.yml` and the README.
 - [ ] **Step 3: Commit.** Expected: the iPad job prints the same version and build number as before.
 
+### Task 9: PDF reflow must not crash on odd page geometry
+
+Found by fuzzing the domain code on Linux (20,000+ cases per parser). `PDFReflow.keptFigures` builds a key with `Int(f.x.rounded())`. Swift traps on NaN, infinity or any value beyond ±9.2e18, so a PDF whose crop box or image placement has a degenerate transform crashes the app during import. `chapters(from:)` calls `keptFigures`, so both paths crash. No other parser crashed: HTML, EPUB, highlight JSON, locator, routes, SVG, Krita, pad and pencil settings, anchoring, and duplicate titles.
+
+**Files:**
+- Modify: `Sources/Core/Domain/ReflowBook.swift`, in `PDFReflow.keptFigures(_:lines:)` (around line 859).
+- Test: `Verification/BookAnchoringTests.swift`, new `pdfGeometryTest()`; call it from `Verification/main.swift`.
+
+- [ ] **Step 1: Write the failing test.** `pdfGeometryTest()` passes `keptFigures` and `chapters(from:figures:title:)` one figure for each of these: `x: .nan`, `y: .infinity`, `width: 1e300`. It also passes one line with `y: .nan`, next to a normal line `"Hello"` on page 0. It asserts:
+  - neither call traps;
+  - no non-finite figure is kept;
+  - the chapter text still contains "Hello".
+- [ ] **Step 2: Run the harness and see it fail.** Expected: `Fatal error: Double value cannot be converted to Int because it is either infinite or NaN`.
+- [ ] **Step 3: Implement.**
+  - At the top of `keptFigures`, drop figures whose `x`, `y`, `width`, `height`, `pageWidth` or `pageHeight` is not finite.
+  - `place(_:)` formats with `String(format: "%.0f/%.0f/%.0f/%.0f", …)` instead of `Int(...)`.
+  - At the top of `chapters(from:)`, drop lines whose `x`, `y`, `width` or `size` is not finite.
+- [ ] **Step 4: Run the harness again.** Expected: `PASS: pdf geometry: odd numbers are dropped, text kept`.
+- [ ] **Step 5: Commit.** Message: `Drop PDF figures and lines with impossible geometry instead of crashing`.
+
 ## Not in this plan
 
 - T4 (workspace state) needs an ADR first. K8 (one `SettingsKey` list holding each key and its default) belongs in that ADR.
