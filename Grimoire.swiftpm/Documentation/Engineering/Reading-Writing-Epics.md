@@ -66,4 +66,6 @@ Depende da abertura segura de links do P0. Relacionados a [KAN-2](https://primod
 
 ## Importação no Jira
 
+**Já importado em 17/12/2026:** [KAN-86](https://primodevtest.atlassian.net/browse/KAN-86) (P0), [KAN-87](https://primodevtest.atlassian.net/browse/KAN-87) e [KAN-88](https://primodevtest.atlassian.net/browse/KAN-88) (P1), [KAN-89](https://primodevtest.atlassian.net/browse/KAN-89) e [KAN-90](https://primodevtest.atlassian.net/browse/KAN-90) (P2). Não importe o CSV de novo, para evitar duplicados. As instruções abaixo ficam só como registro.
+
 Conferir possíveis sobreposições na lista completa do KAN. Importar o CSV em UTF-8 com separador vírgula. Mapear Summary, Issue Type, Description e Labels. Se o projeto solicitar Epic Name, usar a coluna correspondente. Verificar na prévia cinco itens do tipo Epic. Cada descrição contém o escopo e o aceite. Os vínculos são referências textuais.
