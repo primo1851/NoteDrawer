@@ -2,6 +2,15 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Reading workspace · candidate for device testing
+
+- From Continue, use Book and notes to reopen a reading notebook alongside its book. In Page settings choose Read, Study or Write. Drag the divider, pinch to zoom, then reopen the pair. Check the passage, divider and zoom. Try Expand notes and Restore split.
+- Hold the floating toolbar and turn on Hide tools while writing. Write several short words and pause. Tools should return without moving your page.
+- Compare This page with Notebook defaults. Add a page and confirm that earlier pages keep their paper and size.
+- In the Parallel pen practice area, start at 2.4 mm and 40°. Try Preserve corners and Continuous hairlines. Compare Fixed, Relative and Follow with a Pencil Pro. Write “minimum” and “illuminate” and check open loops, thin joins and sharp turns. Test undo, erasing, reopening and PDF and image export on a disposable page.
+
+**Compatibility** Older builds may be unable to open a whole ink layer containing continuous strokes. Test on a new page. Turning off the option affects future strokes only.
+
 ## 0.2.0 · E19 staying organised and E20 the companion pad
 
 **New in this build**

@@ -43,8 +43,20 @@ extension DomainWorkspace {
     func returnFromCapture() {
         let organiser = Organiser.shared
         guard let address = organiser.captureReturn else { return }
+        guard model.books.contains(address.notebookID) else {
+            organiser.captureReturn = nil
+            showToast("Saved to the Inbox. The previous notebook is unavailable.", symbol: "tray")
+            return
+        }
+        guard model.open(address.notebookID) else {
+            showToast("Couldn’t reopen the notebook. Tap Done to retry.", symbol: "exclamationmark.triangle")
+            return
+        }
         organiser.captureReturn = nil
-        guard model.books.contains(address.notebookID), model.open(address.notebookID) else { return }
+        guard model.document.pages.contains(where: { $0.id == address.pageID }) else {
+            showToast("Saved to the Inbox. The previous page is unavailable.", symbol: "tray")
+            return
+        }
         selectPage(address.pageID)
         showToast("Saved to the Inbox", symbol: "tray.and.arrow.down")
     }

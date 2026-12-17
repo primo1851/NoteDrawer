@@ -1,9 +1,40 @@
 import SwiftUI
 import UIKit
+import Combine
+
+/// Only the overlay observes contact. A stroke never resizes the page or rebuilds the canvas.
+struct WritingToolVisibility: ViewModifier {
+    let contact: PassthroughSubject<Bool, Never>
+    let enabled: Bool
+    @State private var lift: UUID?
+    @State private var hidden = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(enabled && hidden ? 0 : 1)
+            .allowsHitTesting(!enabled || !hidden)
+            .accessibilityHidden(enabled && hidden)
+            .onReceive(contact) { active in
+                guard enabled else { return }
+                // Even a tap can begin and end before SwiftUI renders a frame.
+                lift = active ? nil : UUID()
+                hidden = true
+            }
+            .onChange(of: enabled) { _, _ in hidden = false; lift = nil }
+            .task(id: lift) {
+                guard let current = lift else { return }
+                try? await Task.sleep(for: .milliseconds(750))
+                if !Task.isCancelled && lift == current { hidden = false }
+            }
+    }
+}
 
 /// The floating tool island (E7): the drawing tools and recent inks in a small bar that can be
 /// dragged anywhere over the page. Against the left or right edge it stands upright.
 extension DomainWorkspace {
+    // Reading replaces the notebook header, so a docked pen needs a temporary home.
+    var floatsOnPage: Bool { floatingTools || (readingBookID != nil && notesOpen) }
+
     static let islandEdge = 0.12
 
     var islandVertical: Bool { islandX < Self.islandEdge || islandX > 1 - Self.islandEdge }
@@ -25,45 +56,69 @@ extension DomainWorkspace {
     func toolIsland(in size: CGSize) -> some View {
         let layout = islandVertical ? AnyLayout(VStackLayout(spacing: 2)) : AnyLayout(HStackLayout(spacing: 2))
         let inkLayout = islandVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        let length = islandVertical ? size.height : size.width
+        let compact = length < 500
+        let narrow = length < 314
+        let short = length < 270
         return layout {
             islandHandle(in: size)
-            inkingTool(labeled: false)
-            // Calm mode (E19) keeps only the pen, the eraser, Capture and the ink.
-            if !calmMode { highlighterTool }
-            eraserTool
-            if !calmMode { lassoTool }
-            if guidesPinned && !calmMode { guidesButton(labeled: false) }
-            tool("square.and.pencil", "Capture", action: startCapture)
-            islandDivider
-            inkLayout {
-                colorsTool
-                ForEach(calmMode ? [] : islandInks, id: \.self) { hex in
-                    Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
-                        Circle().fill(swatchColor(hex: hex))
-                            .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
-                            .frame(width: 22, height: 22)
-                            .frame(width: 36, height: 44)
-                            .contentShape(Circle())
+            if !islandCollapsed {
+                inkingTool(labeled: false)
+                // Calm mode (E19) keeps only the pen, the eraser, Capture and the ink.
+                if !calmMode && !short { highlighterTool }
+                eraserTool
+                if !calmMode && !narrow { lassoTool }
+                if guidesPinned && !calmMode && !compact { guidesButton(labeled: false) }
+                if !compact { tool("square.and.pencil", "Capture", action: startCapture) }
+                islandDivider
+                inkLayout {
+                    colorsTool
+                    ForEach(calmMode || compact ? [] : islandInks, id: \.self) { hex in
+                        Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
+                            Circle().fill(swatchColor(hex: hex))
+                                .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+                                .frame(width: 22, height: 22)
+                                .frame(width: 36, height: 44)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Recent ink #\(hex)")
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Recent ink #\(hex)")
                 }
+                .padding(islandVertical ? .vertical : .horizontal, 2)
             }
-            .padding(islandVertical ? .vertical : .horizontal, 2)
         }
         .padding(5)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
         .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
         .fixedSize()
-        .position(x: islandX * size.width + islandDrag.width, y: islandY * size.height + islandDrag.height)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
+        .position(x: islandCenter(islandX * size.width + islandDrag.width, length: size.width, extent: islandSize.width),
+                  y: islandCenter(islandY * size.height + islandDrag.height, length: size.height, extent: islandSize.height))
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: islandVertical)
         .contextMenu {
+            Button(islandCollapsed ? "Expand tools" : "Collapse tools",
+                   systemImage: islandCollapsed ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
+                   action: toggleIslandSize)
+            Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
+            if short && !calmMode {
+                Button("Highlighter", systemImage: "highlighter") {
+                    if highlighting { endHighlighter() } else { startHighlighter() }
+                }
+            }
+            if narrow && !calmMode {
+                Button("Lasso", systemImage: "lasso") { endHighlighter(); toggleSelection(lasso: true) }
+            }
+            if compact { Button("Capture", systemImage: "square.and.pencil", action: startCapture) }
             if !layoutLocked {
+                Button("Move to the top", systemImage: "arrow.up.to.line") { islandX = 0.5; islandY = 0.07 }
                 Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
                 Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
                 Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
-                Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
+                if readingBookID == nil {
+                    Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
+                }
             }
             Button(layoutLocked ? "Unlock the layout" : "Lock the layout", systemImage: layoutLocked ? "lock.open" : "lock") {
                 layoutLocked.toggle()
@@ -73,22 +128,33 @@ extension DomainWorkspace {
         .accessibilityLabel("Tools")
     }
 
+    // A location saved on a wide page must still leave the handle reachable in split view.
+    private func islandCenter(_ desired: CGFloat, length: CGFloat, extent: CGFloat) -> CGFloat {
+        let inset = min(length / 2, extent / 2 + 4)
+        return min(length - inset, max(inset, desired))
+    }
+
+    private func toggleIslandSize() {
+        if !islandCollapsed { closeFloatingPanels() }
+        islandCollapsed.toggle()
+        Haptics.selection()
+    }
+
     private func islandHandle(in size: CGSize) -> some View {
-        // Locked (E19): the tools stay where they are; the handle shows a lock instead.
-        Image(systemName: layoutLocked ? "lock.fill" : "line.3.horizontal")
-            .rotationEffect(islandVertical || layoutLocked ? .zero : .degrees(90))
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary)
-            .frame(width: islandVertical ? 44 : 22, height: islandVertical ? 22 : 44)
+        let title = islandCollapsed ? "Expand tools" : "Collapse tools"
+        let detail = layoutLocked ? "Tool position locked." : "Drag to move. Double-tap to return to the bottom."
+        return Image(systemName: islandCollapsed ? "pencil.tip" : (layoutLocked ? "lock.fill" : "line.3.horizontal"))
+            .rotationEffect(islandCollapsed || islandVertical || layoutLocked ? .zero : .degrees(90))
+            .font(.system(size: islandCollapsed ? 20 : 13, weight: .semibold))
+            .foregroundStyle(islandCollapsed ? ReleaseAppearance.accent : Color.secondary)
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .gesture(
-                islandDragGesture(in: size),
-                including: layoutLocked ? .none : .all
-            )
+            .gesture(islandDragGesture(in: size), including: layoutLocked ? .none : .all)
             .onTapGesture(count: 2) { if !layoutLocked { islandX = 0.5; islandY = 0.93 } }
-            .accessibilityLabel(layoutLocked ? "Tools are locked in place" : "Move tools")
-            .accessibilityHint("Drag to move the tools anywhere over the page. Double-tap to return them to the bottom.")
-            .grimoireTip("Move tools", detail: "Drag anywhere; against the left or right edge the tools stand upright. Double-tap to return them to the bottom.")
+            .onTapGesture(perform: toggleIslandSize)
+            .grimoireTip(title, detail: detail)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { toggleIslandSize() }
     }
 
     private func islandDragGesture(in size: CGSize) -> some Gesture {

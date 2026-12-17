@@ -8,6 +8,9 @@ struct DomainDocument: Codable, Equatable {
     var sections: [NotebookSection]?
     var setups: [ManuscriptSetup]?
     var defaultSetupID: UUID?
+    /// Absent on earlier notebooks. New pages then inherit paper and use A4 portrait.
+    var newPagePaper: PaperPreset?
+    var newPageFormat: NotebookPageFormat?
     var coverImage: Data? = nil
     var coverAssetID: UUID? = nil
     var pages = [DomainPage()]
@@ -26,6 +29,9 @@ struct DomainDocument: Codable, Equatable {
         guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
               (coverImage?.count ?? 0) <= 2_000_000,
               !pages.isEmpty, selectedPageID == nil || pages.contains(where: { $0.id == selectedPageID }) else { throw DomainError.invalid }
+        if let spacing = newPagePaper?.spacing {
+            guard spacing.isFinite, (4...144).contains(spacing) else { throw DomainError.invalid }
+        }
         var ids: Set<UUID> = [id]
         let sectionIDs = Set((sections ?? []).map(\.id))
         let setupIDs = Set((setups ?? []).map(\.id))

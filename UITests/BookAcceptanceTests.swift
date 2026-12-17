@@ -119,6 +119,58 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Library")), Open notes \(app.buttons["Open notes"].exists)")
     }
 
+    func testExpandNotesAndRestoreReadingSplit() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.reading.notesWidth", "0.55"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let grip = app.descendants(matching: .any)["Notes width"]
+        XCTAssertTrue(grip.waitForExistence(timeout: 10))
+        settle(0.6)
+        let original = grip.frame.midX
+        tapWhenReady(app.buttons["Expand notes"])
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Close book"].exists)
+        tapWhenReady(app.buttons["Page settings"])
+        let scopes = app.segmentedControls.containing(.button, identifier: "Notebook defaults").firstMatch
+        XCTAssertTrue(scopes.waitForExistence(timeout: 5))
+        XCTAssertTrue(scopes.buttons["This page"].isSelected)
+        tapWhenReady(scopes.buttons["Notebook defaults"])
+        XCTAssertTrue(scopes.buttons["Notebook defaults"].isSelected)
+        capture("reading-page-settings")
+        tapWhenReady(app.buttons["Done"])
+        tapWhenReady(app.buttons["Restore split"])
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 5))
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(grip.frame.midX, original, accuracy: 2)
+    }
+
+    func testWritingLayoutGivesNotesMoreSpace() {
+        openBook(orientation: .landscapeLeft)
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let grip = app.descendants(matching: .any)["Notes width"]
+        func choose(_ name: String) -> CGFloat {
+            tapWhenReady(app.buttons["Page settings"])
+            let choice = app.buttons["reading.layout." + name]
+            if !choice.waitForExistence(timeout: 2) || !choice.isHittable { app.swipeUp() }
+            tapWhenReady(choice)
+            tapWhenReady(app.buttons["Done"])
+            XCTAssertTrue(grip.waitForExistence(timeout: 5))
+            settle(0.6)
+            return grip.frame.midX
+        }
+        let read = choose("Read")
+        let write = choose("Write")
+        XCTAssertLessThan(write, read)
+        tapWhenReady(app.buttons["Hide notes"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(grip.frame.midX, write, accuracy: 2)
+    }
+
     func test1601_NotesSlideInAndHide() throws {
         openBook()
         app.buttons["Open notes"].tap()

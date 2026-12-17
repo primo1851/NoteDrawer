@@ -5,12 +5,25 @@ import SwiftUI
 // left, anchored to its place, so it is never hidden under the notes and never loses it.
 // Split from DomainWorkspace+Layout.swift.
 extension DomainWorkspace {
-    static let notesWidths: ClosedRange<Double> = 0.25...0.8
-
-    static let notesHeights: ClosedRange<Double> = 0.3...0.75
+    /// Keep the old app-wide preferences as defaults for a new pair.
+    var readingSplit: ReadingSplit {
+        get {
+            if let snapshot = splitSnapshot, snapshot.split.book == readingBookID,
+               snapshot.split.notebook == model.document.id, snapshot.data == readingSplits {
+                return snapshot.split
+            }
+            return ReadingSplit(book: readingBookID ?? model.document.id, notebook: model.document.id,
+                         width: notesFraction, height: notesHeightFraction, below: notesBelow)
+                .restored(from: readingSplits)
+        }
+        nonmutating set {
+            guard newValue.book == readingBookID, newValue.notebook == model.document.id else { return }
+            readingSplits = newValue.saving(to: readingSplits)
+        }
+    }
 
     func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
-        let below = notesBelow && size.height > size.width && size.height > 600
+        let below = readingSplit.below && size.height > size.width && size.height > 600
         return Group {
             if below {
                 readingStacked(bookID, in: size)
@@ -19,6 +32,17 @@ extension DomainWorkspace {
             }
         }
         .animation(.snappy(duration: 0.28), value: notesOpen)
+        // Decode once when the pair or local settings change, outside the drag loop.
+        .onChange(of: readingSplits, initial: true) { _, data in splitSnapshot = (data, readingSplit) }
+        .onChange(of: bookID) { _, _ in splitSnapshot = (readingSplits, readingSplit) }
+        .onChange(of: notesOpen) { _, open in
+            if !open { notesExpanded = false; notesDrag = nil }
+        }
+        .onChange(of: model.document.id) { _, _ in
+            notesDrag = nil
+            splitSnapshot = (readingSplits, readingSplit)
+        }
+        .onChange(of: size) { _, _ in notesDrag = nil }
         .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
             notesChoices(bookID)
         } message: {
@@ -26,7 +50,7 @@ extension DomainWorkspace {
         }
     }
 
-    /// In portrait, when chosen in the notes' Aa panel: the book on top, the notes below it,
+    /// In portrait, when chosen in Page settings: the book on top, the notes below it,
     /// both at full width. The book is set again in the height left once the edge is dropped.
     func readingStacked(_ bookID: UUID, in size: CGSize) -> some View {
         let height = notesPanelHeight(in: size.height)
@@ -34,6 +58,8 @@ extension DomainWorkspace {
         return ZStack(alignment: .bottom) {
             AnyView(bookPane(bookID))
                 .frame(height: bookHeight)
+                .accessibilityHidden(notesOpen && notesExpanded)
+                .allowsHitTesting(!notesExpanded)
                 .frame(maxHeight: .infinity, alignment: .top)
             if notesOpen {
                 AnyView(notesPanelBelow(height: height, total: size.height))
@@ -46,7 +72,7 @@ extension DomainWorkspace {
     }
 
     func notesPanelHeight(in total: CGFloat) -> CGFloat {
-        let fraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction))
+        let fraction = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, readingSplit.height))
         return min(total - 240, max(260, total * CGFloat(fraction)))
     }
 
@@ -64,21 +90,25 @@ extension DomainWorkspace {
                     .onEnded { value in
                         let chosen = min(total - 240, max(260, height - value.translation.height))
                         let fraction = Double(chosen / max(1, total))
-                        notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, fraction))
+                        readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, fraction))
                         notesDrag = nil
                     })
+                .frame(height: notesExpanded ? 0 : 20)
+                .clipped()
+                .allowsHitTesting(!notesExpanded)
+                .accessibilityHidden(notesExpanded)
                 .accessibilityLabel("Notes height")
                 .accessibilityAdjustableAction { direction in
                     let step = direction == .increment ? 0.05 : -0.05
-                    notesHeightFraction = min(Self.notesHeights.upperBound, max(Self.notesHeights.lowerBound, notesHeightFraction + step))
+                    readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, Double(height / total) + step))
                 }
-            notesBar
+            notesBar(canExpand: true)
             Divider()
             AnyView(workspaceCanvas)
                 .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
-        .frame(height: notesDrag ?? height)
+        .frame(height: notesExpanded ? total : (notesDrag ?? height))
         .shadow(color: .black.opacity(0.2), radius: 16, y: -4)
     }
 
@@ -91,6 +121,8 @@ extension DomainWorkspace {
         return ZStack(alignment: .trailing) {
             AnyView(bookPane(bookID))
                 .frame(width: bookWidth)
+                .accessibilityHidden(notesOpen && (notesExpanded || size.width < 640))
+                .allowsHitTesting(!notesOpen || (!notesExpanded && size.width >= 640))
                 .frame(maxWidth: .infinity, alignment: .leading)
             if notesOpen {
                 AnyView(notesPanel(width: width, total: size.width))
@@ -108,9 +140,9 @@ extension DomainWorkspace {
     }
 
     func notesPanelWidth(in total: CGFloat) -> CGFloat {
-        guard total > 480 else { return total }
-        let fraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, notesFraction))
-        return min(total - 120, max(320, total * CGFloat(fraction)))
+        guard total >= 640 else { return total }
+        let fraction = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, readingSplit.width))
+        return min(total - 320, max(320, total * CGFloat(fraction)))
     }
 
     /// A tab at the right edge: tap it or pull it left for notes.
@@ -123,7 +155,7 @@ extension DomainWorkspace {
             .font(.callout.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.vertical, 16)
-            .padding(.horizontal, 7)
+            .frame(minWidth: 44)
             .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12))
             .shadow(color: .black.opacity(0.12), radius: 6, x: -1)
         }
@@ -160,6 +192,10 @@ extension DomainWorkspace {
         if id != model.document.id {
             keepBookOnSwitch = true
             openFromLibrary(id)
+            guard model.document.id == id else {
+                keepBookOnSwitch = false
+                return
+            }
         }
         notesOpen = true
     }
@@ -178,44 +214,51 @@ extension DomainWorkspace {
 
     func notesPanel(width: CGFloat, total: CGFloat) -> some View {
         HStack(spacing: 0) {
-            // Drag the edge to choose how much of the book the notes cover.
-            Capsule()
-                .fill(Color.secondary.opacity(0.45))
-                .frame(width: 5, height: 48)
-                .frame(width: 20)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 2)
-                    .onChanged { value in notesDrag = min(total - 120, max(280, width - value.translation.width)) }
-                    .onEnded { value in
-                        let chosen = min(total - 120, max(280, width - value.translation.width))
-                        notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, Double(chosen / max(1, total))))
-                        notesDrag = nil
-                    })
-                .accessibilityLabel("Notes width")
-                .accessibilityAdjustableAction { direction in
-                    let step = direction == .increment ? 0.05 : -0.05
-                    notesFraction = min(Self.notesWidths.upperBound, max(Self.notesWidths.lowerBound, notesFraction + step))
-                }
+            // Keep at least 320 points for each pane. Smaller windows use an overlay.
+            if total >= 640 {
+                Capsule()
+                    .fill(Color.secondary.opacity(0.45))
+                    .frame(width: 5, height: 48)
+                    .frame(width: 20)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 2)
+                        .onChanged { value in notesDrag = min(total - 320, max(320, width - value.translation.width)) }
+                        .onEnded { value in
+                            let chosen = min(total - 320, max(320, width - value.translation.width))
+                            readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(chosen / max(1, total))))
+                            notesDrag = nil
+                        })
+                    .frame(width: notesExpanded ? 0 : 20)
+                    .clipped()
+                    .allowsHitTesting(!notesExpanded)
+                    .accessibilityHidden(notesExpanded)
+                    .accessibilityLabel("Notes width")
+                    .accessibilityAdjustableAction { direction in
+                        let step = direction == .increment ? 0.05 : -0.05
+                        readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(width / total) + step))
+                    }
+            }
             VStack(spacing: 0) {
-                notesBar
+                notesBar(canExpand: total >= 640)
                 Divider()
                 AnyView(workspaceCanvas)
             }
             .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
-        .frame(width: notesDrag ?? width)
+        .frame(width: notesExpanded ? total : (notesDrag ?? width))
         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
     }
 
     /// The notebook's few controls while it sits beside a book, built from the same parts as
     /// the main toolbar: 44-point tools, the Pages pill, Add page and Hide notes.
-    var notesBar: some View {
+    func notesBar(canExpand: Bool) -> some View {
         // A narrow panel drops Redo before it squeezes the notebook's title away.
         ViewThatFits(in: .horizontal) {
-            notesBarRow(full: true)
-            notesBarRow(full: false)
+            notesBarRow(full: true, canExpand: canExpand)
+            notesBarRow(full: false, canExpand: canExpand)
+            compactNotesBar(canExpand: canExpand)
         }
         .padding(.horizontal, 6)
         .frame(height: 52)
@@ -223,7 +266,36 @@ extension DomainWorkspace {
         .background(ReleaseAppearance.chrome)
     }
 
-    func notesBarRow(full: Bool) -> some View {
+    // Leave the reader mounted at its split dimensions to retain the passage and pagination.
+    var expandNotesButton: some View {
+        tool(notesExpanded ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right",
+             notesExpanded ? "Restore split" : "Expand notes") {
+            notesDrag = nil
+            notesExpanded.toggle()
+        }
+    }
+
+    func compactNotesBar(canExpand: Bool) -> some View {
+        HStack(spacing: 0) {
+            Menu {
+                Button("Switch notebook", systemImage: "book.closed") { choosingNotes = true }
+                Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.history.canUndo)
+                Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
+                Button("Add page", systemImage: "plus", action: newPage)
+                Button("Endless page", systemImage: "arrow.down.doc", action: newEndlessPage)
+                notesQuotesMenu
+            } label: {
+                Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+            }.accessibilityLabel("Notes actions")
+            Spacer(minLength: 0)
+            workspacePagesMenu
+            notesPageButton
+            if canExpand { expandNotesButton }
+            tool("sidebar.trailing", "Hide notes") { notesOpen = false }
+        }
+    }
+
+    func notesBarRow(full: Bool, canExpand: Bool) -> some View {
         HStack(spacing: 0) {
             Button { choosingNotes = true } label: {
                 HStack(spacing: 4) {
@@ -247,9 +319,19 @@ extension DomainWorkspace {
             workspaceUndoTool
             if full { workspaceRedoTool }
             workspacePagesMenu
-            if full { notesQuotesMenu }
+            if full {
+                notesQuotesMenu
+                if !notesExpanded {
+                    tool("link", "Follow book", active: notesFollowBook) {
+                        notesFollowBook.toggle()
+                    }
+                    .accessibilityValue(notesFollowBook ? "On" : "Off")
+                    .accessibilityHint("Turns to the page containing a quoted passage when you reach it in the book.")
+                }
+            }
             notesPageButton
             notesAddPageMenu
+            if canExpand { expandNotesButton }
             tool("sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }

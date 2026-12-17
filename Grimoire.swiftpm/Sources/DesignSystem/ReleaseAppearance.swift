@@ -4,18 +4,18 @@ import UIKit
 enum ReleaseAppearance {
     // The accent, its button fill and the selection soften in Calm mode (E19): the colour is
     // worked out each time it is drawn, so turning Calm mode on or off changes it at once.
-    static let accent = color(light: 0x6F478E, dark: 0xDCC0F1, calm: true)
+    static let accent = color(light: 0x6F478E, dark: 0xEBC97E, calm: true)
     /// Fill for primary buttons with white text; darker than `accent` in dark mode so the text stays legible.
-    static let primaryFill = color(light: 0x6F478E, dark: 0x7A559A, calm: true)
-    static let chrome = color(light: 0xFBF6F2, dark: 0x2B2734)
-    static let panel = color(light: 0xFFFAF7, dark: 0x302B38)
-    static let shelf = color(light: 0xF3EAE4, dark: 0x26232E)
-    static let tile = color(light: 0xF1E8E5, dark: 0x3A3243)
-    static let border = color(light: 0xE3D5DA, dark: 0x574A60)
-    static let selection = color(light: 0xE9DCF0, dark: 0x594566, calm: true)
+    static let primaryFill = color(light: 0x6F478E, dark: 0x785822, calm: true)
+    static let chrome = color(light: 0xFBF6F2, dark: 0x201F20)
+    static let panel = color(light: 0xFFFAF7, dark: 0x272628)
+    static let shelf = color(light: 0xF3EAE4, dark: 0x19191B)
+    static let tile = color(light: 0xF1E8E5, dark: 0x333235)
+    static let border = color(light: 0xE3D5DA, dark: 0x575451)
+    static let selection = color(light: 0xE9DCF0, dark: 0x51432D, calm: true)
     static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
     static let desk = UIColor { traits in
-        rgb(traits.userInterfaceStyle == .dark ? 0x201D26 : 0xEDE4DE)
+        rgb(traits.userInterfaceStyle == .dark ? 0x141416 : 0xEDE4DE)
     }
 
     static func scheme(_ preference: String) -> ColorScheme? {

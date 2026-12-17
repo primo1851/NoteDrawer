@@ -221,6 +221,11 @@ extension DomainWorkspace {
                 showPenPresets = false
             } else if selected {
                 closePanels()
+                parallelDraft = ParallelSettings(
+                    angle: parallelAngle, followsRoll: parallelFollowsRoll,
+                    relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
+                    streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")
+                ).forPen(currentLayer?.vectorBrushProfile)
                 showPenPresets = true
             } else {
                 endHighlighter()
@@ -275,7 +280,7 @@ extension DomainWorkspace {
     /// Which side of the pen button the pens popover opens from: away from the screen edge the
     /// tool island sits against, so it always opens towards the page and stays on screen.
     var penPopoverEdge: Edge {
-        guard floatingTools else { return .top }
+        guard floatsOnPage else { return .top }
         if islandVertical { return islandX < 0.5 ? .leading : .trailing }
         return islandY > 0.5 ? .bottom : .top
     }
@@ -291,14 +296,28 @@ extension DomainWorkspace {
                              let key = recentWritingBrushes.first { $0.brush.id == brush.id }?.key
                              useWritingBrush(brush, key: key)
                          },
-                         penWidth: activeBrush == nil && activeWritingPresetID == nil && !eraseInk && !smudgeInk ? toolSize : nil,
+                         penWidth: parallelNibWidth ?? (activeBrush == nil && activeWritingPresetID == nil && !eraseInk && !smudgeInk ? toolSize : nil),
                          inkColor: inkColor,
                          openLibrary: { mode in openBrushLibrary(for: mode) },
                          activePen: currentLayer?.vectorBrushProfile?.pen,
-                         usePenKind: usePenKind,
-                         parallelAngle: $parallelAngle,
-                         parallelFollowsRoll: $parallelFollowsRoll,
-                         parallelChanged: refreshParallelNib)
+                         usePenKind: { kind, width in
+                             if kind == .parallel { saveParallelSettings() }
+                             usePenKind(kind, width: width)
+                         },
+                         settings: $parallelDraft,
+                         parallelChanged: {
+                             saveParallelSettings()
+                             refreshParallelNib()
+                         },
+                         openGuides: { showPenGuides = true })
+            .sheet(isPresented: $showPenGuides) { calligraphyGuideEditor }
+    }
+
+    private func saveParallelSettings() {
+        parallelAngle = parallelDraft.angle
+        parallelFollowsRoll = parallelDraft.followsRoll
+        UserDefaults.standard.set(parallelDraft.relative, forKey: "grimoire.parallel.relative")
+        UserDefaults.standard.set(parallelDraft.streaky, forKey: "grimoire.parallel.streaky")
     }
 
     func usePenFromPopover(width: Double? = nil) {
@@ -318,9 +337,9 @@ extension DomainWorkspace {
         showPenPresets = false
         activeWritingPresetID = nil
         closePanels()
-        NibRoll.reset()
+        BarrelSession.reset(in: readingPosition.surface?.window)
         useVectorProfile(PenFeel.profile(kind, width: width, opacity: 1, angle: parallelAngle,
-                                         followsRoll: parallelFollowsRoll,
+                                         followsRoll: parallelFollowsRoll, relativeRoll: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
                                          streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")))
         Haptics.selection()
         if kind == .parallel { matchGuidesToPen() }
@@ -342,9 +361,9 @@ extension DomainWorkspace {
     /// A new nib angle, or barrel turning, applies to the parallel pen in use at once.
     func refreshParallelNib() {
         guard let id = selected, let profile = currentLayer?.vectorBrushProfile, profile.pen == .parallel else { return }
-        NibRoll.reset()
+        BarrelSession.reset(in: readingPosition.surface?.window)
         let next = PenFeel.profile(.parallel, width: profile.size, opacity: profile.opacity, angle: parallelAngle,
-                                   followsRoll: parallelFollowsRoll,
+                                   followsRoll: parallelFollowsRoll, relativeRoll: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
                                    streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"))
         updateLayer(id) { $0.vectorBrushProfile = next }
     }
@@ -514,7 +533,7 @@ extension DomainWorkspace {
     }
 
     @ViewBuilder var morePageItems: some View {
-        Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+        Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); editingPageSettings = true }
         Button("Calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
         Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
         PhotosPicker(selection: $clipPhoto, matching: .images) {
@@ -754,6 +773,7 @@ extension DomainWorkspace {
                 workspaceUndoTool
                 workspaceRedoTool
                 workspacePagesMenu
+                notesPageButton
                 addPageTool(labeled: false)
                 AnyView(moreTools)
             }
@@ -790,6 +810,7 @@ extension DomainWorkspace {
                     tool("text.book.closed", "Read reflowed") { reflowNotebook() }
                 }
                 workspacePagesMenu.padding(.trailing, 4)
+                notesPageButton
                 addPageTool(labeled: false)
                 // Calm mode (E19): Search and Export wait in More and the command palette.
                 if !calmMode {
@@ -816,7 +837,7 @@ extension DomainWorkspace {
             Button("Page thumbnails", systemImage: "square.grid.2x2") { closePanels(); panelPlacement = .toolbarLeft; pages = true }
             Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
             Divider()
-            Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); showingSetups = true }
+            Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); editingPageSettings = true }
             Button(page.ruling?.visible == true ? "Hide guides" : "Show guides",
                    systemImage: page.ruling?.visible == true ? "eye.slash" : "eye", action: toggleGuides)
             Button(guidesPinned ? "Unpin guides" : "Pin guides to toolbar",

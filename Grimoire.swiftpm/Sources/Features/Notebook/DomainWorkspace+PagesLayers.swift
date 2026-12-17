@@ -304,49 +304,240 @@ extension DomainWorkspace {
                 set: { style in edit { $0.paperStyle = style.rawValue } })
     }
 
+    enum PageSettingsDestination {
+        case templates, saveTemplate, setups, guides, notebook
+    }
+
+    func leavePageSettings(for destination: PageSettingsDestination) {
+        afterPageSettings = destination
+        editingPageSettings = false
+    }
+
+    func finishPageSettings() {
+        editingPageDefaults = false
+        pendingPageFormat = nil
+        confirmNotebookFinish = false
+        let destination = afterPageSettings
+        afterPageSettings = nil
+        switch destination {
+        case .templates: choosingPageTemplate = true
+        case .saveTemplate: savingTemplatePage = page
+        case .setups: showingSetups = true
+        case .guides: editingRuling = true
+        case .notebook: notebookTools = true
+        case nil: break
+        }
+    }
+
+    private func changeDefaults(_ change: (inout DomainDocument) -> Void) {
+        var document = model.document
+        change(&document)
+        model.execute([.restoreDocument(document)])
+    }
+
     var pageSettingsPanel: some View {
         NavigationStack {
-            Form {
-                Section("Page") {
-                    TextField("Page name", text: Binding(get: { page.name }, set: { name in edit { $0.name = name } }))
-                    TextField("Notebook name", text: Binding(get: { model.document.title }, set: { model.execute([.renameDocument($0)]) }))
-                    PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
-                    if page.paperStyle != nil && page.paperStyle != "Blank" {
-                        PaperSpacingPicker(spacing: Binding(get: { page.paperSpacing }, set: { value in edit { $0.paperSpacing = value } }))
+            VStack(spacing: 0) {
+                Picker("Apply changes to", selection: $editingPageDefaults) {
+                    Text("This page").tag(false)
+                    Text("Notebook defaults").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                Form {
+                    if editingPageDefaults {
+                        notebookDefaultsControls
+                    } else {
+                        currentPageControls
                     }
-                    Text("\(page.width / 72 * 25.4, specifier: "%.1f") × \(page.height / 72 * 25.4, specifier: "%.1f") mm")
                 }
-                Section {
-                    PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish),
-                                      onNotebook: { finish in model.execute([.setPaperFinish(finish.rawValue)]); Haptics.selection() },
-                                      onPage: { finish in edit { $0.paperFinish = finish == .smooth ? nil : finish.rawValue } })
-                } header: {
-                    Text("Paper finish")
-                } footer: {
-                    Text("Tap to change the paper for the whole notebook; new pages use it too. Touch and hold for this page only.")
-                }
-                Section("Resolution") {
-                    Picker("PNG output profile", selection: Binding(get: { page.exportProfile ?? .sRGB },
-                                                                     set: { profile in edit { $0.exportProfile = profile } })) {
-                        ForEach(PageExportProfile.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    Picker("DPI", selection: Binding(get: { page.effectiveDPI }, set: setPageDPI)) {
-                        ForEach(RasterLimits.supportedDPI, id: \.self) { Text("\($0)").tag($0) }
-                    }
-                    Text(page.rasterPixels.map { "\($0.width) × \($0.height) px" } ?? "Too large")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Section("Page order") {
-                    Button("Move page earlier") { movePage(-1) }.disabled(pageIndex == 0)
-                    Button("Move page later") { movePage(1) }.disabled(pageIndex + 1 == model.document.pages.count)
-                    Button("Duplicate page", action: duplicateCurrentPage)
-                    Button("Delete page", role: .destructive) { deleteCurrentPage() }.disabled(model.document.pages.count < 2)
-                }
+                .id(editingPageDefaults)
+                .scrollContentBackground(.hidden)
             }
-            .scrollContentBackground(.hidden).grimoireSheetSurface()
-            .navigationTitle("Page options")
+            .grimoireSheetSurface()
+            .navigationTitle("Page settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { editingPageSettings = false } }
+            .confirmationDialog("Resize this page?", isPresented: Binding(
+                get: { pendingPageFormat != nil }, set: { if !$0 { pendingPageFormat = nil } }),
+                titleVisibility: .visible, presenting: pendingPageFormat) { format in
+                Button("Resize page") { edit { target in format.apply(to: &target) } }
+                Button("Cancel", role: .cancel) {}
+            } message: { format in
+                Text("Resize to \(format.size.rawValue) \(format.landscape ? "landscape" : "portrait")? Writing keeps its coordinates. A smaller page may hide content at the edges. Backgrounds can stretch. Undo restores the previous size.")
+            }
+        }
+    }
+
+    @ViewBuilder private var currentPageControls: some View {
+        Section("This page") {
+            TextField("Page name", text: Binding(get: { page.name }, set: { name in edit { $0.name = name } }))
+            pageSizeMenu
+                .disabled(page.pdfBackground != nil)
+            if page.pdfBackground != nil {
+                Text("Imported PDF pages keep their original size.").font(.caption).foregroundStyle(.secondary)
+            }
+            Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite },
+                set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
+                .disabled(page.pdfBackground != nil)
+            Button("Calligraphy guides", systemImage: "ruler") { leavePageSettings(for: .guides) }
+        }
+        if readingBookID != nil {
+            Section("Reading layout") {
+                notesZoomRow
+                readingLayoutControls
+            }
+        }
+        Section("Paper") {
+            PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
+            if paperStyleBinding.wrappedValue != .blank { notesLineRow }
+            PhotosPicker(selection: $pageTextureItem, matching: .images) {
+                Label("Choose paper image", systemImage: "photo")
+            }
+            .onChange(of: pageTextureItem) { _, item in
+                guard let item else { return }
+                pageTextureItem = nil
+                loadNotebookImage(item, reference: false)
+            }
+            if page.paperBackground != nil {
+                Button("Remove paper image", role: .destructive) { edit { $0.paperBackground = nil } }
+            }
+        }
+        Section("Paper finish") {
+            PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish)) { finish in
+                edit { $0.paperFinish = finish == .smooth ? nil : finish.rawValue }
+                Haptics.selection()
+            }
+        }
+        Section("Templates and setups") {
+            Button("New page from template", systemImage: "doc.richtext") { leavePageSettings(for: .templates) }
+            Button("Save this page as a template", systemImage: "doc.badge.plus") { leavePageSettings(for: .saveTemplate) }
+            DisclosureGroup("Paper templates") {
+                paperTemplateControls
+            }.onAppear { refreshPaperPresets() }
+            setupLibraryButton
+        }
+        Section("More options") {
+            if readingBookID == nil { notesZoomRow }
+            Button("Reference, tracing and notebook tools", systemImage: "square.on.square") {
+                leavePageSettings(for: .notebook)
+            }
+        }
+        Section("Resolution") {
+            Picker("PNG output profile", selection: Binding(get: { page.exportProfile ?? .sRGB },
+                set: { profile in edit { $0.exportProfile = profile } })) {
+                ForEach(PageExportProfile.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Picker("DPI", selection: Binding(get: { page.effectiveDPI }, set: setPageDPI)) {
+                ForEach(RasterLimits.supportedDPI, id: \.self) { Text("\($0)").tag($0) }
+            }
+            Text(page.rasterPixels.map { "\($0.width) × \($0.height) px" } ?? "Too large")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        Section("Page order") {
+            Button("Move page earlier") { movePage(-1) }.disabled(pageIndex == 0)
+            Button("Move page later") { movePage(1) }.disabled(pageIndex + 1 == model.document.pages.count)
+            Button("Duplicate page", action: duplicateCurrentPage)
+            Button("Delete page", role: .destructive) { deleteCurrentPage() }.disabled(model.document.pages.count < 2)
+        }
+    }
+
+    private var setupLibraryButton: some View {
+        Button("Saved paper, guides and pens", systemImage: "books.vertical") { leavePageSettings(for: .setups) }
+    }
+
+    private var pageSizeMenu: some View {
+        let current: NotebookPageFormat? = editingPageDefaults ? (model.document.newPageFormat ?? NotebookPageFormat()) : NotebookPageFormat.matching(page)
+        let width = current?.dimensions.width ?? page.width
+        let height = current?.dimensions.height ?? page.height
+        return Menu {
+            ForEach([false, true], id: \.self) { landscape in
+                Section(landscape ? "Landscape" : "Portrait") {
+                    ForEach(NotebookPageFormat.Size.allCases, id: \.self) { size in
+                        let choice = NotebookPageFormat(size: size, landscape: landscape)
+                        Button {
+                            if editingPageDefaults {
+                                changeDefaults { $0.newPageFormat = choice }
+                            } else {
+                                pendingPageFormat = choice
+                            }
+                        } label: {
+                            if choice == current { Label(size.rawValue, systemImage: "checkmark") }
+                            else { Text(size.rawValue) }
+                        }.disabled(choice == current)
+                    }
+                }
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                LabeledContent("Size and orientation", value: (current?.size.rawValue ?? "Custom") + (width > height ? " · Landscape" : " · Portrait"))
+                Text("\(width / 72 * 25.4, specifier: "%.1f") × \(height / 72 * 25.4, specifier: "%.1f") mm")
+                    .font(.caption).foregroundStyle(.secondary)
+            }.frame(minHeight: 44)
+        }
+    }
+
+    @ViewBuilder private var notebookDefaultsControls: some View {
+        Section {
+            TextField("Notebook name", text: Binding(get: { model.document.title },
+                set: { model.execute([.renameDocument($0)]) }))
+            pageSizeMenu
+        } header: { Text("New pages") } footer: {
+            Text("Add page uses these settings. Existing pages keep their size and paper. A template supplies its own layout.")
+        }
+        Section("Paper for new pages") {
+            defaultPaperMenu
+            if model.document.defaultSetup != nil {
+                Text("New pages use the saved paper, guides and pen.").font(.caption).foregroundStyle(.secondary)
+            } else if model.document.newPagePaper == nil {
+                Text("New pages inherit the previous page’s pattern, spacing, image and guides.").font(.caption).foregroundStyle(.secondary)
+            }
+            if let paper = model.document.newPagePaper, model.document.defaultSetup == nil {
+                PaperStylePicker(selection: Binding(get: { NotebookPaperStyle(stored: paper.style) },
+                    set: { style in changeDefaults { $0.newPagePaper = PaperPreset(style: style.rawValue, spacing: paper.spacing) } }),
+                    spacing: paper.spacing ?? 32, previewHeight: 84)
+                if NotebookPaperStyle(stored: paper.style) != .blank {
+                    PaperSpacingPicker(spacing: Binding(get: { paper.spacing },
+                        set: { value in changeDefaults { $0.newPagePaper = PaperPreset(style: paper.style, spacing: value) } }))
+                }
+            }
+            setupLibraryButton
+        }
+        Section("Finish for new pages") {
+            PaperFinishPicker(selection: PaperFinish(stored: model.document.paperFinish)) { finish in
+                changeDefaults { $0.paperFinish = finish == .smooth ? nil : finish.rawValue }
+                Haptics.selection()
+            }
+            Button("Apply this finish to all existing pages…") { confirmNotebookFinish = true }
+                .confirmationDialog("Replace the finish on all \(model.document.pages.count) pages?",
+                                    isPresented: $confirmNotebookFinish, titleVisibility: .visible) {
+                    Button("Apply to all pages") { model.execute([.setPaperFinish(model.document.paperFinish)]) }
+                    Button("Cancel", role: .cancel) {}
+                }
+        }
+    }
+
+    private var defaultPaperMenu: some View {
+        let document = model.document
+        let source = document.defaultSetup?.name ?? (document.newPagePaper == nil ? "Previous page" : "Custom paper")
+        return Menu {
+            Button("Previous page") {
+                changeDefaults { $0.defaultSetupID = nil; $0.newPagePaper = nil }
+            }
+            Button("Custom paper") {
+                changeDefaults {
+                    $0.defaultSetupID = nil
+                    $0.newPagePaper = $0.newPagePaper ?? PaperPreset(style: page.paperStyle, spacing: page.guideSpacing)
+                }
+            }
+            ForEach(document.setups ?? []) { setup in
+                Button(setup.name) {
+                    changeDefaults { $0.defaultSetupID = setup.id; $0.newPagePaper = nil }
+                }
+            }
+        } label: {
+            LabeledContent("Paper source", value: source).frame(minHeight: 44)
         }
     }
 

@@ -464,20 +464,26 @@ to later (the ink is erased live, before the highlight pass runs)
 - Checks: simulator test that eraser → stroke → lift leaves the pen selected; undo restores.
 
 **E21.2 A steady broad nib** (medium)
+
+First increment on the reading branch: opt-in fixed Parallel sweep, 0.5 mm minimum hairline for preset sizes and matching live and saved geometry. See [ADR 006](ADR/006.md) and continuousParallelTest in Verification/main.swift. Second increment adds rotation modes, per-window calibration, prediction isolation and a disposable Parallel practice surface. Physical Pencil acceptance remains open.
+
+See the [implementation and acceptance plan](Writing-Feel-Plan.md) for E21.2 and E21.3. The proposed release uses domain checks, an unsigned device build and physical iPad acceptance.
 - The nib keeps its chosen angle (30°, 40°, 45° presets) by default; turning with the barrel
   becomes a choice per pen: Fixed (default), Relative (only roll during the stroke turns it, from
   the angle at pen-down), Follow barrel.
 - Edge-on strokes keep a minimum hairline (about the real pen's corner line, 0.5 mm at any size);
-  pressure changes ink flow, not width, for the Parallel pen.
+  pressure leaves width fixed. Trial solid ink first and defer pressure-based flow.
 - Technical: in `PenFeel`, nib angle = preset + (mode == relative ? roll − rollAtDown : mode ==
   follow ? roll : 0); roll lightly filtered (its own one-euro, slow cutoff) and frozen while
   altitude > ~80°. Width = nib × |sin(direction − angle)| clamped to the hairline floor. Late roll
   values are corrected in `touchesEstimatedPropertiesUpdated` the same way force already is. Hover
   preview uses the same angle function so it shows exactly the mark that will land.
-- Checks: domain tests for the width function (Linux harness); writing test page in the
-  simulator; owner check of Textura at 40° with each mode.
+- Checks: domain tests for width and continuous coverage (Linux harness), unsigned device build
+  and owner check of Textura at 40° with each available mode on iPad.
 
 **E21.3 Smoothing that keeps corners** (medium)
+
+Reading branch trial: Preserve corners is opt-in. The filter responds to pressure on sensitive pens, limits incoming lag during deliberate motion and passes turns over 35° through. Parallel ink keeps the sampled outline. See writingResponseTest for synthetic zoom, jitter and turn checks. Physical loop quality and end-to-end latency remain pending.
 - Less smoothing at sharp turns and at light pressure, so blackletter diamonds and hairline
   entries stay crisp; strokes end exactly where the Pencil lifts, with no shift after lifting.
 - Steadiness moves both filter terms together, tuned the documented way: remove slow jitter

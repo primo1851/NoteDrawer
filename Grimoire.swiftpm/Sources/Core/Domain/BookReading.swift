@@ -375,3 +375,49 @@ enum BookTypesetting {
         return max(margin, (width - measure) / 2)
     }
 }
+
+/// Local layout preferences only. A passage, note text and zoom are never part of the key.
+struct ReadingSplit: Codable, Equatable {
+    let book: UUID
+    let notebook: UUID
+    var width: Double
+    var height: Double
+    var below: Bool
+
+    var zoom: Double? = nil
+
+    enum Layout: String, CaseIterable {
+        case read = "Read", study = "Study", write = "Write"
+        var notesShare: Double {
+            switch self {
+            case .read: return 0.35
+            case .study: return 0.60
+            case .write: return 0.80
+            }
+        }
+    }
+
+    mutating func apply(_ layout: Layout) {
+        width = layout.notesShare
+        height = min(Self.heights.upperBound, layout.notesShare)
+    }
+
+    static let widths = 0.25...0.8
+    static let heights = 0.3...0.75
+
+    private static func entries(_ data: Data) -> [Self] {
+        guard !data.isEmpty else { return [] }
+        return (try? JSONDecoder().decode([Self].self, from: data)) ?? []
+    }
+
+    func restored(from data: Data) -> Self {
+        Self.entries(data).first { $0.book == book && $0.notebook == notebook } ?? self
+    }
+
+    func saving(to data: Data) -> Data {
+        var entries = Self.entries(data)
+        entries.removeAll { $0.book == book && $0.notebook == notebook }
+        entries.insert(self, at: 0)
+        return (try? JSONEncoder().encode(Array(entries.prefix(64)))) ?? data
+    }
+}

@@ -104,11 +104,13 @@ struct WritingNibPicker: View {
     /// The real pen in use and its width, if one is.
     var activePen: PenKind? = nil
     var usePenKind: (PenKind, Double) -> Void = { _, _ in }
-    @Binding var parallelAngle: Double
-    @Binding var parallelFollowsRoll: Bool
+    @Binding var settings: ParallelSettings
     var parallelChanged: () -> Void = {}
-    /// The parallel pen leaves fine gaps along the stroke, as a drying nib does.
-    @AppStorage("grimoire.parallel.streaky") private var parallelStreaky = false
+    var openGuides: (() -> Void)? = nil
+    @State private var testReset = 0
+    @AppStorage("grimoire.ink.corners") private var keepCorners = false
+    @AppStorage("grimoire.ink.steadiness") private var steadiness = 0.6
+    @AppStorage("grimoire.parallel.continuous") private var continuousNib = false
 
     static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
 
@@ -117,6 +119,22 @@ struct WritingNibPicker: View {
             HStack {
                 Text("Pen and brushes").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
+                if !presets.isEmpty {
+                    Menu {
+                        ForEach(presets) { preset in
+                            Button { select(preset) } label: {
+                                if preset.id == selectedID {
+                                    Label(preset.name, systemImage: "checkmark")
+                                } else {
+                                    Text(preset.name)
+                                }
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "pin.fill").frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Pinned presets")
+                }
                 Button(action: dismiss) { ReleaseToolLabel(symbol: "xmark") }
                     .buttonStyle(.plain).accessibilityLabel("Close pen and brushes")
             }
@@ -125,6 +143,7 @@ struct WritingNibPicker: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                    if activePen == .parallel { parallelSection }
                     sectionTitle("Pen")
                     HStack(spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(Self.nibs, id: \.name) { nib in nibChip(nib.name, width: nib.width) }
@@ -134,19 +153,7 @@ struct WritingNibPicker: View {
                               spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(Self.realPens, id: \.kind) { pen in realPenChip(pen.kind, width: pen.width) }
                     }
-                    sectionTitle("Parallel pen")
-                    HStack(spacing: ReleaseAppearance.Spacing.small) {
-                        ForEach(PenFeel.parallelSizes, id: \.self) { size in parallelChip(size) }
-                    }
-                    parallelSettings
-                    if !presets.isEmpty {
-                        sectionTitle("Pinned presets")
-                        ForEach(presets) { preset in
-                            Button { select(preset) } label: {
-                                WritingPresetRow(preset: preset, selected: selectedID == preset.id)
-                            }.buttonStyle(.plain)
-                        }
-                    }
+                    if activePen != .parallel { parallelSection }
                     if !recent.isEmpty {
                         sectionTitle("Recent writing brushes")
                         ForEach(recent) { brush in
@@ -219,7 +226,7 @@ struct WritingNibPicker: View {
         let selected = activePen == kind
         return Button { usePenKind(kind, width) } label: {
             VStack(spacing: 6) {
-                PenStrokeSample(kind: kind, width: width, angle: parallelAngle)
+                PenStrokeSample(kind: kind, width: width, angle: settings.angle)
                     .fill(inkColor)
                     .frame(width: 52, height: 18)
                 Text(kind.name).font(.caption.weight(selected ? .semibold : .regular))
@@ -240,7 +247,7 @@ struct WritingNibPicker: View {
         let label = millimetres.formatted(.number.precision(.fractionLength(1)))
         return Button { usePenKind(.parallel, width) } label: {
             VStack(spacing: 6) {
-                PenStrokeSample(kind: .parallel, width: min(width, 14), angle: parallelAngle)
+                PenStrokeSample(kind: .parallel, width: min(width, 14), angle: settings.angle)
                     .fill(inkColor)
                     .frame(width: 44, height: 22)
                 Text(label).font(.caption.monospacedDigit().weight(selected ? .semibold : .regular))
@@ -254,12 +261,52 @@ struct WritingNibPicker: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    @ViewBuilder private var parallelSection: some View {
+        HStack {
+            sectionTitle("Parallel pen")
+            Spacer()
+            if let openGuides {
+                Button(action: openGuides) {
+                    Label("Guides", systemImage: "ruler").font(.subheadline)
+                        .frame(minHeight: 44)
+                }
+                .accessibilityLabel("Calligraphy guides")
+            }
+        }
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
+            ForEach(PenFeel.parallelSizes, id: \.self) { size in parallelChip(size) }
+        }
+        parallelSettings
+    }
+
+    private var parallelTest: some View {
+        let fallback = 2.4 * PenFeel.pointsPerMillimetre
+        let width = activePen == .parallel ? (penWidth ?? fallback) : fallback
+        let profile = PenFeel.profile(.parallel, width: width, angle: settings.angle,
+                                      followsRoll: settings.followsRoll, relativeRoll: settings.relative,
+                                      streaky: settings.streaky)
+        return VStack(spacing: 4) {
+            HStack {
+                Text("Try the nib · \((width / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))) mm")
+                    .font(.subheadline)
+                Spacer()
+                Button("Clear") { testReset += 1 }.frame(minHeight: 44)
+            }
+            VectorBrushTestSurface(profile: profile, reset: testReset)
+                .frame(height: 128)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .accessibilityLabel("Parallel pen practice area")
+            Text("Practice strokes disappear when you close the pen menu.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
     private var parallelSettings: some View {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
             HStack {
                 Text("Nib angle").font(.subheadline)
                 Spacer(minLength: 8)
-                Picker("Nib angle", selection: $parallelAngle) {
+                Picker("Nib angle", selection: $settings.angle) {
                     Text("30°").tag(30.0)
                     Text("40°").tag(40.0)
                     Text("45°").tag(45.0)
@@ -267,16 +314,35 @@ struct WritingNibPicker: View {
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 170)
             }
-            Toggle("Turn the nib with the barrel", isOn: $parallelFollowsRoll)
-                .font(.subheadline)
-            Toggle("Dry, streaky ink", isOn: $parallelStreaky)
-                .font(.subheadline)
-            Text("40° suits blackletter. With Apple Pencil Pro, twisting the barrel while writing turns the nib.")
+            Picker("Nib rotation", selection: Binding<Int>(
+                get: { settings.followsRoll ? (settings.relative ? 1 : 2) : 0 },
+                set: { settings.relative = $0 == 1; settings.followsRoll = $0 != 0 }
+            )) {
+                Text("Fixed").tag(0)
+                Text("Relative").tag(1)
+                Text("Follow").tag(2)
+            }
+            .pickerStyle(.segmented)
+            Text(!settings.followsRoll ? "The nib holds its angle. Try 40° for blackletter." :
+                 settings.relative ? "Start at the chosen angle on every stroke. Twist Apple Pencil Pro to turn the nib." :
+                 "Apple Pencil Pro keeps its turn between strokes. Choose the pen again to reset.")
                 .font(.caption2).foregroundStyle(.secondary)
+            Toggle("Continuous hairlines", isOn: $continuousNib)
+                .font(.subheadline)
+            Text("Connects thin strokes even as you turn the nib. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
+                .font(.caption2).foregroundStyle(.secondary)
+            Toggle("Dry, streaky ink", isOn: $settings.streaky)
+                .font(.subheadline)
+            Divider()
+            Toggle("Preserve corners", isOn: $keepCorners).font(.subheadline)
+            Text("For handwriting and calligraphy. Follows fast turns more closely.")
+                .font(.caption2).foregroundStyle(.secondary)
+            LabeledContent("Steadiness") {
+                Slider(value: $steadiness, in: 0...1, step: 0.05) { Text("Steadiness") }
+            }.font(.subheadline)
+            parallelTest
         }
-        .onChange(of: parallelAngle) { _, _ in parallelChanged() }
-        .onChange(of: parallelFollowsRoll) { _, _ in parallelChanged() }
-        .onChange(of: parallelStreaky) { _, _ in parallelChanged() }
+        .onChange(of: settings) { _, _ in parallelChanged() }
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -481,7 +547,7 @@ struct WritingNibPicker_Previews: PreviewProvider {
             .background(ReleaseAppearance.chrome)
             WritingNibPicker(presets: [bodyHand, heading], selectedID: bodyHand.id,
                              select: { _ in }, usePen: { _ in }, manage: {}, dismiss: {},
-                             parallelAngle: .constant(40), parallelFollowsRoll: .constant(false))
+                             settings: .constant(ParallelSettings()))
                 .frame(height: 460)
         }
         .frame(width: width)

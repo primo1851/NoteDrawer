@@ -2302,6 +2302,65 @@ func notebookCopyTest() throws {
 }
 try notebookCopyTest()
 
+func notebookPageDefaultsTest() throws {
+    var original = DomainDocument()
+    original.pages[0].paperStyle = "Ruled"
+    original.pages[0].paperSpacing = 26
+    original.pages[0].paperFinish = "Cotton"
+    let first = original.pages[0]
+    let baseline = try JSONEncoder().encode(original)
+    let legacy = try JSONDecoder().decode(DomainDocument.self, from: baseline)
+    precondition(legacy.newPageFormat == nil && legacy.newPagePaper == nil)
+    let inherited = legacy.newPage(following: first, layers: []).page
+    precondition(inherited.paperStyle == "Ruled" && inherited.paperSpacing == 26)
+    precondition(NotebookPageFormat.matching(inherited) == NotebookPageFormat())
+
+    for size in NotebookPageFormat.Size.allCases {
+        for landscape in [true, false] {
+            let format = NotebookPageFormat(size: size, landscape: landscape)
+            var resized = first
+            format.apply(to: &resized)
+            precondition(resized.id == first.id && resized.layers == first.layers)
+            precondition(NotebookPageFormat.matching(resized) == format)
+            precondition((resized.width > resized.height) == landscape)
+            for dpi in RasterLimits.supportedDPI {
+                resized.printDPI = dpi
+                precondition(resized.rasterPixels != nil)
+            }
+        }
+    }
+
+    var defaults = original
+    defaults.newPageFormat = NotebookPageFormat(size: .a5, landscape: true)
+    defaults.newPagePaper = PaperPreset(style: "Grid", spacing: 20)
+    defaults.paperFinish = "Kraft"
+    var history = try DomainHistory(document: original)
+    try history.execute([.restoreDocument(defaults)])
+    precondition(history.document.pages == original.pages)
+    history.undo()
+    precondition(history.document.newPageFormat == nil && history.document.newPagePaper == nil)
+    history.redo()
+    let created = history.document.newPage(following: first, layers: [.vectorInk()]).page
+    try history.execute([.addPage(created)])
+    precondition(history.document.pages[0] == first)
+    let added = history.document.pages[1]
+    precondition(added.paperFinish == "Kraft" && added.paperStyle == "Grid" && added.paperSpacing == 20)
+    precondition(NotebookPageFormat.matching(added) == defaults.newPageFormat)
+    let explicit = defaults.newPage(following: first, layers: [], template: PaperPreset(style: "Dotted", spacing: 18)).page
+    precondition(explicit.paperStyle == "Dotted" && explicit.paperSpacing == 18)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    try package.save(history.document)
+    let reloaded = try package.load()
+    precondition(reloaded == history.document)
+    var invalid = defaults
+    invalid.newPagePaper = PaperPreset(style: "Ruled", spacing: -1)
+    do { try invalid.validate(); preconditionFailure("invalid default spacing") } catch DomainError.invalid {}
+    print("PASS: scoped notebook paper and size, legacy inheritance, undo, templates and reload")
+}
+try notebookPageDefaultsTest()
+
 func pageOrganizationTest() throws {
     // GRI-602: pages with different paper and setup survive reorder, undo, section moves,
     // duplication, save and reopen, and a backup round trip.
@@ -3289,6 +3348,46 @@ func templateUpdateTest() throws {
     print("PASS: pages follow template changes to paper, boxes and components, keeping what was written")
 }
 try templateUpdateTest()
+
+func readingSplitTest() {
+    let book = UUID(), notebook = UUID()
+    let original = ReadingSplit(book: book, notebook: notebook, width: 0.45, height: 0.5, below: false)
+    var adjusted = original
+    adjusted.zoom = 2.25
+    for layout in ReadingSplit.Layout.allCases {
+        adjusted.apply(layout)
+        precondition(ReadingSplit.widths.contains(adjusted.width) && ReadingSplit.heights.contains(adjusted.height))
+        precondition(adjusted.zoom == 2.25 && adjusted.width == layout.notesShare)
+    }
+    let hit = NotebookSearchEntry(notebookID: notebook, pageID: UUID(), notebook: "Diary", page: "Today",
+                                  kind: "Text", title: "", content: String(repeating: "🌱\n", count: 180) + "Café by the river")
+    let snippet = hit.excerpt(for: "diary cafe")
+    precondition(snippet.contains("Café") && !snippet.contains("\n") && snippet.count <= 152)
+    adjusted.width = 0.64
+    adjusted.height = 0.57
+    adjusted.below = true
+    let otherBook = ReadingSplit(book: UUID(), notebook: notebook, width: 0.5, height: 0.6, below: false)
+    let otherNotes = ReadingSplit(book: book, notebook: UUID(), width: 0.42, height: 0.55, below: true)
+    let first = adjusted.saving(to: Data())
+    precondition(otherBook.restored(from: first) == otherBook)
+    precondition(otherNotes.restored(from: first) == otherNotes)
+    let saved = otherNotes.saving(to: otherBook.saving(to: first))
+    precondition(original.restored(from: saved) == adjusted)
+    let reset = original.saving(to: saved)
+    precondition(adjusted.restored(from: reset) == original)
+    precondition(original.restored(from: Data([0xff])) == original)
+    var bounded = first
+    for _ in 0..<64 {
+        let pair = ReadingSplit(book: UUID(), notebook: notebook, width: 0.6, height: 0.5, below: false)
+        bounded = pair.saving(to: bounded)
+    }
+    let retained = try! JSONDecoder().decode([ReadingSplit].self, from: bounded)
+    precondition(retained.count == 64 && !retained.contains(adjusted), "evict the oldest pair")
+    let refreshed = try! JSONDecoder().decode([ReadingSplit].self, from: original.saving(to: reset))
+    precondition(refreshed.count == 3 && refreshed.first == original, "move an existing pair to the front without duplicating it")
+    print("PASS: independent divider positions and portrait layout per reading pair")
+}
+readingSplitTest()
 
 func reflowBookTest() throws {
     // HTML: entities, attributes, comments and script bodies.
@@ -4335,7 +4434,10 @@ func sacredGeometryTest() {
     for planet in PlanetarySquare.allCases {
         let n = planet.order, rows = planet.numbers
         precondition(rows.count == n && rows.allSatisfy { $0.count == n } && rows.flatMap { $0 }.sorted() == Array(1...(n * n)))
-        let lines = rows + (0..<n).map { c in rows.map { $0[c] } } + [(0..<n).map { rows[$0][$0] }, (0..<n).map { rows[$0][n - 1 - $0] }]
+        let columns = (0..<n).map { c in rows.map { $0[c] } }
+        let diagonal = (0..<n).map { rows[$0][$0] }
+        let opposite = (0..<n).map { rows[$0][n - 1 - $0] }
+        let lines = rows + columns + [diagonal, opposite]
         precondition(lines.allSatisfy { $0.reduce(0, +) == planet.magicSum })
     }
     precondition(PlanetarySquare.saturn.magicSum == 15 && PlanetarySquare.moon.magicSum == 369)
@@ -4908,6 +5010,194 @@ func pdfReflowCleanupTest() {
 pdfReflowCleanupTest()
 pdfPicturesTest()
 
+func continuousParallelTest() {
+    // Coverage using the actual positive-winding paths consumed by UIKit and SVG.
+    func covers(_ nib: VectorNib, _ samples: [VectorInkSample], _ x: Double, _ y: Double) -> Bool {
+        var hit = false
+        nib.polygons(samples) { polygon in
+            var inside = true
+            for i in polygon.indices {
+                let a = polygon[i], b = polygon[(i + 1) % polygon.count]
+                if (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < -1e-8 { inside = false }
+            }
+            if inside { hit = true }
+        }
+        return hit
+    }
+    let legacy = PenFeel.profile(.parallel, width: 6, angle: 0)
+    let pair = [VectorInkSample(x: 0, y: 0, radius: 3), VectorInkSample(x: 24, y: 0, radius: 3)]
+    precondition(!covers(legacy.nib!, pair, 12, 0), "legacy edge-on gap fixture")
+    for mm in PenFeel.parallelSizes {
+        let width = mm * PenFeel.pointsPerMillimetre
+        for angle in [30.0, 40.0, 45.0] {
+            let pen = PenFeel.profile(.parallel, width: width, angle: angle)
+            let nib = PenFeel.continuousParallel(pen, diameter: width)!.nib!
+            let u = cos(nib.angle), v = sin(nib.angle)
+            let half = 0.25 * PenFeel.pointsPerMillimetre
+            for count in [1, 32] {
+                let along = (0...count).map { i -> VectorInkSample in
+                    let t = 60 * Double(i) / Double(count)
+                    return VectorInkSample(x: t * u, y: t * v, radius: width / 2)
+                }
+                for i in 0...60 {
+                    let t = Double(i)
+                    precondition(covers(nib, along, t * u - half * v, t * v + half * u))
+                    precondition(covers(nib, along, t * u + half * v, t * v - half * u))
+                }
+                precondition(!covers(nib, along, 30 * u - v, 30 * v + u))
+            }
+            let across = [VectorInkSample(x: 0, y: 0, radius: width / 2),
+                          VectorInkSample(x: -60 * v, y: 60 * u, radius: width / 2)]
+            precondition(covers(nib, across, -30 * v + 0.499 * width * u, 30 * u + 0.499 * width * v))
+            precondition(!covers(nib, across, -30 * v + 0.501 * width * u, 30 * u + 0.501 * width * v))
+        }
+    }
+    let rolling = PenFeel.profile(.parallel, width: 6, followsRoll: true)
+    let rotating = PenFeel.continuousParallel(rolling, diameter: 6)!
+    var tip = rotating.nib!
+    precondition(tip.valid && tip.sweepVersion == 2)
+    tip.angle = 0
+    var a = pair[0], b = pair[1]
+    a.roll = .pi - 0.01
+    b.roll = -.pi + 0.01
+    precondition(covers(tip, [a, b], 12, 0) && !covers(tip, [a, b], 12, 1))
+    precondition(covers(tip, [a], 0, 0))
+    a.roll = 0
+    b.roll = .pi / 2
+    var segments = 0
+    tip.polygons([a, b]) { _ in segments += 1 }
+    precondition(segments == 18 && covers(tip, [a, b], 13.5, 1.5))
+    for count in [4, 60] {
+        var loop: [VectorInkSample] = []
+        for i in 0...count {
+            let t = 2 * Double.pi * Double(i) / Double(count)
+            loop.append(VectorInkSample(x: 14 * cos(t), y: 8 * sin(t), radius: 3, roll: t))
+        }
+        precondition(!covers(tip, loop, 0, 0))
+        for sample in loop { precondition(covers(tip, loop, sample.x, sample.y)) }
+    }
+    // Vertical stems with short joining strokes. Compare incremental confirmed paths
+    // against the persisted outline after prediction has run on copies of both filters.
+    func trace(predict: Bool) -> [VectorInkSample] {
+        var ink = InkStabilizer.writing(steadiness: 0.6, zoom: 1, pressureSensitive: false)
+        var roll = NibRoll()
+        var points: [VectorInkSample] = []
+        for i in 0...48 {
+            let x = Double(i / 12) * 9 + Double(max(0, i % 12 - 8)) * 2
+            let y = Double(min(i % 12, 12 - i % 12)) * 3
+            let time = Double(i) / 120
+            let p = ink.filter(x: x, y: y, pressure: 0.5, time: time)
+            let turn = roll.resolve(Double(i) * 0.12, altitude: 1, at: time)
+            points.append(VectorInkSample(x: p.x, y: p.y, radius: 3, time: time, roll: turn))
+            if predict {
+                var future = ink, twist = roll
+                _ = future.filter(x: x + 4, y: y - 4, pressure: 1, time: time + 0.02)
+                _ = twist.resolve(-2, altitude: 1, at: time + 0.02)
+            }
+        }
+        return points
+    }
+    let confirmed = trace(predict: true)
+    precondition(confirmed == trace(predict: false))
+    let line = VectorInkStroke(samples: confirmed, rgba: [0,0,0,1], brushProfile: rotating)
+    let stored = try! JSONDecoder().decode(VectorInkStroke.self, from: JSONEncoder().encode(line))
+    var preview: [[LassoPoint]] = [], committed: [[LassoPoint]] = []
+    for (start, end) in zip(confirmed, confirmed.dropFirst()) {
+        rotating.nib!.polygons([start, end]) { preview.append($0) }
+    }
+    stored.brushProfile!.nib!.polygons(stored.renderedSamples) { committed.append($0) }
+    precondition(preview == committed)
+    var art = VectorInkArtwork(strokes: [VectorInkStroke(samples: [a, b], rgba: [0,0,0,1], brushProfile: rotating)])
+    _ = art.erase(path: [LassoPoint(x: 12, y: 0)], radius: 1)
+    precondition(art.strokes.count == 2 && art.strokes.allSatisfy { $0.brushProfile == rotating })
+    let roundTrip = try! JSONEncoder().encode(art)
+    precondition((try? VectorInkArtwork.decode(roundTrip)) == art)
+    let old = VectorInkStroke(samples: pair, rgba: [0,0,0,1], brushProfile: legacy)
+    var fresh = old
+    fresh.id = UUID()
+    fresh.brushProfile = PenFeel.continuousParallel(legacy, diameter: 6)
+    let mixed = VectorInkArtwork(strokes: [old, fresh])
+    var cache = VectorInkArtwork.EncodedStrokes()
+    precondition(mixed.version == 2 && VectorInkArtwork(strokes: [old]).version == 1)
+    let saved = mixed.encoded(reusing: &cache)!
+    precondition((try? VectorInkArtwork.decode(saved)) == mixed)
+    let encoded = try! JSONEncoder().encode(mixed)
+    precondition((try? VectorInkArtwork.decode(encoded)) == mixed)
+    precondition(covers(fresh.brushProfile!.nib!, pair, 12, 0))
+    let rotated = fresh.transformed(LassoTransform(rotation: 90), around: LassoPoint(x: 0, y: 0))
+    precondition(covers(rotated.brushProfile!.nib!, rotated.samples, 0, 12))
+    precondition(!covers(rotated.brushProfile!.nib!, rotated.samples, 2, 12))
+    var erased = VectorInkArtwork(strokes: [fresh])
+    erased.erase(path: [LassoPoint(x: 12, y: 0)], radius: 1)
+    precondition(erased.strokes.count == 2 && erased.strokes.allSatisfy { $0.brushProfile == fresh.brushProfile })
+    var page = DomainPage()
+    var layer = DomainLayer.vectorInk()
+    layer.payload = saved
+    page.layers = [layer]
+    let svg = String(decoding: try! VectorInkSVG.data(page), as: UTF8.self)
+    precondition(svg.contains(fresh.id.uuidString) && svg.contains(old.id.uuidString))
+    var future = mixed
+    future.strokes[1].brushProfile?.nib?.sweepVersion = 99
+    let unsupported = try! JSONEncoder().encode(future)
+    precondition((try? VectorInkArtwork.decode(unsupported)) == nil)
+    print("PASS: continuous parallel hairlines, sparse and dense motion, versioned ink")
+}
+continuousParallelTest()
+
+func writingResponseTest() {
+    var relative = NibRoll()
+    precondition(relative.resolve(nil, altitude: 1, at: 0) == 0 && relative.origin == nil)
+    precondition(relative.resolve(3.1, altitude: 1, at: 1) == 0)
+    var prediction = relative
+    let turned = prediction.resolve(-3.1, altitude: 1, at: 1.02)
+    precondition(turned > 0 && turned < 0.084 && relative.turn == 0)
+    precondition(relative.resolve(-3.1, altitude: 1, at: 1.02) == turned)
+    precondition(relative.resolve(0, altitude: .pi / 2, at: 1.03) == turned)
+    precondition(relative.resolve(1, altitude: 1, at: 1.04) == turned)
+    var follow = NibRoll(origin: 1)
+    var other = NibRoll()
+    precondition(abs(follow.resolve(1.5, altitude: 1, at: 2) - 0.5) < 1e-9)
+    precondition(other.resolve(1.5, altitude: 1, at: 2) == 0)
+    precondition(abs(NibRoll.delta(2 * .pi - 0.1) + 0.1) < 1e-9)
+    let profile = PenFeel.profile(.parallel, width: 6, followsRoll: true, relativeRoll: true)
+    let defaults = ParallelSettings(angle: 30, streaky: true)
+    precondition(defaults.forPen(profile) == ParallelSettings(angle: 40, followsRoll: true, relative: true))
+    precondition(defaults.forPen(PenFeel.profile(.fountain, width: 3)) == defaults)
+    let encoded = try! JSONEncoder().encode(profile)
+    precondition((try? JSONDecoder().decode(VectorBrushProfile.self, from: encoded)) == profile)
+    precondition(profile.nib?.relativeRoll == true && profile.nib?.followsRoll == true)
+    precondition(PenFeel.profile(.parallel, width: 6, followsRoll: true).nib?.relativeRoll == nil)
+
+    for zoom in [0.5, 1.0, 2.0] {
+        for hz in [60.0, 120.0] {
+            var ink = InkStabilizer.writing(steadiness: 0.6, zoom: zoom, pressureSensitive: false)
+            let step = 180 / hz
+            for i in 0...40 {
+                let x = Double(i) * step, y = Double(abs(i % 16 - 8)) * step
+                let out = ink.filter(x: x / zoom, y: y / zoom, pressure: 0.5, time: Double(i) / hz)
+                let error = hypot(out.x * zoom - x, out.y * zoom - y)
+                if i % 8 == 0 { precondition(error < 0.5, "missed corner") }
+                if i > 1 && i % 8 == 1 { precondition(error < 1e-8, "rounded exit") }
+            }
+            var slow = InkStabilizer.writing(steadiness: 0.6, zoom: zoom, pressureSensitive: true)
+            var sum = 0.0
+            for i in 0..<120 {
+                let jitter = i % 2 == 0 ? 0.35 : -0.35
+                let out = slow.filter(x: Double(i) * 0.2 / zoom, y: jitter / zoom,
+                                      pressure: 0.6, time: Double(i) / hz)
+                if i >= 20 { sum += out.y * out.y * zoom * zoom }
+            }
+            precondition(sqrt(sum / 100) < 0.2, "slow jitter")
+        }
+    }
+    var light = InkStabilizer.writing(steadiness: 0.6, zoom: 1, pressureSensitive: true)
+    _ = light.filter(x: 0, y: 0, pressure: 0, time: 0)
+    var heavy = light
+    let entry = light.filter(x: 0.5, y: 0, pressure: 0.05, time: 0.01)
+    precondition(entry.x > heavy.filter(x: 0.5, y: 0, pressure: 0.7, time: 0.01).x)
+    print("PASS: barrel rotation, prediction isolation, corners and slow jitter at three zooms")
+}
+
 func penFeelTest() {
     // Parallel pens: a flat nib at the blackletter angle, the nib's width whatever the pressure.
     let mm = PenFeel.pointsPerMillimetre
@@ -4976,7 +5266,11 @@ func penFeelTest() {
     precondition(PenFeel.radius(.pencil, diameter: 4, pressure: 1, speed: 0) > PenFeel.radius(.pencil, diameter: 4, pressure: 0, speed: 0))
     precondition(PenFeel.pooling(.pencil, dwell: 2) == 1)
     // Hold to straighten: a wobbly line snaps; a curve, a short dash and a zigzag do not.
-    let wobbly = (0..<100).map { i in VectorInkSample(x: Double(i), y: sin(Double(i) / 6) * 2, radius: 1 + Double(i % 3) * 0.2, time: Double(i) / 100) }
+    let wobbly = (0..<100).map { i -> VectorInkSample in
+        let x = Double(i)
+        let radius = 1.0 + Double(i % 3) * 0.2
+        return VectorInkSample(x: x, y: sin(x / 6) * 2, radius: radius, time: x / 100)
+    }
     precondition(InkStraightener.isLine(wobbly))
     let arc = (0...60).map { i in VectorInkSample(x: 50 * cos(Double(i) * .pi / 60), y: 50 * sin(Double(i) * .pi / 60), radius: 1) }
     precondition(!InkStraightener.isLine(arc))
@@ -5067,13 +5361,7 @@ func penFeelTest() {
     PenFeel.profile(.parallel, width: 10).nib!.polygons(nibStroke) { _ in solidParts += 1 }
     streaky.polygons(nibStroke) { _ in streakyParts += 1 }
     precondition(solidParts == 3 && streakyParts == 15, "nib parts \(solidParts) and \(streakyParts)")
-    // The nib turns from how the Pencil was held when the pen was chosen, between strokes too.
-    NibRoll.reset()
-    precondition(NibRoll.turn(1.0) == 0, "the first reading is the chosen angle")
-    precondition(abs(NibRoll.turn(1.5) - 0.5) < 1e-9)
-    precondition(abs(NibRoll.turn(1.0 + 2 * .pi - 0.1) + 0.1) < 1e-9, "turns wrap round, not jump")
-    NibRoll.reset()
-    precondition(NibRoll.turn(-2) == 0)
+    writingResponseTest()
     // The guides follow the Parallel pen's width unless told not to.
     let guides = CalligraphyRuling(nibWidth: 4)
     let followed = guides.matching(penWidth: 3.8 * PenFeel.pointsPerMillimetre)!
@@ -5091,15 +5379,15 @@ func penFeelTest() {
         cachedInk.strokes.append(VectorInkStroke(samples: samples, rgba: [0.1, 0.2, 0.3, 1], curveFit: true))
     }
     let firstSave = cachedInk.encoded(reusing: &inkCache)!
-    let firstBack = (try? VectorInkArtwork.decode(firstSave)) ?? VectorInkArtwork(version: 0)
+    let firstBack = (try? VectorInkArtwork.decode(firstSave))
     precondition(firstBack == cachedInk && inkCache.count == 3, "encoded ink reads back")
     cachedInk.strokes[1].rgba = [1, 0, 0, 1]
     cachedInk.strokes.removeFirst()
     let secondSave = cachedInk.encoded(reusing: &inkCache)!
-    let secondBack = (try? VectorInkArtwork.decode(secondSave)) ?? VectorInkArtwork(version: 0)
+    let secondBack = (try? VectorInkArtwork.decode(secondSave))
     precondition(secondBack == cachedInk && inkCache.count == 2, "a changed or removed stroke is encoded again")
     let emptySave = VectorInkArtwork().encoded(reusing: &inkCache)!
-    precondition(((try? VectorInkArtwork.decode(emptySave)) ?? VectorInkArtwork(version: 0)) == VectorInkArtwork())
+    precondition(((try? VectorInkArtwork.decode(emptySave))) == VectorInkArtwork())
     print("PASS: saving ink after a stroke encodes only the new stroke")
     // Manuscript inks: distinct, valid colours.
     precondition(Set(ManuscriptInk.allCases.map(\.hex)).count == ManuscriptInk.allCases.count)

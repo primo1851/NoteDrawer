@@ -7,9 +7,15 @@ struct VectorInkSample: Codable, Equatable {
     var roll:Double? = nil
     var point: LassoPoint { LassoPoint(x:x,y:y) }
     var valid: Bool { [x,y,radius,pressure,altitude,azimuth,time].allSatisfy{$0.isFinite} && (roll?.isFinite ?? true) && radius>0 && radius<=10000 && abs(x)<=1e7 && abs(y)<=1e7 && (0...1).contains(pressure) }
-    func interpolated(to b:Self, _ t:Double)->Self {
+    func shortestTurn(to b: Self) -> Double {
+        let delta = (b.roll ?? 0) - (roll ?? 0)
+        return delta.isFinite ? NibRoll.delta(delta) : 0
+    }
+    func interpolated(to b:Self, _ t:Double, rotating: Bool = false)->Self {
         func mix(_ a:Double,_ b:Double)->Double{a+(b-a)*t}
-        return Self(x:mix(x,b.x),y:mix(y,b.y),radius:mix(radius,b.radius),pressure:mix(pressure,b.pressure),altitude:mix(altitude,b.altitude),azimuth:mix(azimuth,b.azimuth),time:mix(time,b.time),roll:(roll == nil && b.roll == nil) ? nil : mix(roll ?? b.roll ?? 0,b.roll ?? roll ?? 0))
+        let rotation: Double? = rotating ? (roll ?? 0) + shortestTurn(to: b) * t
+            : ((roll == nil && b.roll == nil) ? nil : mix(roll ?? b.roll ?? 0, b.roll ?? roll ?? 0))
+        return Self(x:mix(x,b.x),y:mix(y,b.y),radius:mix(radius,b.radius),pressure:mix(pressure,b.pressure),altitude:mix(altitude,b.altitude),azimuth:mix(azimuth,b.azimuth),time:mix(time,b.time),roll:rotation)
     }
 }
 struct VectorInkStroke: Codable, Equatable, Identifiable {
@@ -53,12 +59,38 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
         }
     }
     func transformed(_ t:LassoTransform,around c:LassoPoint)->Self {
-        var copy=self;copy.samples=samples.map{ s in var p=s;let q=t.point(s.point,around:c);p.x=q.x;p.y=q.y;p.radius *= t.scale;p.azimuth += t.rotation * .pi/180;return p };copy.handles=handles?.mapValues{$0.transformed(t,around:c)};return copy
+        var copy = self
+        if var nib = copy.brushProfile?.nib, nib.sweepVersion != nil {
+            let rotated = nib.angle + t.rotation * .pi / 180
+            nib.angle = atan2(sin(rotated), cos(rotated))
+            copy.brushProfile?.nib = nib
+        }
+        copy.samples=samples.map{ s in var p=s;let q=t.point(s.point,around:c);p.x=q.x;p.y=q.y;p.radius *= t.scale;p.azimuth += t.rotation * .pi/180;return p };copy.handles=handles?.mapValues{$0.transformed(t,around:c)};return copy
     }
 }
 struct VectorInkArtwork: Codable, Equatable {
-    var version=1
-    var strokes:[VectorInkStroke]=[]
+    var strokes: [VectorInkStroke]
+    // Older editors reject v2 instead of silently dropping the nib geometry on re-save.
+    var version: Int { strokes.contains { $0.brushProfile?.nib?.sweepVersion != nil } ? 2 : 1 }
+
+    init(strokes: [VectorInkStroke] = []) { self.strokes = strokes }
+
+    private enum CodingKeys: CodingKey { case version, strokes }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let stored = try values.decode(Int.self, forKey: .version)
+        guard stored == 1 || stored == 2 else { throw DomainError.invalid }
+        strokes = try values.decode([VectorInkStroke].self, forKey: .strokes)
+        guard stored == version else { throw DomainError.invalid }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(version, forKey: .version)
+        try values.encode(strokes, forKey: .strokes)
+    }
+
     /// Strokes already encoded, by id, with the stroke they were encoded from.
     typealias EncodedStrokes = [UUID: (stroke: VectorInkStroke, data: Data)]
     /// The same JSON `JSONEncoder().encode(self)` gives, but strokes unchanged since the last
@@ -86,7 +118,7 @@ struct VectorInkArtwork: Codable, Equatable {
     static func decode(_ data:Data?) throws -> Self {
         guard let data,!data.isEmpty else{return Self()}
         let a=try JSONDecoder().decode(Self.self,from:data)
-        guard a.version==1, a.strokes.allSatisfy(\.valid),Set(a.strokes.map(\.id)).count==a.strokes.count else{throw DomainError.invalid};return a
+        guard a.strokes.allSatisfy(\.valid),Set(a.strokes.map(\.id)).count==a.strokes.count else{throw DomainError.invalid};return a
     }
     func duplicated() -> Self {
         var copy = self
@@ -136,7 +168,7 @@ struct VectorInkArtwork: Codable, Equatable {
             accept(first)
             for (a,b) in zip(rendered,rendered.dropFirst()) {
                 let steps=max(1,Int(min(4096,ceil(hypot(b.x-a.x,b.y-a.y)/max(0.25,min(2,radius/3))))))
-                for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps)))}
+                for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps), rotating: stroke.brushProfile?.nib?.sweepVersion == 2))}
             }
             if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return []}
             return runs.enumerated().flatMap{ index,points in

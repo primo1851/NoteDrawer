@@ -256,7 +256,7 @@ extension DomainWorkspace {
     /// The book came to a passage quoted in these notes: turn the notes to its page, unless
     /// the notes were written in during the last half minute or following is turned off.
     func followQuote(_ link: BookLink) {
-        guard notesFollowBook, notesOpen, Date().timeIntervalSince(model.lastEdit) > 30 else { return }
+        guard notesFollowBook, notesOpen, !notesExpanded, Date().timeIntervalSince(model.lastEdit) > 30 else { return }
         let found = model.document.pages.first { candidate in
             Self.quotes(on: candidate).contains { quote in
                 quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end

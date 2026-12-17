@@ -67,6 +67,9 @@ struct NotebookCanvas: UIViewRepresentable {
     var onCommandCancel: (() -> Void)? = nil
     /// The colour around the page; beside a book, the book's paper (E16).
     var desk: UIColor? = nil
+    var split: ReadingSplit? = nil
+    var savePairZoom: ((Double) -> Void)? = nil
+    var onWritingContact: ((Bool) -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -75,7 +78,11 @@ struct NotebookCanvas: UIViewRepresentable {
         let around = desk ?? ReleaseAppearance.desk
         if view.backgroundColor != around { view.backgroundColor = around }
         // Beside a book (where the desk takes the book's paper) the page starts at the top.
+        view.pairZoom = split?.zoom
+        view.savePairZoom = savePairZoom
+        view.notesBookID = split?.book
         view.alignsPageToTop = desk != nil
+        view.onWritingContact = onWritingContact
         view.readingPosition = readingPosition
         readingPosition?.surface = view
         view.exitPageOnly = exitPageOnly

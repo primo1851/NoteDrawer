@@ -24,6 +24,7 @@ import UIKit
     /// Opens a passage found by searching inside books: the reading notebook if there is one,
     /// the book, and where in it.
     var onBookHit: ((UUID?, BookLink) -> Void)? = nil
+    var onStudy: ((UUID) -> Void)? = nil
     @State private var bookResults: [LibraryBookResult] = []
     @State private var searchedBooks: [ReflowBook]?
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
@@ -124,19 +125,26 @@ import UIKit
                     if wide && foldersVisible { sidebar.frame(width: 220); Divider() }
                     VStack(alignment:.leading,spacing:16){
                         if !wide {Picker("Library filter",selection:$filter){filterChoices}.pickerStyle(.menu)}
-                        libraryHeader
-                        if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
-                            libraryHome
-                        }
-                        if !bookResults.isEmpty && filter != "Recently Deleted" && onBookHit != nil {
-                            bookSearchResults
-                        }
                         if filter == "Recently Deleted" {
+                            libraryHeader
                             deletedNotebooks.task(id: model.books) {
                                 do { deletedTitles = try NotebookTrash(notebooks: model.root).titles() }
                                 catch { model.status = error.localizedDescription }
                             }
-                        } else { notebookResults }
+                        } else {
+                            ScrollView {
+                                VStack(alignment: .leading, spacing: 16) {
+                                    libraryHeader
+                                    if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
+                                        libraryHome
+                                    }
+                                    if !bookResults.isEmpty && onBookHit != nil { bookSearchResults }
+                                    notebookResults
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.bottom, 24)
+                            }
+                        }
                     }
                     .padding(.horizontal, wide ? 28 : 16).padding(.top, 20)
                     .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
@@ -313,7 +321,7 @@ import UIKit
                 else { Button("New notebook", systemImage: "plus") { onNew() }.grimoirePrimaryButton() }
             }
         } else {
-            ScrollView {
+            Group {
                 if !childFolders.isEmpty { folderShelf.padding(.bottom, 12) }
                 if grid {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 28, alignment: .top)], spacing: 26) {
@@ -325,8 +333,6 @@ import UIKit
                     }
                 }
             }
-            .padding(.bottom, 24)
-            .scrollIndicators(.hidden)
         }
     }
 
@@ -643,7 +649,22 @@ import UIKit
             VStack(alignment: .leading, spacing: 8) {
                 sectionHeading("Continue")
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) { ForEach(recent) { entry in continueCard(entry) } }
+                    HStack(alignment: .top, spacing: 12) {
+                        ForEach(recent) { entry in
+                            VStack(alignment: .leading, spacing: 0) {
+                                continueCard(entry)
+                                if entry.bookID != nil, let onStudy {
+                                    Button { onStudy(entry.id) } label: {
+                                        Label("Book and notes", systemImage: "rectangle.split.2x1")
+                                            .font(.subheadline.weight(.medium))
+                                            .frame(minHeight: 44).padding(.horizontal, 10)
+                                    }
+                                    .foregroundStyle(ReleaseAppearance.accent)
+                                    .accessibilityLabel("Open book and notes for " + entry.title)
+                                }
+                            }
+                        }
+                    }
                         .padding(.vertical, 2)
                 }
                 .onAppear { organiser.attach(notebooks: model.root) }
@@ -663,8 +684,8 @@ import UIKit
     }
 
     /// What VoiceOver reads for a Continue card.
-    private func continueLabel(_ entry: GalleryEntry, reading: Bool) -> String {
-        var label: String = reading ? "Continue reading " : "Continue writing in "
+    private func continueLabel(_ entry: GalleryEntry) -> String {
+        var label = entry.bookID != nil ? "Open notebook " : "Continue writing in "
         label += entry.title
         if let progress = entry.progress {
             let read: String = BookProgress.label(progress)
@@ -686,7 +707,7 @@ import UIKit
                     .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(space == .reading ? "Continue reading" : "Continue writing").font(.caption)
+                    Text(entry.bookID != nil ? "Open notebook" : "Continue writing").font(.caption)
                         .foregroundStyle(.secondary)
                     Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                     if let progress = entry.progress {
@@ -710,7 +731,7 @@ import UIKit
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(continueLabel(entry, reading: space == .reading))
+        .accessibilityLabel(continueLabel(entry))
         .accessibilityAddTraits(.isButton)
     }
 
@@ -741,34 +762,31 @@ import UIKit
     private var bookSearchResults: some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("In books", systemImage: "text.book.closed").font(.headline)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(bookResults) { result in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(result.title).font(.subheadline.weight(.semibold))
-                                + Text(result.total > result.hits.count ? "  · \(result.total) places" : "").font(.caption).foregroundColor(.secondary)
-                            ForEach(result.hits) { hit in
-                                Button {
-                                    let notebook = entries.first { $0.bookID == result.bookID }?.id
-                                    onBookHit?(notebook, BookLink(bookID: result.bookID, start: hit.start, end: hit.end))
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        (Text("…" + hit.before) + Text(hit.match).bold() + Text(hit.after + "…"))
-                                            .font(.system(.callout, design: .serif)).lineLimit(2)
-                                            .foregroundStyle(Color.primary)
-                                        Text(hit.chapterTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(8)
-                                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+            LazyVStack(alignment: .leading, spacing: 10) {
+                ForEach(bookResults) { result in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(result.title).font(.subheadline.weight(.semibold))
+                            + Text(result.total > result.hits.count ? "  · \(result.total) places" : "").font(.caption).foregroundColor(.secondary)
+                        ForEach(result.hits) { hit in
+                            Button {
+                                let notebook = entries.first { $0.bookID == result.bookID }?.id
+                                onBookHit?(notebook, BookLink(bookID: result.bookID, start: hit.start, end: hit.end))
+                            } label: {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    (Text("…" + hit.before) + Text(hit.match).bold() + Text(hit.after + "…"))
+                                        .font(.system(.callout, design: .serif)).lineLimit(2)
+                                        .foregroundStyle(Color.primary)
+                                    Text(hit.chapterTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
-                                .buttonStyle(.plain)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(8)
+                                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }
             }
-            .frame(maxHeight: 280)
         }
         .padding(12)
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))

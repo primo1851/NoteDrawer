@@ -266,11 +266,7 @@ extension DomainWorkspace {
     var workspaceManuscriptSheets: some View {
         AnyView(workspaceConnectionSheets)
             .sheet(isPresented: $showingSetups) {
-                PageSetupLibrary(model: model, page: page,
-                    changePaper: { style in edit { $0.paperStyle = style } },
-                    changeRuling: { ruling in edit { $0.ruling = ruling } },
-                    loadTexture: { loadNotebookImage($0, reference: false) },
-                    removeTexture: { edit { $0.paperBackground = nil } }, capture: { name in
+                PageSetupLibrary(model: model, capture: { name in
                     var pen = currentLayer
                     if activeWritingLayer != nil {
                         pen?.brushSize = sizeDraft
@@ -318,13 +314,15 @@ extension DomainWorkspace {
                     }
                 )
             }
-            .sheet(isPresented: $editingRuling) {
-                CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling(),
-                                      penNib: parallelNibWidth) { ruling in
-                    edit { $0.ruling = ruling }
-                }
-            }
-            .sheet(isPresented: $editingPageSettings) { pageSettingsPanel }
+            .sheet(isPresented: $editingRuling) { calligraphyGuideEditor }
+            .sheet(isPresented: $editingPageSettings, onDismiss: finishPageSettings) { pageSettingsPanel }
+    }
+
+    var calligraphyGuideEditor: some View {
+        CalligraphyGuidePanel(draft: page.ruling.flatMap { $0.valid ? $0 : nil } ?? CalligraphyRuling(),
+                              penNib: parallelNibWidth) { ruling in
+            edit { $0.ruling = ruling }
+        }
     }
 
     var workspaceConnectionSheets: some View {
@@ -688,8 +686,9 @@ extension DomainWorkspace {
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
             else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
-            if !focus && floatingTools && !precisionMode && !islandHidden {
+            if !focus && floatsOnPage && !precisionMode && !islandHidden {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
+                    .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
             }
             if !focus, floatingReference, let data = page.referenceImage, let image = UIImage(data: data) {
                 AnyView(floatingReferencePanel(image))

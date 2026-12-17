@@ -70,6 +70,33 @@ struct ReadingPosition {
     let angle: CGFloat
 }
 
+/// Hover and contact share the same grip within one window. Only real
+/// Pencil readings can establish it. Entries expire with their windows.
+@MainActor final class BarrelSession {
+    private static let windows = NSMapTable<UIWindow, BarrelSession>.weakToStrongObjects()
+    var origin: Double?
+    var contactTurn: Double?
+
+    static func session(in window: UIWindow?) -> BarrelSession {
+        guard let window else { return BarrelSession() }
+        if let existing = windows.object(forKey: window) { return existing }
+        let created = BarrelSession()
+        windows.setObject(created, forKey: window)
+        return created
+    }
+
+    static func reset(in window: UIWindow?) {
+        if let window { windows.removeObject(forKey: window) }
+    }
+
+    func hover(_ reading: Double?, relative: Bool) -> Double {
+        if let contactTurn { return contactTurn }
+        guard !relative, let reading, reading.isFinite else { return 0 }
+        if origin == nil { origin = reading }
+        return NibRoll.delta(reading - (origin ?? reading))
+    }
+}
+
 @MainActor final class ReadingPositionBridge {
     weak var surface: DynamicSurface?
     var pending: ReadingPosition?
@@ -209,6 +236,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var pickAction:(CGPoint)->Void = {_ in}
     private var hoverSize:CGFloat=24
     private let hoverRing=CAShapeLayer()
+    var onWritingContact: ((Bool) -> Void)?
     private var pencilContact=false
     private var showContactCursor=true
     private lazy var contactObserver=PencilContactObserver(target:nil,action:nil)
@@ -356,11 +384,13 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         image = image.applyingFilter("CIMaskToAlpha")
         return tipContext.createCGImage(image, from: image.extent)
     }
-    private func configureHoverTip(page p: DomainPage, selected: UUID?, brush: NativeBrush?, ink: UIColor, erasing: Bool) {
+    private func configureHoverTip(page p: DomainPage, diameter: Double, selected: UUID?, brush: NativeBrush?, ink: UIColor, erasing: Bool) {
         hoverInk = ink
         hoverUsesRoll = brush?.settings.followsRoll == true
         let layer = LayerTree.find(p.layers, selected)
-        let nib = layer?.kind == .vectorInk && !erasing ? layer?.vectorBrushProfile?.nib : nil
+        let profile = layer?.kind == .vectorInk && !erasing ? layer?.vectorBrushProfile : nil
+        let nib = UserDefaults.standard.bool(forKey: "grimoire.parallel.continuous")
+            ? PenFeel.continuousParallel(profile, diameter: diameter)?.nib : profile?.nib
         hoverNib = nib
         if let nib { tipOffset = CGFloat(nib.angle); tipUsesAzimuth = nib.followsAzimuth }
         let shape = erasing || nib != nil ? nil : brush?.shape
@@ -381,7 +411,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         hoverTip.opacity = depth
         if showsNibDirection, hoverNib != nil || (hoverTipShape != nil && hoverTipMask.contents != nil) {
             // A flat nib that follows the barrel turns here as it will on the page.
-            let nibRoll: CGFloat = hoverNib?.followsRoll == true ? CGFloat(NibRoll.turn(Double(roll ?? 0))) : 0
+            let nibRoll: CGFloat = hoverNib?.followsRoll == true
+                ? CGFloat(BarrelSession.session(in: window).hover(roll.map { Double($0) }, relative: hoverNib?.relativeRoll == true)) : 0
             let turn = tipOffset + (tipUsesAzimuth ? azimuth : 0) + (hoverNib == nil && hoverUsesRoll ? roll ?? 0 : nibRoll)
             let thickness = hoverNib.map { max(1.5 / max(scale, 0.08), diameter * CGFloat($0.thickness)) } ?? diameter
             hoverTip.mask = hoverNib == nil ? hoverTipMask : nil
@@ -419,7 +450,10 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func contactChanged(_ point:CGPoint?){
         if point == nil { WritingSound.shared.lifted() }
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
-        pencilContact=point != nil
+        if pencilContact != (point != nil) {
+            pencilContact = point != nil
+            onWritingContact?(pencilContact)
+        }
         if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek();endHoverGestures()}
         PencilPreviewActivity.contact(point != nil)
         if effectsPage != nil {refreshEffectsPreview()}
@@ -820,10 +854,23 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     /// Notes beside a book keep the zoom they were given, as a multiple of the whole page in
     /// view, across page turns, new pages and the panel's width; a page wider than the panel
     /// starts at its left edge, where writing starts.
+    var notesBookID: UUID? {
+        didSet { if oldValue != notesBookID && alignsPageToTop { reset() } }
+    }
+    var pairZoom: Double?
+    var savePairZoom: ((Double) -> Void)?
     static let notesZoomKey = "grimoire.notes.zoom"
     private var notesZoom: CGFloat {
-        get { CGFloat(max(1, min(6, UserDefaults.standard.object(forKey: Self.notesZoomKey) as? Double ?? 1))) }
-        set { UserDefaults.standard.set(Double(max(1, min(6, newValue))), forKey: Self.notesZoomKey) }
+        get {
+            let fallback = UserDefaults.standard.object(forKey: Self.notesZoomKey) as? Double ?? 1
+            return CGFloat(max(1, min(6, pairZoom ?? fallback)))
+        }
+        set {
+            let zoom = Double(max(1, min(6, newValue)))
+            guard notesBookID != nil, pairZoom != zoom else { return }
+            pairZoom = zoom
+            savePairZoom?(zoom)
+        }
     }
     private func placeNotesPage() {
         scale = notesFitScale * notesZoom
@@ -842,7 +889,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         configureHighlightErasing(page: p, erasing: eraseInk, diameter: liveSize)
         tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
         tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
-        configureHoverTip(page: p, selected: selected, brush: liveBrush, ink: liveColor, erasing: eraseInk || smudgeInk)
+        configureHoverTip(page: p, diameter: liveSize, selected: selected, brush: liveBrush, ink: liveColor, erasing: eraseInk || smudgeInk)
         tapAction=onTap;squeezeAction=onSqueeze;transformAction=onTransform;moveGesture.isEnabled=transforming;transformID=selected; if !movingLayer {transformValue=LayerTree.find(p.layers,selected)?.transform ?? LayerTransform()};callback=changed; loading=true; defer { loading=false }
         let resized = pageID == p.id && paper.bounds.size != CGSize(width: CGFloat(p.width), height: CGFloat(p.height))
         let oldHeight = paper.bounds.height

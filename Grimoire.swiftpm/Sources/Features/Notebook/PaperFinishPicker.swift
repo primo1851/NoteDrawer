@@ -3,15 +3,14 @@ import SwiftUI
 /// A row of paper samples, each showing its real tint and grain.
 struct PaperFinishPicker: View {
     let selection: PaperFinish
-    let onNotebook: (PaperFinish) -> Void
-    let onPage: (PaperFinish) -> Void
+    let select: (PaperFinish) -> Void
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 12) {
                 ForEach(PaperFinish.allCases) { finish in
                     let chosen = finish == selection
-                    Button { onNotebook(finish) } label: {
+                    Button { select(finish) } label: {
                         VStack(spacing: 6) {
                             Image(uiImage: PaperTexture.tile(finish))
                                 .resizable(resizingMode: .tile)
@@ -24,10 +23,6 @@ struct PaperFinishPicker: View {
                         }
                     }
                     .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Use for the whole notebook", systemImage: "book") { onNotebook(finish) }
-                        Button("Use on this page only", systemImage: "doc") { onPage(finish) }
-                    }
                     .accessibilityLabel("\(finish.rawValue) paper")
                     .accessibilityHint(finish.detail)
                     .accessibilityAddTraits(chosen ? .isSelected : [])

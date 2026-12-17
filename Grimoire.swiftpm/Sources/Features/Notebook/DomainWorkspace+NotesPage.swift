@@ -1,42 +1,56 @@
 import SwiftUI
 
-/// The notes panel beside a book has no top bar, so its page is adjusted from one button:
-/// zoom, the paper and the size of its lines, with the guides and page setup a tap further.
+/// Reading controls shared by the notebook and the notes beside a book.
 extension DomainWorkspace {
-    static let notesPaperStyles: [NotebookPaperStyle] = [.blank, .ruled, .grid, .dotted]
     static let notesLineRange: ClosedRange<Double> = 12...72
 
     var notesPageButton: some View {
-        tool("textformat.size", "Adjust page", active: adjustingNotesPage) { adjustingNotesPage = true }
-            .popover(isPresented: $adjustingNotesPage, arrowEdge: .top) {
-                notesPageControls
-                    .frame(width: 320)
-                    .presentationCompactAdaptation(.popover)
-            }
+        tool("doc.badge.gearshape", "Page settings", active: editingPageSettings) {
+            closeFloatingPanels()
+            editingPageSettings = true
+        }
     }
 
-    var notesPageControls: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            notesZoomRow
-            Divider()
-            notesPaperRow
-            if NotebookPaperStyle(stored: page.paperStyle) != .blank {
-                notesLineRow
+    var readingLayoutControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if readingBookID != nil {
+                Text("Writing space").font(.subheadline.weight(.semibold))
+                HStack {
+                    ForEach(ReadingSplit.Layout.allCases, id: \.self) { layout in
+                        let chosen = readingSplit.width == layout.notesShare
+                            && readingSplit.height == min(ReadingSplit.heights.upperBound, layout.notesShare)
+                        Button {
+                            readingSplit.apply(layout)
+                            notesExpanded = false
+                        } label: {
+                            Text(layout.rawValue)
+                                .font(.subheadline.weight(chosen ? .semibold : .regular))
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(chosen ? ReleaseAppearance.selection : ReleaseAppearance.tile,
+                                            in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("reading.layout." + layout.rawValue)
+                        .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }
+                Text("Choose Write for the widest notes, or drag the divider. This book and notebook remember the layout and zoom.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Toggle("Notes below the book in portrait", isOn: Binding(
+                    get: { readingSplit.below }, set: { readingSplit.below = $0 }
+                ))
+                Button("Reset divider") {
+                    var split = readingSplit
+                    split.width = 2.0 / 3.0
+                    split.height = 0.5
+                    readingSplit = split
+                }.buttonStyle(.borderless).frame(minHeight: 44)
+                Toggle("Notes follow the book", isOn: $notesFollowBook)
+                Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite },
-                                                 set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
-            Text("An endless page grows as you write near its foot.")
-                .font(.caption).foregroundStyle(.secondary)
-            Toggle("Notes below the book", isOn: $notesBelow)
-            Text("When the iPad is upright, the book sits on top and the notes below it.")
-                .font(.caption).foregroundStyle(.secondary)
-            Toggle("Notes follow the book", isOn: $notesFollowBook)
-            Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
-                .font(.caption).foregroundStyle(.secondary)
-            Divider()
-            notesPageLinks
         }
-        .padding(18)
     }
 
     var notesZoomRow: some View {
@@ -56,18 +70,6 @@ extension DomainWorkspace {
         }
     }
 
-    var notesPaperRow: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Paper").font(.subheadline.weight(.semibold))
-            Picker("Paper", selection: paperStyleBinding) {
-                ForEach(Self.notesPaperStyles) { style in
-                    Text(style.rawValue).tag(style)
-                }
-            }
-            .pickerStyle(.segmented)
-        }
-    }
-
     var notesLineRow: some View {
         let spacing = page.guideSpacing
         let millimetres = String(format: "%.1f mm", spacing / 72 * 25.4)
@@ -83,15 +85,6 @@ extension DomainWorkspace {
             }
             PaperSpacingPicker(spacing: Binding(get: { page.paperSpacing },
                                                 set: { value in edit { $0.paperSpacing = value } }))
-        }
-    }
-
-    var notesPageLinks: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Button("Calligraphy guides…") { openFromNotesPage { editingRuling = true } }
-                .frame(minHeight: 40)
-            Button("Page setup…") { openFromNotesPage { editingPageSettings = true } }
-                .frame(minHeight: 40)
         }
     }
 
@@ -137,7 +130,7 @@ extension DomainWorkspace {
             Menu {
                 Section("Back to the book") {
                     ForEach(quotes, id: \.id) { quote in
-                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") { bookJump = quote.link }
+                        Button(Self.quoteTitle(quote.text), systemImage: "text.quote") { notesExpanded = false; bookJump = quote.link }
                     }
                 }
             } label: {
@@ -172,10 +165,5 @@ extension DomainWorkspace {
         guard next != page.guideSpacing else { return }
         edit { $0.paperSpacing = next == 32 ? nil : next }
         Haptics.selection()
-    }
-
-    func openFromNotesPage(_ open: @escaping () -> Void) {
-        adjustingNotesPage = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: open)
     }
 }
