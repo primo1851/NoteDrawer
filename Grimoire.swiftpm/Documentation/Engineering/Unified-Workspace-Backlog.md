@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Natural strokes is available per Pencil profile. The domain checks exercise pressure response, fine turns, lift speed and profile compatibility. Pencil latency, estimated force corrections, small lettering and exported appearance await device review.
+
 Writing position memory now covers page and book changes, including a separate position for standalone use. The domain harness checks isolation, invalid values and history eviction. Page transitions and backgrounding still require iPad acceptance.
 
 Pinned writing zoom now uses the available height and offers an optional overview. Verify the last word and left margin on three successive lines at each zoom in the [device checklist](Release-Notes.md).

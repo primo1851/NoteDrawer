@@ -22,6 +22,10 @@ enum PenKind: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var supportsSoftEnds: Bool {
+        self == .dip || self == .fountain || self == .sketch || self == .inker
+    }
+
     var name: String {
         switch self {
         case .fineliner: return "Fineliner"
@@ -122,7 +126,12 @@ enum PenFeel {
     }
 
     /// The share of the width a pen has `travelled` points after landing: a smooth ramp.
-    static func landingFactor(_ kind: PenKind?, diameter: Double, travelled: Double) -> Double {
+    static func landingFactor(_ kind: PenKind?, diameter: Double, travelled: Double, natural: Bool = false) -> Double {
+        if natural, (kind == .dip || kind == .fountain), diameter > 0, travelled.isFinite {
+            let t = min(1, max(0, travelled / (diameter * 1.5)))
+            let start = kind == .dip ? 0.45 : 0.65
+            return start + (1 - start) * t * t * (3 - 2 * t)
+        }
         let reach = landing(kind, diameter: diameter)
         guard reach > 0, travelled.isFinite else { return 1 }
         let t = max(0, min(1, travelled / reach))
@@ -217,16 +226,19 @@ enum PenFeel {
 
     /// A quick lift leaves a tail, as a nib does leaving the paper; a slow lift ends square.
     /// Flat nibs end on the nib's edge and are left alone.
-    static func taperEnd(_ samples: [VectorInkSample], kind: PenKind) -> [VectorInkSample] {
+    static func taperEnd(_ samples: [VectorInkSample], kind: PenKind, natural: Bool = false, zoom: Double = 1) -> [VectorInkSample] {
         guard kind != .parallel, kind != .fineliner, samples.count > 3 else { return samples }
         let last = samples[samples.count - 1]
         let earlier = samples[max(0, samples.count - 5)]
         let elapsed = last.time - earlier.time
         guard elapsed > 0 else { return samples }
-        let speed = hypot(last.x - earlier.x, last.y - earlier.y) / elapsed
+        let soft = natural && kind.supportsSoftEnds
+        let speed = hypot(last.x - earlier.x, last.y - earlier.y) / elapsed * (soft ? zoom : 1)
         guard speed > 180 else { return samples }
         let strength = min(1, (speed - 180) / 600)
-        let base = samples.map(\.radius).max() ?? last.radius
+        // A swell earlier in a long word should not lengthen the final hairline.
+        let base = soft ? samples.suffix(12).map(\.radius).max() ?? last.radius
+                        : samples.map(\.radius).max() ?? last.radius
         let tapering = kind == .dip || kind == .sketch || kind == .inker
         let reach = base * (tapering ? 6 : 4) * strength
         guard reach > 0 else { return samples }
@@ -237,7 +249,9 @@ enum PenFeel {
             let t = travelled / reach
             if t >= 1 { break }
             let thinnest = tapering ? 0.15 : 0.35
-            result[index].radius = max(0.05, result[index].radius * (thinnest + (1 - thinnest) * t))
+            let factor = soft ? 1 - (1 - thinnest) * strength * (1 - t * t * (3 - 2 * t))
+                              : thinnest + (1 - thinnest) * t
+            result[index].radius = max(0.05, result[index].radius * factor)
             travelled += hypot(result[index].x - result[index - 1].x, result[index].y - result[index - 1].y)
             index -= 1
         }
@@ -291,6 +305,8 @@ struct InkStabilizer {
     private var pressure: Double?
     private var raw: LassoPoint?
     private var heading: LassoPoint?
+    private var directionOrigin: LassoPoint?
+    var natural = false
     private var zoom = 1.0
     private var preserveCorners = false
     private var respondsToPressure = false
@@ -320,8 +336,9 @@ struct InkStabilizer {
     /// The smoothed position and pressure for a raw sample at `t` seconds.
     mutating func filter(x rawX: Double, y rawY: Double, pressure rawPressure: Double, time t: Double)
         -> (x: Double, y: Double, pressure: Double) {
-        let previous = raw
+        let previous = natural ? (directionOrigin ?? raw) : raw
         raw = LassoPoint(x: rawX, y: rawY)
+        if natural && directionOrigin == nil { directionOrigin = raw }
         guard let px = x, let py = y, let pp = pressure else {
             x = rawX; y = rawY; pressure = rawPressure; time = t
             return (rawX, rawY, rawPressure)
@@ -347,11 +364,16 @@ struct InkStabilizer {
                     a = 1
                 }
                 heading = direction
+                // At high sample rates a deliberate turn spans several tiny steps.
+                if natural { directionOrigin = raw }
             }
         }
         let nx = px + a * (rawX - px), ny = py + a * (rawY - py)
         // Pressure settles over about 25 ms: the sensor's jitter goes, a real swell still shows.
-        let np = pp + dt / (Self.pressureSettle + dt) * (rawPressure - pp)
+        let change = abs(rawPressure - pp)
+        let response = natural ? min(1, max(0, (change - 0.06) / 0.35)) : 0
+        let settle = Self.pressureSettle - 0.016 * response
+        let np = pp + dt / (settle + dt) * (rawPressure - pp)
         x = nx; y = ny; pressure = np; time = t
         return (nx, ny, np)
     }
@@ -512,6 +534,7 @@ enum WritingResponseProfile: String, CaseIterable {
         var pressure: Double
         var corners: Bool
         var speedGain: Double = 1
+        var natural: Bool? = nil
     }
 
     func response(in data: Data, fallback: Response) -> Response {

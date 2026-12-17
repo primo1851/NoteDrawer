@@ -5669,3 +5669,40 @@ do {
     precondition(WritingPlace.restore(solo, from: data) == nil)
     print("PASS: writing zoom resumes independently per page and book with bounded, validated local history")
 }
+
+do {
+    var original = InkStabilizer.writing(steadiness: 0.6, zoom: 1, pressureSensitive: true)
+    var natural = original
+    natural.natural = true
+    for i in 0...4 {
+        let x = Double(i) * 0.25
+        let light = original.filter(x: x, y: 0, pressure: 0.3 + x * 0.02, time: Double(i) / 240)
+        let tuned = natural.filter(x: x, y: 0, pressure: 0.3 + x * 0.02, time: Double(i) / 240)
+        precondition(abs(light.pressure - tuned.pressure) < 0.00001)
+    }
+    for i in 1...4 {
+        let y = Double(i) * 0.25
+        let old = original.filter(x: 1, y: y, pressure: 0.9, time: Double(i + 4) / 240)
+        let new = natural.filter(x: 1, y: y, pressure: 0.9, time: Double(i + 4) / 240)
+        precondition(new.pressure > old.pressure && new.pressure <= 0.9)
+        if i == 4 { precondition(new.x == 1 && new.y == 1) }
+    }
+    func end(_ speed: Double, _ zoom: Double, _ pen: PenKind) -> Double {
+        let samples = (0..<12).map { i in VectorInkSample(x: Double(i) * speed / 120, y: 0, radius: 2, time: Double(i) / 120) }
+        return PenFeel.taperEnd(samples, kind: pen, natural: true, zoom: zoom).last!.radius
+    }
+    precondition(end(181, 1, .dip) > 1.99 && end(400, 1, .dip) < 1.9)
+    precondition(abs(end(400, 1, .dip) - end(100, 4, .dip)) < 0.00001)
+    precondition(end(800, 1, .parallel) == 2)
+    precondition(PenFeel.landingFactor(.fountain, diameter: 2, travelled: 0, natural: true) == 0.65)
+    precondition(PenFeel.landingFactor(.dip, diameter: 2, travelled: 3, natural: true) == 1)
+    precondition(PenFeel.landingFactor(.parallel, diameter: 2, travelled: 0, natural: true) == 1)
+    let legacy = WritingResponseProfile.Response(steadiness: 0.4, pressure: 1, corners: true)
+    var tuned = legacy
+    tuned.natural = true
+    let stored = WritingResponseProfile.everyday.saving(legacy, in: Data())
+    let updated = WritingResponseProfile.lettering.saving(tuned, in: stored)
+    precondition(WritingResponseProfile.everyday.response(in: updated, fallback: tuned) == legacy)
+    precondition(WritingResponseProfile.lettering.response(in: updated, fallback: legacy) == tuned)
+    print("PASS: natural Pencil response preserves small turns, filters jitter and grades lifts across zoom levels")
+}

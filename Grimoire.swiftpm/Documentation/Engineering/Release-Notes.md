@@ -2,6 +2,10 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Natural strokes · Pencil test candidate
+
+In Pen and brushes, expand Pencil response and choose Calligraphy. Try a dip or fountain pen with Natural strokes off, then on. Use Find my pressure and write “minimum” and “illuminate”. Apply the result, then try a quick sentence. Compare the first touch, thin joins and lift at 1× and 3×. Enable Preserve corners and check small zigzags. Compare with the Parallel pen at 40° and check that the edge remains flat. Switch profiles and back. Reopen the page and compare it with a PDF export.
+
 ## Study and handwriting · device test candidate
 
 - Select text and choose Pin passage. Write across the full width, resize the strip and return to the book. Try Notes on the left in Page settings.

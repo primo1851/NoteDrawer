@@ -15,16 +15,23 @@ struct PressureCalibrationView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
-            Text("Write a few words with Apple Pencil, as you normally would. Don't press harder or lighter than usual.")
+            Text("Write “minimum” and “illuminate” with Apple Pencil at your usual speed and pressure.")
                 .font(.subheadline).foregroundStyle(.secondary)
-            PressurePad(clearCount: clearCount) { forces.append($0) }
+            PressurePad(clearCount: clearCount) { force in
+                guard forces.count < 2048, force.isFinite, force > 0.03, force <= 1 else { return }
+                forces.append(force)
+            }
                 .frame(height: 220)
                 .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
                 .accessibilityLabel("Writing area")
-            if let found {
+            let result = found
+            if let found = result {
                 LabeledContent("Your hand", value: PressureCalibration.name(for: found))
                 Text("Currently: \(PressureCalibration.name(for: current)).").font(.caption).foregroundStyle(.secondary)
+            } else if forces.count >= PressureCalibration.enough {
+                Text("Pressure stayed near maximum. Try a lighter touch or check that your Pencil supports pressure.")
+                    .font(.caption)
             } else {
                 ProgressView(value: progress) { Text("Keep writing") }
             }
@@ -32,11 +39,11 @@ struct PressureCalibrationView: View {
                 Button("Start again") { forces = []; clearCount += 1 }
                 Spacer()
                 Button("Use this") {
-                    if let found { apply(found) }
+                    if let result { apply(result) }
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled(found == nil)
+                .disabled(result == nil)
             }
         }
         .padding(ReleaseAppearance.Spacing.panel)

@@ -118,13 +118,16 @@ struct WritingNibPicker: View {
 
     @AppStorage("grimoire.ink.speedGain") private var speedGain = 1.0
 
+    @AppStorage("grimoire.ink.natural") private var natural = false
+    @State private var calibrating = false
+
     private var responseControls: some View {
         VStack(alignment: .leading, spacing: 8) {
             Picker("Pencil response", selection: Binding(
                 get: { responseProfile },
                 set: { next in
                     guard next != responseProfile else { return }
-                    let current = WritingResponseProfile.Response(steadiness: steadiness, pressure: pressureGamma, corners: keepCorners, speedGain: speedGain)
+                    let current = WritingResponseProfile.Response(steadiness: steadiness, pressure: pressureGamma, corners: keepCorners, speedGain: speedGain, natural: natural)
                     let saved = responseProfile.saving(current, in: savedResponses)
                     let value = next.response(in: saved, fallback: current)
                     savedResponses = saved
@@ -132,6 +135,7 @@ struct WritingNibPicker: View {
                     pressureGamma = value.pressure
                     keepCorners = value.corners
                     speedGain = value.speedGain
+                    natural = value.natural ?? false
                     responseProfile = next
                     testReset += 1
                 })) {
@@ -139,6 +143,13 @@ struct WritingNibPicker: View {
                     Text(profile.rawValue).tag(profile)
                 }
             }.pickerStyle(.segmented)
+            Toggle("Natural strokes", isOn: $natural)
+            if natural {
+                Text(activePen == .parallel
+                     ? "Turn on Preserve corners to follow small turns. The flat edge stays square."
+                     : "Follows pressure changes and softens quick lifts on fountain, dip, sketch and inking pens. Turn on Preserve corners for small turns.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             LabeledContent("Steadiness") {
                 Slider(value: $steadiness, in: 0...1, step: 0.05) { Text("Steadiness") }
                     .accessibilityValue(steadiness.formatted(.percent))
@@ -160,6 +171,26 @@ struct WritingNibPicker: View {
             }
             .disabled(activePen == .parallel)
             if activePen != .parallel {
+                Button("Find my pressure", systemImage: "pencil.and.scribble") { calibrating = true }
+                    .frame(minHeight: 44)
+                    .sheet(isPresented: $calibrating) {
+                        NavigationStack {
+                            ScrollView {
+                                PressureCalibrationView(current: pressureGamma) { value in
+                                    pressureGamma = value
+                                    testReset += 1
+                                    calibrating = false
+                                }
+                            }
+                            .navigationTitle("Calibrate · " + responseProfile.rawValue)
+                            .navigationBarTitleDisplayMode(.inline)
+                            .toolbar {
+                                ToolbarItem(placement: .cancellationAction) {
+                                    Button("Cancel") { calibrating = false }
+                                }
+                            }
+                        }
+                    }
                 let kind = activePen ?? .fountain
                 let profile = PenFeel.profile(kind, width: penWidth ?? 3)
                 HStack {
