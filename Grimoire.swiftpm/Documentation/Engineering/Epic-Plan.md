@@ -64,6 +64,7 @@ Status: E13 Reading experience finished on 15 December 2026 (controls that float
 | E17 | Reliability and accessibility | Low storage, clean-up, moving from Swift Playgrounds; VoiceOver, large text, Split View, portrait (GRI-1103, GRI-1104) |
 | E19 | Staying organised, by Pencil | Inbox and quick capture, Now, reminders, focus timer, routines, steps, where-I-stopped notes, Calm mode, locked layout, gentle wording; a Pencil-only pass over the whole app. Built after E17, before E18 (see E19 design) |
 | E20 | Companion pad | Floating pad for the other hand: hold-to-change buttons for the Pencil, tap buttons, a dial; sets per context (see E20 design) |
+| E21 | Writing feel | The eraser hands the pen back; a steady broad nib; smoothing that keeps corners; writing across page breaks with a blank page always waiting; circle and hold to select. Planned 17 December 2026 from the writing research (see E21 design). Before E18 |
 | E18 | Release candidate | Full acceptance run on one build, data safety checks, release notes (GRI-1201 to GRI-1203, without store work) |
 
 The table above under Order keeps its original numbering for the epics already done.
@@ -439,3 +440,82 @@ Instruments on a Mac and is out of scope.
 **E18 release candidate.** One TestFlight build: the full simulator suite passing, the owner's
 device checklist, a backup and restore round trip, an update from the previous TestFlight build
 keeping every notebook, final release notes (GRI-1201 to GRI-1203).
+
+### E21 design: writing feel (planned 17 December 2026)
+
+From the writing research (reference apps, Apple's Pencil guidance). Grimoire's pens are already
+ahead of most notebook apps; the gains are a steadier broad nib, sharper corners and fewer tool
+changes. Five changes, in build order. Behaviour only: nothing taken from other apps' names,
+artwork or layouts. House rule for anything that guesses a gesture: a hold to confirm, a preview,
+one-step undo, its own switch, and never active on the broad nib.
+
+**E21.1 The eraser hands the pen back** (small)
+- After erasing, lifting the Pencil returns to the last tool actually written with (not the last
+  one tapped). Setting: Eraser › Back to the pen after lifting, on by default.
+- A whole-stroke mode beside the partial eraser: touching a stroke removes all of it.
+- Where highlight and ink overlap, the eraser takes the highlight first.
+- Technical: `eraseInk` is a workspace flag; record `toolBeforeErase` when it turns on (toolbar,
+  double-tap, palette, pad); `VectorInkView.touchesEnded` on an erase stroke calls back
+  `onEraseLift`, which restores the tool unless the eraser was chosen with a long press (pinned).
+  Whole-stroke mode hit-tests stroke outlines and removes the stroke ids in one `execute`.
+  Highlight-first: run the existing highlighter erase (`onEraseHighlights`) before ink and stop if
+  it removed anything.
+- Checks: simulator test that eraser → stroke → lift leaves the pen selected; undo restores.
+
+**E21.2 A steady broad nib** (medium)
+- The nib keeps its chosen angle (30°, 40°, 45° presets) by default; turning with the barrel
+  becomes a choice per pen: Fixed (default), Relative (only roll during the stroke turns it, from
+  the angle at pen-down), Follow barrel.
+- Edge-on strokes keep a minimum hairline (about the real pen's corner line, 0.5 mm at any size);
+  pressure changes ink flow, not width, for the Parallel pen.
+- Technical: in `PenFeel`, nib angle = preset + (mode == relative ? roll − rollAtDown : mode ==
+  follow ? roll : 0); roll lightly filtered (its own one-euro, slow cutoff) and frozen while
+  altitude > ~80°. Width = nib × |sin(direction − angle)| clamped to the hairline floor. Late roll
+  values are corrected in `touchesEstimatedPropertiesUpdated` the same way force already is. Hover
+  preview uses the same angle function so it shows exactly the mark that will land.
+- Checks: domain tests for the width function (Linux harness); writing test page in the
+  simulator; owner check of Textura at 40° with each mode.
+
+**E21.3 Smoothing that keeps corners** (medium)
+- Less smoothing at sharp turns and at light pressure, so blackletter diamonds and hairline
+  entries stay crisp; strokes end exactly where the Pencil lifts, with no shift after lifting.
+- Steadiness moves both filter terms together, tuned the documented way: remove slow jitter
+  first (min cutoff), then fast lag (speed term).
+- Technical: `InkStabilizer.filter` gains a turn term: when the raw direction changes by more
+  than ~35° over the last few points, raise the cutoff for those samples (pass the corner
+  through); scale cutoff up as pressure falls below 0.25. Last point = raw lift point. Steadiness
+  maps to (minCutoff, beta) pairs from a small table measured in screen points at the current zoom.
+  The committed stroke must match the live one within a sub-pixel (verify in the smoothness check).
+- Checks: harness tests on synthetic zigzags (corner error under 0.5 pt) and slow wobble (jitter
+  reduced); owner A/B with the old setting on one page.
+
+**E21.4 Writing across page breaks; a blank page always waiting** (medium)
+- In continuous scroll a stroke that crosses the gap between pages carries on: it is split at
+  the page edge into two strokes, one on each page, so export and erasing stay per page.
+- An empty page always waits after the last one in continuous layout; it is not kept, exported
+  or counted until something is written on it.
+- Technical: the continuous canvas already lays pages in one scroll; route a live stroke to the
+  page under its current point and, on crossing, end it on the first page and start a new one
+  on the next with the same pen state (pressure and speed carried so the line does not taper).
+  The waiting page is a view-only placeholder; the first stroke on it runs
+  `newPage(following:)` and the stroke in one `execute` (one undo step).
+- Checks: simulator test writing across a break leaves two strokes and no clipped ends; page
+  count unchanged until the blank page is used.
+
+**E21.5 Circle and hold to select** (small to medium)
+- With the pen, draw a closed loop, lift, then hold the Pencil on it: the loop becomes a lasso
+  selection. Lifting without the hold leaves it as ink. Leaving the selection goes back to the pen.
+- To avoid selecting a written letter: the loop must be closed, larger than about two line
+  heights, and the hold about half a second (the same timing as hold-to-straighten), with the
+  loop shown dashed before it turns into a selection.
+- Technical: on lift, if the last stroke is closed (ends within ~12 pt) and its bounds exceed the
+  size floor, keep its id as a candidate for 1.5 s; a Pencil press inside it held 0.5 s removes
+  the stroke (amend into its undo step) and calls the existing lasso with its points. Off for
+  the broad nib and in Calm mode if the owner prefers. Setting under Pencil.
+- Checks: simulator test with a large loop + hold selects the strokes inside; a small "o" does not.
+
+Planned for later, not in E21: scratch-and-hold to erase (highest misfire risk), drag a line to
+make space, the writing window taking its line height from the ruling with manual next line,
+richer ink (pooling at corners, two-colour Parallel), pencil grain fixed to the paper, per-pen
+pressure curves, squeeze following the iPad's Pencil settings, straightening a selected line.
+
