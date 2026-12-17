@@ -108,6 +108,7 @@ struct WritingNibPicker: View {
     @Binding var parallelFollowsRoll: Bool
     var parallelChanged: () -> Void = {}
     /// The parallel pen leaves fine gaps along the stroke, as a drying nib does.
+    @AppStorage("grimoire.parallel.continuous") private var continuousNib = false
     @AppStorage("grimoire.parallel.streaky") private var parallelStreaky = false
 
     static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
@@ -269,6 +270,12 @@ struct WritingNibPicker: View {
             }
             Toggle("Turn the nib with the barrel", isOn: $parallelFollowsRoll)
                 .font(.subheadline)
+            Toggle("Continuous hairlines", isOn: $continuousNib)
+                .font(.subheadline)
+                .disabled(parallelFollowsRoll)
+            Text(parallelFollowsRoll ? "Turn off barrel rotation for continuous hairlines." :
+                 "Fixed nib only. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
+                .font(.caption2).foregroundStyle(.secondary)
             Toggle("Dry, streaky ink", isOn: $parallelStreaky)
                 .font(.subheadline)
             Text("40° suits blackletter. With Apple Pencil Pro, twisting the barrel while writing turns the nib.")

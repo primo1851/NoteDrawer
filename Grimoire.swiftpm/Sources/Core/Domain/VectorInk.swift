@@ -53,12 +53,38 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
         }
     }
     func transformed(_ t:LassoTransform,around c:LassoPoint)->Self {
-        var copy=self;copy.samples=samples.map{ s in var p=s;let q=t.point(s.point,around:c);p.x=q.x;p.y=q.y;p.radius *= t.scale;p.azimuth += t.rotation * .pi/180;return p };copy.handles=handles?.mapValues{$0.transformed(t,around:c)};return copy
+        var copy = self
+        if var nib = copy.brushProfile?.nib, nib.sweepVersion == 1 {
+            let rotated = nib.angle + t.rotation * .pi / 180
+            nib.angle = atan2(sin(rotated), cos(rotated))
+            copy.brushProfile?.nib = nib
+        }
+        copy.samples=samples.map{ s in var p=s;let q=t.point(s.point,around:c);p.x=q.x;p.y=q.y;p.radius *= t.scale;p.azimuth += t.rotation * .pi/180;return p };copy.handles=handles?.mapValues{$0.transformed(t,around:c)};return copy
     }
 }
 struct VectorInkArtwork: Codable, Equatable {
-    var version=1
-    var strokes:[VectorInkStroke]=[]
+    var strokes: [VectorInkStroke]
+    // Older editors reject v2 instead of silently dropping the nib geometry on re-save.
+    var version: Int { strokes.contains { $0.brushProfile?.nib?.sweepVersion != nil } ? 2 : 1 }
+
+    init(strokes: [VectorInkStroke] = []) { self.strokes = strokes }
+
+    private enum CodingKeys: CodingKey { case version, strokes }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        let stored = try values.decode(Int.self, forKey: .version)
+        guard stored == 1 || stored == 2 else { throw DomainError.invalid }
+        strokes = try values.decode([VectorInkStroke].self, forKey: .strokes)
+        guard stored == version else { throw DomainError.invalid }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(version, forKey: .version)
+        try values.encode(strokes, forKey: .strokes)
+    }
+
     /// Strokes already encoded, by id, with the stroke they were encoded from.
     typealias EncodedStrokes = [UUID: (stroke: VectorInkStroke, data: Data)]
     /// The same JSON `JSONEncoder().encode(self)` gives, but strokes unchanged since the last
@@ -86,7 +112,7 @@ struct VectorInkArtwork: Codable, Equatable {
     static func decode(_ data:Data?) throws -> Self {
         guard let data,!data.isEmpty else{return Self()}
         let a=try JSONDecoder().decode(Self.self,from:data)
-        guard a.version==1, a.strokes.allSatisfy(\.valid),Set(a.strokes.map(\.id)).count==a.strokes.count else{throw DomainError.invalid};return a
+        guard a.strokes.allSatisfy(\.valid),Set(a.strokes.map(\.id)).count==a.strokes.count else{throw DomainError.invalid};return a
     }
     func duplicated() -> Self {
         var copy = self

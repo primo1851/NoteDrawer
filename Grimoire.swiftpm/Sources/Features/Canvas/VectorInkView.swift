@@ -163,7 +163,7 @@ final class VectorInkView:UIView {
     }
     /// The outline between two samples, added to `path`.
     private func addFragment(_ previous:VectorInkSample?,_ s:VectorInkSample,to path:CGMutablePath){
-        if let nib=brushProfile?.nib {nib.polygons(previous.map{[$0,s]} ?? [s]){q in path.addLines(between:q.map(\.cg));path.closeSubpath()};return}
+        if let nib=active?.brushProfile?.nib {nib.polygons(previous.map{[$0,s]} ?? [s]){q in path.addLines(between:q.map(\.cg));path.closeSubpath()};return}
         let fragment=VectorInkStroke(samples:previous.map{[$0,s]} ?? [s],rgba:[0,0,0,1])
         fragment.quads{q in path.addLines(between:q.map(\.cg));path.closeSubpath()}
         path.move(to:CGPoint(x:s.x+s.radius,y:s.y));path.addArc(center:CGPoint(x:s.x,y:s.y),radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);path.closeSubpath()
@@ -208,7 +208,7 @@ final class VectorInkView:UIView {
         // its samples rather than straight pieces, so nothing jumps when the nib leaves.
         let part=Array(a.samples[max(0,min(sectionStart,a.samples.count-1))...])
         var fitted:CGPath?=activePath.copy()
-        if part.count>2 {fitted=VectorInkStroke(samples:part,rgba:a.rgba,curveFit:true,brushProfile:a.brushProfile).outline}
+        if part.count>2 && a.brushProfile?.nib?.sweepVersion == nil {fitted=VectorInkStroke(samples:part,rgba:a.rgba,curveFit:true,brushProfile:a.brushProfile).outline}
         let finished=CAShapeLayer();finished.frame=bounds;finished.path=fitted;finished.fillColor=liveInk(a);finished.fillRule = .nonZero
         CATransaction.begin();CATransaction.setDisableActions(true);sections.addSublayer(finished);CATransaction.commit()
         activePath=CGMutablePath();sectionStart=speeds.count-1
@@ -266,7 +266,9 @@ final class VectorInkView:UIView {
                 Self.dipInk=PenFeel.inkAtStart(left:Self.dipInk,pause:t.timestamp-Self.dipLifted)
                 alpha*=PenFeel.dipOpacity(load:Self.dipInk)
             }
-            active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:brushProfile)
+            let continuous = UserDefaults.standard.bool(forKey: "grimoire.parallel.continuous")
+            let profile = continuous ? PenFeel.continuousParallel(brushProfile, diameter: diameter) : brushProfile
+            active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:profile)
             CATransaction.begin();CATransaction.setDisableActions(true);live.opacity=Float(active?.rgba[3] ?? 1);CATransaction.commit()
             showGrain(brushProfile?.pen == .pencil ? active?.rgba : nil)
         }
@@ -375,10 +377,11 @@ final class VectorInkView:UIView {
                     Self.dipLifted = touch.timestamp
                 }
             }
-            stroke.samples = PenFeel.simplify(stroke.samples)
-            // Kept as smooth curves through the samples, not straight segments between them,
-            // so loops and turns stay round at any zoom.
-            stroke.curveFit = true
+            // Keep the exact live sweep, including sharp joins, on the new fixed pen.
+            if stroke.brushProfile?.nib?.sweepVersion == nil {
+                stroke.samples = PenFeel.simplify(stroke.samples)
+                stroke.curveFit = true
+            }
             artwork.strokes.append(stroke)
             place(stroke)
             if !Self.isPencil(stroke) { wet = stroke }

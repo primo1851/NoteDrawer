@@ -465,6 +465,8 @@ to later (the ink is erased live, before the highlight pass runs)
 
 **E21.2 A steady broad nib** (medium)
 
+First increment on the reading branch: opt-in fixed Parallel sweep, 0.5 mm minimum hairline for preset sizes and matching live and saved geometry. See [ADR 006](ADR/006.md) and continuousParallelTest in Verification/main.swift. Rotation modes, filter tuning and physical Pencil acceptance remain open.
+
 See the [implementation and acceptance plan](Writing-Feel-Plan.md) for E21.2 and E21.3. The proposed release uses domain checks, an unsigned device build and physical iPad acceptance.
 - The nib keeps its chosen angle (30°, 40°, 45° presets) by default; turning with the barrel
   becomes a choice per pen: Fixed (default), Relative (only roll during the stroke turns it, from

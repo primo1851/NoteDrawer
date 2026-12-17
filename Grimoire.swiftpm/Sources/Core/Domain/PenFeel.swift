@@ -64,6 +64,16 @@ enum PenFeel {
         return profile
     }
 
+    /// Capture the choice once per stroke. Never re-interpret a saved brush or imported tip.
+    static func continuousParallel(_ profile: VectorBrushProfile?, diameter: Double) -> VectorBrushProfile? {
+        guard var pen = profile, pen.pen == .parallel, var nib = pen.nib,
+              nib.followsRoll != true, !nib.followsAzimuth, diameter.isFinite, diameter > 0 else { return profile }
+        nib.sweepVersion = 1
+        nib.thickness = min(1, max(nib.thickness, 0.5 * pointsPerMillimetre / diameter))
+        pen.nib = nib
+        return pen
+    }
+
     /// Half the line's width for one sample. `speed` is in points per second; `altitude` is the
     /// Pencil's angle to the glass in radians (π/2 upright).
     static func radius(_ kind: PenKind, diameter: Double, pressure: Double, speed: Double,

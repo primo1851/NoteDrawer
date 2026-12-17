@@ -4908,6 +4908,82 @@ func pdfReflowCleanupTest() {
 pdfReflowCleanupTest()
 pdfPicturesTest()
 
+func continuousParallelTest() {
+    // Coverage using the actual positive-winding paths consumed by UIKit and SVG.
+    func covers(_ nib: VectorNib, _ samples: [VectorInkSample], _ x: Double, _ y: Double) -> Bool {
+        var hit = false
+        nib.polygons(samples) { polygon in
+            var inside = true
+            for i in polygon.indices {
+                let a = polygon[i], b = polygon[(i + 1) % polygon.count]
+                if (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x) < -1e-8 { inside = false }
+            }
+            if inside { hit = true }
+        }
+        return hit
+    }
+    let legacy = PenFeel.profile(.parallel, width: 6, angle: 0)
+    let pair = [VectorInkSample(x: 0, y: 0, radius: 3), VectorInkSample(x: 24, y: 0, radius: 3)]
+    precondition(!covers(legacy.nib!, pair, 12, 0), "legacy edge-on gap fixture")
+    for mm in PenFeel.parallelSizes {
+        let width = mm * PenFeel.pointsPerMillimetre
+        for angle in [30.0, 40.0, 45.0] {
+            let pen = PenFeel.profile(.parallel, width: width, angle: angle)
+            let nib = PenFeel.continuousParallel(pen, diameter: width)!.nib!
+            let u = cos(nib.angle), v = sin(nib.angle)
+            let half = 0.25 * PenFeel.pointsPerMillimetre
+            for count in [1, 32] {
+                let along = (0...count).map { i -> VectorInkSample in
+                    let t = 60 * Double(i) / Double(count)
+                    return VectorInkSample(x: t * u, y: t * v, radius: width / 2)
+                }
+                for i in 0...60 {
+                    let t = Double(i)
+                    precondition(covers(nib, along, t * u - half * v, t * v + half * u))
+                    precondition(covers(nib, along, t * u + half * v, t * v - half * u))
+                }
+                precondition(!covers(nib, along, 30 * u - v, 30 * v + u))
+            }
+            let across = [VectorInkSample(x: 0, y: 0, radius: width / 2),
+                          VectorInkSample(x: -60 * v, y: 60 * u, radius: width / 2)]
+            precondition(covers(nib, across, -30 * v + 0.499 * width * u, 30 * u + 0.499 * width * v))
+            precondition(!covers(nib, across, -30 * v + 0.501 * width * u, 30 * u + 0.501 * width * v))
+        }
+    }
+    let rolling = PenFeel.profile(.parallel, width: 6, followsRoll: true)
+    precondition(PenFeel.continuousParallel(rolling, diameter: 6) == rolling)
+    let old = VectorInkStroke(samples: pair, rgba: [0,0,0,1], brushProfile: legacy)
+    var fresh = old
+    fresh.id = UUID()
+    fresh.brushProfile = PenFeel.continuousParallel(legacy, diameter: 6)
+    let mixed = VectorInkArtwork(strokes: [old, fresh])
+    var cache = VectorInkArtwork.EncodedStrokes()
+    precondition(mixed.version == 2 && VectorInkArtwork(strokes: [old]).version == 1)
+    let saved = mixed.encoded(reusing: &cache)!
+    precondition((try? VectorInkArtwork.decode(saved)) == mixed)
+    let encoded = try! JSONEncoder().encode(mixed)
+    precondition((try? VectorInkArtwork.decode(encoded)) == mixed)
+    precondition(covers(fresh.brushProfile!.nib!, pair, 12, 0))
+    let rotated = fresh.transformed(LassoTransform(rotation: 90), around: LassoPoint(x: 0, y: 0))
+    precondition(covers(rotated.brushProfile!.nib!, rotated.samples, 0, 12))
+    precondition(!covers(rotated.brushProfile!.nib!, rotated.samples, 2, 12))
+    var erased = VectorInkArtwork(strokes: [fresh])
+    erased.erase(path: [LassoPoint(x: 12, y: 0)], radius: 1)
+    precondition(erased.strokes.count == 2 && erased.strokes.allSatisfy { $0.brushProfile == fresh.brushProfile })
+    var page = DomainPage()
+    var layer = DomainLayer.vectorInk()
+    layer.payload = saved
+    page.layers = [layer]
+    let svg = String(decoding: try! VectorInkSVG.data(page), as: UTF8.self)
+    precondition(svg.contains(fresh.id.uuidString) && svg.contains(old.id.uuidString))
+    var future = mixed
+    future.strokes[1].brushProfile?.nib?.sweepVersion = 99
+    let unsupported = try! JSONEncoder().encode(future)
+    precondition((try? VectorInkArtwork.decode(unsupported)) == nil)
+    print("PASS: continuous parallel hairlines, sparse and dense motion, versioned ink")
+}
+continuousParallelTest()
+
 func penFeelTest() {
     // Parallel pens: a flat nib at the blackletter angle, the nib's width whatever the pressure.
     let mm = PenFeel.pointsPerMillimetre
@@ -5091,15 +5167,15 @@ func penFeelTest() {
         cachedInk.strokes.append(VectorInkStroke(samples: samples, rgba: [0.1, 0.2, 0.3, 1], curveFit: true))
     }
     let firstSave = cachedInk.encoded(reusing: &inkCache)!
-    let firstBack = (try? VectorInkArtwork.decode(firstSave)) ?? VectorInkArtwork(version: 0)
+    let firstBack = (try? VectorInkArtwork.decode(firstSave))
     precondition(firstBack == cachedInk && inkCache.count == 3, "encoded ink reads back")
     cachedInk.strokes[1].rgba = [1, 0, 0, 1]
     cachedInk.strokes.removeFirst()
     let secondSave = cachedInk.encoded(reusing: &inkCache)!
-    let secondBack = (try? VectorInkArtwork.decode(secondSave)) ?? VectorInkArtwork(version: 0)
+    let secondBack = (try? VectorInkArtwork.decode(secondSave))
     precondition(secondBack == cachedInk && inkCache.count == 2, "a changed or removed stroke is encoded again")
     let emptySave = VectorInkArtwork().encoded(reusing: &inkCache)!
-    precondition(((try? VectorInkArtwork.decode(emptySave)) ?? VectorInkArtwork(version: 0)) == VectorInkArtwork())
+    precondition(((try? VectorInkArtwork.decode(emptySave))) == VectorInkArtwork())
     print("PASS: saving ink after a stroke encodes only the new stroke")
     // Manuscript inks: distinct, valid colours.
     precondition(Set(ManuscriptInk.allCases.map(\.hex)).count == ManuscriptInk.allCases.count)
