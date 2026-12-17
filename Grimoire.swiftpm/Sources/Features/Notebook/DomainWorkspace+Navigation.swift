@@ -198,11 +198,20 @@ extension DomainWorkspace {
     func openWritingZoom() {
         guard !writingMode else { return }
         layoutBeforeWritingZoom = spreadMode ? .spread : (continuous ? .scrolling : .single)
+        beforeWritingZoom = nil
+        if layoutBeforeWritingZoom == .single, let surface = readingPosition.surface,
+           case .custom(let position) = surface.persistentViewport(for: page.id) {
+            beforeWritingZoom = (writingPlaceKey, position)
+        }
         setToolMode(.write)
         applyNotebookLayout(.writing, remember: false)
     }
 
     func closeWritingZoom() {
+        if let previous = beforeWritingZoom, previous.key == writingPlaceKey, layoutBeforeWritingZoom == .single {
+            readingPosition.pending = previous.position
+        }
+        beforeWritingZoom = nil
         applyNotebookLayout(layoutBeforeWritingZoom)
     }
 
@@ -212,8 +221,7 @@ extension DomainWorkspace {
         continuous = layout == .scrolling
         precisionMode = false
         if layout == .writing {
-            writingX = WritingViewport.lineStart(visibleWidth: writingWidth(at: writingZoom))
-            writingY = 0.15
+            restoreWritingPlace()
         } else {
             showPinnedOverview = false
         }

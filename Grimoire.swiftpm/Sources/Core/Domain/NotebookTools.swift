@@ -1,6 +1,6 @@
 import Foundation
 
-struct WritingViewport: Equatable {
+struct WritingViewport: Equatable, Codable {
     var x:Double=0.25, y:Double=0.15, zoom:Double=2.5
     /// Keep the same five percent paper margin at every magnification.
     static func lineStart(visibleWidth: Double) -> Double {

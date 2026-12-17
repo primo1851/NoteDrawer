@@ -452,12 +452,24 @@ extension DomainWorkspace {
 
     var workspaceSceneEvents: some View {
         AnyView(workspaceLayout)
+            // The previous snapshot carries the old page even after the model has switched.
+            // Save on transitions only. Slider movements and Pencil lifts stay in memory.
+            .onChange(of: writingPlace) { previous, next in
+                guard previous?.key != next?.key else { return }
+                saveWritingPlace(previous)
+                if previous != nil {
+                    beforeWritingZoom = nil
+                    if writingMode && writingWindowOwner != writingPlaceKey { restoreWritingPlace() }
+                }
+            }
+            .onDisappear { saveWritingPlace(writingPlace) }
             .onChange(of: hasWorkspacePanel) { _, visible in
                 if !visible { panelPlacement = .toolbar }
             }
             .onChange(of: scenePhase) { _, phase in
                 guard phase != .active else { return }
                 if panelPlacement.isContextual { closePanels() }
+                saveWritingPlace(writingPlace)
                 rememberPassagePosition()
                 model.save()
             }

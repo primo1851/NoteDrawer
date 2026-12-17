@@ -152,7 +152,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     weak var readingPosition: ReadingPositionBridge?
     var pageMenu: (() -> Void)?
     func captureReadingPosition(for id: UUID) -> ReadingPosition? {
-        guard pageID == id, bounds.width > 0 else { return nil }
+        guard writingWindow == nil, pageID == id, bounds.width > 0 else { return nil }
         let center = paper.convert(CGPoint(x: bounds.midX, y: bounds.midY), from: self)
         return ReadingPosition(pageID: id, center: center, scale: scale, angle: angle)
     }
@@ -170,7 +170,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
 
     func restoreReadingPosition() {
-        guard let position = readingPosition?.pending, pageID == position.pageID, bounds.width > 0,
+        guard writingWindow == nil, let position = readingPosition?.pending, pageID == position.pageID, bounds.width > 0,
               bounds.height > 0, lastBounds == bounds else { return }
         readingPosition?.pending = nil
         scale = position.scale

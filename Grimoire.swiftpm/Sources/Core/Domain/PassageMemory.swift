@@ -58,3 +58,37 @@ enum PassageMemory {
         return passage
     }
 }
+
+/// Writing zoom uses normalized page coordinates, independent of the ordinary canvas transform.
+struct WritingPlace: Codable, Equatable {
+    struct Key: Codable, Equatable {
+        let page: PageAddress
+        let book: UUID?
+    }
+
+    let key: Key
+    let window: WritingViewport
+    static let limit = 128
+
+    private var valid: Bool {
+        (0...1).contains(window.x) && (0...1).contains(window.y) && (1.5...5).contains(window.zoom)
+    }
+
+    private static func entries(_ data: Data) -> [Self] {
+        guard !data.isEmpty, let entries = try? JSONDecoder().decode([Self].self, from: data) else { return [] }
+        return entries.filter { $0.valid }
+    }
+
+    static func restore(_ key: Key, from data: Data) -> WritingViewport? {
+        entries(data).first { $0.key == key }?.window
+    }
+
+    func saving(to data: Data) -> Data {
+        guard valid else { return data }
+        var entries = Self.entries(data)
+        if entries.first == self { return data }
+        entries.removeAll { $0.key == key }
+        entries.insert(self, at: 0)
+        return (try? JSONEncoder().encode(Array(entries.prefix(Self.limit)))) ?? data
+    }
+}

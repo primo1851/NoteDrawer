@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Writing position memory now covers page and book changes, including a separate position for standalone use. The domain harness checks isolation, invalid values and history eviction. Page transitions and backgrounding still require iPad acceptance.
+
 Pinned writing zoom now uses the available height and offers an optional overview. Verify the last word and left margin on three successive lines at each zoom in the [device checklist](Release-Notes.md).
 
 [ADR 008](ADR/008.md) covers the five [reading and writing epics](Reading-Writing-Epics.md). Domain checks cover invalid geometry, response settings, paired positions and dark themes. Pending checks include archived links and privacy resources, damaged PDF recovery, 1,024-point layout, Pencil timing, export fidelity, VoiceOver, rotation and return to linked pages.

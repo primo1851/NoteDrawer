@@ -68,6 +68,8 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.precision.grid-mm") var gridMillimetres = 5.0
     @AppStorage("grimoire.precision.grid-spokes") var gridSpokes = 12
     @State var showPinnedOverview = false
+    @State var writingWindowOwner: WritingPlace.Key?
+    @State var beforeWritingZoom: (key: WritingPlace.Key, position: ReadingPosition)?
     @State var writingMode=false
     @State var writingX=0.25
     @State var writingY=0.15
@@ -566,6 +568,7 @@ struct DomainWorkspace: View {
     /// Last ink and tool, restored at launch (GRI-601). See ToolResume.
     @AppStorage("grimoire.resume.ink") var resumeInk = ""
     @AppStorage("grimoire.resume.tool") var resumeTool = ToolResume.Tool.pen.rawValue
+    @AppStorage("grimoire.writing.places.v1") var writingPlaces = Data()
     @AppStorage("grimoire.resume.passages") var storedPassages = Data()
     @State var passageRestored = false
     @State var toolStateRestored = false

@@ -6,6 +6,43 @@ import UniformTypeIdentifiers
 
 // Beta 31/32 tools are grouped in Actions rather than changing the main toolbar.
 extension DomainWorkspace {
+    var writingPlaceKey: WritingPlace.Key {
+        let address = PageAddress(notebookID: model.document.id, pageID: page.id)
+        return .init(page: address, book: readingBookID)
+    }
+
+    var writingPlace: WritingPlace? {
+        // During a notebook switch the document can change one render before its layout.
+        // Never attach the outgoing coordinates to the incoming page.
+        guard writingMode, writingWindowOwner == writingPlaceKey else { return nil }
+        return WritingPlace(key: writingPlaceKey,
+                            window: WritingViewport(x: writingX, y: writingY, zoom: writingZoom))
+    }
+
+    func saveWritingPlace(_ place: WritingPlace?) {
+        guard let place else { return }
+        let data = place.saving(to: writingPlaces)
+        if data != writingPlaces { writingPlaces = data }
+    }
+
+    func restoreWritingPlace() {
+        guard writingMode else { return }
+        writingWindowOwner = writingPlaceKey
+        showPinnedOverview = false
+        if let saved = WritingPlace.restore(writingPlaceKey, from: writingPlaces) {
+            writingX = saved.x
+            writingY = saved.y
+            writingZoom = saved.zoom
+        } else {
+            startWritingPage()
+        }
+    }
+
+    func startWritingPage() {
+        writingX = WritingViewport.lineStart(visibleWidth: writingWidth(at: writingZoom))
+        writingY = 0.15
+    }
+
     func writingWidth(at zoom: Double) -> Double {
         readingPosition.surface?.visibleWritingWidth(for: zoom) ?? 1 / max(1, zoom)
     }
@@ -97,6 +134,10 @@ extension DomainWorkspace {
             tool("chevron.left", "Previous writing region") { writingX = max(0.1, writingX - 0.2) }
             tool("chevron.right", "Next writing region") { writingX = min(0.9, writingX + 0.2) }
             tool("chevron.up", "Previous line") { writingY = max(0.05, writingY - page.guideSpacing / page.height) }
+                .contextMenu {
+                    Button("Return to top of page", systemImage: "arrow.up.to.line", action: startWritingPage)
+                }
+                .accessibilityAction(named: "Return to top of page") { startWritingPage() }
             tool("arrow.turn.down.left", "Next line") {
                 let next = WritingViewport(x: writingX, y: writingY, zoom: writingZoom)
                     .nextLine(pageHeight: page.height, spacing: page.guideSpacing,

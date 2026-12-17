@@ -5638,3 +5638,34 @@ do {
     precondition(last.nextLine(pageHeight: 0, spacing: 32) == last)
     print("PASS: three writing lines at three zoom levels retain margins, overlap and baseline spacing")
 }
+
+do {
+    let page = PageAddress(notebookID: UUID(), pageID: UUID())
+    let book = UUID()
+    let first = WritingPlace.Key(page: page, book: book)
+    let second = WritingPlace.Key(page: page, book: UUID())
+    let solo = WritingPlace.Key(page: page, book: nil)
+    let line = WritingViewport(x: 0.65, y: 0.34, zoom: 4.5)
+    let following = line.nextLine(pageHeight: 800, spacing: 32)
+    var data = WritingPlace(key: first, window: line).saving(to: Data("broken".utf8))
+    data = WritingPlace(key: second, window: following).saving(to: data)
+    data = WritingPlace(key: solo, window: WritingViewport()).saving(to: data)
+    precondition(WritingPlace.restore(first, from: data) == line)
+    precondition(WritingPlace.restore(second, from: data) == following)
+    precondition(WritingPlace.restore(solo, from: data) == WritingViewport())
+    var other = page
+    other.notebookID = UUID()
+    precondition(WritingPlace.restore(.init(page: other, book: book), from: data) == nil)
+    for invalid in [WritingViewport(x: .nan), WritingViewport(y: -1), WritingViewport(zoom: 6)] {
+        precondition(WritingPlace(key: first, window: invalid).saving(to: data) == data)
+    }
+    data = WritingPlace(key: first, window: following).saving(to: data)
+    precondition(WritingPlace.restore(first, from: data) == following)
+    for _ in 0..<(WritingPlace.limit - 1) {
+        other.pageID = UUID()
+        data = WritingPlace(key: .init(page: other, book: book), window: line).saving(to: data)
+    }
+    precondition(WritingPlace.restore(first, from: data) == following)
+    precondition(WritingPlace.restore(solo, from: data) == nil)
+    print("PASS: writing zoom resumes independently per page and book with bounded, validated local history")
+}
