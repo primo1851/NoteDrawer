@@ -858,7 +858,11 @@ enum PDFReflow {
     /// scan under recognised text) and not a logo or border repeated at a page's edge (E16).
     static func keptFigures(_ figures: [PDFFigure], lines: [PDFTextLine]) -> [PDFFigure] {
         let pageCount = Set(lines.map(\.page)).count
-        var kept = figures.filter { $0.width >= 4 && $0.height >= 4 }
+        // A broken crop box or image placement can report impossible numbers; those pictures go.
+        var kept = figures.filter {
+            [$0.x, $0.y, $0.width, $0.height, $0.pageWidth, $0.pageHeight].allSatisfy { $0.isFinite && abs($0) < 1e9 }
+                && $0.width >= 4 && $0.height >= 4
+        }
         func underText(_ f: PDFFigure) -> Bool {
             let area: Double = f.width * f.height
             guard area >= f.pageWidth * f.pageHeight * 0.4 else { return false }
@@ -876,7 +880,7 @@ enum PDFReflow {
             let bottom: Double = f.y + f.height
             return bottom < f.pageHeight * 0.12 || f.y > f.pageHeight * 0.88
         }
-        func place(_ f: PDFFigure) -> String { "\(Int(f.x.rounded()))/\(Int(f.y.rounded()))/\(Int(f.width.rounded()))/\(Int(f.height.rounded()))" }
+        func place(_ f: PDFFigure) -> String { String(format: "%.0f/%.0f/%.0f/%.0f", f.x, f.y, f.width, f.height) }
         var seen: [String: Set<Int>] = [:]
         for f in kept where atEdge(f) { seen[place(f), default: []].insert(f.page) }
         let repeatAt = max(3, min(5, pageCount / 2))
@@ -885,7 +889,10 @@ enum PDFReflow {
     }
 
     static func chapters(from input: [PDFTextLine], figures pictures: [PDFFigure] = [], title: String) -> [BookChapter] {
-        var lines = input.filter { !$0.text.trimmingCharacters(in: .whitespaces).isEmpty && $0.size > 0 }
+        var lines = input.filter {
+            !$0.text.trimmingCharacters(in: .whitespaces).isEmpty && $0.size > 0
+                && [$0.x, $0.y, $0.width, $0.size, $0.pageWidth, $0.pageHeight].allSatisfy { $0.isFinite && abs($0) < 1e9 }
+        }
         guard !lines.isEmpty else { return [] }
         let pageCount = Set(lines.map(\.page)).count
         var figures = keptFigures(pictures, lines: lines)

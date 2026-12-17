@@ -212,3 +212,20 @@ func bookDuplicatesTest() throws {
     precondition(library.state(book.id).orphans == [orphan])
     print("PASS: duplicate books: file hash, similar title and author, orphans saved with the book")
 }
+
+func pdfGeometryTest() {
+    // A PDF with a broken crop box or image placement reports impossible numbers; the reflow
+    // drops those pictures and lines instead of crashing the import.
+    func figure(x: Double = 50, y: Double = 100, width: Double = 200) -> PDFFigure {
+        PDFFigure(name: "f.png", page: 0, x: x, y: y, width: width, height: 150, pageWidth: 600, pageHeight: 800)
+    }
+    let figures = [figure(x: .nan), figure(y: .infinity), figure(width: 1e300), figure()]
+    let lines = [PDFTextLine(text: "Hello", size: 12, x: 72, y: 300, width: 100, page: 0, pageWidth: 600, pageHeight: 800),
+                 PDFTextLine(text: "Lost", size: 12, x: 72, y: .nan, width: 100, page: 0, pageWidth: 600, pageHeight: 800)]
+    let kept = PDFReflow.keptFigures(figures, lines: lines)
+    precondition(kept.count == 1 && kept[0].x == 50, "only the sound picture is kept: \(kept)")
+    let chapters = PDFReflow.chapters(from: lines, figures: figures, title: "Odd")
+    let text = chapters.flatMap(\.blocks).map(\.text).joined(separator: " ")
+    precondition(text.contains("Hello") && !text.contains("Lost"), text)
+    print("PASS: pdf geometry: odd numbers are dropped, text kept")
+}
