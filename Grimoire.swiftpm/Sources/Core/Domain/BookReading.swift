@@ -400,6 +400,6 @@ struct ReadingSplit: Codable, Equatable {
         var entries = Self.entries(data)
         entries.removeAll { $0.book == book && $0.notebook == notebook }
         entries.insert(self, at: 0)
-        return (try? JSONEncoder().encode(entries.prefix(64))) ?? data
+        return (try? JSONEncoder().encode(Array(entries.prefix(64)))) ?? data
     }
 }

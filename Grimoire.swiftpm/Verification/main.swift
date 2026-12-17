@@ -3366,6 +3366,15 @@ func readingSplitTest() {
     let reset = original.saving(to: saved)
     precondition(adjusted.restored(from: reset) == original)
     precondition(original.restored(from: Data([0xff])) == original)
+    var bounded = first
+    for _ in 0..<64 {
+        let pair = ReadingSplit(book: UUID(), notebook: notebook, width: 0.6, height: 0.5, below: false)
+        bounded = pair.saving(to: bounded)
+    }
+    let retained = try! JSONDecoder().decode([ReadingSplit].self, from: bounded)
+    precondition(retained.count == 64 && !retained.contains(adjusted), "evict the oldest pair")
+    let refreshed = try! JSONDecoder().decode([ReadingSplit].self, from: original.saving(to: reset))
+    precondition(refreshed.count == 3 && refreshed.first == original, "move an existing pair to the front without duplicating it")
     print("PASS: independent divider positions and portrait layout per reading pair")
 }
 readingSplitTest()
