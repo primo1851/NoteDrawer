@@ -110,3 +110,62 @@ final class BookZoomView: UIScrollView, UIScrollViewDelegate {
         }
     }
 }
+
+// MARK: - Highlight notes and sharing exports
+
+/// A file written for sharing, such as a highlights export.
+struct SharedFile: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+/// The system share sheet for a file: Files, Mail, Obsidian and other apps.
+struct ShareFileSheet: UIViewControllerRepresentable {
+    let url: URL
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: [url], applicationActivities: nil)
+    }
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// Writes the reader's note on a highlighted passage, in Markdown.
+struct BookNoteEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    let excerpt: String
+    @State var note: String
+    let save: (String) -> Void
+    @FocusState private var focused: Bool
+
+    init(excerpt: String, note: String, save: @escaping (String) -> Void) {
+        self.excerpt = excerpt
+        _note = State(initialValue: note)
+        self.save = save
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Passage") {
+                    Text(excerpt).foregroundStyle(.secondary).lineLimit(8)
+                }
+                Section {
+                    TextEditor(text: $note)
+                        .frame(minHeight: 180)
+                        .focused($focused)
+                        .accessibilityLabel("Note")
+                } header: {
+                    Text("Note")
+                } footer: {
+                    Text("Notes go with the highlight into every export. Markdown is kept as written.")
+                }
+            }
+            .navigationTitle("Note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(note); dismiss() } }
+            }
+            .onAppear { focused = true }
+        }
+    }
+}

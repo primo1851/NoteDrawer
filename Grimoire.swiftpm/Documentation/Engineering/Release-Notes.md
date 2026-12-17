@@ -11,6 +11,18 @@ The section for each build is written to paste into TestFlight's **What to Test*
 
 **Compatibility** Older builds may be unable to open a whole ink layer containing continuous strokes. Test on a new page. Turning off the option affects future strokes only.
 
+## Next build · Reading hardening (Phase 1)
+
+**New in this build**
+- **Highlights hold on:** each highlight remembers the words around it. When a book is read again from its file, highlights are found again by their words, even with small changes; ones that cannot be found are listed under **Unanchored** in Highlights and bookmarks instead of being dropped or attached to other words.
+- **Notes on highlights:** Add note on any highlight in Highlights and bookmarks.
+- **Export highlights and notes:** Highlights and bookmarks › Export: Markdown, Markdown for Obsidian, JSON (W3C Web Annotation) or CSV. Each passage links back to its place in the book. **Import highlights (JSON)** brings an export back.
+- **Five highlight colours** (Orange is new) and a **Black** theme for OLED screens.
+- **This book / All books** in Text and font, and a way back to the settings for all books.
+- **No duplicate books:** importing the same file again opens the book you already have; a book with nearly the same title and author asks first.
+
+**Known limits:** books imported before this build are not checked for duplicates. Please check exports open well in Files, Obsidian and Numbers.
+
 ## 0.2.0 · E19 staying organised and E20 the companion pad
 
 **New in this build**

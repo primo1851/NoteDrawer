@@ -42,13 +42,13 @@ Keep the bundle ID, version and build number in `project.yml` in step with `Grim
 **Domain tests (macOS or Linux, any Swift 5.9+ toolchain).** From `Grimoire.swiftpm/`:
 
 ```sh
-swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/main.swift -o /tmp/grimoire-verification
+swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/*.swift -o /tmp/grimoire-verification
 /tmp/grimoire-verification
 ```
 
 ## Continuous integration
 
-Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow** with *Also run the iPad simulator suite* ticked, or a commit message containing `[simulator]`. The separate **Upload to TestFlight** checkbox defaults to off. Select the release branch `claude/vigilant-archimedes-7a83kc` to use it.
+Every push and pull request runs the domain harness and the device build (about 5 minutes). The iPad simulator acceptance suite takes about 25 minutes, so it runs on demand: **Actions → Build → Run workflow** with *Also run the iPad simulator suite* ticked, or a commit message containing `[simulator]`. The separate **Upload to TestFlight** checkbox defaults to off. Select the release branch `main` to use it.
 
 | Job | Runner | Checks |
 |---|---|---|

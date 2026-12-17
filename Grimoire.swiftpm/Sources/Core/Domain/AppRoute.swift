@@ -13,12 +13,15 @@ enum AppRoute: Equatable {
     case capture
     /// Today's tasks and routines (E19).
     case now
+    /// A passage of a book, from an exported highlight's link. `loc` is the passage as
+    /// `BookLocator` writes it; it stays a string here so the widgets need no book types.
+    case book(id: UUID, loc: String?)
 
     static let scheme = "grimoire"
 
     /// grimoire://continue, grimoire://moon, grimoire://notebook/<id>,
     /// grimoire://new?template=<id>&notebook=<id>, grimoire://page/<notebook>/<page>,
-    /// grimoire://capture, grimoire://now
+    /// grimoire://capture, grimoire://now, grimoire://book/<id>?loc=<locator>
     var url: URL {
         var parts = URLComponents()
         parts.scheme = Self.scheme
@@ -41,6 +44,10 @@ enum AppRoute: Equatable {
             parts.host = "capture"
         case .now:
             parts.host = "now"
+        case .book(let id, let loc):
+            parts.host = "book"
+            parts.path = "/" + id.uuidString
+            if let loc { parts.queryItems = [URLQueryItem(name: "loc", value: loc)] }
         }
         return parts.url ?? URL(string: "grimoire://continue")!
     }
@@ -63,6 +70,9 @@ enum AppRoute: Equatable {
             self = .page(notebook: ids[0], page: ids[1])
         case "capture": self = .capture
         case "now": self = .now
+        case "book":
+            guard let id = parts.path.split(separator: "/").first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
+            self = .book(id: id, loc: parts.queryItems?.first { $0.name == "loc" }?.value)
         case "new":
             guard let template = query("template") else { return nil }
             self = .newPage(template: template, notebook: query("notebook"))

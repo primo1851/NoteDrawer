@@ -1,6 +1,6 @@
 # TestFlight setup (GRI-501)
 
-Uploads are opt-in on the release branch `claude/vigilant-archimedes-7a83kc`. The domain harness and any requested simulator tests must pass. The unsigned device build runs independently.
+Uploads are opt-in on the release branch `main`. The domain harness and any requested simulator tests must pass. The unsigned device build runs independently.
 
 Everything below works in Safari on the iPad; no Mac is needed. It takes about 20 minutes, once.
 

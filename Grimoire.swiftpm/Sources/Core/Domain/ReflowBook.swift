@@ -73,6 +73,20 @@ struct BookAnnotation: Codable, Equatable, Identifiable {
     var end: BookPosition
     var excerpt: String
     var created: Date
+    /// How well the mark is still tied to its words after the book's text changed: nil or ok
+    /// where they are exactly as marked, fuzzy where they were found with small changes,
+    /// orphaned where they could not be found and the mark waits in the Unanchored list.
+    enum Anchor: String, Codable { case ok, fuzzy, orphaned }
+    /// Up to 32 characters before and after the marked words in the chapter, like the W3C
+    /// TextQuoteSelector, so a mark is found again at the right one of several identical passages.
+    var prefix: String? = nil
+    var suffix: String? = nil
+    var anchor: Anchor? = nil
+    /// The reader's own note on the passage, as Markdown.
+    var note: String? = nil
+    var modified: Date? = nil
+
+    static let maxNote = 20_000
 }
 
 /// A passage of a book, held by a quote on a notes page.
@@ -85,7 +99,8 @@ struct BookLink: Codable, Equatable {
 struct BookTypography: Codable, Equatable {
     /// Dusk is a warmer night; System follows the iPad's light and dark appearance (E13).
     /// Old paper is a warm aged page with a faint grain (E16).
-    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night, dusk, system, vellum }
+    /// Black is true black, for OLED screens, with no flash of a lighter page.
+    enum Theme: String, Codable, CaseIterable { case paper, white, sepia, night, dusk, system, vellum, black }
     var family = "New York"
     var size = 19.0
     var lineSpacing = 1.45
@@ -137,7 +152,7 @@ struct BookTypography: Codable, Equatable {
     /// Whether the page is dark, for highlight strength; nil when it follows the system.
     var dark: Bool? {
         switch theme {
-        case .night, .dusk: return true
+        case .night, .dusk, .black: return true
         case .system: return nil
         default: return false
         }
@@ -161,6 +176,9 @@ struct BookState: Codable, Equatable {
     /// Reading speed learned in this book, in characters a minute.
     var pace: Double? = nil
     var bookmarks: [BookBookmark]? = nil
+    /// Marks whose words could not be found after the book was read again. They are kept,
+    /// never attached to lookalike text, and listed as Unanchored until removed.
+    var orphans: [BookAnnotation]? = nil
 }
 
 struct ReflowBook: Codable, Equatable, Identifiable {
@@ -285,7 +303,8 @@ struct BookLibrary {
     }
 
     func saveState(_ state: BookState, for id: UUID) throws {
-        guard state.annotations.count <= BookState.maxAnnotations, state.typography?.valid != false else { throw DomainError.invalid }
+        guard state.annotations.count <= BookState.maxAnnotations, (state.orphans?.count ?? 0) <= BookState.maxAnnotations,
+              state.typography?.valid != false else { throw DomainError.invalid }
         try FileManager.default.createDirectory(at: directory(id), withIntermediateDirectories: true)
         try JSONEncoder().encode(state).write(to: directory(id).appendingPathComponent("state.json"), options: .atomic)
     }

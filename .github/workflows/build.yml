@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       testflight:
-        description: Upload to TestFlight (claude/vigilant-archimedes-7a83kc only)
+        description: Upload to TestFlight (main only)
         type: boolean
         default: false
       simulator:
@@ -35,12 +35,12 @@ jobs:
       - uses: actions/checkout@v5
       - name: Swift version
         run: swift --version
-      - name: Build and run Verification/main.swift
+      - name: Build and run the Verification harness
         run: |
           # pipefail: a crash or failed precondition must fail the job even though output goes through tee.
           # stdbuf: line-buffered, so every PASS line before a failure reaches the log.
           set -o pipefail
-          swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/main.swift -o "$RUNNER_TEMP/grimoire-verification"
+          swiftc -swift-version 5 Sources/Core/Domain/*.swift Verification/*.swift -o "$RUNNER_TEMP/grimoire-verification"
           stdbuf -oL "$RUNNER_TEMP/grimoire-verification" | tee "$RUNNER_TEMP/verification.txt"
           echo "### Domain harness" >> "$GITHUB_STEP_SUMMARY"
           echo "$(grep -c '^PASS' "$RUNNER_TEMP/verification.txt") PASS lines" >> "$GITHUB_STEP_SUMMARY"
@@ -219,7 +219,7 @@ jobs:
     # unsigned device build: the archive compiles the same app, so the two run side by side.
     if: >-
       always() && !cancelled() &&
-      github.ref == 'refs/heads/claude/vigilant-archimedes-7a83kc' &&
+      github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.testflight) ||
        (github.event_name == 'push' && contains(github.event.head_commit.message, '[testflight]'))) &&
       needs.domain-tests.result == 'success' &&
