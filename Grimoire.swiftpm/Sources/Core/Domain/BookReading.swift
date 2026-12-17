@@ -423,3 +423,44 @@ struct ReadingSplit: Codable, Equatable {
         return (try? JSONEncoder().encode(Array(entries.prefix(64)))) ?? data
     }
 }
+
+/// The pin's anchor is a fraction of the free space, so a corner stays put on rotation.
+struct PassagePanelLayout: Equatable {
+    var anchor = CGPoint(x: 1, y: 0)
+    var preferred = CGSize(width: 380, height: 192)
+
+    func frame(in area: CGSize, folded: Bool) -> CGRect {
+        guard area.width.isFinite, area.height.isFinite, area.width > 0, area.height > 0 else { return .zero }
+        let margin = min(8, max(0, (area.width - 220) / 2), max(0, (area.height - 44) / 2))
+        let width = min(area.width - margin * 2, folded ? 220 : max(280, preferred.width))
+        let height = min(area.height - margin * 2, folded ? 44 : max(140, preferred.height))
+        return CGRect(x: margin + max(0, area.width - 2 * margin - width) * min(1, max(0, anchor.x)),
+                      y: margin + max(0, area.height - 2 * margin - height) * min(1, max(0, anchor.y)),
+                      width: width, height: height)
+    }
+
+    func moved(by delta: CGSize, in area: CGSize, folded: Bool) -> Self {
+        let current = frame(in: area, folded: folded)
+        guard !current.isEmpty, delta.width.isFinite, delta.height.isFinite else { return self }
+        var start = self
+        start.anchor = .zero
+        let origin = start.frame(in: area, folded: folded).origin
+        let horizontal = area.width - current.width - 2 * origin.x
+        let vertical = area.height - current.height - 2 * origin.y
+        var result = self
+        if horizontal > 0 { result.anchor.x = min(1, max(0, anchor.x + delta.width / horizontal)) }
+        if vertical > 0 { result.anchor.y = min(1, max(0, anchor.y + delta.height / vertical)) }
+        return result
+    }
+
+    func resized(by delta: CGSize, in area: CGSize) -> Self {
+        let current = frame(in: area, folded: false)
+        guard !current.isEmpty, delta.width.isFinite, delta.height.isFinite else { return self }
+        var result = self
+        result.preferred = CGSize(width: min(area.width, max(280, current.width + delta.width)),
+                                  height: min(area.height, max(140, current.height + delta.height)))
+        let next = result.frame(in: area, folded: false)
+        return result.moved(by: CGSize(width: current.minX - next.minX, height: current.minY - next.minY),
+                            in: area, folded: false)
+    }
+}

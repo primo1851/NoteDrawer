@@ -156,6 +156,7 @@ extension DomainWorkspace {
             notesBar(canExpand: true)
             Divider()
             AnyView(workspaceCanvas)
+                .overlay { floatingPassage(canExpand: true) }
                 .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
@@ -294,6 +295,7 @@ extension DomainWorkspace {
                 notesBar(canExpand: total >= 640)
                 Divider()
                 AnyView(workspaceCanvas)
+                    .overlay { floatingPassage(canExpand: total >= 640) }
             }
             .environment(\.layoutDirection, workspaceDirection)
             .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
@@ -304,10 +306,39 @@ extension DomainWorkspace {
         .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
     }
 
-    /// The notebook's few controls while it sits beside a book, built from the same parts as
-    /// the main toolbar: 44-point tools, the Pages pill, Add page and Hide notes.
+    private func returnToBook(_ passage: BookQuoteDrag, canExpand: Bool) {
+        notesExpanded = false
+        bookJump = passage.link
+        if !canExpand { notesOpen = false }
+    }
+
+    @ViewBuilder private func passageActions(_ passage: BookQuoteDrag, canExpand: Bool) -> some View {
+        Button("Quote to notes", systemImage: "text.quote") { placeQuote(passage, at: nil) }
+        if !linkTargets(for: passage).isEmpty {
+            Button("Link to note", systemImage: "link") { choosingLink = true }
+        }
+        Button(writingMode ? "Exit writing zoom" : "Writing zoom",
+               systemImage: "magnifyingglass", action: toggleWritingZoom)
+        if passageFloats {
+            Button("Return to passage", systemImage: "book") { returnToBook(passage, canExpand: canExpand) }
+        }
+        Button("Restart tips", systemImage: "questionmark.circle") {
+            passageFloats = false
+            quoteGuideStep = 0
+        }
+    }
+
+    @ViewBuilder private func floatingPassage(canExpand: Bool) -> some View {
+        if notesExpanded, passageFloats, let passage = pinnedPassage {
+            FloatingPassage(passage: passage, layout: $passageLayout, folded: $passageFolded,
+                            dock: { passageFloats = false }) {
+                passageActions(passage, canExpand: canExpand)
+            }
+        }
+    }
+
     @ViewBuilder private func passageStrip(canExpand: Bool) -> some View {
-        if notesExpanded, let passage = pinnedPassage {
+        if notesExpanded, !passageFloats, let passage = pinnedPassage {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(passage.chapter).font(.caption.weight(.semibold)).lineLimit(1)
@@ -318,21 +349,17 @@ extension DomainWorkspace {
                     .id(passage.text)
                 }
                 Menu {
-                    Button("Quote to notes", systemImage: "text.quote") { placeQuote(passage, at: nil) }
-                    if !linkTargets(for: passage).isEmpty {
-                        Button("Link to note", systemImage: "link") { choosingLink = true }
+                    passageActions(passage, canExpand: canExpand)
+                    Button("Float passage", systemImage: "rectangle.on.rectangle") {
+                        passageFolded = false
+                        passageFloats = true
                     }
-                    Button(writingMode ? "Exit writing zoom" : "Writing zoom",
-                           systemImage: "magnifyingglass", action: toggleWritingZoom)
-                    Button("Restart tips", systemImage: "questionmark.circle") { quoteGuideStep = 0 }
                 } label: {
                     Image(systemName: "text.quote").frame(width: 44, height: 44)
                 }.accessibilityLabel("Quote actions")
                 tool("arrow.up.and.down", "Resize reference") { tallReference.toggle() }
                 tool("book", "Return to passage") {
-                    notesExpanded = false
-                    bookJump = passage.link
-                    if !canExpand { notesOpen = false }
+                    returnToBook(passage, canExpand: canExpand)
                 }
             }
             .padding(.horizontal, 10)

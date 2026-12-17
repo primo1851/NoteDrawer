@@ -268,6 +268,9 @@ struct DomainWorkspace: View {
     @State var notesExpanded = false
     @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0
     @State var pinnedPassage: BookQuoteDrag?
+    @State var passageFloats = false
+    @State var passageFolded = false
+    @State var passageLayout = PassagePanelLayout()
     @State var choosingLink = false
     @State var openingLinkedNote = false
     @State var linkedNotePages: [UUID] = []

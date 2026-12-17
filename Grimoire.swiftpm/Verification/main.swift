@@ -5706,3 +5706,28 @@ do {
     precondition(WritingResponseProfile.lettering.response(in: updated, fallback: legacy) == tuned)
     print("PASS: natural Pencil response preserves small turns, filters jitter and grades lifts across zoom levels")
 }
+
+do {
+    let landscape = CGSize(width: 1024, height: 660)
+    let panel = PassagePanelLayout()
+    let moved = panel.moved(by: CGSize(width: -450, height: 190), in: landscape, folded: false)
+    let larger = moved.resized(by: CGSize(width: 90, height: 100), in: landscape)
+    let original = moved.frame(in: landscape, folded: false)
+    let resized = larger.frame(in: landscape, folded: false)
+    precondition(abs(resized.minX - original.minX) < 0.001 && abs(resized.minY - original.minY) < 0.001)
+    precondition(resized.width == original.width + 90 && resized.height == original.height + 100)
+    for size in [landscape, CGSize(width: 320, height: 700), CGSize(width: 680, height: 200), CGSize(width: 215, height: 92)] {
+        for folded in [true, false] {
+            for direction in [-1.0, 1.0] {
+                let delta = CGSize(width: direction * 2000, height: direction * 2000)
+                let state = larger.moved(by: delta, in: size, folded: folded).resized(by: delta, in: size)
+                let rect = state.frame(in: size, folded: folded)
+                precondition(CGRect(origin: .zero, size: size).contains(rect))
+                if folded { precondition(rect.height == 44) }
+            }
+        }
+    }
+    precondition(panel.frame(in: .zero, folded: true).isEmpty)
+    precondition(panel.moved(by: CGSize(width: CGFloat.nan, height: 0), in: landscape, folded: false) == panel)
+    print("PASS: floating passage bounds, resizing, folding and rotation across iPad window sizes")
+}

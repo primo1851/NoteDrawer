@@ -35,6 +35,7 @@ extension DomainWorkspace {
                        onReference: { passage, action in
                            guard readingBookID == passage.link.bookID else { return }
                            pinnedPassage = passage
+                           passageFolded = false
                            notesDrag = nil
                            notesOpen = true
                            notesExpanded = true

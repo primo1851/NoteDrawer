@@ -20,6 +20,7 @@ struct BookTypographySheet: View {
     @AppStorage("grimoire.book.turn") private var turnStyle = "slide"
     @AppStorage("grimoire.book.tapForward") private var tapForward = false
     @AppStorage("grimoire.book.autoHide") private var autoHide = true
+    @AppStorage("grimoire.book.cleanPage") private var cleanPage = false
 
     init(typography: BookTypography, fontsRoot: URL, markColor: Binding<String>, colors: [String], ownSettings: Bool,
          apply: @escaping (BookTypography, BookTypographyScope) -> Void) {
@@ -139,6 +140,7 @@ struct BookTypographySheet: View {
                     }
                     Toggle("Tap anywhere to go forward", isOn: $tapForward)
                     Toggle("Hide controls while reading", isOn: $autoHide)
+                    Toggle("Hide progress and ribbon with controls", isOn: $cleanPage)
                 } header: {
                     Text("Turning pages")
                 } footer: {

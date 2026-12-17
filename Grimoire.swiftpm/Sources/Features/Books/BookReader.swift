@@ -350,6 +350,7 @@ struct BookReaderView: View {
     @AppStorage("grimoire.book.turn") private var turnStyle = "slide"
     @AppStorage("grimoire.book.tapForward") private var tapForward = false
     @AppStorage("grimoire.book.autoHide") private var autoHide = true
+    @AppStorage("grimoire.book.cleanPage") private var cleanPage = false
     /// The reading speed learned across books, for a book read for the first time.
     @AppStorage("grimoire.book.pace") private var savedPace = 0.0
     @AppStorage("grimoire.book.markColor") private var markColor = "#F3E2A6"
@@ -383,6 +384,7 @@ struct BookReaderView: View {
     @State private var message = ""
     @State private var progressIndex: BookProgress?
     @State private var contents: [BookContentsEntry] = []
+    @Environment(\.accessibilityReduceMotion) private var reduceReaderMotion
     @State private var chromeHidden = false
     @State private var trail = BookTrail()
     @State private var pace = ReadingPace()
@@ -530,11 +532,15 @@ struct BookReaderView: View {
             }
         }
         .overlay(alignment: .topTrailing) {
-            if chromeHidden && bookmarked && !showsOriginal { ribbon }
+            if chromeHidden && !cleanPage && bookmarked && !showsOriginal { ribbon }
         }
         .overlay(alignment: .bottom) {
             if book != nil && !showsOriginal {
-                if chromeHidden { quietProgress } else { footer.transition(.move(edge: .bottom).combined(with: .opacity)) }
+                if chromeHidden {
+                    if !cleanPage { quietProgress }
+                } else {
+                    footer.transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .overlay {
@@ -546,8 +552,8 @@ struct BookReaderView: View {
         }
         .background(Color(uiColor: themeColors.background))
         .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
-        .animation(.easeInOut(duration: 0.22), value: chromeHidden)
-        .animation(.easeInOut(duration: 0.22), value: resume)
+        .animation(reduceReaderMotion ? nil : .easeInOut(duration: 0.22), value: chromeHidden)
+        .animation(reduceReaderMotion ? nil : .easeInOut(duration: 0.22), value: resume)
     }
 
     @ViewBuilder private var reading: some View {
@@ -564,7 +570,7 @@ struct BookReaderView: View {
             BookPagedView(layout: layout, key: layoutKey, typography: typography, target: target,
                           hasMark: { hasMark(in: $0) }, onMark: mark, isQuoted: { isQuoted($0) }, onScroll: scrolled,
                           onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter,
-                          turnStyle: turnStyle, tapForward: tapForward,
+                          turnStyle: reduceReaderMotion ? "none" : turnStyle, tapForward: tapForward,
                           onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() },
                           onPageSize: { size in
                               guard size != pageArea else { return }
@@ -576,7 +582,7 @@ struct BookReaderView: View {
                                                         firstPage: pageMap?.firstPage(ofChapter: chapter),
                                                         family: typography.family, color: themeColors.secondary)
                               : nil,
-                          edgeProgress: typography.oldBook == true ? fraction : nil,
+                          edgeProgress: typography.oldBook == true && !(chromeHidden && cleanPage) ? fraction : nil,
                           quoteForDrag: onOpenNote == nil ? nil : { dragQuote($0) },
                           onVisible: { visibleChanged($0) })
         } else if let layout {
@@ -591,17 +597,53 @@ struct BookReaderView: View {
     /// The header fits any width (E16): in a narrow pane the layout switch and the marks list
     /// move into More, so nothing is pushed off the edges. It sits on the book's own paper,
     /// with the way out on the left and quiet icons in the page's second colour (E17).
+    @ViewBuilder private var chapterShortcuts: some View {
+        if let book, !showsOriginal {
+            ForEach([chapter - 1, chapter + 1].filter { book.chapters.indices.contains($0) }, id: \.self) { index in
+                Button {
+                    go(to: BookPosition(chapter: index, block: 0, offset: 0), remember: true)
+                } label: {
+                    Label(chapterTitle(index), systemImage: index < chapter ? "chevron.left" : "chevron.right")
+                }
+            }
+            if onOpenNote != nil {
+                let quotes = state.annotations.lazy.filter { $0.start.chapter == chapter && $0.colorHex == Self.quoteColor }.prefix(6)
+                if !quotes.isEmpty {
+                    Section("Linked notes in this chapter") {
+                        ForEach(Array(quotes)) { mark in
+                            Button {
+                                go(to: mark.start, remember: true)
+                                openNote(mark)
+                            } label: {
+                                Label(String(mark.excerpt.prefix(72)), systemImage: "note.text")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Button("Contents", systemImage: "list.bullet") { showingContents = true }
+        Button("Highlights and bookmarks", systemImage: "highlighter") { showingMarks = true }
+    }
+
     private var header: some View {
         let wide = area.width >= 640
         return HStack(spacing: 2) {
             Button(action: onClose) { Image(systemName: "xmark").frame(width: 44, height: 44) }
                 .accessibilityLabel("Close book")
-            VStack(alignment: .leading, spacing: 1) {
-                Text(book?.title ?? "Book").font(.subheadline.weight(.semibold)).lineLimit(1)
-                    .foregroundStyle(Color(uiColor: themeColors.text))
-                Text(subtitle).font(.caption).foregroundStyle(Color(uiColor: themeColors.secondary)).lineLimit(1)
-                    .accessibilityIdentifier("Reader chapter")
+            Menu {
+                chapterShortcuts
+            } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    HStack(spacing: 4) {
+                        Text(book?.title ?? "Book").font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Image(systemName: "chevron.down").font(.caption2)
+                    }.foregroundStyle(Color(uiColor: themeColors.text))
+                    Text(subtitle).font(.caption).foregroundStyle(Color(uiColor: themeColors.secondary)).lineLimit(1)
+                        .accessibilityIdentifier("Reader chapter")
+                }.frame(minHeight: 44)
             }
+            .accessibilityHint("Chapter shortcuts and linked notes")
             .layoutPriority(1)
             .frame(minWidth: 60, alignment: .leading)
             Spacer(minLength: 8)

@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Floating passage, reader title shortcuts and optional progress hiding are in source. Panel bounds are covered in the domain harness. Check gesture conflicts, Pencil reach and VoiceOver on iPad.
+
 Natural strokes is available per Pencil profile. The domain checks exercise pressure response, fine turns, lift speed and profile compatibility. Pencil latency, estimated force corrections, small lettering and exported appearance await device review.
 
 Writing position memory now covers page and book changes, including a separate position for standalone use. The domain harness checks isolation, invalid values and history eviction. Page transitions and backgrounding still require iPad acceptance.

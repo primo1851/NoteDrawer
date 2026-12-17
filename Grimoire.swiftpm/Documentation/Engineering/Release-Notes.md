@@ -2,6 +2,11 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Reading and floating passages · device test candidate
+
+- Pin a passage, tap the quotation marks and choose Float passage. Drag its title, resize from the lower corner, scroll the excerpt, then fold and dock it. Rotate the iPad and try a narrow window. Verify that writing outside the panel still works and that the last line remains accessible.
+- Tap the book title to open an adjacent chapter or a linked note. Check the return path with Back. In the reader typography settings enable Hide progress and ribbon with controls. Test scrolling and page turns with Reduce Motion and VoiceOver.
+
 ## Natural strokes · Pencil test candidate
 
 In Pen and brushes, expand Pencil response and choose Calligraphy. Try a dip or fountain pen with Natural strokes off, then on. Use Find my pressure and write “minimum” and “illuminate”. Apply the result, then try a quick sentence. Compare the first touch, thin joins and lift at 1× and 3×. Enable Preserve corners and check small zigzags. Compare with the Parallel pen at 40° and check that the edge remains flat. Switch profiles and back. Reopen the page and compare it with a PDF export.
