@@ -667,6 +667,28 @@ extension DomainWorkspace {
                 }
             }
         }
+        .contextMenu {
+            Button("Keep the eraser on", systemImage: "pin") { keepEraser() }
+            Toggle("Erase whole strokes", isOn: $eraserWhole)
+        }
+    }
+
+    /// The eraser that stays: lifting the Pencil does not go back to the pen.
+    func keepEraser() {
+        endHighlighter()
+        closePanels()
+        smudgeInk = false
+        eraseInk = true
+        eraserPinned = true
+        showToast("The eraser stays on until you choose the pen", symbol: "pin")
+    }
+
+    /// Half a second after an erasing Pencil lifts (and stays up): back to the pen, when writing
+    /// with the plain eraser. Not while a pad button holds the eraser, or when it was kept on.
+    func eraserLifted() {
+        guard eraseInk, eraserBackToPen, !eraserPinned, toolMode == .write,
+              padReturn == nil, activeEraserBrush == nil else { return }
+        eraseInk = false
     }
 
     /// The current ink, ringed. A tap opens the colours.

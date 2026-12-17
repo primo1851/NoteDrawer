@@ -449,7 +449,8 @@ changes. Five changes, in build order. Behaviour only: nothing taken from other 
 artwork or layouts. House rule for anything that guesses a gesture: a hold to confirm, a preview,
 one-step undo, its own switch, and never active on the broad nib.
 
-**E21.1 The eraser hands the pen back** (small)
+**E21.1 The eraser hands the pen back** (small) · built 17 December 2026; highlight-first moved
+to later (the ink is erased live, before the highlight pass runs)
 - After erasing, lifting the Pencil returns to the last tool actually written with (not the last
   one tapped). Setting: Eraser › Back to the pen after lifting, on by default.
 - A whole-stroke mode beside the partial eraser: touching a stroke removes all of it.

@@ -131,7 +131,8 @@ extension DomainWorkspace {
                 eraseHighlights(on: pid, path: path, radius: radius)
             },
             onPencilLift: { pid, y in
-                guard model.document.id == documentID, !eraseInk,
+                if eraseInk { eraserLifted(); return }
+                guard model.document.id == documentID,
                       let current = model.document.pages.first(where: { $0.id == pid }),
                       EndlessPage.shouldGrow(current, afterWritingAt: y) else { return }
                 extendPage(pid, automatic: true)

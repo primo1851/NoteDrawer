@@ -88,6 +88,8 @@ final class VectorInkView:UIView {
     private var holdTimer:Timer?
     private var restingAt:CGPoint?
     private var straightSource:[VectorInkSample]?
+    /// The eraser removes whole strokes rather than the part it touches (E21).
+    static var eraseWhole:Bool {UserDefaults.standard.bool(forKey:"grimoire.eraser.whole")}
     static var holdToStraighten:Bool {UserDefaults.standard.object(forKey:"grimoire.ink.holdToStraighten") as? Bool ?? true}
     /// Companion pad holds (E20): every stroke is a straight line from where the nib landed, or
     /// the Pencil moves the page and leaves no ink, while a finger holds the button.
@@ -228,7 +230,7 @@ final class VectorInkView:UIView {
     private func eraseLive(){
         let recent=Array(erasePath.suffix(2))
         guard !recent.isEmpty else{return}
-        let hit=artwork.erase(path:recent,radius:max(0.1,diameter/2))
+        let hit=artwork.erase(path:recent,radius:max(0.1,diameter/2),whole:Self.eraseWhole)
         guard !hit.isEmpty else{return}
         CATransaction.begin();CATransaction.setDisableActions(true)
         var kept=Set<UUID>()

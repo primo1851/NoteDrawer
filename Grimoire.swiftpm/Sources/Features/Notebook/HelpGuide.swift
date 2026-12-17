@@ -57,7 +57,7 @@ enum HelpGuide {
             Item(name: "Colour", place: "Tool island, colour dot", how: "Wheel and brightness, palettes, Add current color, Previous color and recent inks."),
             Item(name: "Sample page color", place: "Colour panel, or touch and hold the page", how: "Takes the colour under your finger."),
             Item(name: "Highlighter", place: "Tool island", how: "Marks under the writing; erasing a highlight leaves the ink."),
-            Item(name: "Eraser", place: "Tool island", how: "More › Tools › Use round eraser changes its tip."),
+            Item(name: "Eraser", place: "Tool island", how: "Erases only what it touches. In your writing, lift the Pencil for half a second after erasing and the pen comes back. Touch and hold the eraser for Keep the eraser on (it stays until you choose the pen) and Erase whole strokes. Both are also in Settings › Notebook feel. More › Tools › Use round eraser changes its tip."),
             Item(name: "Lasso", place: "Tool island, Lasso, or draw a loop as a command", how: "The square corner resizes, the round knob rotates and settles on right angles. Copy, Cut, Paste and Duplicate."),
             Item(name: "Transform and Smudge", place: "More › Tools › Transform, More › Tools › Smudge", how: "Move, scale or rotate a layer; blend paint with the Pencil."),
             Item(name: "Layers", place: "More › Tools › Layers", how: "Drawing, vector ink, handwriting, image, text and geometry layers; groups, masks, Merge down, Flatten, Fill and Adjust colours."),

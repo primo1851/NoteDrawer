@@ -112,7 +112,8 @@ struct VectorInkArtwork: Codable, Equatable {
     // partial stroke erasure; never flatten the source to pixels.
     /// Returns the ids of strokes that were cut or removed; the first piece of a cut stroke keeps its id.
     @discardableResult
-    mutating func erase(path:[LassoPoint],radius:Double) -> Set<UUID> {
+    /// Erases what the path touches; `whole` removes every touched stroke entirely (E21).
+    mutating func erase(path:[LassoPoint],radius:Double,whole:Bool=false) -> Set<UUID> {
         guard !path.isEmpty,radius.isFinite,radius>0,path.allSatisfy(\.finite) else{return []}
         var hitIDs=Set<UUID>()
         func hit(_ s:VectorInkSample)->Bool {
@@ -137,7 +138,7 @@ struct VectorInkArtwork: Codable, Equatable {
                 let steps=max(1,Int(min(4096,ceil(hypot(b.x-a.x,b.y-a.y)/max(0.25,min(2,radius/3))))))
                 for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps)))}
             }
-            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id)
+            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return []}
             return runs.enumerated().flatMap{ index,points in
                 // Cap the payload of unusually large imported strokes.
                 stride(from:0,to:points.count,by:199999).map{ start in

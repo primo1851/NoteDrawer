@@ -38,6 +38,9 @@ The section for each build is written to paste into TestFlight's **What to Test*
 - Settings › Drawing › Steadiness sets how much slow, careful lines are steadied.
 - Settings › About › Smoothness check now also reports pen lifts: how long each lift of the Pencil kept the app busy (median and slowest), and how much of that was saving. Under 8 ms is within one frame.
 
+**Writing feel (E21)**
+- **The eraser goes back to the pen:** after erasing in your writing, lift the Pencil for half a second and the pen is back. Erasing in quick strokes keeps the eraser. Touch and hold the eraser for **Keep the eraser on** (it stays until you choose the pen) and **Erase whole strokes**. Both switches are in Settings › Notebook feel. Drawing layers and brush erasers are unchanged, and a pad button that holds the eraser still lets go as before.
+
 **Quotes, the book and the notes**
 - The notes bar has a quote button listing the quotes on the page; tap one to turn the book back to its passage.
 - In the book, quoted passages keep their soft purple mark. Select one and choose **Open note** (or Open note in Marks) to show the page with the quote.

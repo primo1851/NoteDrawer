@@ -215,6 +215,11 @@ struct DomainWorkspace: View {
     @State var smudgeInk=false
     @AppStorage("grimoire.eraser.size") var eraserSize=24.0
     @AppStorage("grimoire.eraser.opacity") var eraserOpacity=1.0
+    /// After erasing in writing, lifting the Pencil goes back to the pen (E21).
+    @AppStorage("grimoire.eraser.backToPen") var eraserBackToPen = true
+    @AppStorage("grimoire.eraser.whole") var eraserWhole = false
+    /// Chosen with Keep the eraser: it stays until the pen is chosen.
+    @State var eraserPinned = false
     @AppStorage("grimoire.smudge.size") var smudgeSize=24.0
     @AppStorage("grimoire.smudge.opacity") var smudgeOpacity=0.65
     @AppStorage("grimoire.gestures.undo") var touchUndo=true
@@ -700,7 +705,10 @@ struct DomainWorkspace: View {
             .onReceive(AppRouter.shared.$pending) { route in if route != nil { handlePendingRoute() } }
             .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute() } }
             .onChange(of: inkColor) { _, _ in storeInk() }
-            .onChange(of: eraseInk) { _, _ in storeTool() }
+            .onChange(of: eraseInk) { _, on in
+                if !on { eraserPinned = false }
+                storeTool()
+            }
             .onChange(of: smudgeInk) { _, _ in storeTool() }
             .task(id: automaticOCR && !recognizing && scenePhase == .active ? pendingRecognition : nil) {
                 guard automaticOCR, !recognizing, scenePhase == .active,
