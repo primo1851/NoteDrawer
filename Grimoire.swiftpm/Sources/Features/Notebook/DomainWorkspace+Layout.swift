@@ -633,7 +633,7 @@ extension DomainWorkspace {
 
     var workspacePageArea: some View {
         GeometryReader { geometry in
-            if let bookID = readingBookID, !focus {
+            if let bookID = readingBookID, !focus || notesOpen {
                 #if targetEnvironment(simulator)
                 let limited = UserDefaults.standard.bool(forKey: "grimoire.uitest.limitedReading")
                 let size = CGSize(width: limited ? min(768, geometry.size.width) : geometry.size.width,
@@ -714,7 +714,7 @@ extension DomainWorkspace {
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
             else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
-            if !focus && floatsOnPage && !precisionMode && !islandHidden {
+            if showsToolIsland {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
                     .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
             }

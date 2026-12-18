@@ -140,7 +140,20 @@ extension DomainWorkspace {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    var showsToolIsland: Bool {
+        !focus && floatsOnPage && !precisionMode && !islandHidden
+    }
+
+    /// Use the settled position for collision checks so controls stay still during a drag.
+    func islandFrame(in size: CGSize, drag: CGSize = .zero) -> CGRect {
+        let x = islandCenter(islandX * size.width + drag.width, length: size.width, extent: islandSize.width)
+        let y = islandCenter(islandY * size.height + drag.height, length: size.height, extent: islandSize.height)
+        return CGRect(x: x - islandSize.width / 2, y: y - islandSize.height / 2,
+                      width: islandSize.width, height: islandSize.height)
+    }
+
     func toolIsland(in size: CGSize) -> some View {
+        let frame = islandFrame(in: size, drag: islandDrag)
         let capacity = FavoritePenLayout(size: size, preferVertical: islandVertical)
         let favorites = favoritePensOnly && toolMode == .write && !calmMode
         let vertical = favorites ? capacity.vertical : islandVertical
@@ -160,8 +173,7 @@ extension DomainWorkspace {
         .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
-        .position(x: islandCenter(islandX * size.width + islandDrag.width, length: size.width, extent: islandSize.width),
-                  y: islandCenter(islandY * size.height + islandDrag.height, length: size.height, extent: islandSize.height))
+        .position(x: frame.midX, y: frame.midY)
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: vertical)
         .onChange(of: writingPresetsData, initial: true) { _, data in
             islandFavorites = FavoritePenLayout.pinned(in: WritingPresetCollection.read(data).presets)

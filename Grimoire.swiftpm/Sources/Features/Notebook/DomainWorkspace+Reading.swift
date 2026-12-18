@@ -114,8 +114,8 @@ extension DomainWorkspace {
         return ZStack(alignment: .bottom) {
             AnyView(bookPane(bookID))
                 .frame(height: bookHeight)
-                .accessibilityHidden(notesOpen && notesExpanded)
-                .allowsHitTesting(!notesExpanded)
+                .accessibilityHidden(notesOpen && coversReader)
+                .allowsHitTesting(!coversReader)
                 .frame(maxHeight: .infinity, alignment: .top)
             if notesOpen {
                 AnyView(notesPanelBelow(height: height, total: size.height))
@@ -126,6 +126,8 @@ extension DomainWorkspace {
             }
         }
     }
+
+    private var coversReader: Bool { notesExpanded || focus }
 
     func notesPanelBelow(height: CGFloat, total: CGFloat) -> some View {
         VStack(spacing: 0) {
@@ -145,23 +147,19 @@ extension DomainWorkspace {
                         let fraction = Double(chosen / max(1, total))
                         readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, fraction))
                     })
-                .frame(height: notesExpanded ? 0 : ReadingGeometry.divider)
+                .frame(height: coversReader ? 0 : ReadingGeometry.divider)
                 .clipped()
-                .allowsHitTesting(!notesExpanded)
-                .accessibilityHidden(notesExpanded)
+                .allowsHitTesting(!coversReader)
+                .accessibilityHidden(coversReader)
                 .accessibilityLabel("Notes height")
                 .accessibilityAdjustableAction { direction in
                     let step = direction == .increment ? 0.05 : -0.05
                     readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, Double(height / total) + step))
                 }
-            notesBar(canExpand: true)
-            Divider()
-            AnyView(workspaceCanvas)
-                .overlay { floatingPassage(canExpand: true) }
-                .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+            studySurface(canExpand: true)
         }
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
-        .frame(height: notesExpanded ? total : (notesDrag ?? height))
+        .frame(height: coversReader ? total : (notesDrag ?? height))
         .shadow(color: .black.opacity(0.2), radius: 16, y: -4)
     }
 
@@ -173,8 +171,8 @@ extension DomainWorkspace {
         return ZStack(alignment: notesLeading ? .leading : .trailing) {
             AnyView(bookPane(bookID))
                 .frame(width: bookWidth)
-                .accessibilityHidden(notesOpen && (notesExpanded || size.width < 640))
-                .allowsHitTesting(!notesOpen || (!notesExpanded && size.width >= 640))
+                .accessibilityHidden(notesOpen && (coversReader || size.width < 640))
+                .allowsHitTesting(!notesOpen || (!coversReader && size.width >= 640))
                 .frame(maxWidth: .infinity, alignment: notesLeading ? .trailing : .leading)
             if notesOpen {
                 AnyView(notesPanel(width: width, total: size.width))
@@ -283,28 +281,23 @@ extension DomainWorkspace {
                             let chosen = min(total - 320, max(320, width + delta))
                             readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(chosen / max(1, total))))
                         })
-                    .frame(width: notesExpanded ? 0 : ReadingGeometry.divider)
+                    .frame(width: coversReader ? 0 : ReadingGeometry.divider)
                     .clipped()
-                    .allowsHitTesting(!notesExpanded)
-                    .accessibilityHidden(notesExpanded)
+                    .allowsHitTesting(!coversReader)
+                    .accessibilityHidden(coversReader)
                     .accessibilityLabel("Notes width")
                     .accessibilityAdjustableAction { direction in
                         let step = direction == .increment ? 0.05 : -0.05
                         readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(width / total) + step))
                     }
             }
-            VStack(spacing: 0) {
-                notesBar(canExpand: total >= 640)
-                Divider()
-                AnyView(workspaceCanvas)
-                    .overlay { floatingPassage(canExpand: total >= 640) }
-            }
+            studySurface(canExpand: total >= 640)
             .environment(\.layoutDirection, workspaceDirection)
             .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         }
         .environment(\.layoutDirection, notesLeading ? (workspaceDirection == .leftToRight ? .rightToLeft : .leftToRight) : workspaceDirection)
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
-        .frame(width: notesExpanded ? total : (notesDrag ?? width))
+        .frame(width: coversReader ? total : (notesDrag ?? width))
         .shadow(color: .black.opacity(0.2), radius: 16, x: notesOnLeft ? 4 : -4)
     }
 
@@ -384,18 +377,114 @@ extension DomainWorkspace {
         }
     }
 
-    @ViewBuilder func notesBar(canExpand: Bool) -> some View {
-        passageStrip(canExpand: canExpand)
-        // A narrow panel drops Redo before it squeezes the notebook's title away.
-        ViewThatFits(in: .horizontal) {
-            notesBarRow(full: true, canExpand: canExpand)
-            notesBarRow(full: false, canExpand: canExpand)
-            compactNotesBar(canExpand: canExpand)
+    /// Keep the reader and the canvas mounted. Only explicit expansion or docking
+    /// changes the space reserved above the page. Contact only fades the tools.
+    private func studySurface(canExpand: Bool) -> some View {
+        VStack(spacing: 0) {
+            if !focus { passageStrip(canExpand: canExpand) }
+            GeometryReader { proxy in
+                let placement = studyPlacement(in: proxy.size)
+                let docked = !focus && placement.style == .docked
+                AnyView(workspaceCanvas)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    #if targetEnvironment(simulator)
+                    .background {
+                        Color.clear.accessibilityElement()
+                            .accessibilityLabel("Study canvas")
+                            .accessibilityIdentifier("study.canvas")
+                            .allowsHitTesting(false)
+                    }
+                    #endif
+                    .overlay { if !focus { floatingPassage(canExpand: canExpand) } }
+                    .padding(.top, docked ? placement.frame.height : 0)
+                    .overlay(alignment: .top) {
+                        if focus {
+                            HStack {
+                                Spacer()
+                                tool("arrow.down.right.and.arrow.up.left", "Return to study") { focus = false }
+                                    .modifier(WorkspacePanelStyle(radius: 22))
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.top, 28)
+                        } else if docked {
+                            ViewThatFits(in: .horizontal) {
+                                notesBarRow(full: true, canExpand: canExpand)
+                                notesBarRow(full: false, canExpand: canExpand)
+                                studyActions(full: false, canExpand: canExpand)
+                            }
+                            .padding(.horizontal, 6)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: placement.frame.height)
+                            .background(ReleaseAppearance.chrome)
+                        } else {
+                            studyActions(full: placement.style == .full, canExpand: canExpand)
+                                .padding(4)
+                                .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
+                                .position(x: placement.frame.midX, y: placement.frame.midY)
+                        }
+                    }
+            }
         }
-        .padding(.horizontal, 6)
-        .frame(height: 52)
-        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .background(ReleaseAppearance.chrome)
+        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+    }
+
+    private func studyPlacement(in size: CGSize) -> StudyControlsPlacement {
+        var obstacles: [CGRect] = []
+        if showsToolIsland { obstacles.append(islandFrame(in: size)) }
+        if notesExpanded && passageFloats && pinnedPassage != nil {
+            obstacles.append(passageLayout.frame(in: size, folded: passageFolded || size.height < 140))
+        }
+        // These surfaces already own the top row for zoom controls, banners or editing.
+        if dockStudyControls || writingMode || precisionMode || model.following ||
+            page.indexQuery != nil || drawingCommand || editingTemplate != nil || pickingColor {
+            obstacles.append(CGRect(origin: .zero, size: size))
+        }
+        return StudyControlsPlacement(in: size, preferLeft: notesOnLeft != flipStudyControls, obstacles: obstacles)
+    }
+
+    private var studyMenu: some View {
+        Menu {
+            Button("Switch notebook", systemImage: "book.closed") { choosingNotes = true }
+            workspacePagesMenu
+            notesQuotesMenu
+            Button("Add page", systemImage: "plus", action: newPage)
+            Button("Endless page", systemImage: "arrow.down.doc", action: newEndlessPage)
+            Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
+            Divider()
+            if !notesExpanded {
+                Toggle("Follow book", isOn: $notesFollowBook)
+            }
+            Button("Page only", systemImage: "viewfinder") {
+                closeFloatingPanels()
+                focus = true
+            }
+            Button(dockStudyControls ? "Float study controls" : "Dock study controls",
+                   systemImage: dockStudyControls ? "rectangle.on.rectangle" : "rectangle.topthird.inset.filled") {
+                dockStudyControls.toggle()
+            }
+            if !dockStudyControls {
+                Button("Switch corner", systemImage: "arrow.left.arrow.right") { flipStudyControls.toggle() }
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.system(size: 19, weight: .semibold))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel("Notes actions")
+        .accessibilityValue(model.document.title)
+    }
+
+    private func studyActions(full: Bool, canExpand: Bool) -> some View {
+        HStack(spacing: 0) {
+            studyMenu
+            workspaceUndoTool
+            if full { workspaceRedoTool }
+            notesPageButton
+            if full { notesAddPageMenu }
+            if canExpand { expandNotesButton }
+            tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
+        }
+        .foregroundStyle(Color.primary)
+        .fixedSize()
     }
 
     // Leave the reader mounted at its split dimensions to retain the passage and pagination.
@@ -403,26 +492,6 @@ extension DomainWorkspace {
         tool(notesExpanded ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right",
              notesExpanded ? "Restore split" : "Expand notes") {
             notesExpanded.toggle()
-        }
-    }
-
-    func compactNotesBar(canExpand: Bool) -> some View {
-        HStack(spacing: 0) {
-            Menu {
-                Button("Switch notebook", systemImage: "book.closed") { choosingNotes = true }
-                Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }.disabled(!model.history.canUndo)
-                Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
-                Button("Add page", systemImage: "plus", action: newPage)
-                Button("Endless page", systemImage: "arrow.down.doc", action: newEndlessPage)
-                notesQuotesMenu
-            } label: {
-                Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
-            }.accessibilityLabel("Notes actions")
-            Spacer(minLength: 0)
-            workspacePagesMenu
-            notesPageButton
-            if canExpand { expandNotesButton }
-            tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }
 
@@ -447,6 +516,7 @@ extension DomainWorkspace {
             .accessibilityHint("Choose another notebook")
             .layoutPriority(1)
             Spacer(minLength: 6)
+            studyMenu
             workspaceUndoTool
             if full { workspaceRedoTool }
             workspacePagesMenu

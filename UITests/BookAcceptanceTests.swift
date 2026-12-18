@@ -145,6 +145,39 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertEqual(grip.frame.midX, original, accuracy: 2)
     }
 
+    func testStudyControlsRecoverWritingHeightAndKeepCanvasStable() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.pageOnlyHintSeen", "YES"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        tapWhenReady(app.buttons["Expand notes"])
+        let canvas = app.descendants(matching: .any)["study.canvas"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        settle(0.6)
+        let original = canvas.frame
+        XCTAssertTrue(app.buttons["Restore split"].isHittable)
+        XCTAssertTrue(app.buttons["Page settings"].isHittable)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Dock study controls"])
+        settle(0.6)
+        let baselineHeight = canvas.frame.height
+        XCTAssertGreaterThanOrEqual(original.height - baselineHeight, 44)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Float study controls"])
+        settle(0.6)
+        XCTAssertEqual(canvas.frame, original)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Page only"])
+        let exit = app.buttons["Return to study"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Page settings"].exists)
+        tapWhenReady(exit)
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(canvas.frame, original)
+        tapWhenReady(app.buttons["Restore split"])
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 5))
+    }
+
     func testExpandFromLimitedLayoutKeepsDivider() {
         openBook(orientation: .landscapeLeft, extra: ["-grimoire.uitest.limitedReading", "YES"])
         tapWhenReady(app.buttons["Open notes"])

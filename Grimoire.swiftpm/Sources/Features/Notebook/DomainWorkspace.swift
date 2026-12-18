@@ -269,6 +269,8 @@ struct DomainWorkspace: View {
     @Environment(\.layoutDirection) var workspaceDirection
     @State var notesExpanded = false
     @State var readingAreaSize = CGSize.zero
+    @State var dockStudyControls = false
+    @State var flipStudyControls = false
     @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0
     @State var pinnedPassage: BookQuoteDrag?
     @State var passageFloats = false
