@@ -677,6 +677,14 @@ extension DomainWorkspace {
         }
     }
 
+    var showsWritingPrompt: Bool {
+        !focus && toolMode == .write && activeWritingLayer == nil && !precisionMode && !transforming && !pickingColor
+    }
+
+    var showsDrawingControls: Bool {
+        !focus && toolMode == .draw && showSidebar && !precisionMode
+    }
+
     var workspaceCanvas: some View {
         ZStack {
             AnyView(workspaceCanvasContent)
@@ -704,10 +712,10 @@ extension DomainWorkspace {
                             .padding(.top, 8)
                     }
                 }
-            if !focus && toolMode == .draw && showSidebar && !precisionMode {
+            if showsDrawingControls {
                 AnyView(workspaceDrawingControls)
             }
-            if !focus && toolMode == .write && activeWritingLayer == nil && !precisionMode && !transforming && !pickingColor {
+            if showsWritingPrompt {
                 AnyView(workspaceWritingPrompt)
             }
             if !focus && pickingColor { AnyView(workspaceColorPrompt) }

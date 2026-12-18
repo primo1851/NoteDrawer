@@ -15,11 +15,13 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
-## Study workspace redesign · proposed
+## Study workspace redesign · first phase in source, device acceptance pending
 
 [Product plan and width comparison](Redesign.md) · [Implementation plan](../../../docs/superpowers/plans/2026-12-18-grimoire-workspace.md)
 
-First preview the actual space available for notes, including when two presets reach the same limit. Then test replacing the fixed notes bar with floating controls. Compare unobstructed writing space and verify the return to the passage on iPad before changing pen settings or the library.
+Presets now reflect the available width or height. Study actions float when space permits. The user can dock them or enter Page only from Notes actions. The Linux domain harness passed 223 cases, including the new checks for preset limits and placement around the palette and passage.
+
+The new BookAcceptanceTests cover both edges, expanding from the limited-width chooser, recovering at least 44 pt of canvas height relative to docked controls, palette collapse, and returning from focus with and without a pinned passage. Native execution is pending. Compare unobstructed writing space and verify the return to the passage on iPad before changing pen settings or the library.
 
 ## Reading and writing · device acceptance pending
 

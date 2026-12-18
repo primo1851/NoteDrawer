@@ -6,6 +6,7 @@ import Combine
 struct WritingToolVisibility: ViewModifier {
     let contact: PassthroughSubject<Bool, Never>
     let enabled: Bool
+    @Environment(\.scenePhase) private var scenePhase
     @State private var lift: UUID?
     @State private var hidden = false
 
@@ -21,6 +22,10 @@ struct WritingToolVisibility: ViewModifier {
                 hidden = true
             }
             .onChange(of: enabled) { _, _ in hidden = false; lift = nil }
+            .onChange(of: scenePhase) { _, phase in
+                // An interrupted Pencil touch may not send a lift.
+                if phase != .active { hidden = false; lift = nil }
+            }
             .task(id: lift) {
                 guard let current = lift else { return }
                 try? await Task.sleep(for: .milliseconds(750))
@@ -209,10 +214,7 @@ extension DomainWorkspace {
             }
             if favorites || length < 500 { Button("Capture", systemImage: "square.and.pencil", action: startCapture) }
             if !layoutLocked {
-                Button("Move to the top", systemImage: "arrow.up.to.line") { islandX = 0.5; islandY = 0.07 }
-                Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
-                Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
-                Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
+                islandDestinations
                 if readingBookID == nil {
                     Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
                 }
@@ -223,6 +225,13 @@ extension DomainWorkspace {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tools")
+    }
+
+    @ViewBuilder var islandDestinations: some View {
+        Button("Move to the top", systemImage: "arrow.up.to.line") { islandX = 0.5; islandY = 0.07 }
+        Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
+        Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
+        Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
     }
 
     // A location saved on a wide page must still leave the handle reachable in split view.

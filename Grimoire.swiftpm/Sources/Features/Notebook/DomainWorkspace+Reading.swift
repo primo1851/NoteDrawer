@@ -247,6 +247,20 @@ extension DomainWorkspace {
             }
         }
         notesOpen = true
+        #if targetEnvironment(simulator)
+        let defaults = UserDefaults.standard
+        if defaults.bool(forKey: "grimoire.uitest.book"), defaults.bool(forKey: "grimoire.uitest.studyPassage"),
+           let id = readingBookID, let book = BookLibrary(notebooks: model.root).load(id),
+           let chapter = book.chapters.first, chapter.blocks.count >= 2 {
+            let start = BookPosition(chapter: 0, block: 0, offset: 0)
+            let end = BookPosition(chapter: 0, block: 1, offset: 0)
+            pinnedPassage = BookQuoteDrag(link: BookLink(bookID: id, start: start, end: end),
+                                          text: book.excerpt(from: start, to: end), title: book.title,
+                                          chapter: chapter.title, sourcePage: nil)
+            passageFloats = true
+            notesExpanded = true
+        }
+        #endif
     }
 
     func recentNotebooks(excluding: [UUID]) -> [UUID] {
@@ -420,6 +434,7 @@ extension DomainWorkspace {
                             studyActions(full: placement.style == .full, canExpand: canExpand)
                                 .padding(4)
                                 .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
+                                .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
                                 .position(x: placement.frame.midX, y: placement.frame.midY)
                         }
                     }
@@ -435,7 +450,8 @@ extension DomainWorkspace {
             obstacles.append(passageLayout.frame(in: size, folded: passageFolded || size.height < 140))
         }
         // These surfaces already own the top row for zoom controls, banners or editing.
-        if dockStudyControls || writingMode || precisionMode || model.following ||
+        if dockStudyControls || writingMode || precisionMode || model.following || showsWritingPrompt ||
+            showsDrawingControls || (floatingReference && page.referenceImage != nil) ||
             page.indexQuery != nil || drawingCommand || editingTemplate != nil || pickingColor {
             obstacles.append(CGRect(origin: .zero, size: size))
         }
@@ -444,13 +460,14 @@ extension DomainWorkspace {
 
     private var studyMenu: some View {
         Menu {
-            Button("Switch notebook", systemImage: "book.closed") { choosingNotes = true }
-            workspacePagesMenu
-            notesQuotesMenu
-            Button("Add page", systemImage: "plus", action: newPage)
-            Button("Endless page", systemImage: "arrow.down.doc", action: newEndlessPage)
-            Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
-            Divider()
+            Section(model.document.title.isEmpty ? "Notes" : model.document.title) {
+                Button("Switch notebook", systemImage: "book.closed") { choosingNotes = true }
+                workspacePagesMenu
+                notesQuotesMenu
+                Button("Add page", systemImage: "plus", action: newPage)
+                Button("Endless page", systemImage: "arrow.down.doc", action: newEndlessPage)
+                Button("Redo", systemImage: "arrow.uturn.forward") { model.redo() }.disabled(!model.history.canRedo)
+            }
             if !notesExpanded {
                 Toggle("Follow book", isOn: $notesFollowBook)
             }
@@ -462,6 +479,18 @@ extension DomainWorkspace {
                    systemImage: dockStudyControls ? "rectangle.on.rectangle" : "rectangle.topthird.inset.filled") {
                 dockStudyControls.toggle()
             }
+            // These stay accessible even when a passage covers the island handle.
+            if notesExpanded && passageFloats && pinnedPassage != nil {
+                Button("Dock passage above notes", systemImage: "rectangle.topthird.inset.filled") {
+                    passageFloats = false
+                }
+            }
+            if showsToolIsland && !layoutLocked {
+                Menu("Move tools", systemImage: "arrow.up.and.down.and.arrow.left.and.right") {
+                    islandDestinations
+                }
+            }
+            Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
             if !dockStudyControls {
                 Button("Switch corner", systemImage: "arrow.left.arrow.right") { flipStudyControls.toggle() }
             }

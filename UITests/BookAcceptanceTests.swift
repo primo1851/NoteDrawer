@@ -154,6 +154,14 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(canvas.waitForExistence(timeout: 5))
         settle(0.6)
         let original = canvas.frame
+        let collapse = app.descendants(matching: .any)["Collapse tools"].firstMatch
+        let expand = app.descendants(matching: .any)["Expand tools"].firstMatch
+        tapWhenReady(collapse)
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        XCTAssertEqual(canvas.frame, original)
+        tapWhenReady(expand)
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5))
+        XCTAssertEqual(canvas.frame, original)
         XCTAssertTrue(app.buttons["Restore split"].isHittable)
         XCTAssertTrue(app.buttons["Page settings"].isHittable)
         tapWhenReady(app.buttons["Notes actions"])
@@ -176,6 +184,33 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertEqual(canvas.frame, original)
         tapWhenReady(app.buttons["Restore split"])
         XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 5))
+    }
+
+    func testFocusRestoresFloatingPassageAndPaletteAccess() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.pageOnlyHintSeen", "YES",
+            "-grimoire.uitest.studyPassage", "YES", "-grimoire.layout.locked", "NO"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let card = app.buttons["Passage actions"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        settle(0.6)
+        let previous = card.frame
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Page only"])
+        let exit = app.buttons["Return to study"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 5))
+        XCTAssertFalse(card.exists)
+        tapWhenReady(exit)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(card.frame, previous)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Move tools"])
+        tapWhenReady(app.buttons["Move to the bottom"])
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Dock passage above notes"])
+        XCTAssertTrue(app.buttons["Return to passage"].waitForExistence(timeout: 5))
     }
 
     func testExpandFromLimitedLayoutKeepsDivider() {

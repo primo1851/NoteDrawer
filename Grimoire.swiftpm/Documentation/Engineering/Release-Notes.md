@@ -2,6 +2,12 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Floating study controls · device test candidate
+
+Open notes beside a book and compare the width shown for each preset. Narrow the window until Study and Write show the same space. Expand from Page settings, then restore the split. Try the other edge and the stacked portrait layout.
+
+In Notes actions, compare floating and docked controls. Write three lines at the same zoom in each layout. Check both ends of the line and try Hide tools while writing. Switch apps mid-stroke and confirm the controls return. With a passage floating, try Move tools or dock the passage from Notes actions. Choose Page only and Return to study. Check the same passage, notebook page and zoom. Repeat with larger text and VoiceOver.
+
 ## Writing space and linked notes · device test candidate
 
 Open Page settings with a book and notebook. Compare Read, Study and Write, switch sides and pull the tab inward. Interrupt a divider or palette drag by switching apps. Check that neither control stays displaced. Try Increase Contrast and Reduce Transparency with a floating passage over handwriting.
