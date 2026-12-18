@@ -70,11 +70,12 @@ extension DomainWorkspace {
         // Bar icons keep their size at large text; a long press shows the large label instead.
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
-    func closePanels(){showPenPresets=false;brushLibraryMode=nil;selectingLayers=false;selectedLayers=[];actionsSection=nil;backupActionsExpanded=false;if colors{rememberColor()};studio=false;layers=false;pages=false;colors=false;quickActions=false;panelPlacement = .toolbar;pickingColor=false;transforming=false;lassoMode=false;clearLasso()}
+    func closePanels(){showingQuickPen=false;showPenPresets=false;brushLibraryMode=nil;selectingLayers=false;selectedLayers=[];actionsSection=nil;backupActionsExpanded=false;if colors{rememberColor()};studio=false;layers=false;pages=false;colors=false;quickActions=false;panelPlacement = .toolbar;pickingColor=false;transforming=false;lassoMode=false;clearLasso()}
     /// A toolbar menu opening over a floating panel closes the panel first, as one popover
     /// replaces another. A selection or lasso in progress is left alone.
     func closeFloatingPanels() {
-        guard colors || layers || pages || studio || quickActions || actionsSection != nil || showPenPresets else { return }
+        guard colors || layers || pages || studio || quickActions || actionsSection != nil || showPenPresets || showingQuickPen else { return }
+        showingQuickPen = false
         if colors { rememberColor() }
         showPenPresets = false
         actionsSection = nil
@@ -300,6 +301,7 @@ extension DomainWorkspace {
                          penWidth: activeBrush == nil && !eraseInk && !smudgeInk &&
                             (activeWritingPresetID == nil || currentLayer?.vectorBrushProfile?.pen != nil) ? toolSize : nil,
                          inkColor: inkColor,
+                         penOpacity: toolOpacity,
                          openLibrary: { mode in openBrushLibrary(for: mode) },
                          activePen: currentLayer?.vectorBrushProfile?.pen,
                          usePenKind: { kind, width in

@@ -58,6 +58,54 @@ extension DomainWorkspace {
             .accessibilityHidden(true)
     }
 
+    var canAdjustPen: Bool {
+        toolMode == .write && !eraseInk && !smudgeInk && !highlighting && !transforming &&
+            currentLayer?.kind == .vectorInk && currentLayer?.brushDefinition == nil
+    }
+
+    var penQuickButton: some View {
+        tool("slider.horizontal.3", "Pen adjustments", active: showingQuickPen) {
+            let opening = !showingQuickPen
+            closePanels()
+            quickPenOwner = active
+            showingQuickPen = opening
+        }
+    }
+
+    var quickPenPopover: some View {
+        let owner = quickPenOwner
+        let original = currentLayer?.vectorBrushProfile ?? VectorBrushProfile(
+            name: "Pen", size: sizeDraft, opacity: opacityDraft, pressureGamma: 1, response: 1, pressureEnabled: true)
+        return WritingQuickControls(profile: original, ink: inkColor, width: $sizeDraft, opacity: $opacityDraft,
+            commit: { commitQuickPen(owner) },
+            details: {
+                showingQuickPen = false
+                // Present the selector after this popover has finished dismissing.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    guard active == owner else { return }
+                    parallelDraft = ParallelSettings(angle: parallelAngle, followsRoll: parallelFollowsRoll,
+                        relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
+                        streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")).forPen(currentLayer?.vectorBrushProfile)
+                    showPenPresets = true
+                }
+            }, dismiss: { showingQuickPen = false })
+            .presentationCompactAdaptation(.popover)
+    }
+
+    func commitQuickPen(_ owner: UUID?) {
+        guard canAdjustPen, let owner, active == owner, let layer = currentLayer else { return }
+        let changed = abs((layer.brushSize ?? sizeDraft) - sizeDraft) > 0.001 ||
+            abs((layer.vectorBrushProfile?.opacity ?? 1) - opacityDraft) > 0.001
+        guard changed else { return }
+        let profile = layer.vectorBrushProfile ?? VectorBrushProfile(name: "Pen", size: sizeDraft,
+            opacity: opacityDraft, pressureGamma: 1, response: 1, pressureEnabled: true)
+        let next = WritingToolAdjustment.profile(profile, width: sizeDraft, opacity: opacityDraft)
+        updateLayer(owner) {
+            $0.brushSize = next.size
+            $0.vectorBrushProfile = next
+        }
+    }
+
     @ViewBuilder private func standardIslandTools(length: CGFloat) -> some View {
         let inkLayout = islandVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
         let compact = length < 500
@@ -67,7 +115,8 @@ extension DomainWorkspace {
         // Calm mode (E19) keeps only the pen, the eraser, Capture and the ink.
         if !calmMode && !short { highlighterTool }
         eraserTool
-        if !calmMode && !narrow { lassoTool }
+        if !calmMode && !narrow && !(canAdjustPen && compact) { lassoTool }
+        if canAdjustPen && !calmMode && !narrow { penQuickButton }
         if guidesPinned && !calmMode && !compact { guidesButton(labeled: false) }
         if !compact { tool("square.and.pencil", "Capture", action: startCapture) }
         islandDivider
@@ -90,9 +139,11 @@ extension DomainWorkspace {
 
     @ViewBuilder private func favoriteTools(_ capacity: FavoritePenLayout) -> some View {
         if capacity.slots >= 2 { inkingTool(labeled: false) }
-        ForEach(Array(islandFavorites.prefix(capacity.favoriteCount))) { preset in
+        let quick = canAdjustPen && capacity.slots >= 6
+        ForEach(Array(islandFavorites.prefix(max(0, capacity.favoriteCount - (quick ? 1 : 0))))) { preset in
             favoriteButton(preset)
         }
+        if quick { penQuickButton }
         if capacity.slots >= 3 { eraserTool }
         if capacity.slots >= 4 { colorsTool }
     }
@@ -187,6 +238,12 @@ extension DomainWorkspace {
             Button(islandCollapsed ? "Expand tools" : "Collapse tools",
                    systemImage: islandCollapsed ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                    action: toggleIslandSize)
+            if canAdjustPen {
+                Button("Pen adjustments", systemImage: "slider.horizontal.3") {
+                    quickPenOwner = active
+                    showingQuickPen = true
+                }
+            }
             Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
             if !calmMode {
                 Toggle("Favorites palette in Write", isOn: $favoritePensOnly)
@@ -209,7 +266,7 @@ extension DomainWorkspace {
                     if highlighting { endHighlighter() } else { startHighlighter() }
                 }
             }
-            if (favorites || length < 314) && !calmMode {
+            if (favorites || length < 314 || (canAdjustPen && length < 500)) && !calmMode {
                 Button("Lasso", systemImage: "lasso") { endHighlighter(); toggleSelection(lasso: true) }
             }
             if favorites || length < 500 { Button("Capture", systemImage: "square.and.pencil", action: startCapture) }
@@ -223,6 +280,8 @@ extension DomainWorkspace {
                 layoutLocked.toggle()
             }
         }
+        .onChange(of: active) { _, _ in showingQuickPen = false }
+        .popover(isPresented: $showingQuickPen, arrowEdge: penPopoverEdge) { quickPenPopover }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tools")
     }

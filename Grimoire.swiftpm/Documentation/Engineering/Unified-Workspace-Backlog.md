@@ -15,6 +15,12 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Pen palette redesign · adjustments in source, device acceptance pending
+
+The floating palette provides a quick width and opacity popover for vector writing pens. Parallel widths show millimetres. The selector has a persistent current-pen sample and practice uses the current color and opacity. The sample uses the stored nib and vector outline renderer. Existing response profiles and saved favorites remain available.
+
+The Linux domain harness passed 224 cases. The new case checks nib preservation, bounded adjustments and undo. FeaturePassTests now includes a portrait and landscape flow through Parallel quick adjustments, dismissal and Pencil response. Native execution, actual practice isolation and Pencil feel remain pending. See [the device cases](Release-Notes.md).
+
 ## Study workspace redesign · first phase in source, device acceptance pending
 
 [Product plan and width comparison](Redesign.md) · [Implementation plan](../../../docs/superpowers/plans/2026-12-18-grimoire-workspace.md)

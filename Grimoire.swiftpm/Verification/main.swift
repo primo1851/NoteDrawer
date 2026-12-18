@@ -5948,3 +5948,29 @@ do {
     precondition(blocked.style == .docked)
     print("PASS: study controls avoid passage and palette, compact width and docked fallback")
 }
+
+do {
+    let old = PenFeel.profile(.parallel, width: 2.4 * PenFeel.pointsPerMillimetre, angle: 40,
+                              followsRoll: true, relativeRoll: true, streaky: true)
+    let fine = WritingToolAdjustment.profile(old, width: 1.5 * PenFeel.pointsPerMillimetre, opacity: 0.4)
+    precondition(fine.pen == old.pen && fine.nib == old.nib && fine.curve == old.curve)
+    precondition(fine.size == 1.5 * PenFeel.pointsPerMillimetre && fine.opacity == 0.4)
+    precondition(old.opacity == 1 && old.size == 2.4 * PenFeel.pointsPerMillimetre)
+    precondition(WritingToolAdjustment.profile(old, width: .nan, opacity: .infinity) == old)
+    precondition(WritingToolAdjustment.profile(old, width: -1, opacity: 2).size == 0.5)
+    var layer = DomainLayer(name: "Parallel", kind: .vectorInk)
+    layer.vectorBrushProfile = old
+    var document = DomainDocument()
+    document.pages[0].layers = [layer]
+    var history = try DomainHistory(document: document)
+    var next = document.pages[0]
+    precondition(LayerTree.edit(&next.layers, layer.id) {
+        $0.brushSize = fine.size
+        $0.vectorBrushProfile = fine
+    })
+    try history.execute([.replacePage(next)])
+    precondition(LayerTree.find(history.document.pages[0].layers, layer.id)?.vectorBrushProfile == fine)
+    history.undo()
+    precondition(history.document.pages == document.pages)
+    print("PASS: pen adjustments preserve nib geometry and presets, clamp invalid input and undo")
+}

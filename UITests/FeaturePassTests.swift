@@ -126,6 +126,38 @@ final class FeaturePassTests: WorkspaceTestCase {
         }
     }
 
+    func test2203_QuickParallelAdjustmentsAndResponse() throws {
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            launch(orientation: orientation, arguments: ["-grimoire.tools.floating", "YES",
+                "-grimoire.tools.favoritePens", "NO"])
+            XCTAssertTrue(openPenMenu())
+            let parallel = penItem("Parallel pen 2.4 millimetres")
+            tapWhenReady(parallel)
+            let adjustments = app.buttons["Pen adjustments"].firstMatch
+            tapWhenReady(adjustments)
+            let width = app.sliders["pen.quick.width"]
+            let opacity = app.sliders["pen.quick.opacity"]
+            XCTAssertTrue(width.waitForExistence(timeout: 5))
+            XCTAssertTrue(opacity.exists)
+            tapWhenReady(app.buttons["1.5 mm"])
+            XCTAssertEqual(width.value as? String, "1.5 mm")
+            opacity.adjust(toNormalizedSliderPosition: 0.4)
+            let value = opacity.value as? String
+            tapWhenReady(app.buttons["Close pen adjustments"])
+            tapWhenReady(adjustments)
+            XCTAssertTrue(width.waitForExistence(timeout: 5))
+            XCTAssertEqual(width.value as? String, "1.5 mm")
+            XCTAssertEqual(opacity.value as? String, value)
+            panelsFit("Quick pen adjustments")
+            tapWhenReady(app.buttons["Nib and Pencil response"])
+            XCTAssertTrue(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5))
+            XCTAssertTrue(penName.contains("Parallel"))
+            capture("2203-quick-pen-response")
+            tapWhenReady(app.buttons["Close pen and brushes"])
+            app.terminate()
+        }
+    }
+
     /// Every pen in the menu becomes the pen in use when tapped.
     func test2202_EveryPenCanBeChosen() throws {
         record("### Feature pass · Pens")

@@ -573,6 +573,7 @@ import SwiftUI
 struct VectorBrushTestSurface:UIViewRepresentable {
     let profile:VectorBrushProfile
     let reset:Int
+    var inkColor: UIColor = .black
     func makeUIView(context:Context)->VectorInkView{let v=VectorInkView(frame:.zero);v.backgroundColor = .white;v.testSession = BarrelSession();return v}
-    func updateUIView(_ v:VectorInkView,context:Context){v.brushProfile=profile;v.diameter=profile.size;v.opacity=profile.opacity;if v.previewReset != reset{v.previewReset=reset;v.testSession = BarrelSession();v.restore(nil)}}
+    func updateUIView(_ v:VectorInkView,context:Context){v.brushProfile=profile;v.diameter=profile.size;v.opacity=profile.opacity;v.color=inkColor;if v.previewReset != reset{v.previewReset=reset;v.testSession = BarrelSession();v.restore(nil)}}
 }

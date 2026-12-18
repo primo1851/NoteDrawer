@@ -2,6 +2,14 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Pen adjustments and practice · device test candidate
+
+Choose a Fountain or Parallel pen. Open Pen adjustments from the floating palette. Change width and opacity, close the panel, change tools and reopen it. For Parallel, compare 1.5, 2.4 and 3.8 mm. Existing marks must keep their shape and opacity. Undo the adjustment and check the next stroke. Reopen the notebook and verify the chosen settings.
+
+Use Nib and Pencil response to open the selector. Compare its current-pen sample with the selected width, nib angle, ink and opacity. Expand Pencil response and try the practice surface. Switch between response profiles and verify their saved values. Practice must leave the notebook and its undo history intact. Repeat in portrait and landscape with larger text.
+
+In a compact or Calm palette, hold the handle for Pen adjustments. The favorites palette reserves one slot for adjustments when six or more slots fit. Brush and PencilKit controls continue through their existing tool editors. Actual Pencil feel and native interface checks are pending.
+
 ## Floating study controls · device test candidate
 
 Open notes beside a book and compare the width shown for each preset. Narrow the window until Study and Write show the same space. Expand from Page settings, then restore the split. Try the other edge and the stacked portrait layout.

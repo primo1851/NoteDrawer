@@ -646,6 +646,8 @@ struct DomainWorkspace: View {
     @State var sizeDraft:Double=24
     @State var opacityDraft:Double=1
     @State var showingToolControls = false
+    @State var showingQuickPen = false
+    @State var quickPenOwner: UUID?
 
     // MARK: Highlighter
 
