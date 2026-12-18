@@ -626,6 +626,15 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
             app.typeKey("f", modifierFlags: [.command, .control])
             settle()
             record("GRI-303 · Toolbar restored by ⌃⌘F after Escape failed: \(isOnScreen("Library") ? "yes" : "no").")
+            // Control: the command palette's focused field handles Escape itself. If Escape can't
+            // close it either, XCUITest's Escape never reaches the app on this simulator.
+            app.typeKey("p", modifierFlags: .command)
+            let field = app.textFields["Type a command"]
+            let opened = field.waitForExistence(timeout: 5)
+            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+            settle()
+            record("GRI-303 · Command palette opened by ⌘P: \(opened ? "yes" : "no"); closed by Escape: \(opened && !field.exists ? "yes" : "no").")
+            if field.exists { app.typeKey(XCUIKeyboardKey.escape, modifierFlags: []); dismissTransientUI() }
         }
         XCTAssertTrue(escaped, "Escape should leave Page only")
 
