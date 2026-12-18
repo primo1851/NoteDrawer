@@ -251,6 +251,17 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         tapWhenReady(app.buttons["Notes actions"])
         tapWhenReady(app.buttons["Dock passage above notes"])
         XCTAssertTrue(app.buttons["Return to passage"].waitForExistence(timeout: 5))
+        settle(0.6)
+        let canvas = app.descendants(matching: .any)["study.canvas"]
+        let expandedFrame = canvas.frame
+        tapWhenReady(app.buttons["Collapse reference"])
+        XCTAssertTrue(app.buttons["Expand reference"].waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertGreaterThan(canvas.frame.height, expandedFrame.height + 20)
+        XCTAssertTrue(app.buttons["Return to passage"].isHittable)
+        tapWhenReady(app.buttons["Expand reference"])
+        settle(0.6)
+        XCTAssertEqual(canvas.frame.height, expandedFrame.height, accuracy: 2)
     }
 
     func testExpandFromLimitedLayoutKeepsDivider() {

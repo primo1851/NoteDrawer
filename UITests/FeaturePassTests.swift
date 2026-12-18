@@ -141,8 +141,16 @@ final class FeaturePassTests: WorkspaceTestCase {
             XCTAssertTrue(opacity.exists)
             tapWhenReady(app.buttons["1.5 mm"])
             XCTAssertEqual(width.value as? String, "1.5 mm")
+            XCTAssertTrue(app.buttons["1.5 mm"].isSelected)
+            tapWhenReady(app.buttons["Increase pen width"])
+            XCTAssertEqual(width.value as? String, "1.6 mm")
+            tapWhenReady(app.buttons["Decrease pen width"])
+            XCTAssertEqual(width.value as? String, "1.5 mm")
             opacity.adjust(toNormalizedSliderPosition: 0.4)
             let value = opacity.value as? String
+            let controls = app.scrollViews.containing(.slider, identifier: "pen.quick.width").firstMatch
+            controls.swipeUp()
+            XCTAssertTrue(app.buttons["Close pen adjustments"].isHittable)
             tapWhenReady(app.buttons["Close pen adjustments"])
             tapWhenReady(adjustments)
             XCTAssertTrue(width.waitForExistence(timeout: 5))

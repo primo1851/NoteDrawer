@@ -2,6 +2,16 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Fine writing controls and compact reference · device test candidate
+
+Open Pen adjustments with a Parallel pen. Compare 1.5 and 2.4 mm, then use plus and minus for 0.1 mm increments. For round pens the increment is 0.1 pt. Fine widths now occupy more of the slider. The selected Parallel size shows a checkmark. Scroll the controls with large text and confirm Close pen adjustments stays visible.
+
+Choose a very light ink, then a dark ink. Confirm the sample and practice surface choose contrasting paper while preserving the actual ink color and opacity. Compare the next mark on the notebook separately. Previous practice marks may have different contrast after changing the ink.
+
+Dock a selected passage above the notes. Collapse reference should free height while keeping its title, Quote actions and Return to passage available. Expand it again. Use Quote actions to resize the text area or float the passage. Repeat with larger text and both notebook edges.
+
+Device acceptance is pending. Compare the writing line and actual Pencil behavior on the same iPad.
+
 ## Page settings and study library · device test candidate
 
 Open Page settings. This page changes the selected page. New pages sets future defaults. View contains zoom and the book–notebook layout. From View, open Interface and tool preferences. Confirm the sheet closes before Settings opens. Change a future paper default, create a page and verify previous sheets remain unchanged. Applying finish to existing sheets still asks for confirmation.

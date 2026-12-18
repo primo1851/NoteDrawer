@@ -15,6 +15,14 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Writing control refinement · source complete, device acceptance pending
+
+Pen adjustments now reserves slider travel for handwriting widths and offers fine 0.1 mm Parallel increments or 0.1 pt round-pen increments. The close control stays outside the scrolling content. Selected nib sizes have a checkmark. Samples and vector practice choose contrasting paper for the selected ink without changing its color.
+
+The Linux domain harness passed 226 cases, including the new width scale, fine increments, invalid input handling and preview contrast checks.
+
+The docked passage can collapse to its header. Its text region scales with Dynamic Type and retains Quote actions and Return to passage. Interface checks cover increments, selected size, close visibility after scrolling and recovering canvas height when the passage folds. Native execution and iPad acceptance are pending.
+
 ## Settings, session library and panel refinement · source complete, device acceptance pending
 
 Page settings separates This page, New pages and View, with an explicit route to personal preferences. The featured library card resumes the latest pair or opens only its notebook. It displays the selected page from package metadata and decodes chapter information only for the featured source. Missing sources keep the notebook route available. Shared panel styling now covers Page, Companion Pad, timer and command banners.

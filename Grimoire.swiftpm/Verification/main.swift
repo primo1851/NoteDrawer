@@ -6002,3 +6002,23 @@ do {
     precondition(state.position?.chapter == 99)
     print("PASS: selected notebook page summary round trip and source chapter without changing reading position")
 }
+
+do {
+    let scale = PenWidthScale(current: 3)
+    for width in [0.5, 0.8, 1.5, 3, 6.8, 24, 120] {
+        precondition(abs(scale.width(at: scale.fraction(for: width)) - width) < 0.000001)
+    }
+    precondition(scale.fraction(for: 6) > 0.4)
+    precondition(scale.width(at: -1) == 0.5)
+    precondition(abs(scale.width(at: 2) - 120) < 0.000001)
+    precondition(scale.fraction(for: .nan) == 0)
+    precondition(scale.nudged(0.5, by: -0.1) == 0.5)
+    precondition(abs(scale.nudged(1.5 * PenFeel.pointsPerMillimetre, by: 0.1 * PenFeel.pointsPerMillimetre) -
+                     1.6 * PenFeel.pointsPerMillimetre) < 0.000001)
+    precondition(PenWidthScale(current: 960).upper == 960)
+    precondition(!InkPreviewContrast.darkPaper(red: 0, green: 0, blue: 0, opacity: 1))
+    precondition(InkPreviewContrast.darkPaper(red: 1, green: 1, blue: 1, opacity: 1))
+    precondition(InkPreviewContrast.darkPaper(red: 1, green: 1, blue: 0, opacity: 0.4))
+    precondition(!InkPreviewContrast.darkPaper(red: 0.1, green: 0.05, blue: 0.3, opacity: 0.4))
+    print("PASS: fine pen width scaling and increments, bounded inputs and light ink preview contrast")
+}

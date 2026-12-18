@@ -570,10 +570,28 @@ final class VectorInkView:UIView {
 
 // Studio's vector mode uses the same live vector renderer as the notebook.
 import SwiftUI
-struct VectorBrushTestSurface:UIViewRepresentable {
-    let profile:VectorBrushProfile
-    let reset:Int
+struct VectorBrushTestSurface: UIViewRepresentable {
+    let profile: VectorBrushProfile
+    let reset: Int
     var inkColor: UIColor = .black
-    func makeUIView(context:Context)->VectorInkView{let v=VectorInkView(frame:.zero);v.backgroundColor = .white;v.testSession = BarrelSession();return v}
-    func updateUIView(_ v:VectorInkView,context:Context){v.brushProfile=profile;v.diameter=profile.size;v.opacity=profile.opacity;v.color=inkColor;if v.previewReset != reset{v.previewReset=reset;v.testSession = BarrelSession();v.restore(nil)}}
+
+    func makeUIView(context: Context) -> VectorInkView {
+        let view = VectorInkView(frame: .zero)
+        view.testSession = BarrelSession()
+        return view
+    }
+
+    func updateUIView(_ view: VectorInkView, context: Context) {
+        view.brushProfile = profile
+        view.diameter = profile.size
+        view.opacity = profile.opacity
+        view.color = inkColor
+        view.backgroundColor = InkPreviewAppearance.paper(for: inkColor, opacity: profile.opacity,
+                                                          darkMode: context.environment.colorScheme == .dark)
+        if view.previewReset != reset {
+            view.previewReset = reset
+            view.testSession = BarrelSession()
+            view.restore(nil)
+        }
+    }
 }

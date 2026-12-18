@@ -348,34 +348,17 @@ extension DomainWorkspace {
 
     @ViewBuilder private func passageStrip(canExpand: Bool) -> some View {
         if notesExpanded, !passageFloats, let passage = pinnedPassage {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(passage.chapter.isEmpty ? passage.title : passage.chapter).font(.caption.weight(.semibold)).lineLimit(1)
-                    ScrollView {
-                        Text(passage.text).font(.system(.body, design: .serif))
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .id(passage.text)
-                }
-                Menu {
-                    passageActions(passage, canExpand: canExpand)
-                    Button("Float passage", systemImage: "rectangle.on.rectangle") {
-                        passageFolded = false
-                        passageFloats = true
-                    }
-                } label: {
-                    Image(systemName: "text.quote").frame(width: 44, height: 44)
-                }.accessibilityLabel("Quote actions")
-                tool("arrow.up.and.down", "Resize reference") { tallReference.toggle() }
-                tool("book", "Return to passage") {
-                    returnToBook(passage, canExpand: canExpand)
+            DockedPassage(title: passage.chapter.isEmpty ? passage.title : passage.chapter,
+                          text: passage.text, folded: $passageFolded, tall: tallReference,
+                          returnToBook: { returnToBook(passage, canExpand: canExpand) }) {
+                passageActions(passage, canExpand: canExpand)
+                Button("Resize reference", systemImage: "arrow.up.and.down") { tallReference.toggle() }
+                Button("Float passage", systemImage: "rectangle.on.rectangle") {
+                    passageFolded = false
+                    passageFloats = true
                 }
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .frame(height: tallReference ? 148 : 86)
-            .background(ReleaseAppearance.panel)
-            if quoteGuideStep < 2 {
+            if quoteGuideStep < 2 && !passageFolded {
                 HStack {
                     Text(quoteGuideStep == 0
                          ? "Tap the quotation marks to add this passage to your notes."
