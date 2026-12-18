@@ -119,6 +119,46 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Library")), Open notes \(app.buttons["Open notes"].exists)")
     }
 
+    func testPageSettingsSeparatePaperDefaultsAndView() {
+        openBook(orientation: .landscapeLeft)
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        tapWhenReady(app.buttons["Page settings"])
+        let scopes = app.segmentedControls["page.settings.scope"]
+        XCTAssertTrue(scopes.waitForExistence(timeout: 5))
+        XCTAssertTrue(scopes.buttons["This page"].isSelected)
+        XCTAssertFalse(app.buttons["reading.layout.Write"].exists)
+        tapWhenReady(scopes.buttons["New pages"])
+        XCTAssertTrue(scopes.buttons["New pages"].isSelected)
+        XCTAssertFalse(app.buttons["reading.layout.Write"].exists)
+        tapWhenReady(scopes.buttons["View"])
+        let write = app.buttons["reading.layout.Write"]
+        if !write.waitForExistence(timeout: 2) || !write.isHittable { app.swipeUp() }
+        XCTAssertTrue(write.exists)
+        let preferences = app.buttons["Interface and tool preferences"]
+        if !preferences.isHittable { app.swipeUp() }
+        tapWhenReady(preferences)
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Done"])
+        XCTAssertTrue(app.buttons["Hide notes"].waitForExistence(timeout: 5))
+    }
+
+    func testFeaturedSessionResumesStudyOrNotebookOnly() {
+        openBook(orientation: .landscapeLeft)
+        tapWhenReady(app.buttons["Close book"])
+        tapWhenReady(app.buttons["Library"])
+        let resume = app.buttons["library.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        tapWhenReady(resume)
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Hide notes"].waitForExistence(timeout: 10))
+        tapWhenReady(app.buttons["Close book"])
+        tapWhenReady(app.buttons["Library"])
+        tapWhenReady(app.buttons["Open notebook only"])
+        XCTAssertTrue(app.buttons["Read"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Close book"].exists)
+    }
+
     func testExpandNotesAndRestoreReadingSplit() {
         openBook(orientation: .landscapeLeft, extra: ["-grimoire.reading.notesWidth", "0.55"])
         tapWhenReady(app.buttons["Open notes"])
@@ -131,11 +171,11 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Close book"].exists)
         tapWhenReady(app.buttons["Page settings"])
-        let scopes = app.segmentedControls.containing(.button, identifier: "Notebook defaults").firstMatch
+        let scopes = app.segmentedControls.containing(.button, identifier: "New pages").firstMatch
         XCTAssertTrue(scopes.waitForExistence(timeout: 5))
         XCTAssertTrue(scopes.buttons["This page"].isSelected)
-        tapWhenReady(scopes.buttons["Notebook defaults"])
-        XCTAssertTrue(scopes.buttons["Notebook defaults"].isSelected)
+        tapWhenReady(scopes.buttons["New pages"])
+        XCTAssertTrue(scopes.buttons["New pages"].isSelected)
         capture("reading-page-settings")
         tapWhenReady(app.buttons["Done"])
         tapWhenReady(app.buttons["Restore split"])
@@ -222,6 +262,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         settle(0.6)
         let original = grip.frame.midX
         tapWhenReady(app.buttons["Page settings"])
+        tapWhenReady(app.buttons["View"])
         let expand = app.buttons["reading.layout.expand"]
         if !expand.waitForExistence(timeout: 2) || !expand.isHittable { app.swipeUp() }
         tapWhenReady(expand)
@@ -243,6 +284,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         let grip = app.descendants(matching: .any)["Notes width"]
         func choose(_ name: String) -> CGFloat {
             tapWhenReady(app.buttons["Page settings"])
+            tapWhenReady(app.buttons["View"])
             let choice = app.buttons["reading.layout." + name]
             if !choice.waitForExistence(timeout: 2) || !choice.isHittable { app.swipeUp() }
             tapWhenReady(choice)

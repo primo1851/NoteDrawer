@@ -2,6 +2,16 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Page settings and study library · device test candidate
+
+Open Page settings. This page changes the selected page. New pages sets future defaults. View contains zoom and the book–notebook layout. From View, open Interface and tool preferences. Confirm the sheet closes before Settings opens. Change a future paper default, create a page and verify previous sheets remain unchanged. Applying finish to existing sheets still asks for confirmation.
+
+Open the Library. The featured session shows its cover, saved chapter when available and selected notebook page. Tap Resume study to open the saved pair. Return and choose Open notebook only. With the original book absent, confirm the notes remain accessible and recovery guidance is visible. Try a different library space, an empty library, list view, search and favorites.
+
+Repeat with larger text. The shelf uses list presentation at accessibility sizes and older sessions stack vertically. Compare Page, Companion Pad, timer and command panels in dark and light appearance, Increase Contrast and Reduce Transparency. Watch for clipped controls and overlays covering the writing line.
+
+Domain checks passed locally. Native interface, actual Pencil input and perceived performance remain pending on iPad.
+
 ## Pen adjustments and practice · device test candidate
 
 Choose a Fountain or Parallel pen. Open Pen adjustments from the floating palette. Change width and opacity, close the panel, change tools and reopen it. For Parallel, compare 1.5, 2.4 and 3.8 mm. Existing marks must keep their shape and opacity. Undo the adjustment and check the next stroke. Reopen the notebook and verify the chosen settings.

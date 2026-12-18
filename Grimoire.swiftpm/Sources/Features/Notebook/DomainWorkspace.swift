@@ -283,8 +283,10 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.reading.notesLeading") var notesLeading = false
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
+    @State var studyResumeRequest: UUID?
     @GestureState var notesDrag: CGFloat? = nil
-    @State var editingPageDefaults = false
+    @State var pageSettingsScope = PageSettingsScope.page
+    var editingPageDefaults: Bool { pageSettingsScope == .newPages }
     @State var afterPageSettings: PageSettingsDestination?
     @State var pendingPageFormat: NotebookPageFormat?
     @State var confirmNotebookFinish = false

@@ -15,6 +15,12 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Settings, session library and panel refinement · source complete, device acceptance pending
+
+Page settings separates This page, New pages and View, with an explicit route to personal preferences. The featured library card resumes the latest pair or opens only its notebook. It displays the selected page from package metadata and decodes chapter information only for the featured source. Missing sources keep the notebook route available. Shared panel styling now covers Page, Companion Pad, timer and command banners.
+
+The domain harness passed 225 cases. The added case checks the selected page across package saves and the chapter display without mutating a saved book position. BookAcceptanceTests includes settings scope and study-versus-notebook routes. Both native UI execution and physical iPad acceptance remain pending. See [the decision](ADR/009.md) and [device cases](Release-Notes.md).
+
 ## Pen palette redesign · adjustments in source, device acceptance pending
 
 The floating palette provides a quick width and opacity popover for vector writing pens. Parallel widths show millimetres. The selector has a persistent current-pen sample and practice uses the current color and opacity. The sample uses the stored nib and vector outline renderer. Existing response profiles and saved favorites remain available.

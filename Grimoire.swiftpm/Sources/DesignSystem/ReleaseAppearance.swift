@@ -11,7 +11,12 @@ enum ReleaseAppearance {
     static let panel = color(light: 0xFFFAF7, dark: 0x272628)
     static let shelf = color(light: 0xF3EAE4, dark: 0x19191B)
     static let tile = color(light: 0xF1E8E5, dark: 0x333235)
-    static let border = color(light: 0xE3D5DA, dark: 0x575451)
+    static let border = Color(uiColor: UIColor { traits in
+        if traits.accessibilityContrast == .high {
+            return traits.userInterfaceStyle == .dark ? .lightGray : .darkGray
+        }
+        return rgb(traits.userInterfaceStyle == .dark ? 0x575451 : 0xE3D5DA)
+    })
     static let selection = color(light: 0xE9DCF0, dark: 0x51432D, calm: true)
     static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
     static let desk = UIColor { traits in

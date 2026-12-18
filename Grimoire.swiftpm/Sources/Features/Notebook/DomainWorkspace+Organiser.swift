@@ -178,9 +178,7 @@ struct FocusTimerView: View {
         .padding(.horizontal, 14)
         .padding(.bottom, 14)
         .frame(width: size + 40)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .onAppear { minutes = max(1, Int(organiser.timerLength / 60)) }
     }
 

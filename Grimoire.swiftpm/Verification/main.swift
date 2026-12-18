@@ -5974,3 +5974,31 @@ do {
     precondition(history.document.pages == document.pages)
     print("PASS: pen adjustments preserve nib geometry and presets, clamp invalid input and undo")
 }
+
+do {
+    var document = DomainDocument()
+    document.pages.append(DomainPage(name: "Study notes"))
+    document.selectedPageID = document.pages[1].id
+    precondition(NotebookSummary(document).selectedPageNumber == 2)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".grimoire")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    try package.save(document)
+    let initial = try package.summary()
+    precondition(initial == NotebookSummary(document))
+    var next = document
+    next.revision += 1
+    next.selectedPageID = next.pages[0].id
+    try package.save(next)
+    let updated = try package.summary()
+    precondition(updated.selectedPageNumber == 1)
+    let book = BookBenchmarkFixture.book(seed: 51, chapters: 2, blocks: 4)
+    var state = BookState()
+    state.position = BookPosition(chapter: 1, block: 0, offset: 0)
+    let session = StudyResumeSummary(book: book, state: state)
+    precondition(session.title == book.title && session.chapter == book.chapters[1].title)
+    state.position = BookPosition(chapter: 99, block: 0, offset: 0)
+    precondition(StudyResumeSummary(book: book, state: state).chapter == nil)
+    precondition(state.position?.chapter == 99)
+    print("PASS: selected notebook page summary round trip and source chapter without changing reading position")
+}

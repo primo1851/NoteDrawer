@@ -72,9 +72,7 @@ extension DomainWorkspace {
             .frame(width: CompanionPadStack.dialSide, height: height)
         }
         .padding(6)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Companion pad")
