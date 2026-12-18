@@ -15,6 +15,12 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Study workspace redesign · proposed
+
+[Product plan and width comparison](Redesign.md) · [Implementation plan](../../../docs/superpowers/plans/2026-12-18-grimoire-workspace.md)
+
+First preview the actual space available for notes, including when two presets reach the same limit. Then test replacing the fixed notes bar with floating controls. Compare unobstructed writing space and verify the return to the passage on iPad before changing pen settings or the library.
+
 ## Reading and writing · device acceptance pending
 
 Linked notes and writing space · pending iPad verification. Check both notebook edges, interrupted drags, narrow-window quote navigation, a rejected edit and a quote that creates a page. Verify contrast and transparency settings for the palette and floating passage. See [device cases](Release-Notes.md).
