@@ -2,7 +2,8 @@
 
 Análise do código em 0511376 e do arquivo fornecido pelo usuário, Halftone_Hospital_Parallel_Pens.brushset. O manifesto identifica o conjunto como HH Parallel Pens. Esta auditoria acrescenta evidência e testes. As configurações das canetas no aplicativo permanecem iguais.
 
-SHA-256 do arquivo original  
+SHA-256 do arquivo original
+
 `f346c2052f198d7384696205205fbf6ef38887a2db6c9d139c50e43c221ce4b0`
 
 ## O que foi verificado
