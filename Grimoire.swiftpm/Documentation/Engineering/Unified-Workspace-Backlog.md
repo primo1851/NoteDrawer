@@ -15,6 +15,12 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Native and imported Parallel behavior · audit, corrections proposed
+
+[Audit of the supplied HH Parallel Pens brushset](Audits/Parallel-Pens.md) records the three imported variants, their real archive properties, conversion results and differences from the native pens. The original archive and images are not bundled.
+
+The audit identifies a mismatch between native pen previews and the pen-specific width calculation, an automatic azimuth-to-barrel-roll compatibility choice, and the 0.5 mm minimum used by Continuous hairlines. Imported grain blending and contrast remain approximations. Proposed corrections are ranked in the report. This audit does not change existing pen behavior.
+
 ## Writing control refinement · source complete, device acceptance pending
 
 Pen adjustments now reserves slider travel for handwriting widths and offers fine 0.1 mm Parallel increments or 0.1 pt round-pen increments. The close control stays outside the scrolling content. Selected nib sizes have a checkmark. Samples and vector practice choose contrasting paper for the selected ink without changing its color.

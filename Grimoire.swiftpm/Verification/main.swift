@@ -6022,3 +6022,5 @@ do {
     precondition(!InkPreviewContrast.darkPaper(red: 0.1, green: 0.05, blue: 0.3, opacity: 0.4))
     print("PASS: fine pen width scaling and increments, bounded inputs and light ink preview contrast")
 }
+
+verifyHalftoneParallelAudit()
