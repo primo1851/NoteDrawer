@@ -38,18 +38,23 @@ extension DomainWorkspace {
     }
 
     func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
-        let below = readingSplit.below && size.height > size.width && size.height > 600
+        let geometry = ReadingGeometry(width: size.width, height: size.height, split: readingSplit)
+        let below = geometry.axis == .vertical
         return Group {
             if below {
-                readingStacked(bookID, in: size)
+                readingStacked(bookID, in: size, height: CGFloat(geometry.panelExtent))
             } else {
-                readingSideBySide(bookID, in: size)
+                readingSideBySide(bookID, in: size, width: CGFloat(geometry.panelExtent))
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: notesOpen)
+        .onChange(of: size, initial: true) { _, area in
+            guard area.width.isFinite, area.height.isFinite, area.width > 0, area.height > 0 else { return }
+            readingAreaSize = area
+        }
         .onChange(of: bookJump, initial: true) { _, destination in
             // In narrow windows the notebook covers the entire reader.
-            if destination != nil && !below && size.width < 640 { notesOpen = false }
+            if destination != nil && geometry.axis == .overlay { notesOpen = false }
         }
         .onChange(of: notesExpanded) { _, expanded in
             if !expanded { pinnedPassage = nil; showPinnedOverview = false }
@@ -104,8 +109,7 @@ extension DomainWorkspace {
 
     /// In portrait, when chosen in Page settings: the book on top, the notes below it,
     /// both at full width. The book is set again in the height left once the edge is dropped.
-    func readingStacked(_ bookID: UUID, in size: CGSize) -> some View {
-        let height = notesPanelHeight(in: size.height)
+    func readingStacked(_ bookID: UUID, in size: CGSize, height: CGFloat) -> some View {
         let bookHeight = notesOpen ? max(240, size.height - height) : size.height
         return ZStack(alignment: .bottom) {
             AnyView(bookPane(bookID))
@@ -123,18 +127,13 @@ extension DomainWorkspace {
         }
     }
 
-    func notesPanelHeight(in total: CGFloat) -> CGFloat {
-        let fraction = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, readingSplit.height))
-        return min(total - 240, max(260, total * CGFloat(fraction)))
-    }
-
     func notesPanelBelow(height: CGFloat, total: CGFloat) -> some View {
         VStack(spacing: 0) {
             // Drag the top edge to choose how much of the screen the notes take.
             Capsule()
                 .fill(Color.secondary.opacity(0.45))
                 .frame(width: 48, height: 5)
-                .frame(height: 20)
+                .frame(height: ReadingGeometry.divider)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -146,7 +145,7 @@ extension DomainWorkspace {
                         let fraction = Double(chosen / max(1, total))
                         readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, fraction))
                     })
-                .frame(height: notesExpanded ? 0 : 20)
+                .frame(height: notesExpanded ? 0 : ReadingGeometry.divider)
                 .clipped()
                 .allowsHitTesting(!notesExpanded)
                 .accessibilityHidden(notesExpanded)
@@ -166,8 +165,7 @@ extension DomainWorkspace {
         .shadow(color: .black.opacity(0.2), radius: 16, y: -4)
     }
 
-    func readingSideBySide(_ bookID: UUID, in size: CGSize) -> some View {
-        let width = notesPanelWidth(in: size.width)
+    func readingSideBySide(_ bookID: UUID, in size: CGSize, width: CGFloat) -> some View {
         // The book makes room for the notes rather than sitting under them: it is set again in
         // the space left, at the same place, as turning the iPad does. While the edge is dragged
         // the book waits for the drop, so it is not set again on every frame.
@@ -191,12 +189,6 @@ extension DomainWorkspace {
     var readingDesk: UIColor? {
         guard readingBookID != nil, notesOpen, let theme = BookTypography.Theme(rawValue: readingPaper) else { return nil }
         return BookTheme.colors(theme).background
-    }
-
-    func notesPanelWidth(in total: CGFloat) -> CGFloat {
-        guard total >= 640 else { return total }
-        let fraction = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, readingSplit.width))
-        return min(total - 320, max(320, total * CGFloat(fraction)))
     }
 
     private var notesOnLeft: Bool { notesLeading == (workspaceDirection == .leftToRight) }
@@ -278,7 +270,7 @@ extension DomainWorkspace {
                 Capsule()
                     .fill(Color.secondary.opacity(0.45))
                     .frame(width: 5, height: 48)
-                    .frame(width: 20)
+                    .frame(width: ReadingGeometry.divider)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
@@ -291,7 +283,7 @@ extension DomainWorkspace {
                             let chosen = min(total - 320, max(320, width + delta))
                             readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(chosen / max(1, total))))
                         })
-                    .frame(width: notesExpanded ? 0 : 20)
+                    .frame(width: notesExpanded ? 0 : ReadingGeometry.divider)
                     .clipped()
                     .allowsHitTesting(!notesExpanded)
                     .accessibilityHidden(notesExpanded)

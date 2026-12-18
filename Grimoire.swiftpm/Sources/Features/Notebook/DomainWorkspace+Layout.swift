@@ -634,7 +634,14 @@ extension DomainWorkspace {
     var workspacePageArea: some View {
         GeometryReader { geometry in
             if let bookID = readingBookID, !focus {
+                #if targetEnvironment(simulator)
+                let limited = UserDefaults.standard.bool(forKey: "grimoire.uitest.limitedReading")
+                let size = CGSize(width: limited ? min(768, geometry.size.width) : geometry.size.width,
+                                  height: geometry.size.height)
+                AnyView(readingArea(bookID, in: size)).frame(width: size.width, height: size.height)
+                #else
                 AnyView(readingArea(bookID, in: geometry.size))
+                #endif
             } else {
                 AnyView(notebookPageArea(in: geometry))
             }

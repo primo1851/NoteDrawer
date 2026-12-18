@@ -5907,3 +5907,44 @@ do {
     precondition(history.document.pages == doc.pages)
     print("PASS: invalid anchors, duplicate quote at capacity, hidden and generated layers, non-destructive relinking")
 }
+
+// Study workspace geometry
+do {
+    let pair = ReadingSplit(book: UUID(), notebook: UUID(), width: 0.8, height: 0.75, below: false)
+    func geometry(_ width: Double, _ split: ReadingSplit) -> ReadingGeometry {
+        ReadingGeometry(width: width, height: 600, split: split)
+    }
+    precondition(geometry(639, pair).axis == .overlay && geometry(639, pair).contentExtent == 639)
+    precondition(geometry(640, pair).contentExtent == 300)
+    precondition(geometry(1024, pair).contentExtent == 684)
+    precondition(geometry(1366, pair).contentExtent == 1026)
+    var study = pair
+    study.apply(.study)
+    precondition(geometry(768, study).contentExtent == 428 && geometry(768, pair).contentExtent == 428)
+    precondition(abs(geometry(1024, study).contentExtent - 594.4) < 0.001)
+    var portrait = pair
+    portrait.below = true
+    let stack = ReadingGeometry(width: 580, height: 1024, split: portrait)
+    precondition(stack.axis == .vertical && stack.contentExtent == 748)
+    precondition(geometry(580, portrait).axis == .overlay)
+    portrait.height = 10
+    precondition(ReadingGeometry(width: 680, height: 812, split: portrait).panelExtent == 572)
+    precondition(geometry(.nan, pair).contentExtent == 0)
+    print("PASS: reading geometry, preset limits, divider allowance, portrait and overlay")
+}
+
+do {
+    let size = CGSize(width: 768, height: 600)
+    let card = PassagePanelLayout().frame(in: size, folded: false)
+    let tools = CGRect(x: 8, y: 8, width: 250, height: 54)
+    let primary = StudyControlsPlacement(in: size, preferLeft: true, obstacles: [card])
+    precondition(primary.frame.minX == 8 && primary.frame.minY == 8)
+    let alternate = StudyControlsPlacement(in: size, preferLeft: false, obstacles: [card, tools])
+    precondition(!alternate.frame.intersects(card) && !alternate.frame.intersects(tools))
+    precondition(alternate.frame.maxY == 592)
+    let compact = StudyControlsPlacement(in: CGSize(width: 320, height: 240), preferLeft: false, obstacles: [])
+    precondition(compact.style == .compact && compact.frame.maxX == 312)
+    let blocked = StudyControlsPlacement(in: size, preferLeft: true, obstacles: [CGRect(origin: .zero, size: size)])
+    precondition(blocked.style == .docked)
+    print("PASS: study controls avoid passage and palette, compact width and docked fallback")
+}

@@ -268,6 +268,7 @@ struct DomainWorkspace: View {
     @State var notesOpen = false
     @Environment(\.layoutDirection) var workspaceDirection
     @State var notesExpanded = false
+    @State var readingAreaSize = CGSize.zero
     @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0
     @State var pinnedPassage: BookQuoteDrag?
     @State var passageFloats = false
@@ -711,6 +712,7 @@ struct DomainWorkspace: View {
                     if model.document.bookID == id { readingNotesID = model.document.id }
                 } else {
                     notesOpen = false
+                    readingAreaSize = .zero
                     readingNotesID = nil
                 }
             }

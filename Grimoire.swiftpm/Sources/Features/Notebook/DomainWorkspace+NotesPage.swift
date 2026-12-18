@@ -11,48 +11,98 @@ extension DomainWorkspace {
         }
     }
 
-    private func splitPreview(_ layout: ReadingSplit.Layout) -> some View {
-        RoundedRectangle(cornerRadius: 4)
+    private func layoutGeometry(_ preset: ReadingSplit.Layout? = nil) -> ReadingGeometry {
+        var split = readingSplit
+        if let preset { split.apply(preset) }
+        return ReadingGeometry(width: readingAreaSize.width, height: readingAreaSize.height, split: split)
+    }
+
+    private func splitPreview(_ geometry: ReadingGeometry, chosen: Bool) -> some View {
+        let vertical = geometry.axis == .vertical
+        let edge: Alignment = vertical ? .bottom : (notesLeading ? .leading : .trailing)
+        let share = CGFloat(geometry.panelShare)
+        return RoundedRectangle(cornerRadius: 4)
             .fill(Color.secondary.opacity(0.25))
-            .frame(width: 52, height: 22)
-            .overlay(alignment: notesLeading ? .leading : .trailing) {
+            .frame(width: 52, height: 30)
+            .overlay(alignment: edge) {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(ReleaseAppearance.accent)
-                    .frame(width: 52 * CGFloat(layout.notesShare))
+                    .frame(width: vertical ? 52 : 52 * share, height: vertical ? 30 * share : 30)
+            }
+            .overlay {
+                if chosen {
+                    RoundedRectangle(cornerRadius: 5).inset(by: -3)
+                        .stroke(Color.primary, lineWidth: 1.5)
+                }
             }
             .accessibilityHidden(true)
+    }
+
+    private func presetButton(_ layout: ReadingSplit.Layout) -> some View {
+        let geometry = layoutGeometry(layout)
+        let chosen = readingSplit.width == layout.notesShare
+            && readingSplit.height == min(ReadingSplit.heights.upperBound, layout.notesShare)
+        let extent = Int(geometry.contentExtent.rounded())
+        let axis = geometry.axis == .vertical ? "high" : "wide"
+        return Button {
+            readingSplit.apply(layout)
+            notesExpanded = false
+        } label: {
+            VStack(spacing: 6) {
+                splitPreview(geometry, chosen: chosen)
+                Text(layout.rawValue).font(.subheadline.weight(chosen ? .semibold : .regular))
+                Text("\(extent) pt").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(chosen ? ReleaseAppearance.selection : ReleaseAppearance.tile,
+                        in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(layout.rawValue)
+        .accessibilityValue("Notebook \(extent) points \(axis)")
+        .accessibilityIdentifier("reading.layout." + layout.rawValue)
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+    }
+
+    @ViewBuilder private var writingSpaceOptions: some View {
+        let current = layoutGeometry()
+        if current.axis == .overlay {
+            Text("Notes already fill this window.").font(.subheadline)
+        } else {
+            let limited = layoutGeometry(.study).contentExtent.rounded() == layoutGeometry(.write).contentExtent.rounded()
+            let row = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
+            row {
+                ForEach(ReadingSplit.Layout.allCases, id: \.self) { layout in
+                    presetButton(layout)
+                }
+            }
+            if limited {
+                Text("Study and Write use the same space in this window.")
+                    .font(.caption).foregroundStyle(.secondary)
+                if !notesExpanded && notesOpen {
+                    Button("Expand notes", systemImage: "arrow.up.left.and.arrow.down.right") {
+                        editingPageSettings = false
+                        notesExpanded = true
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(minHeight: 44)
+                    .accessibilityIdentifier("reading.layout.expand")
+                }
+            } else {
+                Text(current.axis == .vertical ? "Notebook height below the book, excluding the divider." :
+                        "Notebook width beside the book, excluding the divider.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 
     var readingLayoutControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             if readingBookID != nil {
                 Text("Writing space").font(.subheadline.weight(.semibold))
-                HStack {
-                    ForEach(ReadingSplit.Layout.allCases, id: \.self) { layout in
-                        let chosen = readingSplit.width == layout.notesShare
-                            && readingSplit.height == min(ReadingSplit.heights.upperBound, layout.notesShare)
-                        Button {
-                            readingSplit.apply(layout)
-                            notesExpanded = false
-                        } label: {
-                            VStack(spacing: 6) {
-                                splitPreview(layout)
-                                Text(layout.rawValue)
-                                    .font(.subheadline.weight(chosen ? .semibold : .regular))
-                            }
-                                .padding(.vertical, 8)
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .background(chosen ? ReleaseAppearance.selection : ReleaseAppearance.tile,
-                                            in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("reading.layout." + layout.rawValue)
-                        .accessibilityAddTraits(chosen ? .isSelected : [])
-                    }
-                }
-                Text("The colored area shows your notebook. Choose Write for more room or drag the divider. This pair remembers the layout and zoom.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if readingAreaSize != .zero { writingSpaceOptions }
                 LabeledContent("Notes side") {
                     Picker("Notes side", selection: $notesLeading) {
                         Text("Left").tag(workspaceDirection == .leftToRight)
