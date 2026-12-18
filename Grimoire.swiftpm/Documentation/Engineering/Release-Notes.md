@@ -2,6 +2,12 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Paper and ink · device test candidate
+
+In Page settings, compare Cotton and Laid at Off, 50%, 100% and 150%. Check one page first. Set a different default, add a page and verify the original. On a disposable notebook, apply finish and grain to all pages and undo. Reopen and compare the canvas with a thumbnail and exported PDF.
+
+With Natural strokes enabled, compare fast joins and slow, firm downstrokes using the fountain and dip pens. Turn off ink depletion, write a paragraph, then turn it back on. Compare a saved favorite with a changed ink color, opacity and width.
+
 ## Favorite pens · device test candidate
 
 In Write, save three pens of different colors and widths in Manage presets. Pin them, reorder with Edit and enable Favorites palette in Write. Tap each pen after using the eraser and highlighter. Check its width, opacity, color and target layer. Try a narrow split and drag the palette to the left and right. Hold the handle for all favorites. Turn on Hide tools while writing and write to the edge. Check that the page stays still and the palette returns after a pause.

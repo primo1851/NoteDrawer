@@ -405,9 +405,15 @@ extension DomainWorkspace {
             }
         }
         Section("Paper finish") {
-            PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish)) { finish in
+            PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish),
+                              strength: GrainStrength(stored: page.grainPercent),
+                              changeGrain: { strength in edit { $0.grainPercent = strength.rawValue } }) { finish in
                 edit { $0.paperFinish = finish == .smooth ? nil : finish.rawValue }
                 Haptics.selection()
+            }
+            if page.pdfBackground != nil || page.paperBackground != nil {
+                Text("The PDF or paper image sits above the texture and may cover it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         Section("Templates and setups") {
@@ -505,12 +511,14 @@ extension DomainWorkspace {
             setupLibraryButton
         }
         Section("Finish for new pages") {
-            PaperFinishPicker(selection: PaperFinish(stored: model.document.paperFinish)) { finish in
+            PaperFinishPicker(selection: PaperFinish(stored: model.document.paperFinish),
+                              strength: GrainStrength(stored: model.document.grainPercent),
+                              changeGrain: { strength in changeDefaults { $0.grainPercent = strength.rawValue } }) { finish in
                 changeDefaults { $0.paperFinish = finish == .smooth ? nil : finish.rawValue }
                 Haptics.selection()
             }
-            Button("Apply this finish to all existing pages…") { confirmNotebookFinish = true }
-                .confirmationDialog("Replace the finish on all \(model.document.pages.count) pages?",
+            Button("Apply finish and grain to all existing pages…") { confirmNotebookFinish = true }
+                .confirmationDialog("Replace finish and grain on all \(model.document.pages.count) pages?",
                                     isPresented: $confirmNotebookFinish, titleVisibility: .visible) {
                     Button("Apply to all pages") { model.execute([.setPaperFinish(model.document.paperFinish)]) }
                     Button("Cancel", role: .cancel) {}

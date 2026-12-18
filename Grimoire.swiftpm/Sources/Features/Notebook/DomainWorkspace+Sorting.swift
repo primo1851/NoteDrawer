@@ -74,7 +74,7 @@ extension DomainWorkspace {
             }
             destination = target
         } else {
-            guard let made = model.newNotebook(titled: newNotebookTitle, pages: copies, paperFinish: model.document.paperFinish) else {
+            guard let made = model.newNotebook(titled: newNotebookTitle, pages: copies, paperFinish: model.document.paperFinish, grainPercent: model.document.grainPercent) else {
                 showToast(model.status, symbol: "exclamationmark.circle"); return
             }
             destination = made

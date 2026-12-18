@@ -286,7 +286,8 @@ extension DomainWorkspace {
     }
 
     var penPresetPopover: some View {
-        WritingNibPicker(presets: writingPresets.filter(\.pinned), selectedID: activeWritingPresetID,
+        let pinned = FavoritePenLayout.pinned(in: writingPresets)
+        return WritingNibPicker(presets: pinned, selectedID: pinned.first(where: matchesWritingPreset)?.id,
                          select: applyWritingPreset, usePen: usePenFromPopover,
                          manage: openWritingPresetEditor, dismiss: { showPenPresets = false },
                          recent: recentWritingBrushes.map { $0.brush },
@@ -296,7 +297,8 @@ extension DomainWorkspace {
                              let key = recentWritingBrushes.first { $0.brush.id == brush.id }?.key
                              useWritingBrush(brush, key: key)
                          },
-                         penWidth: parallelNibWidth ?? (activeBrush == nil && activeWritingPresetID == nil && !eraseInk && !smudgeInk ? toolSize : nil),
+                         penWidth: activeBrush == nil && !eraseInk && !smudgeInk &&
+                            (activeWritingPresetID == nil || currentLayer?.vectorBrushProfile?.pen != nil) ? toolSize : nil,
                          inkColor: inkColor,
                          openLibrary: { mode in openBrushLibrary(for: mode) },
                          activePen: currentLayer?.vectorBrushProfile?.pen,

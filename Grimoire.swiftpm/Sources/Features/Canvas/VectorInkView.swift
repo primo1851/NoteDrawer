@@ -78,7 +78,12 @@ final class VectorInkView:UIView {
     private let predicted=CAShapeLayer()
     private var stabilizer=InkStabilizer()
     private var strokeZoom = 1.0
+    // Freeze the response for one stroke, including predictions and late pressure corrections.
     private var speedScale = 1.0
+    private var strokeGamma = 1.0
+    private var naturalFlow = false
+    private var consumesDipInk = false
+    private var dipWidthScale = 1.0
     /// The speed each sample was written at, to work its width out again when pressure is corrected.
     private var speeds:[Double]=[]
     /// How far the nib had travelled at each sample, for pens whose line tapers in as it lands.
@@ -156,13 +161,14 @@ final class VectorInkView:UIView {
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
     private func width(pressure:Double,speed:Double,altitude:Double = .pi/2)->Double {
-        let gamma=UserDefaults.standard.object(forKey:"grimoire.pressureGamma") as? Double ?? 1
+        let gamma = strokeGamma
         if let pen=brushProfile?.pen {
             // Real pens follow Settings › Pressure too, so a light hand still reaches a full swell.
             let felt=Double(BrushSensors.globalPressure(Float(pressure),gamma:Float(gamma)))
-            let thinning=pen == .dip && testSession == nil && Self.dipRunsDry ? PenFeel.dipWidth(load:Self.dipInk) : 1
             let velocity = speed * speedScale
-            return PenFeel.radius(pen,diameter:diameter,pressure:felt,speed:velocity,altitude:altitude)*thinning
+            let flow = naturalFlow ? PenFeel.deposition(pen, pressure: felt, speed: velocity) : 1
+            return PenFeel.radius(pen, diameter: diameter, pressure: felt, speed: velocity,
+                                  altitude: altitude) * dipWidthScale * flow
         }
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? PenFeel.plainRadius(diameter:diameter,pressure:pressure,gamma:gamma)
     }
@@ -313,6 +319,10 @@ final class VectorInkView:UIView {
         stabilizer.natural = (brushProfile == nil || brushProfile?.pen != nil)
             && UserDefaults.standard.bool(forKey: "grimoire.ink.natural")
         speedScale = stabilizer.natural ? zoom : 1
+        strokeGamma = UserDefaults.standard.object(forKey: "grimoire.pressureGamma") as? Double ?? 1
+        naturalFlow = stabilizer.natural
+        consumesDipInk = !erasing && brushProfile?.pen == .dip && testSession == nil && Self.dipRunsDry
+        dipWidthScale = 1
         speeds=[];travels=[];estimates=[:];sectionStart=0;pooled=1
         if !erasing, let nib = brushProfile?.nib, nib.followsRoll == true {
             barrel = testSession ?? BarrelSession.session(in: window)
@@ -323,8 +333,9 @@ final class VectorInkView:UIView {
         if !erasing {
             var r:CGFloat=0,g:CGFloat=0,b:CGFloat=0,a:CGFloat=1;color.getRed(&r,green:&g,blue:&b,alpha:&a)
             var alpha=Double(a)*opacity
-            if brushProfile?.pen == .dip && testSession == nil && Self.dipRunsDry {
+            if consumesDipInk {
                 Self.dipInk=PenFeel.inkAtStart(left:Self.dipInk,pause:t.timestamp-Self.dipLifted)
+                dipWidthScale = PenFeel.dipWidth(load: Self.dipInk)
                 alpha*=PenFeel.dipOpacity(load:Self.dipInk)
             }
             let continuous = UserDefaults.standard.bool(forKey: "grimoire.parallel.continuous")
@@ -452,7 +463,7 @@ final class VectorInkView:UIView {
                     stroke.samples = PenFeel.taperEnd(stroke.samples, kind: pen, natural: stabilizer.natural,
                                                       zoom: strokeZoom)
                 }
-                if pen == .dip && testSession == nil {
+                if pen == .dip && consumesDipInk {
                     Self.dipInk = PenFeel.inkLeft(Self.dipInk, after: stroke.samples)
                     Self.dipLifted = touch.timestamp
                 }

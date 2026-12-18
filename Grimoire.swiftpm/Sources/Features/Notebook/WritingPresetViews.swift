@@ -147,7 +147,7 @@ struct WritingNibPicker: View {
             if natural {
                 Text(activePen == .parallel
                      ? "Turn on Preserve corners to follow small turns. The flat edge stays square."
-                     : "Follows pressure changes and softens quick lifts on fountain, dip, sketch and inking pens. Turn on Preserve corners for small turns.")
+                     : "Slow, firm strokes lay down more ink with fountain and dip pens. Quick lifts taper on fountain, dip, sketch and inking pens.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             LabeledContent("Steadiness") {

@@ -99,8 +99,15 @@ extension DomainWorkspace {
         if activeWritingPresetID == preset.id { Haptics.selection() }
     }
 
+    func matchesWritingPreset(_ preset: WritingPreset) -> Bool {
+        guard preset.id == activeWritingPresetID, toolMode == .write, preset.valid,
+              !eraseInk, !smudgeInk, !transforming, !highlighting,
+              abs(sizeDraft - preset.width) < 0.001, abs(opacityDraft - preset.opacity) < 0.001 else { return false }
+        return currentHex() == ColorHex.string(red: preset.color[0], green: preset.color[1], blue: preset.color[2])
+    }
+
     private func favoriteButton(_ preset: WritingPreset) -> some View {
-        let selected = preset.id == activeWritingPresetID && !eraseInk && !smudgeInk && !transforming && !highlighting
+        let selected = matchesWritingPreset(preset)
         let ink = Color(red: preset.color[0], green: preset.color[1], blue: preset.color[2])
         let symbol = preset.brushID != nil ? "paintbrush.pointed" :
             (preset.penProfile?.pen == .parallel ? "highlighter" : "pencil.tip")

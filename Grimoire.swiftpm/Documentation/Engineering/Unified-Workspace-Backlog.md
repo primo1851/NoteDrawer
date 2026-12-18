@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Paper grain has four settings for current and future pages. Domain verification checks finish scaling, undo, persistence and the limits of extra ink under pressure. Device acceptance covers export fidelity, dip pen depletion and favorite selection after editing.
+
 The optional favorites palette reuses pinned presets in editor order. Domain checks cover space limits and ordering. Test one-tap switches, layer choice, legibility and Pencil contact on iPad.
 
 Floating passage, reader title shortcuts and optional progress hiding are in source. Panel bounds are covered in the domain harness. Check gesture conflicts, Pencil reach and VoiceOver on iPad.

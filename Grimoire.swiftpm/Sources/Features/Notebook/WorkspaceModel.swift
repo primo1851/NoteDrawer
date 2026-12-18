@@ -331,7 +331,7 @@ import UniformTypeIdentifiers
     }
 
     /// A new notebook holding these pages, saved without opening it (for sorting pages into).
-    func newNotebook(titled title: String, pages: [DomainPage], paperFinish: String? = nil) -> UUID? {
+    func newNotebook(titled title: String, pages: [DomainPage], paperFinish: String? = nil, grainPercent: Int? = nil) -> UUID? {
         guard !pages.isEmpty else { return nil }
         var doc = DomainDocument()
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -339,6 +339,7 @@ import UniformTypeIdentifiers
         doc.pages = pages
         doc.selectedPageID = pages.first?.id
         doc.paperFinish = paperFinish
+        doc.grainPercent = grainPercent
         do { try package(doc.id).save(doc); refresh(); return doc.id }
         catch { status = "Notebook creation failed: \(error.localizedDescription)"; return nil }
     }

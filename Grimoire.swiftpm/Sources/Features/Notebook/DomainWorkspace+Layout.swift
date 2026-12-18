@@ -931,7 +931,7 @@ extension DomainWorkspace {
         let brushSelected = activeBrush != nil
         return BrushLibraryView(onUse: useLibraryBrush, onClose: { closePanels() }, onVectorInk: vectorPenAction,
                                 activeKey: brushLibraryActiveKey, activeBrushName: brushLibraryActiveName,
-                                writingPresets: presets, activeWritingPresetID: activeWritingPresetID,
+                                writingPresets: presets, activeWritingPresetID: presets.first(where: matchesWritingPreset)?.id,
                                 onApplyWritingPreset: applyWritingPreset, onSaveWritingPreset: onSavePreset,
                                 previewSize: brushSelected ? sizeDraft : nil,
                                 previewOpacity: brushSelected ? opacityDraft : nil)

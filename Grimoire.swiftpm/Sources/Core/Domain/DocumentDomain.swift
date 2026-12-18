@@ -20,6 +20,8 @@ struct DomainDocument: Codable, Equatable {
     var ribbonPageID: UUID? = nil
     /// PaperFinish raw value given to new pages; nil is Smooth.
     var paperFinish: String? = nil
+    /// Independent of tint. Absent on older documents, which retain the original grain.
+    var grainPercent: Int? = nil
     /// The reflowable book this notebook holds notes on (E6).
     var bookID: UUID? = nil
     /// The Library space the notebook is filed under (Work, Reading, Grimoire), kept in the
@@ -72,6 +74,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var tags: [String]? = nil
     /// PaperFinish raw value; nil is Smooth.
     var paperFinish: String? = nil
+    /// Independent of tint. Absent on older documents, which retain the original grain.
+    var grainPercent: Int? = nil
     /// 1 marks the page as a chapter in the table of contents, 2 as a section; nil is neither.
     var heading: Int? = nil
     /// Field values such as Book or Intent (E5), searchable and carried to the next templated page.
@@ -200,7 +204,10 @@ enum DomainCommand {
             // The whole notebook changes paper, and pages added later use it too.
             let stored = finish == PaperFinish.smooth.rawValue ? nil : finish
             document.paperFinish = stored
-            for index in document.pages.indices { document.pages[index].paperFinish = stored }
+            for index in document.pages.indices {
+                document.pages[index].paperFinish = stored
+                document.pages[index].grainPercent = document.grainPercent
+            }
         case let .setNotebookPaper(image):
             guard (image?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
             for index in document.pages.indices { document.pages[index].paperBackground = image }
@@ -214,12 +221,14 @@ enum DomainCommand {
         case let .addPage(page):
             var page = page
             if page.paperFinish == nil { page.paperFinish = document.paperFinish }
+            if page.grainPercent == nil { page.grainPercent = document.grainPercent }
             document.pages.append(page)
         case let .insertPage(page, after):
             // Lands right after `after`; at the end when that page no longer exists.
             let i = document.pages.firstIndex { $0.id == after }.map { $0 + 1 } ?? document.pages.endIndex
             var page = page
             if page.paperFinish == nil { page.paperFinish = document.paperFinish }
+            if page.grainPercent == nil { page.grainPercent = document.grainPercent }
             document.pages.insert(page, at: i)
         case let .addLayer(id, layer):
             guard let i = document.pages.firstIndex(where: {$0.id == id}) else { throw DomainError.missing }; document.pages[i].layers.append(layer)

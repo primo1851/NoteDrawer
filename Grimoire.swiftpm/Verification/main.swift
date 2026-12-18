@@ -5754,3 +5754,44 @@ do {
     precondition(FavoritePenLayout(size: .zero, preferVertical: true).slots == 1)
     print("PASS: pinned pen order, duplicate filtering and floating palette capacity in both orientations")
 }
+
+do {
+    for finish in PaperFinish.allCases {
+        let normal = PaperGrain.tile(finish, size: 32)
+        let flat = PaperGrain.tile(finish, size: 32, strength: .flat)
+        let light = PaperGrain.tile(finish, size: 32, strength: .light)
+        let strong = PaperGrain.tile(finish, size: 32, strength: .strong)
+        precondition(flat.allSatisfy { $0 == 1 })
+        for i in normal.indices {
+            let delta: Float = normal[i] - 1
+            let faint: Float = 1 + delta * 0.5
+            let vivid: Float = 1 + delta * 1.5
+            precondition(abs(light[i] - faint) < Float(0.000001))
+            precondition(abs(strong[i] - vivid) < Float(0.000001))
+        }
+    }
+    precondition(GrainStrength(stored: nil) == .standard && GrainStrength(stored: 999) == .standard)
+    var doc = DomainDocument()
+    doc.grainPercent = 150
+    doc.pages[0].grainPercent = 0
+    var history = try DomainHistory(document: doc)
+    try history.execute([.addPage(DomainPage())])
+    var own = DomainPage()
+    own.grainPercent = 100
+    try history.execute([.insertPage(own, after: doc.pages[0].id)])
+    let previous = history.document.pages.map(\.grainPercent)
+    precondition(previous == [0, 100, 150])
+    try history.execute([.setPaperFinish("Cotton")])
+    precondition(history.document.pages.allSatisfy { $0.grainPercent == 150 })
+    history.undo()
+    let data = try JSONEncoder().encode(history.document)
+    let saved = try JSONDecoder().decode(DomainDocument.self, from: data)
+    precondition(saved.grainPercent == 150 && saved.pages.map(\.grainPercent) == previous)
+    for pen in PenKind.allCases {
+        precondition(PenFeel.deposition(pen, pressure: 0.1, speed: 10) == 1)
+        precondition(PenFeel.deposition(pen, pressure: 1, speed: 300) == 1)
+        let wet = PenFeel.deposition(pen, pressure: 1, speed: 0)
+        precondition(wet <= 1.10 && (wet > 1) == (pen == .dip || pen == .fountain))
+    }
+    print("PASS: paper grain levels, independent page defaults, bulk undo and bounded nib deposition")
+}
