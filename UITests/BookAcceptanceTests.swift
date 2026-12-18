@@ -129,6 +129,12 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         let original = grip.frame.midX
         tapWhenReady(app.buttons["Expand notes"])
         XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        settle(0.6)
+        // Which "Close book" is still in the tree after the notes fill the screen, and where.
+        let closes = app.buttons.matching(identifier: "Close book").allElementsBoundByIndex
+        record("- Expand notes: \(closes.count) Close book button(s): " +
+               closes.map { "\($0.frame) hittable \($0.isHittable)" }.joined(separator: "; "))
+        if !closes.isEmpty { capture("expand-notes-close-book", hierarchy: true) }
         XCTAssertFalse(app.buttons["Close book"].exists)
         tapWhenReady(app.buttons["Page settings"])
         let scopes = app.segmentedControls.containing(.button, identifier: "Notebook defaults").firstMatch

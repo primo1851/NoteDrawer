@@ -621,6 +621,12 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         settle()
         let escaped = isOnScreen("Library")
         record("GRI-303 · Toolbar restored by hardware Escape: \(escaped ? "yes" : "no").")
+        if !escaped {
+            // Tells apart "no key reaches the app" from "only Escape is lost": ⌃⌘F is the other way out.
+            app.typeKey("f", modifierFlags: [.command, .control])
+            settle()
+            record("GRI-303 · Toolbar restored by ⌃⌘F after Escape failed: \(isOnScreen("Library") ? "yes" : "no").")
+        }
         XCTAssertTrue(escaped, "Escape should leave Page only")
 
         relaunch()

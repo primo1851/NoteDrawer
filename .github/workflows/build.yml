@@ -16,6 +16,10 @@ on:
         description: Also run the iPad simulator suite (about 25 minutes) before any TestFlight upload
         type: boolean
         default: false
+      tests:
+        description: "Only these UI tests, space-separated, e.g. GrimoireUITests/BookAcceptanceTests/testExpandNotesAndRestoreReadingSplit (empty: all)"
+        type: string
+        default: ""
 
 concurrency:
   # A running build always finishes, so a TestFlight upload is never cut off; of the
@@ -140,11 +144,15 @@ jobs:
           xcrun simctl boot "$udid" || true
           xcrun simctl bootstatus "$udid" -b
       - name: Run launch test
+        env:
+          ONLY_TESTS: ${{ inputs.tests }}
         run: |
           set -o pipefail
           rm -rf /tmp/grimoire-ui
           touch "$RUNNER_TEMP/tests-start"
-          xcodebuild test \
+          only=()
+          for t in $ONLY_TESTS; do only+=("-only-testing:$t"); done
+          xcodebuild test "${only[@]}" \
             -project Grimoire.xcodeproj \
             -scheme Grimoire \
             -destination "id=$SIMULATOR_UDID" \
