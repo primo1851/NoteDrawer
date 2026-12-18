@@ -353,14 +353,12 @@ extension DomainWorkspace {
     /// the notes were written in during the last half minute or following is turned off.
     func followQuote(_ link: BookLink) {
         guard notesFollowBook, notesOpen, !notesExpanded, Date().timeIntervalSince(model.lastEdit) > 30 else { return }
-        let matches = model.document.pages.filter { candidate in
-            Self.quotes(on: candidate).contains { quote in
-                quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
-            }
+        let matches = FrameMonitor.shared.measureLookup {
+            link.notePageIDs(in: model.document.pages, limit: 2)
         }
-        guard matches.count == 1, let found = matches.first, found.id != page.id else { return }
+        guard matches.count == 1, let found = matches.first, found != page.id else { return }
         let back = page.id
-        model.execute([.selectPage(found.id)])
+        model.execute([.selectPage(found)])
         showToast("Notes turned to this passage's quote", symbol: "text.quote", undo: { selectPage(back) })
     }
 
@@ -390,10 +388,8 @@ extension DomainWorkspace {
 
     /// From a quoted passage in the book to its note: the page holding the quote, beside the book.
     func openQuotedNote(_ link: BookLink) {
-        let matches = model.document.pages.filter { candidate in
-            Self.quotes(on: candidate).contains { quote in
-                quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
-            }
+        let matches = FrameMonitor.shared.measureLookup {
+            link.notePageIDs(in: model.document.pages)
         }
         guard let found = matches.first else {
             showToast("This passage's note is not in \(model.document.title)", symbol: "note.text")
@@ -401,10 +397,10 @@ extension DomainWorkspace {
         }
         if quoteGuideStep == 1 { quoteGuideStep = 2 }
         if matches.count > 1 {
-            linkedNotePages = matches.map(\.id)
+            linkedNotePages = matches
             return
         }
-        showLinkedNote(found.id)
+        showLinkedNote(found)
     }
 
     func showLinkedNote(_ id: UUID) {

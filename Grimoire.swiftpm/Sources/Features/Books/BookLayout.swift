@@ -196,6 +196,9 @@ struct BookTextLayout {
     let string: NSAttributedString
     let pieces: [Piece]
     private let firstPiece: [Int: Int]
+    // These UTF-16 ranges belong to this exact layout and are replaced with it on reflow.
+    private(set) var markedRanges: [NSRange] = []
+    private(set) var quotedRanges: [(mark: BookAnnotation, range: NSRange)] = []
 
     init(chapter: Int, string: NSAttributedString, pieces: [Piece]) {
         self.chapter = chapter
@@ -474,9 +477,11 @@ struct BookTextLayout {
         if out.length == 0 {
             out.append(NSAttributedString(string: " ", attributes: [.font: BookFonts.font(t.family, size: size)]))
         }
-        let layout = BookTextLayout(chapter: center, string: out, pieces: pieces)
+        var layout = BookTextLayout(chapter: center, string: out, pieces: pieces)
         for mark in annotations {
             guard let range = layout.range(from: mark.start, to: mark.end), NSMaxRange(range) <= out.length else { continue }
+            layout.markedRanges.append(range)
+            if mark.colorHex == BookMarkColors.quote { layout.quotedRanges.append((mark, range)) }
             let tint = BookTheme.color(hex: mark.colorHex)
             switch mark.style {
             case .highlight:
@@ -486,7 +491,7 @@ struct BookTextLayout {
                 out.addAttribute(.underlineColor, value: tint, range: range)
             }
         }
-        return BookTextLayout(chapter: center, string: out, pieces: pieces)
+        return layout
     }
 }
 

@@ -5795,3 +5795,68 @@ do {
     }
     print("PASS: paper grain levels, independent page defaults, bulk undo and bounded nib deposition")
 }
+
+do {
+    let book = UUID()
+    func link(_ lower: Int, _ upper: Int) -> BookLink {
+        BookLink(bookID: book, start: BookPosition(chapter: 0, block: 0, offset: lower),
+                 end: BookPosition(chapter: 0, block: 0, offset: upper))
+    }
+    let target = link(10, 20)
+    func note(_ source: BookLink) -> DomainLayer {
+        var layer = DomainLayer(name: "Note", kind: .text)
+        layer.bookLink = source
+        layer.payload = Data(repeating: 65, count: 2048)
+        return layer
+    }
+    var foreign = target
+    foreign.bookID = UUID()
+    var unrelated = DomainPage()
+    unrelated.layers = [note(foreign), note(link(0, 10)), note(link(20, 30))]
+    var nested = DomainPage()
+    var group = DomainLayer(name: "Group", kind: .group)
+    group.children = [note(link(9, 12)), note(link(18, 23))]
+    nested.layers = [group]
+    var second = DomainPage()
+    second.layers = [note(target)]
+    var last = DomainPage()
+    last.layers = [note(link(12, 14))]
+    let pages = [unrelated, nested, second, last]
+    precondition(target.notePageIDs(in: pages) == [nested.id, second.id, last.id])
+    precondition(target.notePageIDs(in: pages, limit: 2) == [nested.id, second.id])
+    precondition(target.notePageIDs(in: [unrelated, nested], limit: 2) == [nested.id])
+    precondition(target.notePageIDs(in: [unrelated]).isEmpty)
+    print("PASS: linked note lookup preserves page order, nested quotes, unique matches and ambiguity")
+
+    if CommandLine.arguments.contains("--measure-links") {
+        let fixture = (0..<498).map { _ -> DomainPage in
+            var page = DomainPage()
+            page.layers = [note(foreign), note(link(0, 10)), note(link(20, 30))]
+            return page
+        } + [nested, second]
+        func priorLookup() -> [UUID] {
+            fixture.filter { page in
+                let quotes = LayerTree.rows(page.layers).compactMap { row -> (BookLink, String, Double)? in
+                    guard row.layer.kind == .text, let source = row.layer.bookLink else { return nil }
+                    let text = row.layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    return (source, text, row.layer.textBox?.y ?? 0)
+                }.sorted { $0.2 < $1.2 }
+                return quotes.contains { $0.0.bookID == book && $0.0.start < target.end && target.start < $0.0.end }
+            }.map(\.id)
+        }
+        func measure(_ lookup: () -> [UUID]) -> Double {
+            var times = [Double]()
+            for _ in 0..<31 {
+                let start = ProcessInfo.processInfo.systemUptime
+                let ids = lookup()
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                precondition(ids == [nested.id, second.id])
+                times.append(elapsed * 1000)
+            }
+            return times.sorted()[15]
+        }
+        let old = measure(priorLookup)
+        let new = measure { target.notePageIDs(in: fixture) }
+        print("500 pages, median of 31 lookups in ms, prior \(old), direct \(new)")
+    }
+}

@@ -606,8 +606,8 @@ struct BookReaderView: View {
                     Label(chapterTitle(index), systemImage: index < chapter ? "chevron.left" : "chevron.right")
                 }
             }
-            if onOpenNote != nil {
-                let quotes = state.annotations.lazy.filter { $0.start.chapter == chapter && $0.colorHex == Self.quoteColor }.prefix(6)
+            if onOpenNote != nil, let layout {
+                let quotes = layout.quotedRanges.lazy.filter { $0.mark.start.chapter == chapter }.prefix(6).map { $0.mark }
                 if !quotes.isEmpty {
                     Section("Linked notes in this chapter") {
                         ForEach(Array(quotes)) { mark in
@@ -1513,19 +1513,15 @@ struct BookReaderView: View {
 
     private func hasMark(in range: NSRange) -> Bool {
         guard let layout else { return false }
-        return state.annotations.contains { mark in
-            guard let r = layout.range(from: mark.start, to: mark.end) else { return false }
-            return NSIntersectionRange(r, range).length > 0
-        }
+        return layout.markedRanges.contains { NSIntersectionRange($0, range).length > 0 }
     }
 
     /// A quote mark the range touches, for Open note.
     private func quoteMark(in range: NSRange) -> BookAnnotation? {
         guard let layout else { return nil }
-        return state.annotations.first { mark in
-            guard mark.colorHex == Self.quoteColor, let r = layout.range(from: mark.start, to: mark.end) else { return false }
-            return NSIntersectionRange(r, range).length > 0 || NSLocationInRange(range.location, r)
-        }
+        return layout.quotedRanges.first {
+            NSIntersectionRange($0.range, range).length > 0 || NSLocationInRange(range.location, $0.range)
+        }?.mark
     }
 
     private func isQuoted(_ range: NSRange) -> Bool { onOpenNote != nil && quoteMark(in: range) != nil }
@@ -1602,10 +1598,7 @@ struct BookReaderView: View {
     /// The text on screen changed: report the first quoted passage in it, once.
     private func visibleChanged(_ range: NSRange) {
         guard let onQuoteInView, let book, let layout else { return }
-        let shown = state.annotations.first { mark in
-            guard mark.colorHex == Self.quoteColor, let r = layout.range(from: mark.start, to: mark.end) else { return false }
-            return NSIntersectionRange(r, range).length > 0
-        }
+        let shown = layout.quotedRanges.first { NSIntersectionRange($0.range, range).length > 0 }?.mark
         guard let shown else { quoteInView = nil; return }
         guard shown.id != quoteInView else { return }
         quoteInView = shown.id

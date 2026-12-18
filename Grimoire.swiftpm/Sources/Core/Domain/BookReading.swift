@@ -464,3 +464,25 @@ struct PassagePanelLayout: Equatable {
                             in: area, folded: false)
     }
 }
+
+extension BookLink {
+    /// Match anchors directly, without decoding or sorting the text of unrelated notes.
+    /// Two pages are enough to disqualify automatic following.
+    func notePageIDs(in pages: [DomainPage], limit: Int = .max) -> [UUID] {
+        guard limit > 0 else { return [] }
+        func matches(_ layers: [DomainLayer]) -> Bool {
+            for layer in layers {
+                if layer.kind == .text, let source = layer.bookLink, source.bookID == bookID,
+                   source.start < end && start < source.end { return true }
+                if !layer.children.isEmpty && matches(layer.children) { return true }
+            }
+            return false
+        }
+        var ids: [UUID] = []
+        for page in pages where matches(page.layers) {
+            ids.append(page.id)
+            if ids.count == limit { break }
+        }
+        return ids
+    }
+}

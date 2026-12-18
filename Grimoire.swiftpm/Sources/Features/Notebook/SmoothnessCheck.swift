@@ -8,7 +8,7 @@ import QuartzCore
 @MainActor final class FrameMonitor: ObservableObject {
     static let shared = FrameMonitor()
     static let durations = [30, 60]
-    static let activities = ["Writing", "Drawing", "Reading a book", "Turning pages", "Scrolling the Library", "Something else"]
+    static let activities = ["Writing", "Drawing", "Reading a book", "Reading and writing", "Turning pages", "Scrolling the Library", "Something else"]
     /// Two minutes at 120 Hz, so a long check cannot grow without end.
     private static let maxFrames = 120 * 120
 
@@ -42,6 +42,22 @@ import QuartzCore
     private var lifts: [Double] = []
     private var saves: [Double] = []
 
+    private var moves: [Double] = []
+    private var lookups: [Double] = []
+
+    func noteMove(since start: CFTimeInterval) {
+        guard recording, moves.count < Self.maxFrames else { return }
+        moves.append((CACurrentMediaTime() - start) * 1000)
+    }
+
+    func measureLookup(_ lookup: () -> [UUID]) -> [UUID] {
+        guard recording, lookups.count < 2000 else { return lookup() }
+        let start = CACurrentMediaTime()
+        let result = lookup()
+        lookups.append((CACurrentMediaTime() - start) * 1000)
+        return result
+    }
+
     /// Called by the ink view each time a stroke ends.
     func notePenLift(total: Double, saving: Double) {
         guard recording, lifts.count < 2_000 else { return }
@@ -70,6 +86,8 @@ import QuartzCore
         budgets = []
         lifts = []
         saves = []
+        moves = []
+        lookups = []
         last = 0
         frameCount = 0
         ends = Date().addingTimeInterval(TimeInterval(seconds))
@@ -116,10 +134,16 @@ import QuartzCore
         // The screen's own frame time: the most common budget it asked for.
         let budget = budgets.isEmpty ? 1_000.0 / 60 : BenchmarkMeasure.percentile(budgets, 0.5)
         let stats = FrameStats(intervals: intervals, budget: budget)
-        let lines = [header,
+        var lines = [header,
                      "Smoothness check · \(activity) · \(Self.timeFormatter.string(from: Date()))",
                      "Thermal \(startThermal) to \(DeviceBenchmark.thermal), Low Power Mode \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off"), peak memory \(DeviceBenchmark.megabytes(peak))"]
             + stats.report + Self.liftReport(lifts, saves)
+        for (name, samples) in [("Pencil move batches", moves), ("Linked note lookups", lookups)] where !samples.isEmpty {
+            let median = BenchmarkMeasure.percentile(samples, 0.5)
+            let p95 = BenchmarkMeasure.percentile(samples, 0.95)
+            let timing = String(format: "median %.2f ms, p95 %.2f ms", median, p95)
+            lines.append("\(name) · \(samples.count) · \(timing)")
+        }
         let result = Result(activity: activity, stats: stats, text: lines.joined(separator: "\n"))
         results.insert(result, at: 0)
         if results.count > 12 { results.removeLast() }
@@ -128,6 +152,8 @@ import QuartzCore
         budgets = []
         lifts = []
         saves = []
+        moves = []
+        lookups = []
     }
 
     /// One line on pen lifts, when there were any: under a frame (8 ms at 120 Hz) the next
@@ -135,9 +161,10 @@ import QuartzCore
     static func liftReport(_ lifts: [Double], _ saves: [Double]) -> [String] {
         guard !lifts.isEmpty else { return [] }
         let median = BenchmarkMeasure.percentile(lifts, 0.5)
+        let p95 = BenchmarkMeasure.percentile(lifts, 0.95)
         let slowest = lifts.max() ?? 0
         let saving = saves.isEmpty ? 0 : BenchmarkMeasure.percentile(saves, 0.5)
-        let numbers = String(format: "median %.1f ms, slowest %.1f ms, saving median %.1f ms", median, slowest, saving)
+        let numbers = String(format: "median %.1f ms, p95 %.1f ms, slowest %.1f ms, saving median %.1f ms", median, p95, slowest, saving)
         return ["Pen lifts \(lifts.count): \(numbers)"]
     }
 
@@ -196,7 +223,11 @@ struct SmoothnessCheckView: View {
                     }
                 }
             } footer: {
-                Text("Settings closes and Grimoire notes how evenly the screen updates while you \(activity == FrameMonitor.activities.last ? "use it" : activity.lowercased()). Keep going until the pill at the top says it's done, or tap it to stop early. Run it once for each kind of work you want to compare.")
+                if activity == "Reading and writing" {
+                    Text("Write with a vector pen and open notes linked to passages. Results include processing time for Pencil moves, lifts and note lookups. Display delay is separate. The p95 value covers 95% of samples.")
+                } else {
+                    Text("Settings closes while Grimoire checks frame timing. Keep going until the pill at the top says it’s done, or tap it to stop early.")
+                }
             }
             if !monitor.results.isEmpty {
                 Section("Results") {

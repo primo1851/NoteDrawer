@@ -2,6 +2,10 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Reading and writing performance · device test candidate
+
+Choose Reading and writing in Smoothness check. With a book and notebook side by side, write long connected words, hold a line to straighten it, erase and undo. Open a quote with one note and another with several linked pages. Change text size and try again. Repeat in portrait. Compare timing and perceived lag separately on the same iPad. Check that wet ink matches the final outline and late pressure updates leave no gaps at joins.
+
 ## Paper and ink · device test candidate
 
 In Page settings, compare Cotton and Laid at Off, 50%, 100% and 150%. Check one page first. Set a different default, add a page and verify the original. On a disposable notebook, apply finish and grain to all pages and undo. Reopen and compare the canvas with a thumbnail and exported PDF.

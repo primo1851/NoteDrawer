@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Reading and writing performance work covers live stroke sections, drying outlines, cached annotation ranges and direct page lookup. Domain tests exercise overlapping links and ambiguity. Verify the combined Smoothness check and live ink on iPad using the [release checklist](Release-Notes.md).
+
 Paper grain has four settings for current and future pages. Domain verification checks finish scaling, undo, persistence and the limits of extra ink under pressure. Device acceptance covers export fidelity, dip pen depletion and favorite selection after editing.
 
 The optional favorites palette reuses pinned presets in editor order. Domain checks cover space limits and ordering. Test one-tap switches, layer choice, legibility and Pencil contact on iPad.

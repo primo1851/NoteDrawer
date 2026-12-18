@@ -132,7 +132,10 @@ extension DomainWorkspace {
                 Section("Back to the book") {
                     ForEach(quotes, id: \.id) { quote in
                         Button(Self.quoteTitle(quote.text), systemImage: "text.quote") {
-                            guard BookLibrary(notebooks: model.root).load(quote.link.bookID) != nil else {
+                            // The current reader already holds this book. Validate other destinations
+                            // before switching so a missing book leaves the notes accessible.
+                            guard readingBookID == quote.link.bookID ||
+                                    BookLibrary(notebooks: model.root).load(quote.link.bookID) != nil else {
                                 showToast("Restore the original book to open this quote.", symbol: "book.closed")
                                 return
                             }
