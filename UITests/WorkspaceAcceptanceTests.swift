@@ -588,8 +588,14 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test303_PageOnlyHidesToolbarAndKeepsPage() throws {
         launch()
         let position = pagePosition
-        let pageOnly = moreItem("Page only", startingWith: true)
-        XCTAssertTrue(pageOnly.waitForExistence(timeout: 5), "More has no Page only item")
+        var pageOnly = moreItem("Page only", startingWith: true)
+        // A hidden zero-size keyboard-shortcut button is also labelled Page only: wait for the menu row.
+        let shown = Date().addingTimeInterval(5)
+        while pageOnly.frame.width == 0 && Date() < shown {
+            settle(0.3)
+            pageOnly = button(startingWith: "Page only")
+        }
+        XCTAssertTrue(pageOnly.exists && pageOnly.frame.width > 0, "More has no Page only item")
         capture("303-more-menu", hierarchy: true)
         pageOnly.tap()
         settle()
