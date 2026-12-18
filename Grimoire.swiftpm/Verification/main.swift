@@ -5860,3 +5860,50 @@ do {
         print("500 pages, median of 31 lookups in ms, prior \(old), direct \(new)")
     }
 }
+
+do {
+    let book = BookBenchmarkFixture.book(seed: 1601, chapters: 2, blocks: 4)
+    let start = BookPosition(chapter: 0, block: 0, offset: 0)
+    let end = BookPosition(chapter: 0, block: 1, offset: 0)
+    let link = BookLink(bookID: book.id, start: start, end: end)
+    var state = BookState()
+    precondition(state.quoteStatus(link, in: book) == .available)
+    var wrong = link
+    wrong.bookID = UUID()
+    precondition(state.quoteStatus(wrong, in: book) == .invalid)
+    var stale = link
+    stale.end.offset = Int.max
+    precondition(state.quoteStatus(stale, in: book) == .invalid)
+    stale.end = start
+    precondition(state.quoteStatus(stale, in: book) == .invalid)
+    let mark = BookAnnotation(style: .highlight, colorHex: BookMarkColors.quote, start: start, end: end,
+                              excerpt: "Test", created: Date(timeIntervalSince1970: 1))
+    state.annotations = Array(repeating: mark, count: BookState.maxAnnotations)
+    precondition(state.quoteStatus(link, in: book) == .existing)
+    var longer = link
+    longer.end.block = 2
+    precondition(state.quoteStatus(longer, in: book) == .full)
+    var page = DomainPage()
+    let note = DomainLayer(name: "Handwritten reflection", kind: .text, payload: Data("Original".utf8))
+    var index = DomainLayer(name: "Index", kind: .text)
+    index.indexText = true
+    var other = DomainLayer(name: "Other", kind: .text)
+    other.bookLink = wrong
+    var group = DomainLayer(name: "Hidden", kind: .group)
+    group.children = [note]
+    group.visible = false
+    page.layers = [group, index, other]
+    precondition(page.linkableNotes(for: link).isEmpty)
+    page.layers[0].visible = true
+    precondition(page.linkableNotes(for: link).map(\.id) == [note.id])
+    var doc = DomainDocument()
+    doc.pages = [page]
+    var history = try DomainHistory(document: doc)
+    precondition(LayerTree.edit(&page.layers, note.id) { $0.bookLink = link })
+    try history.execute([.replacePage(page)])
+    precondition(page.linkableNotes(for: link).isEmpty)
+    precondition(LayerTree.find(history.document.pages[0].layers, note.id)?.payload == note.payload)
+    history.undo()
+    precondition(history.document.pages == doc.pages)
+    print("PASS: invalid anchors, duplicate quote at capacity, hidden and generated layers, non-destructive relinking")
+}

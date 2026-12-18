@@ -1589,10 +1589,7 @@ struct BookReaderView: View {
     /// A dragged passage landed in the notes: mark it as quoted, as Quote in the menu does.
     private func quoteDropped(_ link: BookLink) {
         guard let book, link.bookID == book.id else { return }
-        let marked = state.annotations.contains { mark in
-            mark.colorHex == Self.quoteColor && mark.start == link.start && mark.end == link.end
-        }
-        if !marked { mark(from: link.start, to: link.end, .quote, sendsQuote: false) }
+        mark(from: link.start, to: link.end, .quote, sendsQuote: false)
     }
 
     /// The text on screen changed: report the first quoted passage in it, once.
@@ -1622,6 +1619,30 @@ struct BookReaderView: View {
         case .remove:
             state.annotations.removeAll { mark in mark.start < end && start < mark.end }
         case .highlight, .underline, .quote:
+            if action == .quote {
+                let link = BookLink(bookID: book.id, start: start, end: end)
+                switch state.quoteStatus(link, in: book) {
+                case .invalid:
+                    message = "The passage is no longer available. Select it again in the book."
+                    return
+                case .full:
+                    message = sendsQuote ? "Remove a mark before quoting another passage."
+                        : "The note was saved, but the book has reached its limit for marks."
+                    return
+                case .existing:
+                    if !sendsQuote { return }
+                case .available:
+                    break
+                }
+                // Only the notebook's success notification may create the reader mark.
+                if sendsQuote {
+                    let text = book.excerpt(from: start, to: end)
+                    guard !text.isEmpty else { return }
+                    onQuote(BookQuote(book: book, link: link, text: text, chapter: book.chapters[start.chapter].title,
+                                      sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil))
+                    return
+                }
+            }
             let text = book.excerpt(from: start, to: end)
             guard state.annotations.count < BookState.maxAnnotations else { message = "This book has the most marks it can hold."; return }
             let style: BookAnnotation.Style = action == .underline ? .underline : .highlight
@@ -1629,11 +1650,7 @@ struct BookReaderView: View {
             state.annotations.append(BookAnnotation(style: style, colorHex: action == .quote ? Self.quoteColor : markColor,
                                                     start: start, end: end, excerpt: String(text.prefix(2000)), created: Date(),
                                                     prefix: context?.prefix, suffix: context?.suffix))
-            Haptics.tap()
-            if action == .quote && sendsQuote {
-                onQuote(BookQuote(book: book, link: BookLink(bookID: book.id, start: start, end: end), text: text,
-                                  chapter: book.chapters[start.chapter].title, sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil))
-            }
+            if action != .quote { Haptics.tap() }
         }
         persist()
         rebuild()

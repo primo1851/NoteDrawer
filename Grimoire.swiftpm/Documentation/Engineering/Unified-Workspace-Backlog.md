@@ -17,6 +17,8 @@ Use the [technical acceptance criteria](Technical-Acceptance.md) when refining a
 
 ## Reading and writing · device acceptance pending
 
+Linked notes and writing space · pending iPad verification. Check both notebook edges, interrupted drags, narrow-window quote navigation, a rejected edit and a quote that creates a page. Verify contrast and transparency settings for the palette and floating passage. See [device cases](Release-Notes.md).
+
 Reading and writing performance work covers live stroke sections, drying outlines, cached annotation ranges and direct page lookup. Domain tests exercise overlapping links and ambiguity. Verify the combined Smoothness check and live ink on iPad using the [release checklist](Release-Notes.md).
 
 Paper grain has four settings for current and future pages. Domain verification checks finish scaling, undo, persistence and the limits of extra ink under pressure. Device acceptance covers export fidelity, dip pen depletion and favorite selection after editing.

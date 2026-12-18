@@ -280,7 +280,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.reading.notesLeading") var notesLeading = false
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
-    @State var notesDrag: CGFloat?
+    @GestureState var notesDrag: CGFloat? = nil
     @State var editingPageDefaults = false
     @State var afterPageSettings: PageSettingsDestination?
     @State var pendingPageFormat: NotebookPageFormat?
@@ -340,7 +340,7 @@ struct DomainWorkspace: View {
     /// The tool island's centre, as a fraction of the page area.
     @AppStorage("grimoire.tools.island.x") var islandX = 0.5
     @AppStorage("grimoire.tools.island.y") var islandY = 0.93
-    @State var islandDrag: CGSize = .zero
+    @GestureState var islandDrag: CGSize = .zero
     /// The Page card on the right (E7).
     @AppStorage("grimoire.page-card") var pageCardOpen = false
     @State var pageCardTemplates: [PageTemplate] = []
@@ -707,7 +707,6 @@ struct DomainWorkspace: View {
                 pinnedPassage = nil
                 linkedNotePages = []
                 notesExpanded = false
-                notesDrag = nil
                 if let id {
                     if model.document.bookID == id { readingNotesID = model.document.id }
                 } else {

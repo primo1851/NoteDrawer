@@ -2,6 +2,12 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Writing space and linked notes · device test candidate
+
+Open Page settings with a book and notebook. Compare Read, Study and Write, switch sides and pull the tab inward. Interrupt a divider or palette drag by switching apps. Check that neither control stays displaced. Try Increase Contrast and Reduce Transparency with a floating passage over handwriting.
+
+Quote the same passage twice. Check for two notes and one book mark. Fill a page, quote again and undo the new page. Try a read-only notebook and check that a refused quote leaves no new mark. Return to the book from the note editor and the quotes menu in a narrow window. Confirm the passage is visible.
+
 ## Reading and writing performance · device test candidate
 
 Choose Reading and writing in Smoothness check. With a book and notebook side by side, write long connected words, hold a line to straighten it, erase and undo. Open a quote with one note and another with several linked pages. Change text size and try again. Repeat in portrait. Compare timing and perceived lag separately on the same iPad. Check that wet ink matches the final outline and late pressure updates leave no gaps at joins.

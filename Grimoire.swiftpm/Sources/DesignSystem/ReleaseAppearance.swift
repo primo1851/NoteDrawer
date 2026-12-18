@@ -237,3 +237,30 @@ struct TransparencyGrid: View {
         .accessibilityHidden(true)
     }
 }
+
+/// Keep floating controls legible against both paper and the dark desk.
+struct WorkspacePanelStyle: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let strong = contrast == .increased
+        return content
+            .background {
+                if reduceTransparency || strong {
+                    shape.fill(ReleaseAppearance.panel)
+                } else {
+                    shape.fill(.regularMaterial)
+                        .overlay(shape.fill(ReleaseAppearance.chrome.opacity(0.6)))
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(strong ? Color.primary : ReleaseAppearance.border, lineWidth: strong ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(0.20), radius: 10, y: 4)
+    }
+}

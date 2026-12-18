@@ -486,3 +486,34 @@ extension BookLink {
         return ids
     }
 }
+
+extension BookState {
+    enum QuoteStatus { case available, existing, full, invalid }
+
+    func quoteStatus(_ link: BookLink, in book: ReflowBook) -> QuoteStatus {
+        guard link.bookID == book.id, link.start < link.end,
+              book.clamped(link.start) == link.start, book.clamped(link.end) == link.end else { return .invalid }
+        if annotations.contains(where: {
+            $0.colorHex == BookMarkColors.quote && $0.start == link.start && $0.end == link.end
+        }) { return .existing }
+        return annotations.count < Self.maxAnnotations ? .available : .full
+    }
+}
+
+extension DomainPage {
+    /// Only user-authored text visible through its entire group hierarchy can receive a link.
+    func linkableNotes(for link: BookLink) -> [DomainLayer] {
+        var targets: [DomainLayer] = []
+        func visit(_ siblings: [DomainLayer]) {
+            for layer in siblings.reversed() where layer.visible && layer.opacity > 0 {
+                if layer.kind == .text, layer.indexText != true, layer.bookLink != link,
+                   layer.bookLink == nil || layer.bookLink?.bookID == link.bookID {
+                    targets.append(layer)
+                }
+                if !layer.children.isEmpty { visit(layer.children) }
+            }
+        }
+        visit(layers)
+        return targets
+    }
+}

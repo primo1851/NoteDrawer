@@ -11,6 +11,18 @@ extension DomainWorkspace {
         }
     }
 
+    private func splitPreview(_ layout: ReadingSplit.Layout) -> some View {
+        RoundedRectangle(cornerRadius: 4)
+            .fill(Color.secondary.opacity(0.25))
+            .frame(width: 52, height: 22)
+            .overlay(alignment: notesLeading ? .leading : .trailing) {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(ReleaseAppearance.accent)
+                    .frame(width: 52 * CGFloat(layout.notesShare))
+            }
+            .accessibilityHidden(true)
+    }
+
     var readingLayoutControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             if readingBookID != nil {
@@ -23,8 +35,12 @@ extension DomainWorkspace {
                             readingSplit.apply(layout)
                             notesExpanded = false
                         } label: {
-                            Text(layout.rawValue)
-                                .font(.subheadline.weight(chosen ? .semibold : .regular))
+                            VStack(spacing: 6) {
+                                splitPreview(layout)
+                                Text(layout.rawValue)
+                                    .font(.subheadline.weight(chosen ? .semibold : .regular))
+                            }
+                                .padding(.vertical, 8)
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .background(chosen ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                                             in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
@@ -35,9 +51,17 @@ extension DomainWorkspace {
                         .accessibilityAddTraits(chosen ? .isSelected : [])
                     }
                 }
-                Text("Choose Write for the widest notes, or drag the divider. This book and notebook remember the layout and zoom.")
+                Text("The colored area shows your notebook. Choose Write for more room or drag the divider. This pair remembers the layout and zoom.")
                     .font(.caption).foregroundStyle(.secondary)
-                Toggle("Notes on the left", isOn: $notesLeading)
+                LabeledContent("Notes side") {
+                    Picker("Notes side", selection: $notesLeading) {
+                        Text("Left").tag(workspaceDirection == .leftToRight)
+                        Text("Right").tag(workspaceDirection == .rightToLeft)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .frame(maxWidth: 190)
+                }
                 Toggle("Notes below the book in portrait", isOn: Binding(
                     get: { readingSplit.below }, set: { readingSplit.below = $0 }
                 ))
@@ -124,6 +148,18 @@ extension DomainWorkspace {
         model.amend([.replacePage(endless)])
     }
 
+    func openQuoteSource(_ link: BookLink) {
+        // Check other destinations before leaving the current notebook.
+        guard readingBookID == link.bookID || BookLibrary(notebooks: model.root).load(link.bookID) != nil else {
+            showToast("Restore the original book to open this quote.", symbol: "book.closed")
+            return
+        }
+        notesExpanded = false
+        notesOpen = true
+        readingBookID = link.bookID
+        bookJump = link
+    }
+
     /// The quotes on the notes page, each a way back to its passage in the book.
     @ViewBuilder var notesQuotesMenu: some View {
         let quotes = Self.quotes(on: page)
@@ -132,16 +168,7 @@ extension DomainWorkspace {
                 Section("Back to the book") {
                     ForEach(quotes, id: \.id) { quote in
                         Button(Self.quoteTitle(quote.text), systemImage: "text.quote") {
-                            // The current reader already holds this book. Validate other destinations
-                            // before switching so a missing book leaves the notes accessible.
-                            guard readingBookID == quote.link.bookID ||
-                                    BookLibrary(notebooks: model.root).load(quote.link.bookID) != nil else {
-                                showToast("Restore the original book to open this quote.", symbol: "book.closed")
-                                return
-                            }
-                            notesExpanded = false
-                            readingBookID = quote.link.bookID
-                            bookJump = quote.link
+                            openQuoteSource(quote.link)
                         }
                     }
                 }

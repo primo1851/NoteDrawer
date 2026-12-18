@@ -556,7 +556,7 @@ extension DomainWorkspace {
                 TextBoxEditor(text: layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? "",
                               style: layer.textBox ?? TextBoxStyle.standard(on: source),
                               pageWidth: source.width,
-                              openInBook: layer.bookLink.map { link -> () -> Void in { bookJump = link; readingBookID = link.bookID; notesOpen = true } },
+                              openInBook: layer.bookLink.map { link -> () -> Void in { openQuoteSource(link) } },
                               note: layer.indexText == true ? "The index writes this list and rewrites it when it refreshes. Change what it lists with Edit on the index banner; the box's size and place are yours." : nil) { text, style in
                     guard var updated = model.document.pages.first(where: { $0.id == target.pageID }),
                           LayerTree.edit(&updated.layers, target.layerID, { $0.payload = Data(text.utf8); $0.textBox = style }) else { return }

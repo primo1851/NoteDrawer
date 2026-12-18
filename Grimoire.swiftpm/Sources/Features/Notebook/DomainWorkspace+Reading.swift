@@ -47,6 +47,10 @@ extension DomainWorkspace {
             }
         }
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: notesOpen)
+        .onChange(of: bookJump, initial: true) { _, destination in
+            // In narrow windows the notebook covers the entire reader.
+            if destination != nil && !below && size.width < 640 { notesOpen = false }
+        }
         .onChange(of: notesExpanded) { _, expanded in
             if !expanded { pinnedPassage = nil; showPinnedOverview = false }
         }
@@ -77,7 +81,6 @@ extension DomainWorkspace {
                 openingLinkedNote = false
             } else {
                 notesExpanded = false
-                notesDrag = nil
                 pinnedPassage = nil
             }
         }
@@ -87,13 +90,11 @@ extension DomainWorkspace {
             if notesOpen { restoreNotesViewport() }
         }
         .onChange(of: model.document.id) { _, _ in
-            notesDrag = nil
             linkedNotePages = []
             pinnedPassage = nil
             splitSnapshot = (readingSplits, readingSplit)
             if notesOpen { restoreNotesViewport() }
         }
-        .onChange(of: size) { _, _ in notesDrag = nil }
         .confirmationDialog("Open notes", isPresented: $choosingNotes, titleVisibility: .visible) {
             notesChoices(bookID)
         } message: {
@@ -117,7 +118,7 @@ extension DomainWorkspace {
                     .transition(.move(edge: .bottom))
             } else {
                 notesTab
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: notesLeading ? .leading : .trailing)
             }
         }
     }
@@ -136,13 +137,14 @@ extension DomainWorkspace {
                 .frame(height: 20)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
-                .gesture(DragGesture(minimumDistance: 2)
-                    .onChanged { value in notesDrag = min(total - 240, max(260, height - value.translation.height)) }
+                .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                    .updating($notesDrag) { value, state, _ in
+                        state = min(total - 240, max(260, height - value.translation.height))
+                    }
                     .onEnded { value in
                         let chosen = min(total - 240, max(260, height - value.translation.height))
                         let fraction = Double(chosen / max(1, total))
                         readingSplit.height = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, fraction))
-                        notesDrag = nil
                     })
                 .frame(height: notesExpanded ? 0 : 20)
                 .clipped()
@@ -197,23 +199,28 @@ extension DomainWorkspace {
         return min(total - 320, max(320, total * CGFloat(fraction)))
     }
 
-    /// A tab at the right edge: tap it or pull it left for notes.
+    private var notesOnLeft: Bool { notesLeading == (workspaceDirection == .leftToRight) }
+
+    /// The handle opens inward from the chosen edge. Ignore vertical reading gestures.
     var notesTab: some View {
         Button { choosingNotes = true } label: {
             VStack(spacing: 8) {
-                Image(systemName: "chevron.compact.left")
+                Image(systemName: notesOnLeft ? "chevron.compact.right" : "chevron.compact.left")
                 Image(systemName: "note.text")
             }
             .font(.callout.weight(.semibold))
             .foregroundStyle(.secondary)
             .padding(.vertical, 16)
             .frame(minWidth: 44)
-            .background(.regularMaterial, in: UnevenRoundedRectangle(topLeadingRadius: 12, bottomLeadingRadius: 12))
-            .shadow(color: .black.opacity(0.12), radius: 6, x: -1)
+            .background(.regularMaterial, in: UnevenRoundedRectangle(
+                topLeadingRadius: notesLeading ? 0 : 12, bottomLeadingRadius: notesLeading ? 0 : 12,
+                bottomTrailingRadius: notesLeading ? 12 : 0, topTrailingRadius: notesLeading ? 12 : 0))
+            .shadow(color: .black.opacity(0.12), radius: 6, x: notesOnLeft ? 1 : -1)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
-            if value.translation.width < -30 { choosingNotes = true }
+            let inward = notesOnLeft ? value.translation.width : -value.translation.width
+            if inward > 30 && inward > abs(value.translation.height) { choosingNotes = true }
         })
         .accessibilityLabel("Open notes")
         .accessibilityHint("Slides a notebook in beside the book")
@@ -274,12 +281,15 @@ extension DomainWorkspace {
                     .frame(width: 20)
                     .frame(maxHeight: .infinity)
                     .contentShape(Rectangle())
-                    .gesture(DragGesture(minimumDistance: 2)
-                        .onChanged { value in notesDrag = min(total - 320, max(320, width + (notesLeading == (workspaceDirection == .leftToRight) ? 1 : -1) * value.translation.width)) }
+                    .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                        .updating($notesDrag) { value, state, _ in
+                            let delta = notesOnLeft ? value.translation.width : -value.translation.width
+                            state = min(total - 320, max(320, width + delta))
+                        }
                         .onEnded { value in
-                            let chosen = min(total - 320, max(320, width + (notesLeading == (workspaceDirection == .leftToRight) ? 1 : -1) * value.translation.width))
+                            let delta = notesOnLeft ? value.translation.width : -value.translation.width
+                            let chosen = min(total - 320, max(320, width + delta))
                             readingSplit.width = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, Double(chosen / max(1, total))))
-                            notesDrag = nil
                         })
                     .frame(width: notesExpanded ? 0 : 20)
                     .clipped()
@@ -303,7 +313,7 @@ extension DomainWorkspace {
         .environment(\.layoutDirection, notesLeading ? (workspaceDirection == .leftToRight ? .rightToLeft : .leftToRight) : workspaceDirection)
         .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
         .frame(width: notesExpanded ? total : (notesDrag ?? width))
-        .shadow(color: .black.opacity(0.2), radius: 16, x: -4)
+        .shadow(color: .black.opacity(0.2), radius: 16, x: notesOnLeft ? 4 : -4)
     }
 
     private func returnToBook(_ passage: BookQuoteDrag, canExpand: Bool) {
@@ -341,7 +351,7 @@ extension DomainWorkspace {
         if notesExpanded, !passageFloats, let passage = pinnedPassage {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(passage.chapter).font(.caption.weight(.semibold)).lineLimit(1)
+                    Text(passage.chapter.isEmpty ? passage.title : passage.chapter).font(.caption.weight(.semibold)).lineLimit(1)
                     ScrollView {
                         Text(passage.text).font(.system(.body, design: .serif))
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -363,6 +373,7 @@ extension DomainWorkspace {
                 }
             }
             .padding(.horizontal, 10)
+            .padding(.vertical, 6)
             .frame(height: tallReference ? 148 : 86)
             .background(ReleaseAppearance.panel)
             if quoteGuideStep < 2 {
@@ -399,7 +410,6 @@ extension DomainWorkspace {
     var expandNotesButton: some View {
         tool(notesExpanded ? "rectangle.split.2x1" : "arrow.up.left.and.arrow.down.right",
              notesExpanded ? "Restore split" : "Expand notes") {
-            notesDrag = nil
             notesExpanded.toggle()
         }
     }
@@ -419,8 +429,8 @@ extension DomainWorkspace {
             Spacer(minLength: 0)
             workspacePagesMenu
             notesPageButton
-            if canExpand || notesExpanded { expandNotesButton }
-            tool("sidebar.trailing", "Hide notes") { notesOpen = false }
+            if canExpand { expandNotesButton }
+            tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }
 
@@ -460,8 +470,8 @@ extension DomainWorkspace {
             }
             notesPageButton
             notesAddPageMenu
-            if canExpand || notesExpanded { expandNotesButton }
-            tool("sidebar.trailing", "Hide notes") { notesOpen = false }
+            if canExpand { expandNotesButton }
+            tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
         }
     }
 

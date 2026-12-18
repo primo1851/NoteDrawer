@@ -157,9 +157,7 @@ extension DomainWorkspace {
             }
         }
         .padding(5)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
         .position(x: islandCenter(islandX * size.width + islandDrag.width, length: size.width, extent: islandSize.width),
@@ -246,7 +244,7 @@ extension DomainWorkspace {
 
     private func islandDragGesture(in size: CGSize) -> some Gesture {
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { islandDrag = $0.translation }
+                    .updating($islandDrag) { value, offset, _ in offset = value.translation }
                     .onEnded { value in
                         let width = max(1, size.width), height = max(1, size.height)
                         var x = islandX + value.translation.width / width
@@ -257,7 +255,7 @@ extension DomainWorkspace {
                         y = min(0.95, max(0.05, y))
                         var settle = Transaction()
                         settle.disablesAnimations = true
-                        withTransaction(settle) { islandX = x; islandY = y; islandDrag = .zero }
+                        withTransaction(settle) { islandX = x; islandY = y }
                         Haptics.tap()
                     }
     }
