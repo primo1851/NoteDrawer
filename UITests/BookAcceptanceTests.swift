@@ -125,8 +125,17 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
         let grip = app.descendants(matching: .any)["Notes width"]
         XCTAssertTrue(grip.waitForExistence(timeout: 10))
-        settle(0.6)
-        let original = grip.frame.midX
+        // Read the split once the notes have finished sliding in.
+        var original = grip.frame.midX
+        var readings = [original]
+        for _ in 0..<10 {
+            settle(0.4)
+            let now = grip.frame.midX
+            readings.append(now)
+            if abs(now - original) < 0.5 { break }
+            original = now
+        }
+        record("- Notes width grip while opening: " + readings.map { String(format: "%.1f", $0) }.joined(separator: " → "))
         tapWhenReady(app.buttons["Expand notes"])
         XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
         settle(0.6)
@@ -135,7 +144,9 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         record("- Expand notes: \(closes.count) Close book button(s): " +
                closes.map { "\($0.frame) hittable \($0.isHittable)" }.joined(separator: "; "))
         if !closes.isEmpty { capture("expand-notes-close-book", hierarchy: true) }
-        XCTAssertFalse(app.buttons["Close book"].exists)
+        // The book stays laid out under the notes, and XCUITest lists views SwiftUI hides from
+        // accessibility, so what matters is that no Close book can be reached.
+        XCTAssertFalse(closes.contains { $0.isHittable }, "Close book can still be tapped with the notes expanded")
         tapWhenReady(app.buttons["Page settings"])
         let scopes = app.segmentedControls.containing(.button, identifier: "Notebook defaults").firstMatch
         XCTAssertTrue(scopes.waitForExistence(timeout: 5))
