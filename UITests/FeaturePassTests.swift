@@ -344,15 +344,25 @@ final class FeaturePassTests: WorkspaceTestCase {
     // MARK: Library and Settings
 
     func test2208_LassoSlidersHaveNames() throws {
-        // VoiceOver reads a slider by its name; the lasso's transform sliders must have one (KAN-4).
+        // VoiceOver reads a slider by its name; the transform panel's sliders must have one (KAN-4).
+        // The island's Lasso is PencilKit's own; the named sliders live in More > Tools > Transform.
         launch()
-        let lasso = onScreenButton("Lasso")
-        XCTAssertTrue(lasso.waitForExistence(timeout: 5), "Lasso is on the island")
-        lasso.tap()
+        var row = moreItem("Transform")
+        let shown = Date().addingTimeInterval(5)
+        while row.frame.width == 0 && Date() < shown {
+            settle(0.3)
+            row = onScreenButton("Transform")
+        }
+        XCTAssertTrue(row.exists && row.frame.width > 0, "More > Tools has no Transform row")
+        tapCenter(row)
         settle(0.8)
-        capture("2208-lasso-controls", hierarchy: true)
-        XCTAssertTrue(app.sliders["Scale"].waitForExistence(timeout: 5), "The lasso's Scale slider has no name")
-        XCTAssertTrue(app.sliders["Rotation"].exists, "The lasso's Rotation slider has no name")
+        let layer = app.buttons["Layer"]
+        XCTAssertTrue(layer.waitForExistence(timeout: 5), "The transform panel has no Layer choice")
+        tapCenter(layer)
+        settle(0.6)
+        capture("2208-transform-sliders", hierarchy: true)
+        XCTAssertTrue(app.sliders["Scale"].waitForExistence(timeout: 5), "The transform Scale slider has no name")
+        XCTAssertTrue(app.sliders["Rotation"].exists, "The transform Rotation slider has no name")
         backToPage()
     }
 
