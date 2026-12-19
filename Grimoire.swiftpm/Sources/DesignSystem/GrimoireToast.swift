@@ -9,7 +9,12 @@ struct GrimoireToast: Identifiable {
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
 
-    var duration: Double { action == nil ? 1.6 : 5 }
+    /// Long enough to read: 0.4 seconds a word, at least 1.6 (5 with an action), at most 8.
+    /// A recovery or low-storage notice was gone before it could be read.
+    var duration: Double {
+        let words = Double(text.split(separator: " ").count)
+        return min(8, max(action == nil ? 1.6 : 5, words * 0.4))
+    }
 }
 
 private struct ToastHost: ViewModifier {

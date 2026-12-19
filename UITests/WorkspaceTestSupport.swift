@@ -16,6 +16,13 @@ class WorkspaceTestCase: XCTestCase {
     }
 
     override func tearDown() {
+        // A failed test prints what was on screen, since CI cannot fetch the screenshots.
+        // Lines start with "** " so the CI log filter keeps them.
+        if (testRun?.failureCount ?? 0) > 0, let app, app.state == .runningForeground {
+            let lines = app.debugDescription.split(separator: "\n")
+                .filter { $0.contains("label:") || $0.contains("Sheet") || $0.contains("Window") || $0.contains("Alert") }
+            for line in lines.prefix(120) { print("** AX \(name): \(line.trimmingCharacters(in: .whitespaces).prefix(220))") }
+        }
         app?.terminate()
         XCUIDevice.shared.orientation = .portrait
         super.tearDown()
