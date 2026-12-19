@@ -219,28 +219,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         refreshPreviewResolution()
     }
     var exitPageOnly: (() -> Void)? {
-        didSet {
-            pageOnlyHold.isEnabled = exitPageOnly != nil
-            // iPadOS keeps a plain Escape for itself before SwiftUI shortcuts see it, so the
-            // page takes the keyboard in Page only and answers Escape with a priority command.
-            if exitPageOnly != nil, !isFirstResponder {
-                DispatchQueue.main.async { [weak self] in
-                    guard let self, self.exitPageOnly != nil, self.window != nil else { return }
-                    _ = self.becomeFirstResponder()
-                }
-            } else if exitPageOnly == nil, isFirstResponder {
-                _ = resignFirstResponder()
-            }
-        }
+        didSet { pageOnlyHold.isEnabled = exitPageOnly != nil }
     }
-    override var canBecomeFirstResponder: Bool { exitPageOnly != nil }
-    override var keyCommands: [UIKeyCommand]? {
-        guard exitPageOnly != nil else { return nil }
-        let escape = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePageOnly))
-        escape.wantsPriorityOverSystemBehavior = true
-        return [escape]
-    }
-    @objc private func escapePageOnly() { exitPageOnly?() }
     private lazy var pageOnlyHold = UILongPressGestureRecognizer(target: self, action: #selector(pageOnlyHeld(_:)))
     @objc private func pageOnlyHeld(_ gesture: UILongPressGestureRecognizer) {
         if gesture.state == .began { pageMenu?() }
