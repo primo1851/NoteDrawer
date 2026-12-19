@@ -368,7 +368,7 @@ struct BookReaderView: View {
     /// The quoted passage last reported in view, so a page turn within it reports nothing.
     @State private var quoteInView: UUID?
     @State var state = BookState()
-    @State private var chapter = 0
+    @State var chapter = 0
     @State var layout: BookTextLayout?
     @State private var layoutKey = ""
     @State private var area = CGSize(width: 600, height: 800)
