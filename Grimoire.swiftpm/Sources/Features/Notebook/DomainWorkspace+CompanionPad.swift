@@ -314,7 +314,7 @@ extension DomainWorkspace {
         } header: {
             Text("Companion pad")
         } footer: {
-            Text("A pad for your other hand. Hold a button and the Pencil erases, lassos, picks a colour, highlights or uses your second ink until you let go. Turn the dial for size, opacity, undo, pages or the Parallel pen's angle; tap its middle to change what it turns. Writing, drawing and reading each keep their own buttons.")
+            Text("A pad for your other hand. Hold a button and the Pencil erases, lassos, picks a color, highlights or uses your second ink until you let go. Turn the dial for size, opacity, undo, pages or the Parallel pen's angle; tap its middle to change what it turns. Writing, drawing and reading each keep their own buttons.")
         }
         .listRowBackground(ReleaseAppearance.panel)
     }

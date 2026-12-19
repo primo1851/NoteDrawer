@@ -21,7 +21,7 @@ import UIKit
     var body: some View {
         NavigationStack {
             VStack {
-                Text("Tap an enclosed area to fill it with the current colour.")
+                Text("Tap an enclosed area to fill it with the current color.")
                 Picker("Sample", selection: $sample) {
                     ForEach(Sample.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented).onChange(of: sample) { _, _ in loadPreview(); refresh() }

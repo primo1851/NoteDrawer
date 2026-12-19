@@ -110,7 +110,7 @@ struct BookTypographySheet: View {
                     Text("On a wide screen the margins grow so lines stay easy to follow.")
                 }
                 Section("Page") {
-                    Picker("Colour", selection: $typography.theme) {
+                    Picker("Color", selection: $typography.theme) {
                         Text("Paper").tag(BookTypography.Theme.paper)
                         Text("White").tag(BookTypography.Theme.white)
                         Text("Sepia").tag(BookTypography.Theme.sepia)
@@ -153,7 +153,7 @@ struct BookTypographySheet: View {
                                 Circle().fill(Color(uiColor: BookTheme.color(hex: hex)))
                                     .frame(width: 32, height: 32)
                                     .overlay(Circle().strokeBorder(Color.primary.opacity(markColor == hex ? 0.8 : 0.15), lineWidth: markColor == hex ? 2 : 1))
-                            }.buttonStyle(.plain).accessibilityLabel("Highlight colour \(BookMarkColors.name(hex))")
+                            }.buttonStyle(.plain).accessibilityLabel("Highlight color \(BookMarkColors.name(hex))")
                             .accessibilityAddTraits(markColor == hex ? .isSelected : [])
                         }
                     }

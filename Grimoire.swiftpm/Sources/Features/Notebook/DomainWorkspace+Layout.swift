@@ -23,8 +23,8 @@ extension DomainWorkspace {
                 // Release the exported bytes whether it was saved, canceled or failed.
                 export = ExportFile(data: Data())
                 switch result {
-                case .success:
-                    showToast("Exported", symbol: "checkmark.circle.fill")
+                case .success(let file):
+                    showToast(ExportNaming.exportedMessage(to: file), symbol: "checkmark.circle.fill")
                     Haptics.success()
                 case .failure(let error):
                     model.status = "Export was not saved. \(error.localizedDescription)"

@@ -349,7 +349,7 @@ extension AttachmentItemView: UIContextMenuInteractionDelegate {
                         .withTintColor(AttachmentRenderer.noteColor(name), renderingMode: .alwaysOriginal),
                              state: name == current ? .on : .off) { _ in self?.onAction?(.color(id, name)) }
                 }
-                children.insert(UIMenu(title: "Colour", image: UIImage(systemName: "paintpalette"), children: colors), at: 2)
+                children.insert(UIMenu(title: "Color", image: UIImage(systemName: "paintpalette"), children: colors), at: 2)
             }
             return UIMenu(children: children)
         }

@@ -44,7 +44,7 @@ final class PencilPracticePad: UIView, UIPencilInteractionDelegate {
         addInteraction(interaction)
         isAccessibilityElement = true
         accessibilityLabel = "Pencil practice pad"
-        accessibilityHint = "Draw shapes, squeeze and roll, or gesture above the pad. What was recognised is listed beside it."
+        accessibilityHint = "Draw shapes, squeeze and roll, or gesture above the pad. What was recognized is listed beside it."
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) unsupported") }
 
@@ -255,7 +255,7 @@ struct PencilPracticeView: View {
 
     private var recognised: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Recognised").font(.headline)
+            Text("Recognized").font(.headline)
             if model.events.isEmpty {
                 Text("Nothing yet.").font(.callout).foregroundStyle(.secondary)
             }

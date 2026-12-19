@@ -28,7 +28,7 @@ import UIKit
                 }
                 ScrollView {
                     VStack(spacing: 8) {
-                        group("Colour") {
+                        group("Color") {
                             adjustment("Hue", $values.hue, -180...180, format: "%.0f°")
                             adjustment("Saturation", $values.saturation, 0...2)
                             adjustment("Brightness", $values.brightness, -1...1)
@@ -67,7 +67,7 @@ import UIKit
                     values = ColorAdjustment()
                     updatePreview()
                 }.disabled(!values.changed)
-            }.padding().navigationTitle("Adjust colours")
+            }.padding().navigationTitle("Adjust colors")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {

@@ -594,7 +594,7 @@ extension DomainWorkspace {
         adjustmentOriginal = layer
         if layer.kind == .image { adjustmentLayer = layer; return }
         guard let flat = LayerEffectRendering.flatten(layer, page: page) else {
-            layerActionMessage = "This layer could not be prepared for colour adjustment."
+            layerActionMessage = "This layer could not be prepared for color adjustment."
             return
         }
         adjustmentLayer = flat
@@ -768,7 +768,7 @@ extension DomainWorkspace {
                     layerDetails = true
                 }
                 if layer.assetID == nil && layer.kind != .group && layer.kind != .text {
-                    Button("Adjust colours…", systemImage: "camera.filters") { adjustColours(layer) }
+                    Button("Adjust colors…", systemImage: "camera.filters") { adjustColours(layer) }
                 }
                 Divider()
                 Button("Fill…", systemImage: "drop.fill") {

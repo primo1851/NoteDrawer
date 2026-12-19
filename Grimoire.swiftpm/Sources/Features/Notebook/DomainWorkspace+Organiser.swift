@@ -290,7 +290,7 @@ extension DomainWorkspace {
                 Button("Open Now", systemImage: "checklist.checked") { settingsOpen = false; showingNow = true }
                 Button("Routines", systemImage: "repeat") { settingsOpen = false; showingNow = true }
             } header: {
-                Text("Organising")
+                Text("Organizing")
             } footer: {
                 Text("Leaving a notebook for the Library asks for one line about where you stopped; it is shown when you come back. Now lists today's tasks and routines; its Routines button sets them up. Reminders arrive as iPad notifications.")
             }

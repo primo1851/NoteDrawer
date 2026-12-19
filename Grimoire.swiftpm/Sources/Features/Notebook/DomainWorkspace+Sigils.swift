@@ -10,7 +10,7 @@ extension DomainWorkspace {
         let points = fractions.map { SigilPoint($0.x * target.width, $0.y * target.height) }
         let sigils = sigilLibrary.load()
         guard let found = StrokeMatcher.match(points, sigils: sigils) else {
-            showToast("Not recognised. Draw it again, or tap with a finger to stop.", symbol: "questionmark.circle")
+            showToast("Not recognized. Draw it again, or tap with a finger to stop.", symbol: "questionmark.circle")
             return
         }
         drawingCommand = false

@@ -114,19 +114,19 @@ struct TextBoxEditor: View {
                 .pickerStyle(.segmented)
                 Picker("Alignment", selection: Binding(get: { style.alignment ?? .left }, set: { style.alignment = $0 == .left ? nil : $0 })) {
                     Image(systemName: "text.alignleft").tag(TextBoxStyle.Alignment.left).accessibilityLabel("Left")
-                    Image(systemName: "text.aligncenter").tag(TextBoxStyle.Alignment.center).accessibilityLabel("Centre")
+                    Image(systemName: "text.aligncenter").tag(TextBoxStyle.Alignment.center).accessibilityLabel("Center")
                     Image(systemName: "text.alignright").tag(TextBoxStyle.Alignment.right).accessibilityLabel("Right")
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 160)
-                ColorPicker("Colour", selection: Binding(get: { Color(uiColor: TextBoxRenderer.color(style)) }, set: { color in
+                ColorPicker("Color", selection: Binding(get: { Color(uiColor: TextBoxRenderer.color(style)) }, set: { color in
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                     if UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) {
                         style.rgba = [r, g, b, a].map { max(0, min(1, Double($0))) }
                     }
                 }), supportsOpacity: false)
                 .labelsHidden()
-                .accessibilityLabel("Text colour")
+                .accessibilityLabel("Text color")
             }
             HStack {
                 Text("Size \(Int(style.size)) pt").monospacedDigit().frame(width: 90, alignment: .leading)

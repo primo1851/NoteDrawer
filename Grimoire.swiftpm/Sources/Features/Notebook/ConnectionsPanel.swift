@@ -366,5 +366,5 @@ import UIKit
             }.padding(10).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
         }}
         if !assets.contains(where: { $0.paperPreset == nil }){ContentUnavailableView("No saved assets",systemImage:"square.on.square")};if !message.isEmpty{Text(message).font(.caption)}
-    }.padding(16)}.grimoireSheetSurface().navigationTitle("Reusable assets").toolbar{Button("Done"){dismiss()}}.onAppear{do{assets=try store.load();available=true}catch{message="Cannot read asset library. Existing data preserved."}}} }
+    }.padding(16)}.grimoireSheetSurface().navigationTitle("Reusable assets").toolbar{Button("Done"){dismiss()}}.onAppear{do{assets=try store.load();available=true}catch{message="Couldn\u{2019}t open the asset library. Your files are safe; try again after restarting Grimoire."}}} }
 }

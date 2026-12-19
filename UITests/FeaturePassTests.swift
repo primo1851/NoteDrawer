@@ -186,9 +186,9 @@ final class FeaturePassTests: WorkspaceTestCase {
         tapCenter(inkColor)
         settle(1)
         let close = onScreenButton("Close colors")
-        check(close.waitForExistence(timeout: 4), "Ink colour panel opens")
-        check(fits(close), "Ink colour panel header on screen")
-        panelsFit("Ink colour panel")
+        check(close.waitForExistence(timeout: 4), "Ink color panel opens")
+        check(fits(close), "Ink color panel header on screen")
+        panelsFit("Ink color panel")
         capture("2203-ink-panel")
         let wheel = onScreenButton("Wheel")
         if wheel.exists {
@@ -384,7 +384,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             settle(1.5)
         }
         capture("2207-settings-open", hierarchy: true)
-        for section in ["Appearance", "Drawing", "Pencil quick actions", "Organising and calm", "Notebook", "Storage", "About", "Help"] {
+        for section in ["Appearance", "Drawing", "Pencil quick actions", "Organizing and calm", "Notebook", "Storage", "About", "Help"] {
             var row = onScreenButton(section)
             if !row.exists {
                 // A narrow Settings sheet chooses its section from a menu instead of a sidebar.
@@ -399,7 +399,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             panelsFit("Settings › \(section)")
         }
         // Help: every topic opens.
-        for topic in ["Quick map", "Writing and drawing", "Pages and paper", "Staying organised", "Companion pad", "Your notes and backups"] {
+        for topic in ["Quick map", "Writing and drawing", "Pages and paper", "Staying organized", "Companion pad", "Your notes and backups"] {
             var row = onScreenButton(topic)
             // Later topics sit below the fold of the Help list.
             var tries = 0

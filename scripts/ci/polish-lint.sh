@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Polish checks for Grimoire's UI code. Usage: polish-lint.sh [check…]; no arguments runs every check.
 #   sliders  every Slider has a name VoiceOver can read
+#   spelling UI strings use US spelling (color, organize, recognize, favorite, center, gray)
 # Prints path:line for each violation and exits 1 if there are any.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/Grimoire.swiftpm/Sources"
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(sliders)
+[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling)
 failed=0
 
 check_sliders() {
@@ -57,9 +58,36 @@ PY
     if [ -n "$out" ]; then echo "$out"; failed=1; fi
 }
 
+check_spelling() {
+    # String literals under Features and DesignSystem only. Storage keys (grimoire.…) and file
+    # names (….json) keep their spelling, as does data in Core.
+    local out
+    out=$(python3 -I - "$sources" "$root" <<'PY'
+import pathlib, re, sys
+sources, root = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/") + "/"
+british = re.compile(r"colour|organis|recognis|favourite|centre|grey", re.I)
+literal = re.compile(r'"((?:[^"\\\n]|\\.)*)"')
+for folder in ("Features", "DesignSystem"):
+    for path in sorted((sources / folder).rglob("*.swift")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            # Comments, and search keywords that keep British forms so either spelling finds a command.
+            if line.lstrip().startswith("//") or "keywords:" in line:
+                continue
+            for match in literal.finditer(line):
+                text = match.group(1)
+                if text.startswith("grimoire.") or text.endswith(".json"):
+                    continue
+                if british.search(text):
+                    print(f"{str(path).replace(root, '')}:{number}: British spelling in \"{text[:60]}\"")
+PY
+)
+    if [ -n "$out" ]; then echo "$out"; failed=1; fi
+}
+
 for check in "${checks[@]}"; do
     case "$check" in
         sliders) check_sliders ;;
+        spelling) check_spelling ;;
         *) echo "polish-lint: unknown check '$check'" >&2; exit 2 ;;
     esac
 done

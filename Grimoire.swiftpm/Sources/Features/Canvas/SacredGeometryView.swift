@@ -192,7 +192,7 @@ struct SacredGeometrySheet: View {
         switch figure {
         case .polygon: return "A regular polygon, its first corner at the top."
         case .star: return "A star polygon: a line through every chosen corner. Shared factors make several shapes, as {6/2} is two triangles."
-        case .vesica: return "Two circles, each through the other's centre."
+        case .vesica: return "Two circles, each through the other's center."
         case .seed: return "Seven circles of one size in a ring, inside a circle twice as wide."
         case .flower: return "Nineteen circles on a hexagonal lattice, inside a circle three times as wide."
         case .square:

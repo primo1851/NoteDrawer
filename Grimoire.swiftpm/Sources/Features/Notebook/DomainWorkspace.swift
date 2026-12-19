@@ -784,7 +784,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.hover.help") var hoverHelpEnabled=true
     enum SettingsCategory: String, CaseIterable, Identifiable {
         case appearance = "Appearance", drawing = "Drawing", pencil = "Pencil quick actions"
-        case organising = "Organising and calm"
+        case organising = "Organizing and calm"
         case notebook = "Notebook", storage = "Storage", about = "About", help = "Help"
         var id: Self { self }
         var symbol: String {

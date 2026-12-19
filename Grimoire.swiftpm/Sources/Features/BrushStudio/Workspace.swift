@@ -301,8 +301,8 @@ struct BrushWorkspace: View {
     private var wetSection: some View {
         VStack(alignment: .leading, spacing: 16) {
             StudioGroup(title: "Wet mixing",
-                        footer: "Wet mixing picks up colour from the current layer and skips whole-stroke opacity limits.") {
-                StudioSlider(title: "Colour pickup", value: optional(\.wetMix, 0), range: 0...1)
+                        footer: "Wet mixing picks up color from the current layer and skips whole-stroke opacity limits.") {
+                StudioSlider(title: "Color pickup", value: optional(\.wetMix, 0), range: 0...1)
                 StudioSlider(title: "Paint load", value: optional(\.wetDeposit, 0.65), range: 0...1)
                 StudioSlider(title: "Pickup footprint", value: optional(\.wetPickupRadius, 0.15), range: 0...1)
                 StudioSlider(title: "Pressure response", value: optional(\.wetPressureResponse, 0), range: 0...1)

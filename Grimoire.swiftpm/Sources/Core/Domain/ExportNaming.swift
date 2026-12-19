@@ -4,6 +4,21 @@ import Foundation
 /// so a page PNG, a page range PDF and the whole notebook never share a name.
 /// The system adds the extension from the content type.
 enum ExportNaming {
+    /// The toast after an export, naming the folder as the Files app shows it.
+    static func exportedMessage(to file: URL?) -> String {
+        guard let file else { return "Exported" }
+        let folder = file.deletingLastPathComponent()
+        let name: String
+        switch folder.lastPathComponent {
+        case "com~apple~CloudDocs": name = "iCloud Drive"
+        case "File Provider Storage": name = "On My iPad"
+        case "Documents" where folder.path.contains("/Containers/Data/Application/"): name = "Grimoire"
+        case "", "/": return "Exported"
+        case let other: name = other
+        }
+        return "Exported to \(name)"
+    }
+
     enum Scope: Equatable {
         case notebook
         case pages(ClosedRange<Int>)

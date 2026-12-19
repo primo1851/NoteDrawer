@@ -243,3 +243,14 @@ func unreadablePagesTest() {
     precondition(!UnreadablePages.canSkip(skipped: [], total: 0))
     print("PASS: unreadable PDF pages are named and can be skipped")
 }
+
+func exportDestinationTest() {
+    // After an export the toast names where it went, in the words the Files app uses.
+    func url(_ path: String) -> URL { URL(fileURLWithPath: path) }
+    precondition(ExportNaming.exportedMessage(to: url("/private/var/mobile/Containers/Shared/AppGroup/X/File Provider Storage/Notes/Herbarium.pdf")) == "Exported to Notes")
+    precondition(ExportNaming.exportedMessage(to: url("/private/var/mobile/Library/Mobile Documents/com~apple~CloudDocs/Herbarium.pdf")) == "Exported to iCloud Drive")
+    precondition(ExportNaming.exportedMessage(to: url("/private/var/mobile/Containers/Data/Application/X/Documents/Herbarium.pdf")) == "Exported to Grimoire")
+    precondition(ExportNaming.exportedMessage(to: url("/private/var/mobile/Containers/Shared/AppGroup/X/File Provider Storage/Herbarium.pdf")) == "Exported to On My iPad")
+    precondition(ExportNaming.exportedMessage(to: nil) == "Exported")
+    print("PASS: the export toast names the destination folder")
+}
