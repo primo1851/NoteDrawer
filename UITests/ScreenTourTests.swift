@@ -40,8 +40,8 @@ final class ScreenTourTests: WorkspaceTestCase {
         }
     }
 
-    private func tour(_ tag: String, appearance: String, orientation: UIDeviceOrientation) {
-        let arguments = ["-grimoire.appearance", appearance]
+    private func tour(_ tag: String, appearance: String, orientation: UIDeviceOrientation, extra: [String] = []) {
+        let arguments = ["-grimoire.appearance", appearance] + extra
         launch(orientation: orientation, arguments: arguments)
         var opened: [String] = []
         var missing: [String] = []
@@ -118,5 +118,16 @@ final class ScreenTourTests: WorkspaceTestCase {
 
     func test1701_TourLightLandscape() throws {
         tour("light-landscape", appearance: "Light", orientation: .landscapeLeft)
+    }
+
+    /// The tour at Accessibility XL text (KAN-5): the main controls stay reachable and the
+    /// screenshots show what grows and what clips.
+    func test1702_TourLargeText() throws {
+        let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        launch(orientation: .portrait, arguments: ["-grimoire.appearance", "Light"] + largeText)
+        XCTAssertTrue(library.waitForExistence(timeout: 10) && library.isHittable, "Library can't be reached at large text")
+        XCTAssertTrue(pen.isHittable, "The pen can't be reached at large text")
+        XCTAssertTrue(pages.isHittable, "Pages can't be reached at large text")
+        tour("large-text", appearance: "Light", orientation: .portrait, extra: largeText)
     }
 }

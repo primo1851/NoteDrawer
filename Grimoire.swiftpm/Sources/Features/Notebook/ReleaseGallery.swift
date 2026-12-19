@@ -38,6 +38,7 @@ import UIKit
     @AppStorage("grimoire.gallery.grid") private var grid=true
     @State private var query=""
     @State private var foldersVisible = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filter="All notebooks"
     @State private var sort="Recent"
     @AppStorage("grimoire.gallery.covers") private var coverData="{}"
@@ -257,7 +258,7 @@ import UIKit
     private func libraryToolbar(wide: Bool) -> some View {
         HStack(spacing: 4) {
             if wide {
-                Button { withAnimation(.snappy(duration: 0.25)) { foldersVisible.toggle() } } label: {
+                Button { withAnimation(.calm(.snappy(duration: 0.25), reduceMotion: reduceMotion)) { foldersVisible.toggle() } } label: {
                     Image(systemName: "sidebar.left").frame(width: 44, height: 44).contentShape(Rectangle())
                 }.grimoireTip(foldersVisible ? "Hide folders" : "Show folders")
             }

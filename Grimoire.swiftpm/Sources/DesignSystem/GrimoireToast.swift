@@ -14,20 +14,22 @@ struct GrimoireToast: Identifiable {
 
 private struct ToastHost: ViewModifier {
     @Binding var toast: GrimoireToast?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func body(content: Content) -> some View {
         content.overlay(alignment: .top) {
             if let item = toast {
                 card(item)
                     .padding(.top, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    // With Reduce Motion the notice fades in place instead of sliding down.
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                     .task(id: item.id) {
                         try? await Task.sleep(nanoseconds: UInt64(item.duration * 1_000_000_000))
                         if toast?.id == item.id { withAnimation(.easeOut) { toast = nil } }
                     }
             }
         }
-        .animation(.snappy, value: toast?.id)
+        .animation(reduceMotion ? .easeOut : .snappy, value: toast?.id)
     }
 
     private func card(_ item: GrimoireToast) -> some View {

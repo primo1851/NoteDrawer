@@ -237,3 +237,10 @@ struct TransparencyGrid: View {
         .accessibilityHidden(true)
     }
 }
+
+extension Animation {
+    /// The animation to use, or none when Reduce Motion is on. Every slide, spring or turn goes through it.
+    static func calm(_ animation: Animation, reduceMotion: Bool) -> Animation? {
+        reduceMotion ? nil : animation
+    }
+}

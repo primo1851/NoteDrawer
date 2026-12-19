@@ -152,6 +152,9 @@ struct FocusTimerView: View {
     @State private var minutes = 25
     @State private var rang = false
     private let size: CGFloat = 168
+    // The digits follow the reader's text size up to a point (64 and 56 pt), so the ring keeps its shape.
+    @ScaledMetric(relativeTo: .largeTitle) private var setDigits: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var runningDigits: CGFloat = 34
 
     var body: some View {
         VStack(spacing: 10) {
@@ -193,7 +196,8 @@ struct FocusTimerView: View {
                     .stroke(ReleaseAppearance.accent.opacity(0.75), style: StrokeStyle(lineWidth: 18, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
-                    Text("\(minutes)").font(.system(size: 40, weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text("\(minutes)").font(.system(size: min(setDigits, 64), weight: .semibold, design: .rounded)).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.5)
                     Text("minutes").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -240,11 +244,12 @@ struct FocusTimerView: View {
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
                     if finished {
-                        Image(systemName: "checkmark").font(.system(size: 34, weight: .semibold))
+                        Image(systemName: "checkmark").font(.system(size: min(runningDigits, 56), weight: .semibold))
                         Text("Done").font(.caption).foregroundStyle(.secondary)
                     } else {
                         Text(FocusTimer.label(end: end, now: now))
-                            .font(.system(size: 34, weight: .semibold, design: .rounded)).monospacedDigit()
+                            .font(.system(size: min(runningDigits, 56), weight: .semibold, design: .rounded)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.5)
                         Text("left").font(.caption).foregroundStyle(.secondary)
                     }
                 }

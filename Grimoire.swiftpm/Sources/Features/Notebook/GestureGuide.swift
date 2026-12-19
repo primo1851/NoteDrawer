@@ -158,6 +158,7 @@ struct WhatsNewList: View {
 
 struct WhatsNewView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var index = 0
 
     var body: some View {
@@ -185,7 +186,7 @@ struct WhatsNewView: View {
                     Button("Skip") { dismiss() }
                     Spacer()
                     if index + 1 < WhatsNew.pages.count {
-                        Button("Next") { withAnimation { index += 1 } }.buttonStyle(.borderedProminent)
+                        Button("Next") { withAnimation(.calm(.default, reduceMotion: reduceMotion)) { index += 1 } }.buttonStyle(.borderedProminent)
                     } else {
                         Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
                     }
