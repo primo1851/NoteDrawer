@@ -3,6 +3,10 @@ import UIKit
 
 /// The edit menu for selected book text, shared by the scrolling and the page-by-page views.
 enum BookMarkMenu {
+    /// Set while an unanchored highlight waits to be reattached (KAN-81): the menu then offers it first.
+    /// Read only on the main thread, where text menus are built.
+    nonisolated(unsafe) static var reattaching = false
+
     static func menu(for range: NSRange, suggested: [UIMenuElement], hasMark: (NSRange) -> Bool,
                      isQuoted: (NSRange) -> Bool = { _ in false },
                      onMark: @escaping (NSRange, BookMarkAction) -> Void) -> UIMenu {
@@ -15,6 +19,9 @@ enum BookMarkMenu {
             UIAction(title: "Pin passage", image: UIImage(systemName: "pin")) { _ in onMark(range, .reference) },
             UIAction(title: "Quote to notes", image: UIImage(systemName: "text.quote")) { _ in onMark(range, .quote) },
         ]
+        if reattaching {
+            actions.insert(UIAction(title: "Attach highlight here", image: UIImage(systemName: "link.badge.plus")) { _ in onMark(range, .attach) }, at: 0)
+        }
         // A passage quoted to the notes opens its note.
         if isQuoted(range) {
             actions.insert(UIAction(title: "Open note", image: UIImage(systemName: "note.text")) { _ in onMark(range, .openNote) }, at: 0)

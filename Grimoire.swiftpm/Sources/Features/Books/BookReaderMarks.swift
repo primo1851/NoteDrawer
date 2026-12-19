@@ -54,7 +54,15 @@ extension BookReaderView {
                     if state.bookmarks?.isEmpty == false { Text("Highlights") }
                 }
                 if let orphans = state.orphans, !orphans.isEmpty {
-                    UnanchoredMarksSection(orphans: orphans, removeOrphans: removeOrphans)
+                    UnanchoredMarksSection(orphans: orphans, removeOrphans: removeOrphans,
+                                           attachSuggested: { mark in
+                                               if let start = mark.suggestedStart, let end = mark.suggestedEnd { attach(mark, start: start, end: end) }
+                                           },
+                                           reattach: { mark in
+                                               reattaching = mark
+                                               BookMarkMenu.reattaching = true
+                                               showingMarks = false
+                                           })
                 }
             }
             .overlay {
@@ -171,6 +179,44 @@ extension BookReaderView {
         } catch {
             message = error.localizedDescription
         }
+    }
+
+    /// Puts an unanchored highlight on the chosen passage and takes it off the Unanchored list.
+    func attach(_ orphan: BookAnnotation, start: BookPosition, end: BookPosition) {
+        guard let book, let mark = BookAnchoring.reattach(orphan, start: start, end: end, in: book) else {
+            message = "Select the passage to attach the highlight to."
+            return
+        }
+        guard state.annotations.count < BookState.maxAnnotations else { message = "This book has the most marks it can hold."; return }
+        state.annotations.append(mark)
+        let kept = (state.orphans ?? []).filter { $0.id != orphan.id }
+        state.orphans = kept.isEmpty ? nil : kept
+        endReattach()
+        persist(); rebuild()
+        message = "Highlight attached."
+        Haptics.tap()
+    }
+
+    func endReattach() {
+        reattaching = nil
+        BookMarkMenu.reattaching = false
+    }
+
+    /// Shown while an unanchored highlight waits for its passage.
+    func reattachBanner(_ orphan: BookAnnotation) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "link.badge.plus").accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Select the passage, then choose Attach highlight here.").font(.callout.weight(.semibold))
+                Text(orphan.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            Button("Cancel") { endReattach() }.buttonStyle(.bordered)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .padding(.horizontal, 16).padding(.top, 60)
+        .accessibilityElement(children: .contain)
     }
 
     func removeOrphans(_ ids: Set<UUID>) {

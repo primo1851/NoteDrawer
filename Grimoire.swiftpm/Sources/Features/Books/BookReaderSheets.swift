@@ -186,6 +186,8 @@ struct BookNoteEditor: View {
 struct UnanchoredMarksSection: View {
     let orphans: [BookAnnotation]
     let removeOrphans: (Set<UUID>) -> Void
+    var attachSuggested: (BookAnnotation) -> Void = { _ in }
+    var reattach: (BookAnnotation) -> Void = { _ in }
 
     var body: some View {
         Section {
@@ -193,9 +195,12 @@ struct UnanchoredMarksSection: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(mark.excerpt).lineLimit(4).foregroundStyle(.secondary)
                     if let text = mark.note, !text.isEmpty { Text(text).font(.callout).lineLimit(3) }
-                    HStack {
-                        Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = mark.excerpt }
-                        Button("Remove", systemImage: "trash", role: .destructive) { removeOrphans([mark.id]) }
+                    if let reason = mark.unanchored {
+                        Label(reason.explanation, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                    }
+                    ViewThatFits(in: .horizontal) {
+                        HStack { actions(mark) }
+                        VStack(alignment: .leading) { actions(mark) }
                     }
                     .font(.caption).buttonStyle(.bordered)
                 }
@@ -205,7 +210,17 @@ struct UnanchoredMarksSection: View {
         } header: {
             Text("Unanchored · \(orphans.count)")
         } footer: {
-            Text("The book's text changed and these passages could not be found in it. They are kept here rather than attached to similar words elsewhere. Copy a passage to find and mark it again, or remove it.")
+            Text("The book's text changed and these passages could not be attached with confidence. They are kept here rather than attached to similar words elsewhere. Attach here uses the closest match; Reattach lets you select the passage.")
         }
     }
+
+    @ViewBuilder private func actions(_ mark: BookAnnotation) -> some View {
+        if mark.suggestedStart != nil {
+            Button("Attach here", systemImage: "link") { attachSuggested(mark) }
+        }
+        Button("Reattach…", systemImage: "link.badge.plus") { reattach(mark) }
+        Button("Copy text", systemImage: "doc.on.doc") { UIPasteboard.general.string = mark.excerpt }
+        Button("Remove", systemImage: "trash", role: .destructive) { removeOrphans([mark.id]) }
+    }
 }
+

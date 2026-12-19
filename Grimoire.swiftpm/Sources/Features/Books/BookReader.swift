@@ -377,6 +377,8 @@ struct BookReaderView: View {
     @State private var originalSelection: OriginalSelection?
     @State private var showingType = false
     @State var showingMarks = false
+    /// An unanchored highlight waiting for the reader to select its passage (KAN-81).
+    @State var reattaching: BookAnnotation?
     @State private var showingContents = false
     @State private var pageNumber = 1
     @State private var pageCount = 1
@@ -544,6 +546,10 @@ struct BookReaderView: View {
         .overlay(alignment: .topTrailing) {
             if chromeHidden && !cleanPage && bookmarked && !showsOriginal { ribbon }
         }
+        .overlay(alignment: .top) {
+            if let orphan = reattaching { reattachBanner(orphan) }
+        }
+        .onDisappear { BookMarkMenu.reattaching = false }
         .overlay(alignment: .bottom) {
             if book != nil && !showsOriginal {
                 if chromeHidden {
@@ -1356,6 +1362,10 @@ struct BookReaderView: View {
                                       sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil), action)
             return
         case .openNote:
+            return
+        case .attach:
+            guard let orphan = reattaching else { return }
+            attach(orphan, start: start, end: end)
             return
         case .remove:
             state.annotations.removeAll { mark in mark.start < end && start < mark.end }

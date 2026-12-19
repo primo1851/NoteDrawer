@@ -144,6 +144,7 @@ enum BookHighlightsExport {
             for mark in lost {
                 lines.append("")
                 lines += passage(mark, book: book, obsidian: obsidian, linked: false)
+                if let reason = mark.unanchored { lines += ["", "*\(reason.explanation)*"] }
             }
         }
         return lines.joined(separator: "\n") + "\n"

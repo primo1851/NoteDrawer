@@ -82,6 +82,26 @@ struct BookAnnotation: Codable, Equatable, Identifiable {
     var prefix: String? = nil
     var suffix: String? = nil
     var anchor: Anchor? = nil
+    /// Why an orphaned mark could not be attached (KAN-81), so the Unanchored list can say so.
+    enum Unanchored: String, Codable {
+        /// Its words are no longer in the book.
+        case noMatch
+        /// Its words appear in several places and nothing tells them apart.
+        case ambiguous
+        /// Only similar words were found; attaching them is left to the reader.
+        case needsReview
+        var explanation: String {
+            switch self {
+            case .noMatch: return "Its words are no longer in the book."
+            case .ambiguous: return "Its words appear in several places."
+            case .needsReview: return "Only similar words were found."
+            }
+        }
+    }
+    var unanchored: Unanchored? = nil
+    /// Where the best candidate was for an ambiguous or needs-review mark, offered as Attach here.
+    var suggestedStart: BookPosition? = nil
+    var suggestedEnd: BookPosition? = nil
     /// The reader's own note on the passage, as Markdown.
     var note: String? = nil
     var modified: Date? = nil

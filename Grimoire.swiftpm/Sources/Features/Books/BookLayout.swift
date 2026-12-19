@@ -497,7 +497,7 @@ struct BookTextLayout {
 
 // MARK: - Text view
 
-enum BookMarkAction { case highlight, underline, quote, reference, annotate, linkNote, remove, openNote }
+enum BookMarkAction { case highlight, underline, quote, reference, annotate, linkNote, remove, openNote, attach }
 
 /// A place to bring into view, with a token so the same place can be asked for again.
 typealias BookTarget = (location: Int, length: Int, token: UUID)

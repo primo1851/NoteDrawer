@@ -59,12 +59,25 @@ enum BookAnchoring {
     static let quoteSimilarity = 0.9
     /// The most the found words' length may differ from the marked words', as a fraction.
     static let lengthChange = 0.2
+    /// Fuzzy matches less alike than this are offered for review, not attached (KAN-81): between
+    /// the surroundings, and for the words alone, where nothing else confirms the place.
+    static let confidentWithContext = 0.9
+    static let confidentAlone = 0.95
+
+    /// What looking for a mark found.
+    enum Found: Equatable {
+        case at(start: BookPosition, end: BookPosition, fuzzy: Bool)
+        case review(start: BookPosition, end: BookPosition, reason: BookAnnotation.Unanchored)
+        case none
+    }
 
     struct Outcome {
         var kept: [BookAnnotation] = []
         var orphans: [BookAnnotation] = []
         /// How many of the kept marks were found with small changes to their words.
         var fuzzy = 0
+        /// How many were confirmed by the cheap check: their words still at their position.
+        var byPosition = 0
     }
 
     /// Chapter texts made once and reused for every mark.
@@ -117,21 +130,34 @@ enum BookAnchoring {
         let texts = Texts(book)
         var outcome = Outcome()
         for mark in prepared {
-            guard let found = locate(mark, in: texts) else {
-                var orphan = mark
-                orphan.anchor = .orphaned
-                outcome.orphans.append(orphan)
+            if matchesPosition(mark, in: texts) {
+                var kept = mark
+                if kept.anchor == .orphaned { kept.anchor = nil }
+                kept.unanchored = nil; kept.suggestedStart = nil; kept.suggestedEnd = nil
+                outcome.byPosition += 1
+                outcome.kept.append(kept)
+                continue
+            }
+            let start: BookPosition, end: BookPosition, fuzzy: Bool
+            switch find(mark, in: texts) {
+            case let .at(s, e, f): (start, end, fuzzy) = (s, e, f)
+            case let .review(s, e, reason):
+                outcome.orphans.append(orphaned(mark, reason, suggestion: (s, e)))
+                continue
+            case .none:
+                outcome.orphans.append(orphaned(mark, .noMatch, suggestion: nil))
                 continue
             }
             var moved = mark
-            moved.start = found.start
-            moved.end = found.end
-            moved.anchor = found.fuzzy ? .fuzzy : (mark.anchor == .fuzzy ? .fuzzy : nil)
-            if found.fuzzy {
-                moved.excerpt = String(book.excerpt(from: found.start, to: found.end).prefix(2000))
+            moved.start = start
+            moved.end = end
+            moved.anchor = fuzzy ? .fuzzy : (mark.anchor == .fuzzy ? .fuzzy : nil)
+            moved.unanchored = nil; moved.suggestedStart = nil; moved.suggestedEnd = nil
+            if fuzzy {
+                moved.excerpt = String(book.excerpt(from: start, to: end).prefix(2000))
                 outcome.fuzzy += 1
             }
-            if let context = context(start: found.start, end: found.end, in: texts) {
+            if let context = context(start: start, end: end, in: texts) {
                 moved.prefix = context.prefix
                 moved.suffix = context.suffix
             }
@@ -140,13 +166,48 @@ enum BookAnchoring {
         return outcome
     }
 
-    /// Where a mark's words are in the book, and whether they were found with changes.
+    private static func orphaned(_ mark: BookAnnotation, _ reason: BookAnnotation.Unanchored,
+                                 suggestion: (BookPosition, BookPosition)?) -> BookAnnotation {
+        var orphan = mark
+        orphan.anchor = .orphaned
+        orphan.unanchored = reason
+        orphan.suggestedStart = suggestion?.0
+        orphan.suggestedEnd = suggestion?.1
+        return orphan
+    }
+
+    /// Attaches an unanchored mark to a passage the reader chose: its words, place and
+    /// surroundings become the chosen passage's; its style, color and note are kept.
+    static func reattach(_ orphan: BookAnnotation, start: BookPosition, end: BookPosition, in book: ReflowBook) -> BookAnnotation? {
+        guard start < end, book.clamped(start) == start, book.clamped(end) == end else { return nil }
+        var mark = orphan
+        mark.start = start
+        mark.end = end
+        mark.excerpt = String(book.excerpt(from: start, to: end).prefix(2000))
+        mark.anchor = nil
+        mark.unanchored = nil; mark.suggestedStart = nil; mark.suggestedEnd = nil
+        let found = context(start: start, end: end, in: book)
+        mark.prefix = found?.prefix
+        mark.suffix = found?.suffix
+        mark.modified = Date()
+        return mark
+    }
+
+    /// Where a mark's words are in the book, and whether they were found with changes; nil when
+    /// they were not found with confidence.
     static func locate(_ mark: BookAnnotation, in texts: Texts) -> (start: BookPosition, end: BookPosition, fuzzy: Bool)? {
+        if case let .at(start, end, fuzzy) = find(mark, in: texts) { return (start, end, fuzzy) }
+        return nil
+    }
+
+    /// Hypothesis's chain: the position, the exact words, the words between their surroundings,
+    /// the words alone. Weak or ambiguous results come back for review instead of attached.
+    static func find(_ mark: BookAnnotation, in texts: Texts) -> Found {
         let book = texts.book
-        guard !book.chapters.isEmpty, !mark.excerpt.isEmpty else { return nil }
+        guard !book.chapters.isEmpty, !mark.excerpt.isEmpty else { return .none }
         let home = min(max(0, mark.start.chapter), book.chapters.count - 1)
         // 1. The position, if the words there are still the marked words.
-        if matchesPosition(mark, in: texts) { return (mark.start, mark.end, false) }
+        if matchesPosition(mark, in: texts) { return .at(start: mark.start, end: mark.end, fuzzy: false) }
         // 2. The exact words, nearest chapters first; the surroundings choose among several.
         let near = [home, home - 1, home + 1, home - 2, home + 2].filter { book.chapters.indices.contains($0) }
         var order = near
@@ -160,11 +221,15 @@ enum BookAnchoring {
                 let hits = occurrences(of: needle, in: text.chars, from: 0, to: text.chars.count, limit: 200)
                 guard !hits.isEmpty else { continue }
                 let expected = c == mark.start.chapter ? text.flat(mark.start) : nil
-                let best = hits.max { a, b in
-                    score(a, a + needle.count, mark: mark, text: text, expected: expected)
-                        < score(b, b + needle.count, mark: mark, text: text, expected: expected)
-                }!
-                return (text.position(best, chapter: c), text.position(best + needle.count, chapter: c), false)
+                let scored = hits.map { ($0, score($0, $0 + needle.count, mark: mark, text: text, expected: expected)) }
+                    .sorted { $0.1 > $1.1 }
+                let best = scored[0].0
+                let start = text.position(best, chapter: c), end = text.position(best + needle.count, chapter: c)
+                // Several equal places and nothing to tell them apart: let the reader choose.
+                if scored.count > 1 && scored[0].1 - scored[1].1 < 1e-9 {
+                    return .review(start: start, end: end, reason: .ambiguous)
+                }
+                return .at(start: start, end: end, fuzzy: false)
             }
         }
         // 3. Between the surrounding words, with small changes.
@@ -173,16 +238,20 @@ enum BookAnchoring {
             guard let text = texts.chapter(c),
                   let found = betweenContext(needle, mark: mark, in: text, expected: c == mark.start.chapter ? text.flat(mark.start) : nil)
             else { continue }
-            return (text.position(found.start, chapter: c), text.position(found.end, chapter: c), true)
+            let start = text.position(found.start, chapter: c), end = text.position(found.end, chapter: c)
+            if found.similarity < confidentWithContext { return .review(start: start, end: end, reason: .needsReview) }
+            return .at(start: start, end: end, fuzzy: true)
         }
         // 4. The words alone, with fewer changes allowed.
         for c in near {
             guard let text = texts.chapter(c),
                   let found = alone(needle, in: text, expected: c == mark.start.chapter ? text.flat(mark.start) : nil)
             else { continue }
-            return (text.position(found.start, chapter: c), text.position(found.end, chapter: c), true)
+            let start = text.position(found.start, chapter: c), end = text.position(found.end, chapter: c)
+            if found.similarity < confidentAlone { return .review(start: start, end: end, reason: .needsReview) }
+            return .at(start: start, end: end, fuzzy: true)
         }
-        return nil
+        return .none
     }
 
     /// Whether the words at a mark's position are the marked words. A long mark keeps only its
@@ -265,7 +334,7 @@ enum BookAnchoring {
     }
 
     private static func betweenContext(_ needle: [Character], mark: BookAnnotation, in text: ChapterText,
-                                       expected: Int?) -> (start: Int, end: Int)? {
+                                       expected: Int?) -> (start: Int, end: Int, similarity: Double)? {
         let prefix = Array(mark.prefix ?? ""), suffix = Array(mark.suffix ?? "")
         let slack = max(4, Int(Double(needle.count) * lengthChange) + 2)
         var candidates: [(start: Int, end: Int, distance: Int)] = []
@@ -290,10 +359,10 @@ enum BookAnchoring {
                 if accept(needle, found, threshold: contextSimilarity) { candidates.append(found) }
             }
         }
-        return pick(candidates, expected: expected)
+        return pick(candidates, expected: expected, needle: needle.count)
     }
 
-    private static func alone(_ needle: [Character], in text: ChapterText, expected: Int?) -> (start: Int, end: Int)? {
+    private static func alone(_ needle: [Character], in text: ChapterText, expected: Int?) -> (start: Int, end: Int, similarity: Double)? {
         guard needle.count >= 8 else { return nil }
         let slack = max(4, Int(Double(needle.count) * lengthChange) + 2)
         // Seeds: stretches of the words that may have survived unchanged.
@@ -312,16 +381,16 @@ enum BookAnchoring {
                 if accept(needle, found, threshold: quoteSimilarity) { candidates.append(found) }
             }
         }
-        return pick(candidates, expected: expected)
+        return pick(candidates, expected: expected, needle: needle.count)
     }
 
-    private static func pick(_ candidates: [(start: Int, end: Int, distance: Int)], expected: Int?) -> (start: Int, end: Int)? {
+    private static func pick(_ candidates: [(start: Int, end: Int, distance: Int)], expected: Int?, needle: Int) -> (start: Int, end: Int, similarity: Double)? {
         let best = candidates.min { a, b in
             if a.distance != b.distance { return a.distance < b.distance }
             guard let expected else { return a.start < b.start }
             return abs(a.start - expected) < abs(b.start - expected)
         }
-        return best.map { ($0.start, $0.end) }
+        return best.map { ($0.start, $0.end, 1 - Double($0.distance) / Double(max($0.end - $0.start, needle))) }
     }
 
     /// Edit distance between two runs of characters.
