@@ -1,0 +1,47 @@
+{
+  "id" : "00000000-0000-4000-8000-000000000002",
+  "pages" : [
+    {
+      "height" : 1024,
+      "id" : "00000000-0000-4000-8000-000000000020",
+      "kind" : "fixed",
+      "layers" : [
+        {
+          "children" : [
+
+          ],
+          "id" : "00000000-0000-4000-8000-000000000030",
+          "kind" : "vectorInk",
+          "name" : "Vector ink",
+          "opacity" : 1,
+          "visible" : true
+        }
+      ],
+      "name" : "Page 1",
+      "width" : 768
+    },
+    {
+      "height" : 1024,
+      "id" : "00000000-0000-4000-8000-000000000021",
+      "kind" : "fixed",
+      "layers" : [
+        {
+          "children" : [
+
+          ],
+          "id" : "00000000-0000-4000-8000-000000000031",
+          "kind" : "vectorInk",
+          "name" : "Vector ink",
+          "opacity" : 1,
+          "visible" : true
+        }
+      ],
+      "name" : "Page 2",
+      "width" : 768
+    }
+  ],
+  "revision" : 3,
+  "schemaVersion" : 2,
+  "selectedPageID" : "00000000-0000-4000-8000-000000000021",
+  "title" : "Fixture v2 whole"
+}

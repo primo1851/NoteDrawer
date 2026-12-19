@@ -1,0 +1,83 @@
+{
+  "id" : "00000000-0000-4000-8000-000000000001",
+  "name" : "Fixture v1",
+  "pages" : [
+    {
+      "dabs" : [
+        {
+          "r" : 3,
+          "x" : 10,
+          "y" : 20
+        }
+      ],
+      "id" : "00000000-0000-4000-8000-000000000010",
+      "ink" : "aGFuZHdyaXRpbmc=",
+      "multiply" : false,
+      "name" : "Leaf 1",
+      "opacity" : [
+        1,
+        0.5,
+        1,
+        1
+      ],
+      "order" : [
+        0,
+        1,
+        2,
+        3
+      ],
+      "size" : 12,
+      "vector" : {
+        "paths" : [
+
+        ]
+      },
+      "visible" : [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "dabs" : [
+        {
+          "r" : 3,
+          "x" : 10,
+          "y" : 20
+        }
+      ],
+      "id" : "00000000-0000-4000-8000-000000000011",
+      "ink" : "aGFuZHdyaXRpbmc=",
+      "multiply" : true,
+      "name" : "Leaf 2",
+      "opacity" : [
+        1,
+        0.5,
+        1,
+        1
+      ],
+      "order" : [
+        0,
+        1,
+        2,
+        3
+      ],
+      "size" : 12,
+      "vector" : {
+        "paths" : [
+
+        ]
+      },
+      "visible" : [
+        true,
+        true,
+        true,
+        false
+      ]
+    }
+  ],
+  "revision" : 4,
+  "selected" : 1,
+  "version" : 1
+}

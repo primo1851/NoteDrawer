@@ -2,12 +2,15 @@
 # Polish checks for Grimoire's UI code. Usage: polish-lint.sh [check…]; no arguments runs every check.
 #   sliders  every Slider has a name VoiceOver can read
 #   spelling UI strings use US spelling (color, organize, recognize, favorite, center, gray)
+#   locales  every DateFormatter or NumberFormatter in Core/Domain sets its locale, so files
+#            mean the same on an iPad in any language (Linux Foundation ignores LANG, so CI
+#            cannot run the harness in other locales)
 # Prints path:line for each violation and exits 1 if there are any.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/Grimoire.swiftpm/Sources"
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling)
+[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales)
 failed=0
 
 check_sliders() {
@@ -84,10 +87,27 @@ PY
     if [ -n "$out" ]; then echo "$out"; failed=1; fi
 }
 
+check_locales() {
+    local out
+    out=$(python3 -I - "$sources" "$root" <<'PY'
+import pathlib, re, sys
+sources, root = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/") + "/"
+for path in sorted((sources / "Core" / "Domain").rglob("*.swift")):
+    lines = path.read_text(encoding="utf-8").splitlines()
+    for number, line in enumerate(lines, 1):
+        if re.search(r"\b(DateFormatter|NumberFormatter)\(\)", line) and not line.lstrip().startswith("//"):
+            if not any(".locale" in later for later in lines[number - 1:number + 7]):
+                print(f"{str(path).replace(root, '')}:{number}: formatter without a fixed locale")
+PY
+)
+    if [ -n "$out" ]; then echo "$out"; failed=1; fi
+}
+
 for check in "${checks[@]}"; do
     case "$check" in
         sliders) check_sliders ;;
         spelling) check_spelling ;;
+        locales) check_locales ;;
         *) echo "polish-lint: unknown check '$check'" >&2; exit 2 ;;
     esac
 done

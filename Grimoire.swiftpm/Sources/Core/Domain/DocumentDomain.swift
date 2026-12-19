@@ -2,6 +2,8 @@ import Foundation
 
 // Platform-independent contract for the next composition and persistence adapters.
 struct DomainDocument: Codable, Equatable {
+    /// Changing what a saved notebook holds? Add a notebook saved by the new format to
+    /// Verification/Fixtures/Notebooks, with its expectations in notebookFormatFixturesTest (KAN-77).
     var schemaVersion = 2
     var id = UUID()
     var title = "Untitled notebook"

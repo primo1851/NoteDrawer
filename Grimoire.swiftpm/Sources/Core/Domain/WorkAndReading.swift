@@ -147,7 +147,11 @@ enum WeeklyReviewBuilder {
 
     private static func formatter(_ format: String, _ calendar: Calendar) -> DateFormatter {
         let f = DateFormatter()
-        f.calendar = calendar
+        // The review is written in English, so its dates use the Gregorian year whatever the
+        // iPad's calendar: a Japanese calendar printed "13 December 0008" (KAN-77).
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        f.calendar = gregorian
         f.timeZone = calendar.timeZone
         f.locale = Locale(identifier: "en_GB")
         f.dateFormat = format

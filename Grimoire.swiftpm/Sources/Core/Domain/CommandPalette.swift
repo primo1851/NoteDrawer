@@ -55,7 +55,8 @@ enum DailyNote {
         formatter.calendar = calendar
         formatter.timeZone = calendar.timeZone
         formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate("EEEEdMMMMyyyy")
+        // Other calendars count years by era (Japanese, Buddhist): name it, or the year reads "8".
+        formatter.setLocalizedDateFormatFromTemplate(calendar.identifier == .gregorian ? "EEEEdMMMMyyyy" : "GEEEEdMMMMy")
         return formatter.string(from: date)
     }
 
