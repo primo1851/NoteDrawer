@@ -364,41 +364,41 @@ struct BookReaderView: View {
     /// The reading speed learned across books, for a book read for the first time.
     @AppStorage("grimoire.book.pace") private var savedPace = 0.0
     @AppStorage("grimoire.book.markColor") private var markColor = "#F3E2A6"
-    @State private var book: ReflowBook?
+    @State var book: ReflowBook?
     /// The quoted passage last reported in view, so a page turn within it reports nothing.
     @State private var quoteInView: UUID?
-    @State private var state = BookState()
+    @State var state = BookState()
     @State private var chapter = 0
-    @State private var layout: BookTextLayout?
+    @State var layout: BookTextLayout?
     @State private var layoutKey = ""
     @State private var area = CGSize(width: 600, height: 800)
-    @State private var target: BookTarget?
+    @State var target: BookTarget?
     @State private var originalPage = 1
     @State private var originalSelection: OriginalSelection?
     @State private var showingType = false
-    @State private var showingMarks = false
+    @State var showingMarks = false
     @State private var showingContents = false
     @State private var pageNumber = 1
     @State private var pageCount = 1
     /// The whole book's pages at the size and type being read (E16), and the count under way.
-    @State private var pageMap: BookPageMap?
+    @State var pageMap: BookPageMap?
     @State private var pageArea = CGSize.zero
-    @State private var counting: Task<Void, Never>?
-    @State private var countingKey: String?
+    @State var counting: Task<Void, Never>?
+    @State var countingKey: String?
     @State private var pageField = ""
     @FocusState private var pageFieldFocused: Bool
-    @State private var showingSearch = false
-    @State private var searchText = ""
-    @State private var searchHits: [BookSearchHit] = []
-    @State private var searching = false
-    @State private var message = ""
-    @State private var progressIndex: BookProgress?
-    @State private var contents: [BookContentsEntry] = []
+    @State var showingSearch = false
+    @State var searchText = ""
+    @State var searchHits: [BookSearchHit] = []
+    @State var searching = false
+    @State var message = ""
+    @State var progressIndex: BookProgress?
+    @State var contents: [BookContentsEntry] = []
     @Environment(\.accessibilityReduceMotion) private var reduceReaderMotion
     @State private var chromeHidden = false
-    @State private var trail = BookTrail()
+    @State var trail = BookTrail()
     @State private var pace = ReadingPace()
-    @State private var paceMark: PaceMark?
+    @State var paceMark: PaceMark?
     @State private var scrubbing: Double?
     @State private var note: BookNotePopup?
     @State private var picture: BookPicture?
@@ -407,13 +407,13 @@ struct BookReaderView: View {
     @State private var askingReread = false
     /// The paper theme, for the notes notebook beside the book (E16).
     @AppStorage("grimoire.reading.paper") private var readingPaper = ""
-    @State private var working = false
-    @State private var images = BookImageCache()
+    @State var working = false
+    @State var images = BookImageCache()
     /// The highlight whose note is being written.
-    @State private var editingNote: BookAnnotation?
+    @State var editingNote: BookAnnotation?
     /// An export written to a file, being shared.
-    @State private var shareFile: SharedFile?
-    @State private var importingMarks = false
+    @State var shareFile: SharedFile?
+    @State var importingMarks = false
 
     static let highlightColors = BookMarkColors.hexes
     static let quoteColor = BookMarkColors.quote
@@ -422,7 +422,7 @@ struct BookReaderView: View {
     static let footerHeight: CGFloat = 64
 
     /// Where reading was, and when, to learn the reading pace.
-    private struct PaceMark {
+    struct PaceMark {
         var characters: Int
         var time: Date
     }
@@ -432,7 +432,7 @@ struct BookReaderView: View {
     }
     private var typography: BookTypography { state.typography ?? defaultTypography }
     private var hasOriginal: Bool { book?.source == .pdf && FileManager.default.fileExists(atPath: library.originalURL(bookID).path) }
-    private var showsOriginal: Bool { hasOriginal && state.showsOriginal == true }
+    var showsOriginal: Bool { hasOriginal && state.showsOriginal == true }
     private var themeColors: BookTheme.Colors { BookTheme.colors(typography.theme) }
 
     /// Side margins of the scrolling text, wider on a wide screen when the line length is limited.
@@ -1020,278 +1020,9 @@ struct BookReaderView: View {
         .presentationDetents([.fraction(0.35), .large])
     }
 
-    private func chapterTitle(_ c: Int) -> String {
+    func chapterTitle(_ c: Int) -> String {
         guard let book, book.chapters.indices.contains(c) else { return "" }
         return book.chapters[c].title
-    }
-
-    private var marksSheet: some View {
-        NavigationStack {
-            List {
-                if let bookmarks = state.bookmarks, !bookmarks.isEmpty {
-                    Section("Bookmarks") {
-                        ForEach(bookmarks) { mark in
-                            Button {
-                                showingMarks = false
-                                go(to: mark.position, remember: true)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Label {
-                                        Text(mark.excerpt.isEmpty ? "Bookmark" : mark.excerpt).lineLimit(2)
-                                    } icon: {
-                                        Image(systemName: "bookmark.fill").foregroundStyle(ReleaseAppearance.accent)
-                                    }
-                                    Text(chapterTitle(mark.position.chapter)).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }.buttonStyle(.plain)
-                        }
-                        .onDelete { offsets in
-                            var kept = state.bookmarks ?? []
-                            kept.remove(atOffsets: offsets)
-                            state.bookmarks = kept.isEmpty ? nil : kept
-                            persist()
-                        }
-                    }
-                }
-                Section {
-                    if state.annotations.isEmpty && state.bookmarks?.isEmpty == false {
-                        Text("Select text to highlight, underline or quote it to your notes.").foregroundStyle(.secondary)
-                    }
-                    ForEach(state.annotations.sorted { $0.start < $1.start }) { mark in
-                        Button {
-                            showingMarks = false
-                            go(to: mark.start, remember: true)
-                        } label: {
-                            markRow(mark)
-                        }.buttonStyle(.plain)
-                    }
-                    .onDelete { offsets in
-                        let sorted = state.annotations.sorted { $0.start < $1.start }
-                        let ids = Set(offsets.map { sorted[$0].id })
-                        state.annotations.removeAll { ids.contains($0.id) }
-                        persist(); rebuild()
-                    }
-                } header: {
-                    if state.bookmarks?.isEmpty == false { Text("Highlights") }
-                }
-                if let orphans = state.orphans, !orphans.isEmpty {
-                    UnanchoredMarksSection(orphans: orphans, removeOrphans: removeOrphans)
-                }
-            }
-            .overlay {
-                if state.annotations.isEmpty && (state.bookmarks ?? []).isEmpty && (state.orphans ?? []).isEmpty {
-                    ContentUnavailableView("No highlights yet", systemImage: "highlighter",
-                                           description: Text("Select text in the book to highlight, underline or quote it to your notes. Bookmarks you add are listed here too."))
-                }
-            }
-            .navigationTitle("Highlights and bookmarks")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { showingMarks = false } }
-                ToolbarItem(placement: .primaryAction) {
-                    if let book { exportMenu(book) }
-                }
-            }
-            .sheet(item: $editingNote) { mark in noteEditor(mark) }
-            .sheet(item: $shareFile) { file in ShareFileSheet(url: file.url).ignoresSafeArea() }
-            .fileImporter(isPresented: $importingMarks, allowedContentTypes: [.json]) { result in importMarks(result) }
-        }
-    }
-
-    /// A highlight in the list: its words in its colour, its note, and where it is.
-    private func markRow(_ mark: BookAnnotation) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(mark.excerpt)
-                .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex)))
-                .lineLimit(3)
-                .padding(.horizontal, 4)
-                .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
-            if let text = mark.note, !text.isEmpty {
-                Text(text).font(.callout).lineLimit(4).padding(.leading, 4)
-            }
-            HStack {
-                Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
-                if mark.anchor == .fuzzy {
-                    Label("Text changed since marked", systemImage: "arrow.triangle.branch")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button {
-                    editingNote = mark
-                } label: {
-                    Label(mark.note?.isEmpty == false ? "Edit note" : "Add note", systemImage: "square.and.pencil").font(.caption)
-                }
-                .buttonStyle(.bordered)
-                if mark.colorHex == Self.quoteColor && onOpenNote != nil {
-                    Button {
-                        showingMarks = false
-                        openNote(mark)
-                    } label: {
-                        Label("Open note", systemImage: "note.text").font(.caption)
-                    }
-                    .buttonStyle(.bordered)
-                }
-            }
-        }
-        .accessibilityElement(children: .contain)
-    }
-
-    private func exportMenu(_ book: ReflowBook) -> some View {
-        let empty = state.annotations.isEmpty && (state.orphans ?? []).isEmpty
-        return Menu {
-            Section("Export highlights and notes") {
-                ForEach(BookHighlightsExport.Format.allCases) { format in
-                    Button(format.title, systemImage: format == .json ? "curlybraces" : format == .csv ? "tablecells" : "doc.plaintext") {
-                        export(format, book: book)
-                    }
-                    .disabled(empty)
-                }
-            }
-            if let onNotesPages, !state.annotations.isEmpty {
-                Button("Add as notes pages", systemImage: "doc.text") {
-                    showingMarks = false
-                    let entries = BookNotesExport.entries(book: book, annotations: state.annotations, quoteColor: Self.quoteColor)
-                    onNotesPages(book.title, BookNotesExport.notePages(book: book, entries: entries))
-                }
-            }
-            Button("Import highlights (JSON)…", systemImage: "square.and.arrow.down") { importingMarks = true }
-        } label: {
-            Label("Export", systemImage: "square.and.arrow.up")
-        }
-    }
-
-    private func export(_ format: BookHighlightsExport.Format, book: ReflowBook) {
-        let data = BookHighlightsExport.data(format, book: book, marks: state.annotations, orphans: state.orphans ?? [])
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Highlights", isDirectory: true)
-        let url = folder.appendingPathComponent(BookHighlightsExport.fileName(book, format))
-        do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try data.write(to: url, options: .atomic)
-            shareFile = SharedFile(url: url)
-        } catch {
-            message = "The highlights could not be written for sharing. \(error.localizedDescription)"
-        }
-    }
-
-    /// Highlights from a JSON export, of this book or another copy of it, found in this book's text.
-    private func importMarks(_ result: Result<URL, Error>) {
-        guard let book, case .success(let url) = result else { return }
-        let accessed = url.startAccessingSecurityScopedResource()
-        let data = try? Data(contentsOf: url)
-        if accessed { url.stopAccessingSecurityScopedResource() }
-        guard let data else { message = "That file could not be read."; return }
-        do {
-            let read = try BookHighlightsExport.read(data)
-            let merged = BookHighlightsExport.merge(read.marks, into: state, book: book)
-            state = merged.state
-            persist(); rebuild()
-            var told = "Added \(merged.added) highlight\(merged.added == 1 ? "" : "s")"
-            if read.bookID != book.id && read.title != book.title { told += " from “\(read.title)”" }
-            told += merged.orphaned > 0 ? ". \(merged.orphaned) could not be found in this book and are listed under Unanchored." : "."
-            message = told
-        } catch {
-            message = error.localizedDescription
-        }
-    }
-
-    private func removeOrphans(_ ids: Set<UUID>) {
-        let kept = (state.orphans ?? []).filter { !ids.contains($0.id) }
-        state.orphans = kept.isEmpty ? nil : kept
-        persist()
-    }
-
-    private func noteEditor(_ mark: BookAnnotation) -> some View {
-        BookNoteEditor(excerpt: mark.excerpt, note: mark.note ?? "") { text in
-            guard let i = state.annotations.firstIndex(where: { $0.id == mark.id }) else { return }
-            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            state.annotations[i].note = trimmed.isEmpty ? nil : String(trimmed.prefix(BookAnnotation.maxNote))
-            state.annotations[i].modified = Date()
-            persist()
-        }
-    }
-
-    private var searchSheet: some View {
-        NavigationStack {
-            List {
-                if searchText.trimmingCharacters(in: .whitespaces).count < 2 || (searchHits.isEmpty && !searching) {
-                    EmptyView() // The empty state over the list says why.
-                } else if searching && searchHits.isEmpty {
-                    HStack { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }
-                } else {
-                    let groups = searchGroups
-                    ForEach(groups, id: \.chapter) { group in
-                        Section("\(group.title) · \(group.hits.count)") {
-                            ForEach(group.hits) { hit in
-                                Button { openSearchHit(hit) } label: { searchRow(hit) }.buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    if searchHits.count >= BookSearch.maxHits {
-                        Text("Showing the first \(BookSearch.maxHits) places. Search for more words to narrow it down.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-            }
-            .overlay {
-                if searchText.trimmingCharacters(in: .whitespaces).count < 2 {
-                    ContentUnavailableView("Search this book", systemImage: "magnifyingglass",
-                                           description: Text("Type at least two letters. Case and accents are ignored."))
-                } else if searchHits.isEmpty && !searching {
-                    ContentUnavailableView.search(text: searchText)
-                }
-            }
-            .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this book")
-            .task(id: searchText) { await runSearch() }
-            .navigationTitle(searchHits.isEmpty ? "Search" : "\(searchHits.count) found")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { showingSearch = false } }
-        }
-    }
-
-    private struct SearchGroup {
-        var chapter: Int
-        var title: String
-        var hits: [BookSearchHit]
-    }
-
-    private var searchGroups: [SearchGroup] {
-        var groups: [SearchGroup] = []
-        for hit in searchHits {
-            if groups.last?.chapter == hit.start.chapter { groups[groups.count - 1].hits.append(hit) }
-            else { groups.append(SearchGroup(chapter: hit.start.chapter, title: hit.chapterTitle, hits: [hit])) }
-        }
-        return groups
-    }
-
-    private func searchRow(_ hit: BookSearchHit) -> some View {
-        let line = Text(hit.before) + Text(hit.match).bold().foregroundColor(ReleaseAppearance.accent) + Text(hit.after)
-        return VStack(alignment: .leading, spacing: 3) {
-            line.font(.callout).lineLimit(3)
-            if let book, book.source == .pdf, let page = book.sourcePage(at: hit.start) {
-                Text("Page \(page)").font(.caption2).foregroundStyle(.secondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle())
-    }
-
-    private func runSearch() async {
-        let query = searchText
-        guard let book, query.trimmingCharacters(in: .whitespaces).count >= 2 else { searchHits = []; searching = false; return }
-        searching = true
-        try? await Task.sleep(nanoseconds: 250_000_000)
-        guard !Task.isCancelled else { return }
-        let found = await Task.detached(priority: .userInitiated) { BookSearch.hits(in: book, for: query) }.value
-        guard !Task.isCancelled else { return }
-        searchHits = found
-        searching = false
-    }
-
-    private func openSearchHit(_ hit: BookSearchHit) {
-        showingSearch = false
-        go(to: hit.start, remember: true)
-        guard !showsOriginal, let layout, let range = layout.range(from: hit.start, to: hit.end) else { return }
-        target = (range.location, range.length, UUID())
     }
 
     // MARK: Actions
@@ -1325,7 +1056,7 @@ struct BookReaderView: View {
     }
 
     /// Lays out the chapter, with the chapters either side when scrolling, so reading runs on.
-    private func rebuild() {
+    func rebuild() {
         guard let book, !book.chapters.isEmpty else { return }
         let center = min(max(0, chapter), book.chapters.count - 1)
         let low = paged ? center : max(0, center - 1)
@@ -1383,7 +1114,7 @@ struct BookReaderView: View {
         }
     }
 
-    private func go(to position: BookPosition, remember: Bool = false) {
+    func go(to position: BookPosition, remember: Bool = false) {
         guard let book, let p = book.clamped(position) else { return }
         if remember, let from = state.position { trail.leave(from, for: p) }
         // A jump is not reading, so the pace starts again from here.
@@ -1551,7 +1282,7 @@ struct BookReaderView: View {
         mark(from: start, to: end, action)
     }
 
-    private func openNote(_ quoted: BookAnnotation) {
+    func openNote(_ quoted: BookAnnotation) {
         guard let book else { return }
         onOpenNote?(BookLink(bookID: book.id, start: quoted.start, end: quoted.end))
     }
@@ -1658,108 +1389,7 @@ struct BookReaderView: View {
 
     // MARK: Refreshing from the file
 
-    /// Reads the EPUB again with the newer reader (lists, tables, links and notes), keeping the
-    /// book's marks, bookmarks and place by finding their words in the new text (E13).
-    private func refresh(_ result: Result<URL, Error>) {
-        guard let old = book, case .success(let url) = result else { return }
-        let accessed = url.startAccessingSecurityScopedResource()
-        let data = try? Data(contentsOf: url)
-        if accessed { url.stopAccessingSecurityScopedResource() }
-        guard let data else { message = "That file could not be read."; return }
-        working = true
-        let fallback = old.title
-        Task {
-            do {
-                let made: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
-                    let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("epub")
-                    try data.write(to: temporary)
-                    defer { try? FileManager.default.removeItem(at: temporary) }
-                    return try BookImport.epub(temporary, fallback: fallback)
-                }.value
-                applyRefresh(made.book, images: made.images, replacing: old)
-            } catch {
-                message = "That file could not be read as an EPUB book. \(error.localizedDescription)"
-            }
-            working = false
-        }
-    }
-
-    /// Makes a PDF book again from the PDF kept with it, with the newer reader's pictures and
-    /// symbols, keeping its marks and place like an EPUB refresh (E16).
-    private func rereadPDF() {
-        guard let old = book, old.source == .pdf else { return }
-        guard let data = try? Data(contentsOf: library.originalURL(bookID)) else {
-            message = "The PDF kept with this book could not be read."
-            return
-        }
-        working = true
-        let title = old.title
-        Task {
-            do {
-                let made: (book: ReflowBook, images: [String: Data]) = try await Task.detached(priority: .userInitiated) {
-                    try BookImport.pdf(data, title: title)
-                }.value
-                var fresh = made.book
-                fresh.title = old.title
-                fresh.author = old.author
-                applyRefresh(fresh, images: made.images, replacing: old)
-            } catch {
-                message = "The PDF could not be read again, so the earlier book is kept. \(error.localizedDescription)"
-            }
-            working = false
-        }
-    }
-
-    private func applyRefresh(_ fresh: ReflowBook, images newImages: [String: Data], replacing old: ReflowBook) {
-        var updated = fresh
-        updated.id = old.id
-        let before = state
-        // The book as it was, kept beside it like the earlier marks.
-        let bookFile = library.directory(bookID).appendingPathComponent("book.json")
-        let keptBook = library.directory(bookID).appendingPathComponent("book-before-refresh.json")
-        try? FileManager.default.removeItem(at: keptBook)
-        try? FileManager.default.copyItem(at: bookFile, to: keptBook)
-        do {
-            try library.save(updated, images: newImages)
-        } catch {
-            message = "The refreshed book could not be saved, so the earlier one is kept."
-            return
-        }
-        // The marks as they were, kept beside the book in case any cannot be found again.
-        if let data = try? JSONEncoder().encode(before) {
-            try? data.write(to: library.directory(bookID).appendingPathComponent("state-before-refresh.json"), options: .atomic)
-        }
-        let moved = BookAnchoring.reanchor(state.annotations + (state.orphans ?? []), from: old, in: updated)
-        state.annotations = Array(moved.kept.prefix(BookState.maxAnnotations))
-        state.orphans = moved.orphans.isEmpty ? nil : moved.orphans
-        if let marks = state.bookmarks { state.bookmarks = BookReanchor.bookmarks(marks, in: updated) }
-        if let p = state.position { state.position = BookReanchor.place(p, from: old, to: updated) }
-        if let p = state.furthest { state.furthest = BookReanchor.place(p, from: old, to: updated) }
-        book = updated
-        images = BookImageCache()
-        // Page numbers counted for the earlier text would be wrong now.
-        counting?.cancel()
-        countingKey = nil
-        pageMap = nil
-        try? FileManager.default.removeItem(at: library.directory(bookID).appendingPathComponent("pages.json"))
-        progressIndex = BookProgress(updated)
-        contents = BookContents.entries(updated)
-        trail.clear()
-        paceMark = nil
-        let start = state.position ?? BookPosition(chapter: 0, block: 0, offset: 0)
-        chapter = start.chapter
-        persist()
-        rebuild()
-        if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
-        let lost = moved.orphans.count
-        var told = lost == 0
-            ? "The book was read again from the file. Your marks and place were kept."
-            : "The book was read again from the file. \(lost) of your marks could not be found in the new text. They are kept under Unanchored in Highlights, not attached to other words."
-        if moved.fuzzy > 0 { told += " \(moved.fuzzy) were found with small changes to their words." }
-        message = told
-    }
-
-    private func persist() {
+    func persist() {
         if let book, let position = state.position, let progressIndex {
             state.progress = progressIndex.fraction(at: position, in: book)
         }
