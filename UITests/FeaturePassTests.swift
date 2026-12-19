@@ -345,17 +345,20 @@ final class FeaturePassTests: WorkspaceTestCase {
 
     func test2208_LassoSlidersHaveNames() throws {
         // VoiceOver reads a slider by its name; the transform panel's sliders must have one (KAN-4).
-        // The island's Lasso is PencilKit's own; the named sliders live in More > Tools > Transform.
+        // The island's Lasso is PencilKit's own; the named sliders live in the Transform panel.
+        // More › Tools is a submenu the helpers can't open reliably (KAN-93), so use the palette.
         launch()
-        var row = moreItem("Transform")
-        let shown = Date().addingTimeInterval(5)
-        while row.frame.width == 0 && Date() < shown {
-            settle(0.3)
-            row = onScreenButton("Transform")
-        }
-        XCTAssertTrue(row.exists && row.frame.width > 0, "More > Tools has no Transform row")
-        tapCenter(row)
+        openMore()
+        let palette = onScreenButton("Command palette")
+        XCTAssertTrue(palette.waitForExistence(timeout: 4), "More has Command palette")
+        tapCenter(palette)
+        settle(1)
+        app.typeText("transform")
         settle(0.8)
+        let row = button(startingWith: "Transform")
+        XCTAssertTrue(row.waitForExistence(timeout: 4), "The palette finds Transform")
+        tapCenter(row)
+        settle(1)
         let layer = app.buttons["Layer"]
         XCTAssertTrue(layer.waitForExistence(timeout: 5), "The transform panel has no Layer choice")
         tapCenter(layer)
