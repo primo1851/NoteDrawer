@@ -20,6 +20,8 @@ struct AdvancedDynamics: Codable, Equatable {
     var pressureSmoothingMS: Double? = nil; var velocitySmoothingMS: Double? = nil
     var accumulation: BrushAccumulation? = nil
     var grainZoom: Double? = nil; var grainRotation: Double? = nil; var grainContrast: Double? = nil
+    /// Added to the grain after contrast, so a grain's range can be stretched to 0...1 (KAN-84).
+    var grainOffset: Double? = nil
     var tiltOpacity: Double? = nil; var speedOpacity: Double? = nil; var sizeCalibration: Double? = nil
     var signedSpeedSize: Double? = nil
     var wetPickupRadius: Double? = nil; var wetPressureResponse: Double? = nil; var smoothEndTaper: Bool? = nil
@@ -27,7 +29,7 @@ struct AdvancedDynamics: Codable, Equatable {
     var wetMix: Double? = nil; var wetDeposit: Double? = nil; var smudgeStrength: Double? = nil
     var pressureGamma = 1.0; var tilt = 0.0; var speed = 0.0; var flow = 1.0
     var qualityValid: Bool {
-        let settings: [(Double?, ClosedRange<Double>)] = [(lightTouchContrast,0...1),(fixedTipAngle,(-2 * Double.pi)...(2 * Double.pi)),(pressureSmoothingMS,0...40),(velocitySmoothingMS,0...80),(grainZoom,0...1),(grainRotation,-1...1),(grainContrast,0.25...4),(tiltOpacity,0...1),(speedOpacity,0...1),(sizeCalibration,0.25...4),(signedSpeedSize,-1...1),(wetPickupRadius,0...1),(wetPressureResponse,0...1),(taperSizeStrength,0...1),(taperOpacityStrength,0...1),(wetMix,0...1),(wetDeposit,0...1),(smudgeStrength,0...1)]
+        let settings: [(Double?, ClosedRange<Double>)] = [(lightTouchContrast,0...1),(fixedTipAngle,(-2 * Double.pi)...(2 * Double.pi)),(pressureSmoothingMS,0...40),(velocitySmoothingMS,0...80),(grainZoom,0...1),(grainRotation,-1...1),(grainContrast,0.25...4),(grainOffset,-4...4),(tiltOpacity,0...1),(speedOpacity,0...1),(sizeCalibration,0.25...4),(signedSpeedSize,-1...1),(wetPickupRadius,0...1),(wetPressureResponse,0...1),(taperSizeStrength,0...1),(taperOpacityStrength,0...1),(wetMix,0...1),(wetDeposit,0...1),(smudgeStrength,0...1)]
         return settings.allSatisfy { value, range in value.map { $0.isFinite && range.contains($0) } ?? true }
     }
     var valid: Bool { qualityValid && (0...100).contains(startTaper) && (0...100).contains(endTaper) && (0...1).contains(scatter) && (0.25...4).contains(pressureGamma) && (0...1).contains(tilt) && (0...1).contains(speed) && (0.05...1).contains(flow) }

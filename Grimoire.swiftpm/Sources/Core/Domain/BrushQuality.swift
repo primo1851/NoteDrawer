@@ -3,7 +3,12 @@ import Foundation
 // Native, explicit brush models. These are not claims about Procreate's internal algorithms.
 enum BrushAccumulation: String, Codable, CaseIterable {
     case legacy, spacingCompensated, uniformStroke, glazeStroke
-    var usesStrokeMask: Bool { self == .uniformStroke || self == .glazeStroke }
+    /// Procreate's intense glaze (KAN-84): the strongest coverage wins, at full flow,
+    /// over grain stretched so its densest part lays full color.
+    case intense
+    var usesStrokeMask: Bool { self == .uniformStroke || self == .glazeStroke || self == .intense }
+    /// Within a stroke, the strongest dab wins instead of dabs glazing over each other.
+    var keepsStrongest: Bool { self == .uniformStroke || self == .intense }
 }
 enum BrushQuality {
     static func unit(_ x: Float) -> Float { min(1,max(0,x)) }
@@ -21,7 +26,7 @@ enum BrushQuality {
     // Reference equations for the GPU mask blend and final opacity cap.
     static func strokeCoverage(_ previous: Float, _ incoming: Float, mode: BrushAccumulation) -> Float {
         let a = unit(previous), b = unit(incoming)
-        return mode == .uniformStroke ? max(a,b) : 1 - (1-a)*(1-b)
+        return mode.keepsStrongest ? max(a,b) : 1 - (1-a)*(1-b)
     }
     static func strokeOpacity(_ coverage: Float, limit: Float) -> Float { unit(coverage) * unit(limit) }
     static func speedScale(_ speed: Float, response: Float) -> Float {

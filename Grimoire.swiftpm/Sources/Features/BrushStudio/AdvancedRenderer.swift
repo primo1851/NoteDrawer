@@ -28,6 +28,7 @@ struct AdvancedDab: Codable {
     var strokeOpacity: Float? = nil
     var grainMotion: Float? = nil
     var grainZoom: Float? = nil; var grainRotation: Float? = nil; var grainContrast: Float? = nil; var exposure: Float? = nil
+    var grainOffset: Float? = nil
     var center: SIMD2<Float>
     var radius: Float
     var alpha: Float
@@ -39,8 +40,8 @@ struct AdvancedDab: Codable {
 }
 struct GrimoireStrokeStyle: Codable { var brush: NativeBrush; var color: [Float] }
 struct StyledArtwork: Codable { var dabs: [AdvancedDab]; var styles: [UUID:GrimoireStrokeStyle]; var recordedStrokes:[RecordedBrushStroke]? = nil }
-private struct GPUDab { var center: SIMD2<Float>; var radius, alpha, texture, seed, angle, scale, flags, grainMotion, grainZoom, grainRotation, grainContrast, exposure: Float
-    init(_ d: AdvancedDab) { center=d.center; radius=d.radius; alpha=d.alpha; texture=d.texture; seed=d.seed; angle=d.angle; scale=d.scale; flags=d.erase == true && d.shapedErase != true ? 8 : d.flags; grainMotion=d.grainMotion ?? 0; grainZoom=d.grainZoom ?? 0; grainRotation=d.grainRotation ?? 0; grainContrast=d.grainContrast ?? 1; exposure=d.exposure ?? 1 }
+private struct GPUDab { var center: SIMD2<Float>; var radius, alpha, texture, seed, angle, scale, flags, grainMotion, grainZoom, grainRotation, grainContrast, exposure, grainOffset: Float
+    init(_ d: AdvancedDab) { center=d.center; radius=d.radius; alpha=d.alpha; texture=d.texture; seed=d.seed; angle=d.angle; scale=d.scale; flags=d.erase == true && d.shapedErase != true ? 8 : d.flags; grainMotion=d.grainMotion ?? 0; grainZoom=d.grainZoom ?? 0; grainRotation=d.grainRotation ?? 0; grainContrast=d.grainContrast ?? 1; exposure=d.exposure ?? 1; grainOffset=d.grainOffset ?? 0 }
 }
 final class AdvancedPaintView: MTKView, MTKViewDelegate {
     static let sharedDevice = MTLCreateSystemDefaultDevice()
@@ -200,12 +201,12 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
     private let shader = """
     #include <metal_stdlib>
     using namespace metal;
-    struct AdvancedDab { float2 center; float radius; float alpha; float texture; float seed; float angle; float scale; float flags; float grainMotion; float grainZoom; float grainRotation; float grainContrast; float exposure; };
-    struct Out { float4 position [[position]]; float2 uv; float alpha; float texture; float seed; float2 page; float scale; float flags; float grainMotion; float radius; float grainZoom; float grainRotation; float grainContrast; float exposure; };
+    struct AdvancedDab { float2 center; float radius; float alpha; float texture; float seed; float angle; float scale; float flags; float grainMotion; float grainZoom; float grainRotation; float grainContrast; float exposure; float grainOffset; };
+    struct Out { float4 position [[position]]; float2 uv; float alpha; float texture; float seed; float2 page; float scale; float flags; float grainMotion; float radius; float grainZoom; float grainRotation; float grainContrast; float exposure; float grainOffset; };
     vertex Out stamp(uint v [[vertex_id]], uint i [[instance_id]], constant AdvancedDab* d [[buffer(0)]], constant float2& extent [[buffer(1)]]) {
         const float2 corners[6] = {float2(-1,-1),float2(1,-1),float2(-1,1),float2(-1,1),float2(1,-1),float2(1,1)};
         AdvancedDab b=d[i]; float2 uv=corners[v]; float c=cos(b.angle), sn=sin(b.angle); float2 page=b.center+float2(c*uv.x-sn*uv.y,sn*uv.x+c*uv.y)*b.radius; float2 p=page/extent;
-        Out o; o.position=float4(p.x*2-1,1-p.y*2,0,1); o.uv=uv; o.alpha=b.alpha; o.texture=b.texture; o.seed=b.seed; o.page=page; o.scale=b.scale; o.flags=b.flags; o.grainMotion=b.grainMotion; o.radius=b.radius; o.grainZoom=b.grainZoom; o.grainRotation=b.grainRotation; o.grainContrast=b.grainContrast; o.exposure=b.exposure; return o;
+        Out o; o.position=float4(p.x*2-1,1-p.y*2,0,1); o.uv=uv; o.alpha=b.alpha; o.texture=b.texture; o.seed=b.seed; o.page=page; o.scale=b.scale; o.flags=b.flags; o.grainMotion=b.grainMotion; o.radius=b.radius; o.grainZoom=b.grainZoom; o.grainRotation=b.grainRotation; o.grainContrast=b.grainContrast; o.exposure=b.exposure; o.grainOffset=b.grainOffset; return o;
     }
     inline float4 inkValue(Out in, texture2d<float> shape, texture2d<float> grain, float4 color) {
         constexpr sampler edge(coord::normalized, address::clamp_to_edge, filter::linear, mip_filter::linear);
@@ -239,7 +240,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
         float4 gr=grain.sample(repeatS,guv);
         float g=dot(gr.rgb,float3(0.299,0.587,0.114));
         if (int(in.flags)&4) g=1-g;
-        g=saturate((g-0.5)*in.grainContrast+0.5);
+        g=saturate((g-0.5)*in.grainContrast+0.5+in.grainOffset);
         float depth=saturate(in.texture);
         float texturedMask=(int(in.flags)&64) ? saturate(mask-(1.0-g)*depth) : mask*mix(1.0,g,depth);
         float coverage=saturate(texturedMask*in.alpha*color.a);
@@ -446,7 +447,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
             } else if let mode = maskMode(start) {
                 let dab = dabs[start]
                 while end < upper && dabs[end].strokeID == dab.strokeID && maskMode(end) == mode { end += 1 }
-                guard let maskPipeline = mode == .uniformStroke ? uniformPipeline : glazePipeline, let compositePipeline else { return false }
+                guard let maskPipeline = mode.keepsStrongest ? uniformPipeline : glazePipeline, let compositePipeline else { return false }
                 if maskSurface?.width != target.width || maskSurface?.height != target.height {
                     let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba16Float,width:target.width,height:target.height,mipmapped:false)
                     d.usage = [.renderTarget,.shaderRead]; d.storageMode = .private
@@ -607,7 +608,8 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
         let flow = BrushFlow.value(Float(advanced.flow),pressure:force,curve:advanced.pressureFlowCurve)
         let tiltFlow = tiltResponse(advanced.tiltFlowCurve, tilt: tiltAmount)
         let tiltOpacity = tiltResponse(advanced.tiltOpacityCurve, tilt: tiltAmount)
-        let paintFlow = flow * tiltFlow
+        // Intense rendering lays the paint opacity whatever the flow (KAN-84).
+        let paintFlow = mode == .intense ? 1 : flow * tiltFlow
         let pressureOpacity = opacityJitter * inkPressure * tiltOpacity
         let taperOpacity = BrushFinishing.strength(taper, Float(advanced.taperOpacityStrength ?? 0))
         let baseAlpha = (usesMask ? 1 : opacity) * paintFlow * pressureOpacity * taperOpacity
@@ -621,7 +623,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
             return BrushCompatibility.grainContrast(base: Float(advanced.grainContrast ?? 1),
                                                      pressure: force, lightTouch: Float(amount))
         } ?? advanced.grainContrast.map(Float.init)
-        dabs.append(AdvancedDab(style: currentStyle, alphaLock: strokeAlphaLock ? true : nil, strokeID: strokeID, wetAmount: wetBase > 0 ? wet : nil, wetDeposit: wetBase > 0 ? (smudging ? 0 : Float(advanced.wetDeposit ?? 0.65)) : nil, pickupOffset: wetBase > 0 ? pickupDelta : nil, smoothWetSampling: wetBase > 0 ? true : nil, wetPickupRadius: wetBase > 0 ? Float(advanced.wetPickupRadius ?? 0.15) : nil, strokeMode: usesMask ? mode : nil, strokeOpacity: usesMask ? opacity : nil, grainMotion:motion, grainZoom:advanced.grainZoom.map { Float($0) }, grainRotation:advanced.grainRotation.map { advanced.documentedGrain == true ? BrushCompatibility.directionalRotation(direction:direction,response:Float($0)) : Float($0) * .pi * 2 }, grainContrast:contrast, exposure:exposure, center: p + offset, radius: radius, alpha: adjustedAlpha, texture: grainStrength(force), seed: motion == nil ? 0 : travel, angle: angle + orientation + randomRotation + (2*randomUnit()-1) * Float(advanced.shapeScatter ?? advanced.scatter) * .pi, scale: grainScale, flags: Float(flags)))
+        dabs.append(AdvancedDab(style: currentStyle, alphaLock: strokeAlphaLock ? true : nil, strokeID: strokeID, wetAmount: wetBase > 0 ? wet : nil, wetDeposit: wetBase > 0 ? (smudging ? 0 : Float(advanced.wetDeposit ?? 0.65)) : nil, pickupOffset: wetBase > 0 ? pickupDelta : nil, smoothWetSampling: wetBase > 0 ? true : nil, wetPickupRadius: wetBase > 0 ? Float(advanced.wetPickupRadius ?? 0.15) : nil, strokeMode: usesMask ? mode : nil, strokeOpacity: usesMask ? opacity : nil, grainMotion:motion, grainZoom:advanced.grainZoom.map { Float($0) }, grainRotation:advanced.grainRotation.map { advanced.documentedGrain == true ? BrushCompatibility.directionalRotation(direction:direction,response:Float($0)) : Float($0) * .pi * 2 }, grainContrast:contrast, exposure:exposure, grainOffset:advanced.grainOffset.map(Float.init), center: p + offset, radius: radius, alpha: adjustedAlpha, texture: grainStrength(force), seed: motion == nil ? 0 : travel, angle: angle + orientation + randomRotation + (2*randomUnit()-1) * Float(advanced.shapeScatter ?? advanced.scatter) * .pi, scale: grainScale, flags: Float(flags)))
     }
     private var fineSpacing: Bool { advanced.adaptiveInput != false && advanced.fineStrokeSpacing != false && !erasing && !smudging && (advanced.wetMix ?? 0) <= 0 }
     private var samplingFloor: Float { fineSpacing ? FineStroke.minimumInterval : 0.25 }

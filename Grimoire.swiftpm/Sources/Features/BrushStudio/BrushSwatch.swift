@@ -26,8 +26,10 @@ enum BrushSwatchSource {
             let tip = BrushWorkspace.archiveShape(for: brush, in: zip)
             let invert = BrushWorkspace.lightBorder(tip)
             guard let shape = BrushWorkspace.squareShape(tip, lightBackground: invert).pngData() else { return nil }
-            let grain = BrushWorkspace.archiveImage("Grain.png", for: brush, in: zip)?.pngData()
-            let settings = BrushWorkspace.importSettings(brush.properties, hasGrain: grain != nil, archive: true, invert: invert)
+            let grainImage = BrushWorkspace.archiveImage("Grain.png", for: brush, in: zip)
+            let grain = grainImage?.pngData()
+            let settings = BrushWorkspace.importSettings(brush.properties, hasGrain: grain != nil, archive: true, invert: invert,
+                                                         grainLuminance: BrushWorkspace.grainLuminance(grainImage))
             return NativeBrush(version: 2, name: brush.name, shape: shape, grain: grain, settings: settings,
                                sourceProperties: brush.properties, renderingMethod: .automatic)
         }

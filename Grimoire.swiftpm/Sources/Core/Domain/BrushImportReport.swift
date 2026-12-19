@@ -38,9 +38,10 @@ enum BrushImportReport {
         if set("textureApplication") || flag("textureOffsetJitter") {
             items.append(Item(title: "Grain application", detail: "Texturized grain and grain offset jitter are not reproduced."))
         }
-        if flag("renderingMaxTransfer") || flag("renderingModulatedTransfer") {
+        // Intense glaze (max transfer) is reproduced by the Intense ink accumulation (KAN-84).
+        if !flag("renderingMaxTransfer") && flag("renderingModulatedTransfer") {
             items.append(Item(title: "Rendering mode",
-                              detail: "Intense glaze and blending modes draw as a light glaze."))
+                              detail: "Intense blending draws as a light glaze."))
         }
         if set("dynamicsPressureSmoothing") {
             items.append(Item(title: "Pressure smoothing",

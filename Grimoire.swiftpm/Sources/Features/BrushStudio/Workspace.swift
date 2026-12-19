@@ -156,13 +156,14 @@ struct BrushWorkspace: View {
                 }
             }
             StudioGroup(title: "Ink build-up",
-                        footer: "Uniform: the strongest coverage wins. Glaze: ink builds within a stroke up to its opacity.") {
+                        footer: "Uniform: the strongest coverage wins. Glaze: ink builds within a stroke up to its opacity. Intense: full-strength ink where the grain is densest, as Procreate's intense glaze.") {
                 Picker("Ink accumulation", selection: Binding(get: { advanced.accumulation ?? .legacy },
                                                               set: { advanced.accumulation = $0 })) {
                     Text("Per stamp").tag(BrushAccumulation.legacy)
                     Text("Spacing compensated").tag(BrushAccumulation.spacingCompensated)
                     Text("Uniform stroke").tag(BrushAccumulation.uniformStroke)
                     Text("Glaze stroke").tag(BrushAccumulation.glazeStroke)
+                    Text("Intense").tag(BrushAccumulation.intense)
                 }
             }
         }
@@ -491,7 +492,8 @@ struct BrushWorkspace: View {
             }
             invert = shape.map(Self.lightBorder) ?? false
             if zip != nil, let source = shape { shape = Self.squareShape(source, lightBackground: invert) }
-            let settings = Self.importSettings(brush.properties, hasGrain: grain != nil, archive: zip != nil, invert: invert)
+            let settings = Self.importSettings(brush.properties, hasGrain: grain != nil, archive: zip != nil, invert: invert,
+                                               grainLuminance: Self.grainLuminance(grain))
             applySettings(settings)
         }
         reset += 1
@@ -540,7 +542,24 @@ struct BrushWorkspace: View {
             ?? NativeBrush.roundShape()
     }
 
-    static func importSettings(_ properties: [String: String], hasGrain: Bool, archive: Bool, invert: Bool) -> BrushSettings {
+    /// Luminance of a grain image, sampled at up to 64 × 64, for `BrushIntense.levels`.
+    static func grainLuminance(_ image: UIImage?) -> [Float]? {
+        guard let cg = image?.cgImage else { return nil }
+        let w = min(64, cg.width), h = min(64, cg.height)
+        guard w > 0, h > 0 else { return nil }
+        var pixels = [UInt8](repeating: 0, count: w * h)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(data: buffer.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w,
+                                          space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        return drawn ? pixels.map { Float($0) / 255 } : nil
+    }
+
+    static func importSettings(_ properties: [String: String], hasGrain: Bool, archive: Bool, invert: Bool,
+                               grainLuminance: [Float]? = nil) -> BrushSettings {
         func number(_ key: String, _ fallback: Double) -> Double {
             guard let value = properties[key].flatMap(Double.init), value.isFinite else { return fallback }
             return value
@@ -580,6 +599,16 @@ struct BrushWorkspace: View {
         settings.textured = hasGrain
         if archive {
             settings.grainDepth = BrushCompatibility.importedGrainDepth(BrushImportReport.procreateGrainDepth(properties), hasGrain: settings.textured)
+        }
+        // Procreate's intense glaze: full-strength ink where the grain is densest (KAN-84).
+        if archive && BrushIntense.requested(properties) {
+            advanced.accumulation = .intense
+            if settings.textured, let luminance = grainLuminance,
+               let range = BrushIntense.levels(luminance: luminance, inverted: settings.grainInvert) {
+                let stretch = BrushIntense.contrastAndOffset(low: range.low, high: range.high)
+                advanced.grainContrast = Double(stretch.contrast)
+                advanced.grainOffset = Double(stretch.offset)
+            }
         }
         // Procreate's Apple Pencil tapers, in proportion to the brush size.
         if archive {

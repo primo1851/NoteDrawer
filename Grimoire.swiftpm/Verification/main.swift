@@ -3109,7 +3109,9 @@ func brushImportReportTest() {
     precondition(abs(sketch - (0.01 + 0.688 * 0.77)) < 1e-9)
     precondition(BrushImportReport.procreateOpacity(parallel) == 1 && BrushImportReport.procreateOpacity(["minOpacity": "0", "maxOpacity": "0", "paintOpacity": "0"]) == 0.05)
     let titles = BrushImportReport.procreate(parallel).map(\.title)
-    precondition(titles.contains("Rendering mode") && titles.contains("Grain brightness and contrast") && !titles.contains("Wet mixing"))
+    // Intense glaze is reproduced now (KAN-84); intense blending on its own is still reported.
+    precondition(!titles.contains("Rendering mode") && titles.contains("Grain brightness and contrast") && !titles.contains("Wet mixing"))
+    precondition(BrushImportReport.procreate(["renderingModulatedTransfer": "true"]).map(\.title) == ["Rendering mode"])
     precondition(!titles.contains("Shape count") && !titles.contains("Blend mode"))
     var scattered = parallel; scattered["shapeScatter"] = "0.4"; scattered["blendMode"] = "1"
     let scatteredTitles = BrushImportReport.procreate(scattered).map(\.title)
@@ -3119,7 +3121,7 @@ func brushImportReportTest() {
     precondition(BrushImportReport.procreate(["dynamicsJitterHue": "0.2"]).map(\.title) == ["Colour dynamics"])
     precondition(BrushImportReport.procreate(["dynamicsJitterSize": "0.2", "dynamicsJitterOpacity": "0.3"]).isEmpty)
     let summary = BrushImportReport.summary([BrushImportReport.procreate(parallel), BrushImportReport.procreate(scattered), []])
-    precondition(summary?.hasPrefix("2 brushes use settings") == true && summary?.contains("rendering mode (2)") == true)
+    precondition(summary?.hasPrefix("2 brushes use settings") == true && summary?.contains("grain brightness and contrast (2)") == true)
     precondition(BrushImportReport.summary([[], []]) == nil)
     print("PASS: brush import reads current flow and grain keys, stacks shape count, and reports what is not reproduced")
 }
@@ -5577,6 +5579,7 @@ pdfGeometryTest()
 unreadablePagesTest()
 exportDestinationTest()
 featureTourTest()
+brushIntenseTest()
 
 do {
     precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))
