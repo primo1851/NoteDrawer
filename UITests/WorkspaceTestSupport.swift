@@ -46,6 +46,11 @@ class WorkspaceTestCase: XCTestCase {
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")
         XCTAssertTrue(waitOnScreen("Library", timeout: 30), "Workspace toolbar did not appear")
         settle(2)
+        // The first launch after install shows What's new over the workspace; skip it as a person would.
+        if app.staticTexts["What's new"].exists {
+            let skip = app.buttons["Skip"]
+            if skip.exists && skip.isHittable { skip.tap(); settle(1) }
+        }
         return app
     }
 
@@ -187,6 +192,24 @@ class WorkspaceTestCase: XCTestCase {
     func openMore() {
         tapCenter(more)
         settle(0.8)
+    }
+
+    /// Opens the command palette from More and types into its field. A sheet still closing can
+    /// swallow the first tap, so it tries twice and waits for the field before typing.
+    @discardableResult func typeInCommandPalette(_ text: String) -> Bool {
+        let field = app.textFields["Type a command"]
+        for _ in 0..<2 where !field.exists {
+            openMore()
+            let palette = onScreenButton("Command palette")
+            guard palette.waitForExistence(timeout: 4) else { continue }
+            tapCenter(palette)
+            if field.waitForExistence(timeout: 4) { break }
+            settle(1)
+        }
+        guard field.exists else { return false }
+        field.tap()
+        field.typeText(text)
+        return true
     }
 
     /// The group in More that holds each item; More itself shows eight rows.

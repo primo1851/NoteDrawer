@@ -388,12 +388,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         // The island's Lasso is PencilKit's own; the named sliders live in the Transform panel.
         // More › Tools is a submenu the helpers can't open reliably (KAN-93), so use the palette.
         launch()
-        openMore()
-        let palette = onScreenButton("Command palette")
-        XCTAssertTrue(palette.waitForExistence(timeout: 4), "More has Command palette")
-        tapCenter(palette)
-        settle(1)
-        app.typeText("transform")
+        XCTAssertTrue(typeInCommandPalette("transform"), "The command palette opens from More")
         settle(0.8)
         let row = button(startingWith: "Transform")
         XCTAssertTrue(row.waitForExistence(timeout: 4), "The palette finds Transform")
@@ -466,12 +461,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         settle(1)
         backToPage()
 
-        openMore()
-        let palette = onScreenButton("Command palette")
-        XCTAssertTrue(palette.waitForExistence(timeout: 3), "More has Command palette")
-        tapCenter(palette)
-        settle(1)
-        app.typeText("tour")
+        XCTAssertTrue(typeInCommandPalette("tour"), "The command palette opens from More")
         settle(0.8)
         capture("2210-palette-tour")
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Take the tour'")).count > 0,
@@ -481,9 +471,23 @@ final class FeaturePassTests: WorkspaceTestCase {
 
     /// After an unclean close the person is told what happened to their work (KAN-76).
     func test2211_UncleanCloseNotice() throws {
-        launch(arguments: ["-grimoire.session.open", "YES"])
-        let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Grimoire closed unexpectedly'")).firstMatch
-        XCTAssertTrue(notice.waitForExistence(timeout: 6), "No notice after an unclean close")
+        // Launched here rather than with launch(), which waits two seconds after the toolbar
+        // appears: the notice is a toast and must be looked for from the start.
+        let app = XCUIApplication()
+        app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO", "-grimoire.session.open", "YES"]
+        app.launch()
+        self.app = app
+        let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'closed unexpectedly'")).firstMatch
+        var seen = Set<String>()
+        let deadline = Date().addingTimeInterval(20)
+        while Date() < deadline && !notice.exists {
+            // Everything shown near the top, so a failure says what took the notice's place.
+            for text in app.staticTexts.allElementsBoundByIndex.prefix(40) where text.exists && text.frame.minY < 160 {
+                seen.insert(text.label)
+            }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
+        XCTAssertTrue(notice.exists, "No notice after an unclean close. Seen at the top: \(seen.sorted())")
         capture("2211-unclean-close")
     }
 
