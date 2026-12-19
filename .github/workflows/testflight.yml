@@ -95,12 +95,11 @@ jobs:
           fi
           echo "ASC_KEY_PATH=$key" >> "$GITHUB_ENV"
 
-          manifest=Grimoire.swiftpm/Package.swift
-          version=$(sed -nE 's/.*displayVersion: "([^"]+)".*/\1/p' "$manifest")
-          build=$(sed -nE 's/.*bundleVersion: "([^"]+)".*/\1/p' "$manifest")
+          version=$(sed -nE 's/^ *MARKETING_VERSION: *"([^"]+)".*/\1/p' project.yml | head -1)
+          build=$(sed -nE 's/^ *CURRENT_PROJECT_VERSION: *"([^"]+)".*/\1/p' project.yml | head -1)
           bundle=$(sed -nE 's/^ *PRODUCT_BUNDLE_IDENTIFIER: *([^ ]+) *$/\1/p' project.yml | head -1)
           test -n "$version" && test -n "$build" && test -n "$bundle"
-          # Unique and increasing for every upload: <package build>.<CI run>.<attempt>, e.g. 97.41.1.
+          # Unique and increasing for every upload: <project build>.<CI run>.<attempt>, e.g. 97.41.1.
           upload_build="$build.${{ github.run_number }}.${{ github.run_attempt }}"
           echo "MARKETING_VERSION=$version" >> "$GITHUB_ENV"
           echo "UPLOAD_BUILD=$upload_build" >> "$GITHUB_ENV"

@@ -4,16 +4,14 @@ Offline-first iPad notebook for handwriting, calligraphy and drawing on the same
 
 | Path | Contents |
 |---|---|
-| `Grimoire.swiftpm/` | The app: Swift Playgrounds app package, sources, documentation and verification records. This is the source of truth. |
+| `Grimoire.swiftpm/` | The app's sources, documentation and verification records. |
 | `Grimoire.swiftpm/Documentation/Engineering/` | Backlogs, technical acceptance criteria, ADRs. Start with [Unified-Workspace-Backlog.md](Grimoire.swiftpm/Documentation/Engineering/Unified-Workspace-Backlog.md). |
-| `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) definition of a native iPad app target over the same sources (GRI-502). |
-| `UITests/` | Simulator launch test used by CI. Not part of the Playgrounds package. |
+| `project.yml` | [XcodeGen](https://github.com/yonaskolb/XcodeGen) definition of the iPad app, widgets and UI tests (GRI-502). The one place for the version and build number. |
+| `UITests/` | Simulator UI tests used by CI. |
 | `.github/workflows/build.yml` | CI: domain tests, unsigned device build, simulator tests, then TestFlight upload. |
 | `AppSupport/` | Native-build-only resources, such as the App Store privacy manifest. |
 
 ## Build
-
-**Swift Playgrounds (iPad or Mac).** Open `Grimoire.swiftpm` and run. App Settings holds the team, bundle ID, version and icon. With an Apple Developer Program membership, *Upload to App Store Connect* sends a build to TestFlight.
 
 **Xcode (Mac).** Builds with Xcode 16 or later; App Store and TestFlight uploads require Xcode 26 or later (CI uses it). The package targets iOS 17 with Swift 5 language mode.
 
@@ -37,7 +35,7 @@ xcodebuild test -project Grimoire.xcodeproj -scheme Grimoire \
   -destination 'platform=iOS Simulator,name=iPad Air 13-inch (M2)'
 ```
 
-Keep the bundle ID, version and build number in `project.yml` in step with `Grimoire.swiftpm/Package.swift`. CI reads the version and build number from `Package.swift`.
+The version and build number live once, as `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` under `settings › base` in `project.yml`; CI reads them from there. `Grimoire.swiftpm/Package.swift` is no longer read for them.
 
 **Domain tests (macOS or Linux, any Swift 5.9+ toolchain).** From `Grimoire.swiftpm/`:
 

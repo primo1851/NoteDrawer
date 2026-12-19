@@ -1,14 +1,12 @@
 # XcodeGen definition for building Grimoire with Xcode on a Mac or in CI.
 #
-# Grimoire.swiftpm stays the source of truth and still opens in Swift
-# Playgrounds. This file only describes a native iPad app target over the same
-# Sources folder (GRI-502). Generate the project with `xcodegen generate`; the
-# generated Grimoire.xcodeproj is not committed.
+# This file is the source of truth for the app's build: the iPad app target over
+# Grimoire.swiftpm/Sources, the widgets and the UI tests (GRI-502). Generate the
+# project with `xcodegen generate`; the generated Grimoire.xcodeproj is not committed.
 #
-# The bundle ID, version and build number below mirror Package.swift. CI reads
-# the version and build number from Package.swift and passes them to xcodebuild,
-# so a mismatch here only affects local builds. TestFlight uploads use the
-# bundle ID below and the team from the APPLE_TEAM_ID secret
+# The version and build number live once, under settings › base below. CI reads them
+# from here and passes them to xcodebuild. TestFlight uploads use the bundle ID below
+# and the team from the APPLE_TEAM_ID secret
 # (see Documentation/Engineering/TestFlight-Setup.md).
 
 name: Grimoire
@@ -19,6 +17,9 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
+    # The one place for the version and build number (app and widgets).
+    MARKETING_VERSION: "0.2.0"
+    CURRENT_PROJECT_VERSION: "97"
 targets:
   Grimoire:
     type: application
@@ -34,7 +35,7 @@ targets:
             CFBundleTypeRole: Editor
     sources:
       - path: Grimoire.swiftpm/Sources
-      # App Store privacy manifest; native builds only (Playgrounds ignores it).
+      # App Store privacy manifest.
       - path: AppSupport/PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:
@@ -42,8 +43,6 @@ targets:
         PRODUCT_NAME: Grimoire
         PRODUCT_MODULE_NAME: AppModule
         PRODUCT_BUNDLE_IDENTIFIER: com.primo.grimoire
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "97"
         TARGETED_DEVICE_FAMILY: "2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: Grimoire
@@ -63,7 +62,7 @@ targets:
     dependencies:
       # Embedded in the app's PlugIns folder.
       - target: GrimoireWidgets
-  # Home and Lock Screen widgets (E14). Not part of the Playgrounds package, which cannot hold
+  # Home and Lock Screen widgets (E14). Not part of the Swift package, which cannot hold
   # extensions; it shares the moon code and the app links with the app.
   GrimoireWidgets:
     type: app-extension
@@ -77,8 +76,6 @@ targets:
       base:
         PRODUCT_NAME: GrimoireWidgets
         PRODUCT_BUNDLE_IDENTIFIER: com.primo.grimoire.widgets
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "97"
         TARGETED_DEVICE_FAMILY: "2"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: AppSupport/WidgetsInfo.plist
@@ -87,7 +84,7 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
         CODE_SIGN_STYLE: Automatic
         "CODE_SIGN_IDENTITY[sdk=iphonesimulator*]": "-"
-  # Simulator smoke test; not part of the Playgrounds package.
+  # Simulator UI tests.
   GrimoireUITests:
     type: bundle.ui-testing
     platform: iOS

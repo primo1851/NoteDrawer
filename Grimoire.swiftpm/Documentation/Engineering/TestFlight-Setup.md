@@ -6,7 +6,7 @@ Everything below works in Safari on the iPad; no Mac is needed. It takes about 2
 
 ## 1. The bundle ID
 
-The bundle ID is the app's permanent identity: notebooks stay with it across updates. Grimoire uses **`com.primo.grimoire`** (chosen 14 December 2026). It is set in two files, `project.yml` (used for TestFlight) and `Grimoire.swiftpm/Package.swift` (used by Swift Playgrounds); keep them the same. Do not change it after the first TestFlight install, or the iPad treats the result as a different app with an empty library.
+The bundle ID is the app's permanent identity: notebooks stay with it across updates. Grimoire uses **`com.primo.grimoire`** (chosen 14 December 2026). It is set in `project.yml`. (`Grimoire.swiftpm/Package.swift` still names it from the Swift Playgrounds days; keep it the same if you touch that file.) Do not change it after the first TestFlight install, or the iPad treats the result as a different app with an empty library.
 
 ## 2. Register the bundle ID
 
@@ -88,5 +88,5 @@ The job summary on GitHub lists the export errors.
 | The same message naming `com.primo.grimoire.widgets` | The widgets (E14) have their own bundle ID. Signing normally registers it; if not, add it as in step 2 (Explicit, `com.primo.grimoire.widgets`) and run the upload again. |
 | `Cloud signing permission error` | Regenerate the key with Admin access (step 4) and update the two key secrets. |
 | `No suitable application records were found` | The App Store Connect app (step 3) is missing or uses another bundle ID. |
-| `The bundle version must be higher than the previously uploaded version` | Raise `bundleVersion` in `Package.swift` (and `CURRENT_PROJECT_VERSION` in `project.yml`). |
+| `The bundle version must be higher than the previously uploaded version` | Raise `CURRENT_PROJECT_VERSION` in `project.yml`. |
 | `ASC_KEY_P8 must be the full contents of the .p8 file` | Paste the whole file, including the BEGIN and END lines. |

@@ -69,11 +69,10 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: Read version and build number from Package.swift
+      - name: Read version and build number from project.yml
         run: |
-          manifest=Grimoire.swiftpm/Package.swift
-          version=$(sed -nE 's/.*displayVersion: "([^"]+)".*/\1/p' "$manifest")
-          build=$(sed -nE 's/.*bundleVersion: "([^"]+)".*/\1/p' "$manifest")
+          version=$(sed -nE 's/^ *MARKETING_VERSION: *"([^"]+)".*/\1/p' project.yml | head -1)
+          build=$(sed -nE 's/^ *CURRENT_PROJECT_VERSION: *"([^"]+)".*/\1/p' project.yml | head -1)
           test -n "$version" && test -n "$build"
           echo "MARKETING_VERSION=$version" >> "$GITHUB_ENV"
           echo "CURRENT_PROJECT_VERSION=$build" >> "$GITHUB_ENV"
