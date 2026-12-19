@@ -89,7 +89,7 @@ struct GestureCheatSheet: View {
 /// A short tour of what is new, shown once after an update (E10) and kept in Settings › Help.
 enum WhatsNew {
     /// Changes when a build brings new things worth a tour.
-    static let edition = "E10-E16"
+    static let edition = "E10-E17"
     static let storageKey = "grimoire.whatsnew.seen"
 
     struct Page: Identifiable {
@@ -100,6 +100,20 @@ enum WhatsNew {
     }
 
     static let pages: [Page] = [
+        Page(symbol: "signpost.right", title: "Take the tour",
+             text: "A walk through Grimoire a step at a time: writing, pages, reading, finding things and keeping your work safe. It picks up where you left it. Settings › Help › Take the tour, or type tour in the command palette."),
+        Page(symbol: "note.text", title: "Notes on highlights",
+             text: "In a book's Highlights and bookmarks, Add note writes a note on any highlight. The note travels with it into every export."),
+        Page(symbol: "square.and.arrow.up", title: "Highlights out of the app",
+             text: "Export a book's highlights and notes as Markdown, Markdown for Obsidian, a CSV spreadsheet or JSON. JSON from this or another copy of the book can be imported back."),
+        Page(symbol: "arrow.triangle.branch", title: "Highlights that survive changes",
+             text: "When a book is refreshed, highlights find their words again. One that moved says Text changed since marked; one that can't be found waits under Unanchored instead of being lost."),
+        Page(symbol: "doc.on.doc", title: "One copy of each book",
+             text: "Importing a book you already have opens the copy in the Library instead of making a second one."),
+        Page(symbol: "circle.fill", title: "True black",
+             text: "Reader › AA › Color › Black: a fully black page for reading in the dark, on top of Night and Midnight."),
+        Page(symbol: "books.vertical", title: "This book or all books",
+             text: "In Text and font, choose This book to keep the settings for one book, or All books for every book without settings of its own."),
         Page(symbol: "book.closed", title: "The book first",
              text: "A book fills the screen. Pull the tab at the right edge to slide in its notes, the notebook open now or another, and drag the panel's edge to choose how much it covers. The book's pages stay put underneath."),
         Page(symbol: "book.pages", title: "Real pages",

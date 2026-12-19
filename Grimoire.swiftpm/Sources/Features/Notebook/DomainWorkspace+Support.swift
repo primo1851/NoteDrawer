@@ -56,6 +56,7 @@ struct BackupExportPicker:UIViewControllerRepresentable {
 /// and toolbar stay usable, and nothing here starts a tour or asks for anything.
 struct WelcomeCard: View {
     let dismiss: () -> Void
+    var onTour: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Welcome to Grimoire").font(.system(.title3, design: .serif, weight: .semibold))
@@ -65,6 +66,10 @@ struct WelcomeCard: View {
             tip("Tap the page counter for pages, outline and paper. Notebooks live in the Library.", "book")
             tip("Settings › About shows the version and how to report a problem.", "info.circle")
             HStack {
+                Button { dismiss(); onTour() } label: {
+                    Label("Take the tour", systemImage: "signpost.right").frame(minHeight: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(.bordered)
                 Spacer()
                 // The height goes on the label, so the whole 44 points can be tapped.
                 Button(action: dismiss) { Text("Got it").frame(minWidth: 60, minHeight: 44).contentShape(Rectangle()) }

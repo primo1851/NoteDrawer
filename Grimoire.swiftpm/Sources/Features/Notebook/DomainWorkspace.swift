@@ -566,6 +566,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.welcome.seen") var welcomeSeen = false
     @AppStorage(WhatsNew.storageKey) var whatsNewSeen = ""
     @State var showingWhatsNew = false
+    @State var showingTour = false
     @State var showingCalendar = false
     @State var showingCorrespondences = false
     @State var showingFigures = false

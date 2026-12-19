@@ -104,6 +104,12 @@ extension DomainWorkspace {
                 } label: {
                     Label("Gesture cheat sheet", systemImage: "list.bullet.rectangle")
                 }
+                Button {
+                    settingsOpen = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingTour = true }
+                } label: {
+                    Label("Take the tour", systemImage: "signpost.right")
+                }
                 NavigationLink {
                     WhatsNewList()
                 } label: {

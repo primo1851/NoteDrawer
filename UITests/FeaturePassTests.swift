@@ -366,6 +366,76 @@ final class FeaturePassTests: WorkspaceTestCase {
         backToPage()
     }
 
+    /// The walkthrough opens from the welcome card, resumes from Settings › Help, and is in the palette (KAN-7).
+    func test2210_TourFromWelcomeAndSettings() throws {
+        launch(arguments: ["-grimoire.welcome.seen", "NO"])
+        let take = onScreenButton("Take the tour")
+        XCTAssertTrue(take.waitForExistence(timeout: 5), "The welcome card offers Take the tour")
+        tapCenter(take)
+        settle(1.2)
+        // The launch argument keeps welcome.seen at NO for this run, so the card itself may stay; the tour must open.
+        let chapters = onScreenButton("Chapters")
+        XCTAssertTrue(chapters.waitForExistence(timeout: 5), "The tour has a Chapters menu")
+        // Start from the beginning whatever an earlier run left.
+        tapCenter(chapters)
+        settle(0.6)
+        let first = onScreenButton("Finding your way")
+        if first.waitForExistence(timeout: 3) { tapCenter(first); settle(0.6) }
+        capture("2210-tour-first", hierarchy: true)
+        XCTAssertTrue(app.staticTexts["The Library"].exists, "The tour starts at The Library")
+        for _ in 0..<3 {
+            let next = onScreenButton("Next")
+            XCTAssertTrue(next.waitForExistence(timeout: 3), "The tour has Next")
+            tapCenter(next)
+            settle(0.6)
+        }
+        XCTAssertTrue(app.staticTexts["Pens and brushes"].exists, "Three Nexts reach Pens and brushes")
+        tapCenter(onScreenButton("Done"))
+        settle(1)
+
+        app.terminate()
+        launch()
+        library.tap()
+        settle(1.5)
+        let settings = onScreenButton("Settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Library has Settings")
+        tapCenter(settings)
+        settle(1.5)
+        if !onScreenButton("Help").exists && !onScreenButton("Settings category").exists {
+            tapCenter(settings)
+            settle(1.5)
+        }
+        var help = onScreenButton("Help")
+        if !help.exists {
+            let picker = onScreenButton("Settings category")
+            if picker.exists { tapCenter(picker); settle(0.6); help = onScreenButton("Help") }
+        }
+        XCTAssertTrue(help.exists, "Settings has Help")
+        tapCenter(help)
+        settle(1)
+        let row = onScreenButton("Take the tour")
+        XCTAssertTrue(row.waitForExistence(timeout: 4), "Settings › Help has Take the tour")
+        tapCenter(row)
+        settle(1.5)
+        capture("2210-tour-resumed")
+        XCTAssertTrue(app.staticTexts["Pens and brushes"].waitForExistence(timeout: 4), "The tour resumes at the fourth step")
+        tapCenter(onScreenButton("Done"))
+        settle(1)
+        backToPage()
+
+        openMore()
+        let palette = onScreenButton("Command palette")
+        XCTAssertTrue(palette.waitForExistence(timeout: 3), "More has Command palette")
+        tapCenter(palette)
+        settle(1)
+        app.typeText("tour")
+        settle(0.8)
+        capture("2210-palette-tour")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Take the tour'")).count > 0,
+                      "The command palette finds Take the tour")
+        backToPage()
+    }
+
     /// Each setting sits where people look for it (KAN-9): Pencil settings together, What's new in Help.
     func test2209_SettingsHomes() throws {
         launch()

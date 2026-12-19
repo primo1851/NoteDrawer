@@ -31,6 +31,7 @@ enum HelpGuide {
             Item(name: "More", place: "Top bar, far right (…)", how: "Page card; the Page, Tools, Grimoire, Work and Notebook groups; Command palette; Page only."),
             Item(name: "Favorite pens", place: "Pen and brushes › Manage presets", how: "Save and pin your pens. Use Edit to move your favorites to the top and turn on Favorites palette in Write. Tap a pen to switch. Hold the floating handle for the full list. Hide tools while writing keeps the line clear."),
             Item(name: "Tool island", place: "Floating, bottom of the page", how: "Tap the handle to collapse the tools. Tap the small pen tip to expand them. Drag the handle to move the tools. Pen (tap it again for pens and brushes), highlighter, eraser, Lasso, then the current ink (ringed; tap for colors) and two recent inks."),
+            Item(name: "Take the tour", place: "Settings › Help, the welcome card, or the command palette", how: "A step-by-step walk through the main features that picks up where you left it."),
             Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Apple Pencil, Organizing and calm, Notebook, Storage, About and Help."),
         ]),
         Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. The × at the top right goes back to your notebook.", items: [
@@ -98,6 +99,10 @@ enum HelpGuide {
             Item(name: "Chapter shortcuts", place: "Reader, book title", how: "Jump to a neighboring chapter or open a linked note. Highlights and bookmarks lists every mark."),
             Item(name: "Quiet reading", place: "Reader typography › Turning pages", how: "Enable Hide progress and ribbon with controls. Tap the center to restore controls, or the top when taps turn pages."),
             Item(name: "Highlights and bookmarks", place: "Reader, highlighter icon", how: "Every mark; export them as notes pages or Markdown."),
+            Item(name: "Note on a highlight", place: "Highlights and bookmarks › Add note", how: "Writes a note on a highlight; Edit note changes it. Notes go with the highlight into exports."),
+            Item(name: "Export highlights", place: "Highlights and bookmarks › Export", how: "Markdown, Markdown for Obsidian, CSV spreadsheet or JSON (W3C Web Annotation); Import highlights (JSON) brings them back, into this or another copy of the book."),
+            Item(name: "Text changed since marked", place: "Highlights and bookmarks", how: "After a refresh, a highlight whose words moved is found again and says so. One that can't be found is kept under Unanchored, to remove or keep."),
+            Item(name: "This book or All books", place: "Reader, AA", how: "Keep text settings for one book, or use them for every book without settings of its own. Color › Black is a fully black page."),
             Item(name: "Text and font", place: "Reader, AA", how: "Font, size, spacing, margins, line length, paper color, one or two pages, and Set like an old book."),
             Item(name: "Turning pages", place: "Reader", how: "Swipe or tap a side. Pull past the last page for the next chapter, past the first for the previous chapter's end. Arrows, space and Page Up and Down on a keyboard."),
             Item(name: "Footer", place: "Reader, bottom", how: "The page of the whole book and the time left in the chapter. Drag the scrubber to move; the arrows go to the previous or next chapter; Back returns after a jump."),

@@ -550,7 +550,7 @@ extension DomainWorkspace {
             if !focus && readingBookID == nil { AnyView(workspaceHeader) }
             AnyView(workspacePageArea)
                 .overlay(alignment: .bottomLeading) {
-                    if !welcomeSeen && !focus { AnyView(WelcomeCard { welcomeSeen = true }.padding(16)) }
+                    if !welcomeSeen && !focus { AnyView(WelcomeCard(dismiss: { welcomeSeen = true }, onTour: { showingTour = true }).padding(16)) }
                 }
                 .grimoireToast($toast)
         }
@@ -573,6 +573,7 @@ extension DomainWorkspace {
             }
         }
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
+        .sheet(isPresented: $showingTour) { FeatureTourView() }
         .sheet(isPresented: $showingCalendar) {
             MoonCalendarView(document: model.document, templates: templateLibrary.load(),
                              open: { selectPage($0) }, newPage: { template, day in newCalendarPage(template, on: day) })

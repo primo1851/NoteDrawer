@@ -164,6 +164,7 @@ extension DomainWorkspace {
             settingsCategory = .help
             settingsOpen = true
         })
+        list.append(PaletteCommand("help.tour", "Take the tour", section: "Help", symbol: "signpost.right", keywords: ["walkthrough", "guide", "tutorial"]) { showingTour = true })
         return list
     }
     func swatchColor(hex: String) -> Color {

@@ -5576,6 +5576,7 @@ try bookDuplicatesTest()
 pdfGeometryTest()
 unreadablePagesTest()
 exportDestinationTest()
+featureTourTest()
 
 do {
     precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))

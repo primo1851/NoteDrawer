@@ -42,6 +42,9 @@ In Pen and brushes, expand Pencil response and choose Calligraphy. Try a dip or 
 - **Five highlight colours** (Orange is new) and a **Black** theme for OLED screens.
 - **This book / All books** in Text and font, and a way back to the settings for all books.
 - **No duplicate books:** importing the same file again opens the book you already have; a book with nearly the same title and author asks first.
+- **Feature walkthrough:** Take the tour, from the welcome card, Settings › Help or the command palette, walks through writing, pages, reading, finding things, the companion pad and backups a step at a time, and picks up where you left it.
+- **Settings where you look for them:** Apple Pencil (formerly Pencil quick actions) now opens with Pressure, Find my pressure, Squeeze and Pencil cursor; What's new is in Help; Ribbon bookmark, Page edges and Open the cover are in Notebook › Layout; Haptic feedback is in Appearance › Workspace.
+- **Easier to use:** every slider has a name for VoiceOver, the focus timer's digits grow with larger text, Reduce Motion calms the remaining slides, and the interface uses US spelling.
 
 **Known limits:** books imported before this build are not checked for duplicates. Please check exports open well in Files, Obsidian and Numbers.
 
