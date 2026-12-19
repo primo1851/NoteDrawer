@@ -884,7 +884,7 @@ extension DomainWorkspace {
                 DisclosureGroup("Layer properties",isExpanded:$layerDetails){ScrollView{VStack(alignment:.leading,spacing:10){
                     linkedAssetStatus(l); TextField("Layer name",text:Binding(get:{currentLayer?.name ?? l.name},set:{v in updateLayer(l.id){$0.name=v}})).textFieldStyle(.roundedBorder)
                     HStack{Text("Opacity");Spacer();Text("\(Int(l.opacity*100))%").monospacedDigit()}.font(.caption)
-                    Slider(value:Binding(get:{currentLayer?.opacity ?? l.opacity},set:{v in updateLayer(l.id){$0.opacity=v}}),in:0...1)
+                    Slider(value:Binding(get:{currentLayer?.opacity ?? l.opacity},set:{v in updateLayer(l.id){$0.opacity=v}}),in:0...1).accessibilityLabel(Text("Opacity"))
                     Picker("Blend mode",selection:Binding(get:{LayerBlend.resolve(currentLayer?.blendMode) ?? .normal},set:{mode in updateLayer(l.id){$0.blendMode=mode.rawValue}})){ForEach(LayerBlend.allCases,id:\.self){mode in Text(mode.title).tag(mode)}}
                     Toggle("Clip to layer below",isOn:Binding(get:{currentLayer?.clippedToBelow == true},set:{v in updateLayer(l.id){$0.clippedToBelow=v}})).disabled(l.clippedToBelow != true && !LayerEffects.canClip(page.layers,id:l.id))
                     if LayerEffects.needsComposite(page.layers){Text("Blend and clipping preview settles after Pencil lift. Drawing remains responsive.").font(.caption2).foregroundStyle(.secondary)}

@@ -62,8 +62,8 @@ import PencilKit
         NavigationStack{VStack(spacing:12){
             Text("White reveals · black conceals").font(.caption)
             Picker("Mode",selection:$reveal){Text("Conceal").tag(false);Text("Reveal").tag(true)}.pickerStyle(.segmented)
-            HStack{Text("Size");Slider(value:$diameter,in:2...100);Text("\(Int(diameter)) pt")}
-            HStack{Text("Strength");Slider(value:$strength,in:0.05...1);Text("\(Int(strength*100))%")}
+            HStack{Text("Size");Slider(value:$diameter,in:2...100).accessibilityLabel(Text("Size"));Text("\(Int(diameter)) pt")}
+            HStack{Text("Strength");Slider(value:$strength,in:0.05...1).accessibilityLabel(Text("Strength"));Text("\(Int(strength*100))%")}
             GeometryReader{g in
                 let factor=min(g.size.width/CGFloat(page.width),g.size.height/CGFloat(page.height))
                 let size=CGSize(width:CGFloat(page.width)*factor,height:CGFloat(page.height)*factor)

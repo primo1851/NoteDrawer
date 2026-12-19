@@ -343,6 +343,19 @@ final class FeaturePassTests: WorkspaceTestCase {
 
     // MARK: Library and Settings
 
+    func test2208_LassoSlidersHaveNames() throws {
+        // VoiceOver reads a slider by its name; the lasso's transform sliders must have one (KAN-4).
+        launch()
+        let lasso = onScreenButton("Lasso")
+        XCTAssertTrue(lasso.waitForExistence(timeout: 5), "Lasso is on the island")
+        lasso.tap()
+        settle(0.8)
+        capture("2208-lasso-controls", hierarchy: true)
+        XCTAssertTrue(app.sliders["Scale"].waitForExistence(timeout: 5), "The lasso's Scale slider has no name")
+        XCTAssertTrue(app.sliders["Rotation"].exists, "The lasso's Rotation slider has no name")
+        backToPage()
+    }
+
     func test2207_LibraryNewAndSettings() throws {
         record("### Feature pass · Library and Settings")
         launch()

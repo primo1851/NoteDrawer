@@ -638,5 +638,5 @@ struct BrushWorkspace: View {
             return opaque * 4 > total * 3 && light * 2 > opaque
         }
     }
-    func control(_ name: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View { HStack { Text(name).font(.caption).frame(width: 72, alignment: .leading); Slider(value: value, in: range); Text(String(format: "%.2f", value.wrappedValue)).font(.caption.monospacedDigit()).frame(width: 42) } }
+    func control(_ name: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View { HStack { Text(name).font(.caption).frame(width: 72, alignment: .leading); Slider(value: value, in: range).accessibilityLabel(Text(name)); Text(String(format: "%.2f", value.wrappedValue)).font(.caption.monospacedDigit()).frame(width: 42) } }
 }

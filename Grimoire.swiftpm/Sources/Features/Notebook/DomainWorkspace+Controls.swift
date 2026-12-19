@@ -19,9 +19,9 @@ extension DomainWorkspace {
                 if lassoRegion != nil {
                     if !pixelMode {Text("Selected elements: \(lassoCount)").font(.caption);selectionActions}
                     Text("Scale: \(Int(lassoTransform.scale*100))%")
-                    Slider(value:$lassoTransform.scale,in:0.1...3)
+                    Slider(value:$lassoTransform.scale,in:0.1...3).accessibilityLabel(Text("Scale"))
                     Text("Rotation: \(Int(lassoTransform.rotation))°")
-                    Slider(value:$lassoTransform.rotation,in:-180...180)
+                    Slider(value:$lassoTransform.rotation,in:-180...180).accessibilityLabel(Text("Rotation"))
                     HStack{Button("Apply"){applyLasso()}.grimoirePrimaryButton();Button("Clear"){clearLasso()}.buttonStyle(.bordered)}
                     Button("Reset movement"){lassoTransform=LassoTransform()}
                     if !pixelMode && (currentLayer?.kind == .vectorInk || currentLayer?.kind == .vector) {
@@ -30,7 +30,7 @@ extension DomainWorkspace {
                     if !pixelMode && currentLayer?.kind == .vectorInk {
                         Divider();Text("Vector stroke style").font(.subheadline.weight(.semibold))
                         Text("Width: \(Int(vectorWidthScale*100))%").font(.caption)
-                        Slider(value:$vectorWidthScale,in:0.1...3)
+                        Slider(value:$vectorWidthScale,in:0.1...3).accessibilityLabel(Text("Width"))
                         Button("Apply width"){applyVectorStyle(recolor:false)}.disabled(lassoTransform != LassoTransform())
                         ColorPicker("Stroke color",selection:$vectorStyleColor,supportsOpacity:true)
                         Button("Apply color"){applyVectorStyle(recolor:true)}.disabled(lassoTransform != LassoTransform())
@@ -38,8 +38,8 @@ extension DomainWorkspace {
                 }
             } else if let l=currentLayer {
                 Text("Drag on the canvas to move the selected layer.").font(.caption)
-                Text("Scale");Slider(value:transformBinding(l,\.scale),in:0.1...3)
-                Text("Rotation");Slider(value:transformBinding(l,\.rotation),in:-180...180)
+                Text("Scale");Slider(value:transformBinding(l,\.scale),in:0.1...3).accessibilityLabel(Text("Scale"))
+                Text("Rotation");Slider(value:transformBinding(l,\.rotation),in:-180...180).accessibilityLabel(Text("Rotation"))
                 Button("Reset transform"){updateLayer(l.id){$0.transform=nil}}
             }
         }.padding(16)}
@@ -113,7 +113,7 @@ extension DomainWorkspace {
     func geometryControls(_ l:DomainLayer)->some View {
         let item=l.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem()
         func update(_ change:(inout GeometryItem)->Void){updateLayer(l.id){var value=$0.payload.flatMap{try? JSONDecoder().decode(GeometryItem.self,from:$0)} ?? GeometryItem();change(&value);$0.payload=try? JSONEncoder().encode(value)}}
-        return VStack(alignment:.leading){Picker("Shape",selection:Binding(get:{item.shape},set:{v in update{$0.shape=v}})){ForEach(["Circle","Rectangle","Triangle","Line"],id:\.self){Text($0)}};Text("Width: \(Int(item.width)) pt (\(PhysicalLength.label(points:item.width)))");Slider(value:Binding(get:{item.width},set:{v in update{$0.width=v}}),in:10...max(10,page.width));Text("Height: \(Int(item.height)) pt (\(PhysicalLength.label(points:item.height)))");Slider(value:Binding(get:{item.height},set:{v in update{$0.height=v}}),in:0...max(10,page.height));Text("Horizontal position");Slider(value:Binding(get:{item.x},set:{v in update{$0.x=v}}),in:0...page.width);Text("Vertical position");Slider(value:Binding(get:{item.y},set:{v in update{$0.y=v}}),in:0...page.height)}
+        return VStack(alignment:.leading){Picker("Shape",selection:Binding(get:{item.shape},set:{v in update{$0.shape=v}})){ForEach(["Circle","Rectangle","Triangle","Line"],id:\.self){Text($0)}};Text("Width: \(Int(item.width)) pt (\(PhysicalLength.label(points:item.width)))");Slider(value:Binding(get:{item.width},set:{v in update{$0.width=v}}),in:10...max(10,page.width)).accessibilityLabel(Text("Width"));Text("Height: \(Int(item.height)) pt (\(PhysicalLength.label(points:item.height)))");Slider(value:Binding(get:{item.height},set:{v in update{$0.height=v}}),in:0...max(10,page.height)).accessibilityLabel(Text("Height"));Text("Horizontal position");Slider(value:Binding(get:{item.x},set:{v in update{$0.x=v}}),in:0...page.width).accessibilityLabel(Text("Horizontal position"));Text("Vertical position");Slider(value:Binding(get:{item.y},set:{v in update{$0.y=v}}),in:0...page.height).accessibilityLabel(Text("Vertical position"))}
     }
     func openFromLibrary(_ id: UUID) {
         guard model.open(id) else { statusAlert = true; return }

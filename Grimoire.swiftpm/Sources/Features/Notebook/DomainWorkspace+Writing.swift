@@ -463,7 +463,7 @@ extension DomainWorkspace {
                 Section("Paper template") {
                     PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
                     Text("Spacing: \(page.guideSpacing/72*25.4,specifier:"%.1f") mm")
-                    Slider(value:Binding(get:{page.guideSpacing},set:{v in edit{$0.paperSpacing=v}}),in:8...72)
+                    Slider(value:Binding(get:{page.guideSpacing},set:{v in edit{$0.paperSpacing=v}}),in:8...72).accessibilityLabel(Text("Spacing"))
                     PhotosPicker(selection: $notebookPaperPhoto, matching: .images) {
                         Label("Custom paper for every page…", systemImage: "doc.richtext")
                     }
@@ -486,7 +486,7 @@ extension DomainWorkspace {
                             notebookTools = false
                         }
                         Text("Overlay opacity: \(Int(page.tracingOpacity*100))%")
-                        Slider(value:Binding(get:{page.tracingOpacity},set:{v in edit{$0.referenceOpacity=v}}),in:0...1)
+                        Slider(value:Binding(get:{page.tracingOpacity},set:{v in edit{$0.referenceOpacity=v}}),in:0...1).accessibilityLabel(Text("Overlay opacity"))
                         Button("Remove reference",role:.destructive){edit{$0.referenceImage=nil}}
                     }
                     Text("The non-interactive tracing overlay appears above artwork but is excluded from PNG, PDF and SVG exports.").font(.caption)
@@ -504,16 +504,16 @@ extension DomainWorkspace {
                         notebookTools = false
                     }
                     Text("Length / diameter: \(precisionLength,specifier:"%.1f") mm")
-                    Slider(value:$precisionLength,in:1...max(1,min(page.width,page.height)/72*25.4))
+                    Slider(value:$precisionLength,in:1...max(1,min(page.width,page.height)/72*25.4)).accessibilityLabel(Text("Length or diameter"))
                     Text("Angle: \(precisionAngle,specifier:"%.0f")°")
-                    Slider(value:$precisionAngle,in:-180...180,step:1)
+                    Slider(value:$precisionAngle,in:-180...180,step:1).accessibilityLabel(Text("Angle"))
                     Button("Insert measured line (ruler)"){insertPrecision(circle:false)}
                     Button("Insert measured circle (compass)"){insertPrecision(circle:true)}
                     Text("The angle sets the line direction. Inserted geometry is editable and exportable as SVG.").font(.caption)
                 }
                 Section("Stencil export") {
                     Text("Threshold: \(Int(stencilThreshold)) / 255")
-                    Slider(value:$stencilThreshold,in:1...255,step:1)
+                    Slider(value:$stencilThreshold,in:1...255,step:1).accessibilityLabel(Text("Threshold"))
                     Toggle("Invert black and white",isOn:$stencilInvert)
                     Button("Export stencil PNG"){if let data=ProofExport.stencil(page,threshold:UInt8(stencilThreshold),invert:stencilInvert){exportType = .png;exportName=ExportNaming.filename(title:model.document.title,scope:.page(pageIndex+1,variant:"stencil"));export=ExportFile(data:data);notebookTools=false;exporting=true}else{model.status="Stencil export failed";statusAlert=true}}
                     Text("A monochrome 300 DPI template when the page uses 300 DPI. No automatic bridges or STL generation.").font(.caption)

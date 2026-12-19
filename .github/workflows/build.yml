@@ -1,7 +1,7 @@
 name: Build
 
-# Compile checks and tests. When they all pass on the development branch, the
-# TestFlight job (testflight.yml) signs and uploads the app if its secrets are set.
+# Compile checks and tests on every push. TestFlight uploads (testflight.yml) run only on main,
+# when a manual run ticks "Upload to TestFlight" or a pushed commit says [testflight].
 
 on:
   push:
@@ -48,6 +48,9 @@ jobs:
           stdbuf -oL "$RUNNER_TEMP/grimoire-verification" | tee "$RUNNER_TEMP/verification.txt"
           echo "### Domain harness" >> "$GITHUB_STEP_SUMMARY"
           echo "$(grep -c '^PASS' "$RUNNER_TEMP/verification.txt") PASS lines" >> "$GITHUB_STEP_SUMMARY"
+      - name: Polish lint
+        # Every slider has a name VoiceOver can read (scripts/ci/polish-lint.sh lists the checks).
+        run: bash ../scripts/ci/polish-lint.sh
 
   ios-build:
     name: iPad app (Xcode, unsigned)

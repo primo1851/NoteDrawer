@@ -17,6 +17,6 @@ struct VectorMaskControls:View {
         } else {Button("Add vector mask",systemImage:"square.dashed"){onChange(VectorLayerMask())}}
     }
     private func slider(_ title:String,value:Double,minValue:Double=0,maxValue:Double,change:@escaping(Double)->Void)->some View {
-        HStack{Text(title).font(.caption).frame(width:42,alignment:.leading);Slider(value:Binding(get:{max(minValue,min(maxValue,value))},set:change),in:minValue...max(minValue+0.000001,maxValue));Text("\(Int(value*100))%").font(.caption2).monospacedDigit()}
+        HStack{Text(title).font(.caption).frame(width:42,alignment:.leading);Slider(value:Binding(get:{max(minValue,min(maxValue,value))},set:change),in:minValue...max(minValue+0.000001,maxValue)).accessibilityLabel(Text(title));Text("\(Int(value*100))%").font(.caption2).monospacedDigit()}
     }
 }
