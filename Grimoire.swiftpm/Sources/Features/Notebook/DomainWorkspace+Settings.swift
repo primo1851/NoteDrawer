@@ -91,6 +91,18 @@ extension DomainWorkspace {
         }
         .listRowBackground(ReleaseAppearance.panel)
         if helpQuery.trimmingCharacters(in: .whitespaces).isEmpty {
+            // First in Help, so a newcomer finds it without scrolling past the topics (KAN-7).
+            Section {
+                Button {
+                    settingsOpen = false
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingTour = true }
+                } label: {
+                    Label("Take the tour", systemImage: "signpost.right")
+                }
+            } footer: {
+                Text("A step-by-step walk through the main features. It picks up where you left it.")
+            }
+            .listRowBackground(ReleaseAppearance.panel)
             Section {
                 ForEach(HelpGuide.topics) { topic in
                     NavigationLink {
@@ -103,12 +115,6 @@ extension DomainWorkspace {
                     GestureCheatSheet()
                 } label: {
                     Label("Gesture cheat sheet", systemImage: "list.bullet.rectangle")
-                }
-                Button {
-                    settingsOpen = false
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { showingTour = true }
-                } label: {
-                    Label("Take the tour", systemImage: "signpost.right")
                 }
                 NavigationLink {
                     WhatsNewList()
