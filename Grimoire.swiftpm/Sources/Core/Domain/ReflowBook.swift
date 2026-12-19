@@ -701,12 +701,13 @@ enum EPUBImport {
     static let internalPrefix = "grimoire-internal:"
 
     /// Reads an EPUB through `read`, which returns a file inside the archive by its path.
-    static func book(title fallback: String, read: @escaping (String) throws -> Data?) throws -> (book: ReflowBook, images: [String: Data]) {
+    /// `names` lists the archive's files, so a book whose container.xml is missing or wrong can
+    /// still be found (KAN-78).
+    static func book(title fallback: String, names: [String] = [], read: @escaping (String) throws -> Data?) throws -> (book: ReflowBook, images: [String: Data]) {
         func text(_ path: String) throws -> String? {
             guard let data = try read(path) else { return nil }
             return String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
         }
-        guard let container = try text("META-INF/container.xml") else { throw Failure.notEPUB }
         if let encryption = try text("META-INF/encryption.xml") {
             // Font obfuscation is allowed; anything else means DRM.
             let uris = HTMLScanner.tokens(encryption).compactMap { token -> String? in
@@ -717,13 +718,21 @@ enum EPUBImport {
                 throw Failure.protected
             }
         }
-        guard let opfPath = HTMLScanner.tokens(container).lazy.compactMap({ token -> String? in
-            if case let .start("rootfile", attributes, _) = token { return attributes["full-path"] }
-            return nil
-        }).first, let opf = try text(opfPath) else { throw Failure.notEPUB }
+        // The package file named by container.xml, else the first .opf in the archive.
+        let named = try text("META-INF/container.xml").flatMap { container in
+            HTMLScanner.tokens(container).lazy.compactMap({ token -> String? in
+                if case let .start("rootfile", attributes, _) = token { return attributes["full-path"] }
+                return nil
+            }).first
+        }
+        let candidates = ([named].compactMap { $0 } + names.filter { $0.lowercased().hasSuffix(".opf") })
+        var opfPath = "", opf = ""
+        for candidate in candidates { if let found = try? text(candidate) { opfPath = candidate; opf = found; break } }
+        guard !opf.isEmpty || !names.isEmpty else { throw Failure.notEPUB }
         let base = (opfPath as NSString).deletingLastPathComponent
 
         var manifest: [String: (href: String, type: String)] = [:]
+        var manifestOrder: [String] = []
         var spine: [String] = []
         var title: String?, author: String?
         var capture: String?
@@ -732,6 +741,7 @@ enum EPUBImport {
             switch token {
             case let .start(name, attributes, selfClosing):
                 if name == "item", let id = attributes["id"], let href = attributes["href"] {
+                    if manifest[id] == nil { manifestOrder.append(id) }
                     manifest[id] = (resolve(href, against: base), attributes["media-type"] ?? "")
                 } else if name == "itemref", let id = attributes["idref"] {
                     spine.append(id)
@@ -747,6 +757,16 @@ enum EPUBImport {
                 }
             }
         }
+
+        // No spine: read the manifest's pages in order. No package file at all: every page in
+        // the archive by name, so a damaged book still opens (KAN-78).
+        if spine.filter({ manifest[$0] != nil }).isEmpty { spine = manifestOrder }
+        if manifest.isEmpty {
+            for name in names where ["xhtml", "html", "htm"].contains((name as NSString).pathExtension.lowercased()) {
+                manifest[name] = (name, "application/xhtml+xml"); spine.append(name)
+            }
+        }
+        guard !spine.isEmpty else { throw Failure.notEPUB }
 
         var images: [String: Data] = [:]
         var imageNames: [String: String] = [:]

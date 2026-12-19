@@ -3,47 +3,28 @@ import UIKit
 import UniformTypeIdentifiers
 import Compression
 
-struct ZipError: LocalizedError { var errorDescription: String? { "Unsupported or damaged ZIP archive." } }
+/// The archive reader for brush sets and EPUBs: ZipIndex parses, Compression inflates.
 struct ZipReader {
-    struct Entry { let method: Int; let packed: Int; let size: Int; let offset: Int }
     let data: Data
     let previewIdentity = UUID()
-    let entries: [String: Entry]
-    init(_ url: URL) throws {
-        let d = try Data(contentsOf: url, options: .mappedIfSafe)
-        func u(_ p: Int, _ n: Int) -> Int { (0..<n).reduce(0) { $0 | (Int(d[p+$1]) << (8*$1)) } }
-        guard d.count >= 22 else { throw ZipError() }
-        var end = d.count-22
-        while end >= max(0,d.count-65557) && u(end,4) != 0x06054b50 { end -= 1 }
-        guard end >= 0, u(end,4) == 0x06054b50 else { throw ZipError() }
-        var p = u(end+16,4); var map: [String:Entry] = [:]
-        for _ in 0..<u(end+10,2) {
-            guard p >= 0, p+46 <= d.count, u(p,4)==0x02014b50 else { throw ZipError() }
-            let n=u(p+28,2), x=u(p+30,2), c=u(p+32,2)
-            guard p+46+n+x+c <= d.count else { throw ZipError() }
-            if let name=String(data:d.subdata(in:p+46..<p+46+n),encoding:.utf8) {
-                map[name]=Entry(method:u(p+10,2),packed:u(p+20,4),size:u(p+24,4),offset:u(p+42,4))
-            }
-            p += 46+n+x+c
-        }
-        data=d; entries=map
+    let entries: [String: ZipIndex.Entry]
+    private let index: ZipIndex
+    init(_ url: URL) throws { try self.init(data: Data(contentsOf: url, options: .mappedIfSafe)) }
+    init(data: Data) throws {
+        index = try ZipIndex(data)
+        self.data = index.data
+        entries = index.entries
     }
+    var names: [String] { index.names }
     func read(_ name: String) throws -> Data? {
-        guard let e=entries[name] else { return nil }
-        let p=e.offset
-        guard p+30 <= data.count, e.size <= 64*1024*1024 else { throw ZipError() }
-        func u(_ q:Int)->Int { Int(data[q]) | Int(data[q+1])<<8 }
-        let start=p+30+u(p+26)+u(p+28)
-        guard start+e.packed <= data.count else { throw ZipError() }
-        let input=data.subdata(in:start..<start+e.packed)
-        if e.method==0 { return input }
-        guard e.method==8 else { throw ZipError() }
-        if e.size==0 { return Data() }
-        var output=Data(count:e.size)
-        let count=output.withUnsafeMutableBytes { dst in input.withUnsafeBytes { src in
-            compression_decode_buffer(dst.bindMemory(to:UInt8.self).baseAddress!,e.size,src.bindMemory(to:UInt8.self).baseAddress!,e.packed,nil,COMPRESSION_ZLIB)
-        }}
-        guard count==e.size else { throw ZipError() }; return output
+        try index.read(name) { input, size in
+            var output = Data(count: size)
+            let count = output.withUnsafeMutableBytes { dst in input.withUnsafeBytes { src in
+                compression_decode_buffer(dst.bindMemory(to: UInt8.self).baseAddress!, size,
+                                          src.bindMemory(to: UInt8.self).baseAddress!, input.count, nil, COMPRESSION_ZLIB)
+            }}
+            return count == size ? output : nil
+        }
     }
 }
 // Convert binary plist UID markers to same-width integer markers for safe index lookup.

@@ -40,6 +40,10 @@ jobs:
       - name: Swift version
         run: swift --version
       - name: Build and run the Verification harness
+        env:
+          # The import fuzzer (KAN-78): same cases every run, for at most 15 seconds.
+          GRIMOIRE_FUZZ_SEED: "78"
+          GRIMOIRE_FUZZ_SECONDS: "15"
         run: |
           # pipefail: a crash or failed precondition must fail the job even though output goes through tee.
           # stdbuf: line-buffered, so every PASS line before a failure reaches the log.

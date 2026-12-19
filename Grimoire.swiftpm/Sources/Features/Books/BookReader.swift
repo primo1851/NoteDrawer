@@ -31,7 +31,7 @@ enum BookImport {
 
     static func epub(_ url: URL, fallback: String) throws -> (book: ReflowBook, images: [String: Data]) {
         let zip = try ZipReader(url)
-        return try EPUBImport.book(title: fallback) { path in try zip.read(path) }
+        return try EPUBImport.book(title: fallback, names: zip.names) { path in try zip.read(path) }
     }
 
     /// Reads every line of the PDF with its font, and its pictures, then rebuilds paragraphs
