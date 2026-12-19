@@ -5,6 +5,9 @@ import UIKit
 import CryptoKit
 import UniformTypeIdentifiers
 
+/// Whether this launch has already looked for an unclean close (KAN-76).
+@MainActor private var sessionCheckedThisLaunch = false
+
 struct DomainWorkspace: View {
     struct RecognitionRequest: Equatable {
         let id = UUID()
@@ -723,6 +726,14 @@ struct DomainWorkspace: View {
             }
             .onAppear {
                 seedTestBookIfAsked()
+                // An unclean close last time: say so, and whether a later save was recovered (KAN-76).
+                // Checked once per launch, so a second window does not read the first one's mark.
+                let previousOpen = !sessionCheckedThisLaunch && UserDefaults.standard.bool(forKey: SessionGuard.openKey)
+                sessionCheckedThisLaunch = true
+                UserDefaults.standard.set(true, forKey: SessionGuard.openKey)
+                if let notice = SessionGuard.notice(previousSessionOpen: previousOpen, recoveredRevision: model.recoveredAtLaunch) {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 1) { showToast(notice, symbol: "lifepreserver") }
+                }
                 restoreNotebookLayout()
                 restoreInkAndTool()
                 restorePassageAtLaunch()

@@ -164,7 +164,7 @@ extension DomainWorkspace {
                 guard let pair, pair.book == readingBookID, documentID == model.document.id else { return }
                 readingSplit.zoom = zoom
             },
-            onWritingContact: { [toolContact] down in toolContact.send(down) },
+            onWritingContact: { [toolContact, model] down in toolContact.send(down); model.penDown = down },
             changed: saveArtwork
         ).id(entry.id)
     }

@@ -475,11 +475,13 @@ extension DomainWorkspace {
                 if !visible { panelPlacement = .toolbar }
             }
             .onChange(of: scenePhase) { _, phase in
-                guard phase != .active else { return }
+                guard phase != .active else { UserDefaults.standard.set(true, forKey: SessionGuard.openKey); return }
                 if panelPlacement.isContextual { closePanels() }
                 saveWritingPlace(writingPlace)
                 rememberPassagePosition()
-                model.save()
+                model.penDown = false
+                // A clean move to the background: the next launch has nothing to explain (KAN-76).
+                if model.save() && phase == .background { UserDefaults.standard.set(false, forKey: SessionGuard.openKey) }
             }
     }
 

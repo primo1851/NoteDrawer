@@ -439,6 +439,14 @@ final class FeaturePassTests: WorkspaceTestCase {
         backToPage()
     }
 
+    /// After an unclean close the person is told what happened to their work (KAN-76).
+    func test2211_UncleanCloseNotice() throws {
+        launch(arguments: ["-grimoire.session.open", "YES"])
+        let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Grimoire closed unexpectedly'")).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 6), "No notice after an unclean close")
+        capture("2211-unclean-close")
+    }
+
     /// Each setting sits where people look for it (KAN-9): Pencil settings together, What's new in Help.
     func test2209_SettingsHomes() throws {
         launch()

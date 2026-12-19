@@ -31,7 +31,9 @@ class WorkspaceTestCase: XCTestCase {
         // The where-I-stopped question (E19) would stop every trip to the Library; tests that
         // need it pass "-grimoire.stopnote.ask YES".
         let stopNote = arguments.contains("-grimoire.stopnote.ask") ? [] : ["-grimoire.stopnote.ask", "NO"]
-        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + arguments
+        // Tests end the app with terminate(), which reads as an unclean close (KAN-76); its notice would cover the top bar.
+        let session = arguments.contains("-grimoire.session.open") ? [] : ["-grimoire.session.open", "NO"]
+        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + session + arguments
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")

@@ -14,6 +14,13 @@ import UniformTypeIdentifiers
     private var sessions:[UUID:DomainHistory]=[:]
     private var savedRevision:Int?=nil
     private let writer=BackgroundSave()
+    /// The revision recovered from an interrupted save when this window opened, if any (KAN-76).
+    private(set) var recoveredAtLaunch: Int?
+    /// While the Pencil is on the page, background saves wait for it to lift (KAN-76).
+    var penDown = false {
+        didSet { if !penDown && saveWaiting != nil { saveWaiting = nil; scheduleSave() } }
+    }
+    private var saveWaiting: TimeInterval?
     var document:DomainDocument{history.document}
     /// True while another window edits this notebook: this one shows its changes and saves nothing.
     @Published private(set) var following = false
@@ -37,6 +44,7 @@ import UniformTypeIdentifiers
             history=h;savedRevision=loaded.revision
             if !tabs.open(loaded.id){tabs=NotebookTabs();tabs.open(loaded.id)}
             status=resumed.recovered ? "Recovered completed revision \(loaded.revision)" : "Opened"
+            if resumed.recovered { recoveredAtLaunch=loaded.revision }
         } else {tabs=NotebookTabs();tabs.open(document.id);save()}
         for id in tabs.ids {tabTitles[id] = id==document.id ? document.title : title(id)}
         storeTabs()
@@ -86,6 +94,12 @@ import UniformTypeIdentifiers
     }
     func scheduleSave(){
         guard !following, savedRevision != document.revision else{return}
+        let now=ProcessInfo.processInfo.systemUptime
+        if SavePacing.shouldWait(penDown:penDown,waitingSince:saveWaiting,now:now){
+            if saveWaiting==nil{saveWaiting=now}
+            return
+        }
+        saveWaiting=nil
         let snapshot=document
         // "Saving…" shows only when a save takes a while: setting it on every stroke redrew
         // the whole workspace twice per stroke for a word that vanished at once.
