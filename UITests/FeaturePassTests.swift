@@ -366,6 +366,53 @@ final class FeaturePassTests: WorkspaceTestCase {
         backToPage()
     }
 
+    /// Each setting sits where people look for it (KAN-9): Pencil settings together, What's new in Help.
+    func test2209_SettingsHomes() throws {
+        launch()
+        library.tap()
+        settle(1.5)
+        let settings = onScreenButton("Settings")
+        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Library has Settings")
+        tapCenter(settings)
+        settle(1.5)
+        if !onScreenButton("Appearance").exists && !onScreenButton("Settings category").exists {
+            tapCenter(settings)
+            settle(1.5)
+        }
+        func open(_ section: String) {
+            var row = onScreenButton(section)
+            if !row.exists {
+                let picker = onScreenButton("Settings category")
+                if picker.exists { tapCenter(picker); settle(0.6); row = onScreenButton(section) }
+            }
+            XCTAssertTrue(row.exists, "Settings has \(section)")
+            tapCenter(row)
+            settle(1)
+        }
+        func shows(_ label: String) -> Bool {
+            let match = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label))
+            for _ in 0..<4 {
+                if match.allElementsBoundByIndex.contains(where: { $0.exists && $0.frame.width > 0 }) { return true }
+                guard let list = app.collectionViews.allElementsBoundByIndex.filter({ $0.exists && $0.frame.width > 0 }).last else { break }
+                list.swipeUp(velocity: .slow)
+                settle(0.4)
+            }
+            return false
+        }
+        open("Apple Pencil")
+        capture("2209-apple-pencil")
+        for control in ["Pressure", "Squeeze", "Pencil cursor (hover and contact)"] {
+            XCTAssertTrue(shows(control), "Settings › Apple Pencil has \(control)")
+        }
+        open("Help")
+        XCTAssertTrue(shows("What's new"), "Settings › Help has What's new")
+        open("Notebook")
+        XCTAssertTrue(shows("Ribbon bookmark"), "Settings › Notebook has Ribbon bookmark")
+        open("Drawing")
+        capture("2209-drawing")
+        XCTAssertFalse(shows("Haptic feedback"), "Haptic feedback is still under Drawing")
+    }
+
     func test2207_LibraryNewAndSettings() throws {
         record("### Feature pass · Library and Settings")
         launch()
@@ -394,7 +441,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             settle(1.5)
         }
         capture("2207-settings-open", hierarchy: true)
-        for section in ["Appearance", "Drawing", "Pencil quick actions", "Organizing and calm", "Notebook", "Storage", "About", "Help"] {
+        for section in ["Appearance", "Drawing", "Apple Pencil", "Organizing and calm", "Notebook", "Storage", "About", "Help"] {
             var row = onScreenButton(section)
             if !row.exists {
                 // A narrow Settings sheet chooses its section from a menu instead of a sidebar.

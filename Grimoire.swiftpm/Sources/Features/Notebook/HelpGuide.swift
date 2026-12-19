@@ -31,7 +31,7 @@ enum HelpGuide {
             Item(name: "More", place: "Top bar, far right (…)", how: "Page card; the Page, Tools, Grimoire, Work and Notebook groups; Command palette; Page only."),
             Item(name: "Favorite pens", place: "Pen and brushes › Manage presets", how: "Save and pin your pens. Use Edit to move your favorites to the top and turn on Favorites palette in Write. Tap a pen to switch. Hold the floating handle for the full list. Hide tools while writing keeps the line clear."),
             Item(name: "Tool island", place: "Floating, bottom of the page", how: "Tap the handle to collapse the tools. Tap the small pen tip to expand them. Drag the handle to move the tools. Pen (tap it again for pens and brushes), highlighter, eraser, Lasso, then the current ink (ringed; tap for colors) and two recent inks."),
-            Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Pencil quick actions, Notebook, Storage, About and Help."),
+            Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Apple Pencil, Organizing and calm, Notebook, Storage, About and Help."),
         ]),
         Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. The × at the top right goes back to your notebook.", items: [
             Item(name: "Spaces", place: "Library sidebar", how: "Work, Reading and Grimoire, plus Favorites, Recent, Open notebooks, Unfiled and Recently Deleted. The sidebar icon at the top left hides or shows it."),
@@ -48,7 +48,7 @@ enum HelpGuide {
         Topic(title: "Writing and drawing", symbol: "pencil.tip", intro: "Writing and drawing are Apple Pencil only; fingers move, zoom and select.", items: [
             Item(name: "Pen or brush", place: "Tool island, tap the pen while it is in use", how: "Tap the pin for saved favorites. The active Parallel pen opens with its settings first. Guides opens the same editor as Page settings. Brush Library and Manage presets are at the bottom."),
             Item(name: "Natural strokes", place: "Pen and brushes › Pencil response", how: "Choose Calligraphy and enable Natural strokes and Preserve corners. Practice small turns and light joins. Try a fountain or dip pen for soft ends. The Parallel pen keeps a flat edge."),
-            Item(name: "Find my pressure", place: "Pen and brushes › Pencil response or Settings › Drawing", how: "Write a few words as usual; Grimoire sets the pressure so your ordinary pressure sits half way, and every pen swells only when you press harder."),
+            Item(name: "Find my pressure", place: "Pen and brushes › Pencil response or Settings › Apple Pencil", how: "Write a few words as usual; Grimoire sets the pressure so your ordinary pressure sits half way, and every pen swells only when you press harder."),
             Item(name: "Steadiness", place: "Settings › Drawing › Stroke", how: "How much the shake of slow, careful lines is smoothed away. Toward Steady for calm lettering, toward Light to keep every small movement. It feels the same at any zoom, on the small page beside a book too."),
             Item(name: "Straight lines", place: "Draw a line and keep the nib still", how: "After half a second the line straightens; keep moving to set where it ends, then lift. Lines shorter than about a centimetre stay as written. Settings › Drawing › Hold to straighten lines."),
             Item(name: "Real pens", place: "Pen › Real pens", how: "Pencil (graphite on the paper's grain; tilt it to shade with the side of the lead), Fineliner (even), Fountain pen (wider when slow), Dip pen (hairlines, a strong swell, ink pooling where the nib rests; it fades as the ink runs low, and lifting it for two seconds dips it again), Ballpoint (thin and nearly even), Sketch pen (tapered at both ends, very pressure-sensitive) and Inker (a bold line that swells, with crisp tapered ends). Quick lifts leave a tail."),
@@ -59,7 +59,7 @@ enum HelpGuide {
             Item(name: "Color", place: "Tool island, color dot", how: "Wheel and brightness, palettes, Add current color, Previous color and recent inks."),
             Item(name: "Sample page color", place: "Color panel, or touch and hold the page", how: "Takes the color under your finger."),
             Item(name: "Highlighter", place: "Tool island", how: "Marks under the writing; erasing a highlight leaves the ink."),
-            Item(name: "Eraser", place: "Tool island", how: "Erases only what it touches. In your writing, lift the Pencil for half a second after erasing and the pen comes back. Touch and hold the eraser for Keep the eraser on (it stays until you choose the pen) and Erase whole strokes. Both are also in Settings › Notebook feel. More › Tools › Use round eraser changes its tip."),
+            Item(name: "Eraser", place: "Tool island", how: "Erases only what it touches. In your writing, lift the Pencil for half a second after erasing and the pen comes back. Touch and hold the eraser for Keep the eraser on (it stays until you choose the pen) and Erase whole strokes. Both are also in Settings › Drawing › Notebook feel. More › Tools › Use round eraser changes its tip."),
             Item(name: "Lasso", place: "Tool island, Lasso, or draw a loop as a command", how: "The square corner resizes, the round knob rotates and settles on right angles. Copy, Cut, Paste and Duplicate."),
             Item(name: "Transform and Smudge", place: "More › Tools › Transform, More › Tools › Smudge", how: "Move, scale or rotate a layer; blend paint with the Pencil."),
             Item(name: "Layers", place: "More › Tools › Layers", how: "Drawing, vector ink, handwriting, image, text and geometry layers; groups, masks, Merge down, Flatten, Fill and Adjust colors."),
@@ -109,7 +109,7 @@ enum HelpGuide {
             Item(name: "Drag a passage into the notes", place: "The book, with notes beside or below it", how: "Select text in the book, then hold the selection with the Pencil and drag it onto the notes page. It becomes a quote where you let go, with the book's title and chapter, and the passage gets the purple quote mark so it leads back to the note. Undo in the message takes it away."),
             Item(name: "Notes follow the book", place: "Notes toolbar when space allows, or Page settings › Notes follow the book", how: "When the book reaches a passage you quoted, the notes turn to the page holding that quote. They stay put if you wrote in the notes in the last half minute. Undo in the message turns them back."),
             Item(name: "Endless notes page", place: "Notes beside the book, + › Endless page, or Page settings › Endless page", how: "A page that grows as you write near its foot, so notes on a long chapter stay on one page."),
-            Item(name: "Hide tools while writing", place: "Settings › Workspace or the floating toolbar menu", how: "Lift the Pencil and pause briefly to bring the tools back. Tap the handle to collapse or expand them manually."),
+            Item(name: "Hide tools while writing", place: "Settings › Appearance › Workspace or the floating toolbar menu", how: "Lift the Pencil and pause briefly to bring the tools back. Tap the handle to collapse or expand them manually."),
             Item(name: "Adjust the notes page", place: "Notes beside the book, Page settings in its bar", how: "Read, Study and Write change the divider position. Each book and notebook pair remembers its layout and zoom. Expand notes fills the screen. Restore split brings the book back. Zoom out, Fit and Zoom in (or pinch); Blank, Ruled, Grid, Dotted, Triangle or Polar paper; Line size with − and + in 0.7 mm steps or Narrow, Standard and Wide. Size, guides, templates and notebook defaults are in the same sheet. The zoom you choose is kept when you turn or add a page; Fit goes back to the page's full width."),
             Item(name: "Read the PDF again", place: "Reader › More", how: "Remakes a PDF book with its pictures and symbols, keeping highlights, notes, bookmarks and your place."),
             Item(name: "Original pages", place: "Reader top bar, Original (in More on a narrow screen)", how: "The PDF as printed, with the same highlights."),
@@ -119,7 +119,7 @@ enum HelpGuide {
             Item(name: "Today's moon on a page", place: "Draw a crescent as a command", how: "Writes today's phase on the page."),
             Item(name: "Correspondences", place: "More › Grimoire › Correspondences", how: "Herbs, crystals, planets, colors or your own tables, with columns. Link entries to pages and share as CSV."),
             Item(name: "Figures", place: "Precision tools › Figures…", how: "Polygons and stars, vesica piscis, seed and flower of life, planetary squares with a sigil from a word, and a letter wheel."),
-            Item(name: "Sigils", place: "Settings › Pencil quick actions › Sigils…", how: "Draw a symbol of your own and choose what it does; draw it as a command to run it."),
+            Item(name: "Sigils", place: "Settings › Apple Pencil › Shortcut strokes and sigils…", how: "Draw a symbol of your own and choose what it does; draw it as a command to run it."),
             Item(name: "Moon widget", place: "Home or Lock Screen", how: "Today's moon, the next full or new moon and the next sabbat. Edit Widget for the southern hemisphere."),
         ]),
         Topic(title: "Work tools", symbol: "checklist", intro: "Actions, reviews and finding things.", items: [
@@ -150,8 +150,8 @@ enum HelpGuide {
             Item(name: "Dial", place: "Companion pad, the ring at the bottom", how: "Turn it with a finger for size, opacity, zoom, undo history, pages or the Parallel pen's angle; tap its middle to change what it turns."),
             Item(name: "Choose the buttons", place: "Settings › Organizing and calm › Companion pad", how: "Writing, drawing and reading each keep their own six buttons and dial. Back to the standard buttons resets them."),
         ]),
-        Topic(title: "Apple Pencil", symbol: "applepencil", intro: "The full list is in Settings › Pencil quick actions › Gesture cheat sheet; Pencil practice tunes each gesture to your hand.", items: [
-            Item(name: "Double-tap", place: "Pencil", how: "The action set for writing or drawing in Settings › Pencil quick actions."),
+        Topic(title: "Apple Pencil", symbol: "applepencil", intro: "The full list is in Settings › Apple Pencil › Gesture cheat sheet; Pencil practice tunes each gesture to your hand.", items: [
+            Item(name: "Double-tap", place: "Pencil", how: "The action set for writing or drawing in Settings › Apple Pencil."),
             Item(name: "Squeeze", place: "Apple Pencil Pro", how: "The squeeze menu for writing, drawing or reading."),
             Item(name: "Squeeze, hold and roll", place: "Apple Pencil Pro", how: "A dial for brush size, or for stepping through undo."),
             Item(name: "Squeeze, hold and sweep", place: "Apple Pencil Pro", how: "Turns the page."),

@@ -86,7 +86,7 @@ struct GestureCheatSheet: View {
     }
 }
 
-/// A short tour of what is new, shown once after an update (E10) and kept in Settings › About.
+/// A short tour of what is new, shown once after an update (E10) and kept in Settings › Help.
 enum WhatsNew {
     /// Changes when a build brings new things worth a tour.
     static let edition = "E10-E16"
@@ -139,7 +139,7 @@ enum WhatsNew {
     ]
 }
 
-/// The tour as a list, for Settings › About.
+/// The tour as a list, for Settings › Help.
 struct WhatsNewList: View {
     var body: some View {
         List(WhatsNew.pages) { page in

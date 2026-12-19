@@ -104,6 +104,11 @@ extension DomainWorkspace {
                 } label: {
                     Label("Gesture cheat sheet", systemImage: "list.bullet.rectangle")
                 }
+                NavigationLink {
+                    WhatsNewList()
+                } label: {
+                    Label("What's new", systemImage: "sparkles")
+                }
             }
             .listRowBackground(ReleaseAppearance.panel)
         } else {
@@ -143,6 +148,8 @@ extension DomainWorkspace {
                 Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
                 Toggle("Vertical drawing controls", isOn: $showSidebar)
                 Toggle("Right-hand sidebar", isOn: $rightControls)
+                Toggle("Haptic feedback", isOn: $hapticsEnabled)
+                Button("Center the drawing sidebar") { sidebarPosition = 0.5 }
                 Toggle("Hover descriptions", isOn: $hoverHelpEnabled)
                 LabeledContent("Menu opacity", value: effectiveMenuOpacity.formatted(.percent.precision(.fractionLength(0))))
                     .monospacedDigit()
@@ -181,6 +188,29 @@ extension DomainWorkspace {
 
     var pencilSettings: some View {
         Group {
+            Section {
+                Picker("Pressure", selection: $globalPressure) {
+                    Text("Very light").tag(0.65)
+                    Text("Light").tag(0.8)
+                    Text("Neutral").tag(1.0)
+                    Text("Firm").tag(1.3)
+                    Text("Very firm").tag(1.6)
+                    if !PressureCalibration.choices.contains(where: { abs($0.gamma - globalPressure) < 0.001 }) {
+                        Text("My hand").tag(globalPressure)
+                    }
+                }
+                NavigationLink("Find my pressure") {
+                    PressureCalibrationView(current: globalPressure) { globalPressure = $0 }
+                }
+                Picker("Squeeze", selection: $squeezeAction) {
+                    ForEach(["Colors", "Brushes", "Eraser", "Undo", "Quick actions"], id: \.self) { Text($0) }
+                }
+                Toggle("Pencil cursor (hover and contact)", isOn: $hoverOutline)
+            } header: {
+                Text("Apple Pencil")
+            } footer: {
+                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip.")
+            }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Picker("Menu for", selection: $editingPencilContext) {
                     ForEach(PencilContext.allCases) { Text($0.rawValue).tag($0) }
@@ -260,13 +290,20 @@ extension DomainWorkspace {
     }
 
     var notebookSettings: some View {
-        Section("Layout") {
+        Section {
             Toggle("Page thumbnail rail", isOn: $showPageRail)
             Toggle("Continuous scrolling", isOn: Binding(get: { continuous }, set: { value in
                 if value != continuous { toggleContinuous() }
             }))
             LabeledContent("New page size", value: "A4")
             LabeledContent("Default resolution", value: "300 DPI")
+            Toggle("Ribbon bookmark", isOn: $showRibbon)
+            Toggle("Page edges", isOn: $showPageEdges)
+            Toggle("Open the cover", isOn: $coverOpening)
+        } header: {
+            Text("Layout")
+        } footer: {
+            Text("Reduce Motion skips the cover.")
         }.listRowBackground(ReleaseAppearance.panel)
     }
 
@@ -325,11 +362,6 @@ extension DomainWorkspace {
                 } label: {
                     Label("Apple Pencil check", systemImage: "applepencil")
                 }
-                NavigationLink {
-                    WhatsNewList()
-                } label: {
-                    Label("What's new", systemImage: "sparkles")
-                }
             } header: {
                 Text("Performance")
             } footer: {
@@ -345,6 +377,16 @@ extension DomainWorkspace {
             } footer: {
                 Text("Take a screenshot and choose Share Beta Feedback. The summary has no titles or notes; paste it into your report.")
             }.listRowBackground(ReleaseAppearance.panel)
+            Section {
+                Button("Create drawing test notebook", systemImage: "testtube.2") {
+                    if model.makeValidationNotebook(brush: activeBrush) { settingsOpen = false }
+                    else { statusAlert = true }
+                }
+            } header: {
+                Text("Testing")
+            } footer: {
+                Text("Adds a notebook of fixed strokes and layers for checking ink and export on this iPad.")
+            }.listRowBackground(ReleaseAppearance.panel)
         }
         .task {
             let root = model.root
@@ -354,29 +396,6 @@ extension DomainWorkspace {
 
     var drawingSettings: some View {
         Group {
-            Section {
-                Picker("Pressure", selection: $globalPressure) {
-                    Text("Very light").tag(0.65)
-                    Text("Light").tag(0.8)
-                    Text("Neutral").tag(1.0)
-                    Text("Firm").tag(1.3)
-                    Text("Very firm").tag(1.6)
-                    if !PressureCalibration.choices.contains(where: { abs($0.gamma - globalPressure) < 0.001 }) {
-                        Text("My hand").tag(globalPressure)
-                    }
-                }
-                NavigationLink("Find my pressure") {
-                    PressureCalibrationView(current: globalPressure) { globalPressure = $0 }
-                }
-                Picker("Squeeze", selection: $squeezeAction) {
-                    ForEach(["Colors", "Brushes", "Eraser", "Undo", "Quick actions"], id: \.self) { Text($0) }
-                }
-                Toggle("Pencil cursor (hover and contact)", isOn: $hoverOutline)
-            } header: {
-                Text("Apple Pencil")
-            } footer: {
-                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip.")
-            }
             Section {
                 LabeledContent("Steadiness") {
                     Slider(value: $inkSteadiness, in: 0...1, step: 0.05) {
@@ -400,17 +419,12 @@ extension DomainWorkspace {
                 Toggle("Touch and hold to pick a color", isOn: $holdToPickColor)
                 Toggle("Ignore my palm while writing", isOn: $palmGuard)
                 Toggle("One finger moves and turns pages", isOn: $fingerPages)
-                Toggle("Haptic feedback", isOn: $hapticsEnabled)
-                Button("Center the drawing sidebar") { sidebarPosition = 0.5 }
             } header: {
                 Text("Touch")
             } footer: {
                 Text("Only Apple Pencil writes; your palm and resting fingers are ignored. Gestures are listed in Settings › Help.")
             }
             Section {
-                Toggle("Ribbon bookmark", isOn: $showRibbon)
-                Toggle("Page edges", isOn: $showPageEdges)
-                Toggle("Open the cover", isOn: $coverOpening)
                 Toggle("Ink settles as it dries", isOn: $inkDrying)
                 Toggle("Dip pen runs dry", isOn: $dipRunsDry)
                 Toggle("Hold to straighten lines", isOn: $holdToStraighten)
@@ -420,7 +434,7 @@ extension DomainWorkspace {
             } header: {
                 Text("Notebook feel")
             } footer: {
-                Text("A dip pen fades as its ink runs low; lift it for two seconds to dip again. Rest the nib at the end of a line to straighten it. After erasing in your writing, lift the Pencil for half a second and the pen comes back; touch and hold the eraser to keep it on. Reduce Motion skips the cover, and writing sounds follow the silent switch.")
+                Text("A dip pen fades as its ink runs low; lift it for two seconds to dip again. Rest the nib at the end of a line to straighten it. After erasing in your writing, lift the Pencil for half a second and the pen comes back; touch and hold the eraser to keep it on. Writing sounds follow the silent switch.")
             }
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)
@@ -429,16 +443,6 @@ extension DomainWorkspace {
                 Text("Display")
             } footer: {
                 Text("Live masks and clipping is experimental and uses more power while drawing.")
-            }
-            Section {
-                Button("Create drawing test notebook", systemImage: "testtube.2") {
-                    if model.makeValidationNotebook(brush: activeBrush) { settingsOpen = false }
-                    else { statusAlert = true }
-                }
-            } header: {
-                Text("Testing")
-            } footer: {
-                Text("Adds a notebook of fixed strokes and layers for checking ink and export on this iPad.")
             }
         }
     }

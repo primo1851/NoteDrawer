@@ -143,6 +143,8 @@ struct WritingNibPicker: View {
                     Text(profile.rawValue).tag(profile)
                 }
             }.pickerStyle(.segmented)
+            Text("Applies to every pen.")
+                .font(.caption).foregroundStyle(.secondary)
             Toggle("Natural strokes", isOn: $natural)
             if natural {
                 Text(activePen == .parallel
@@ -430,7 +432,7 @@ struct WritingNibPicker: View {
                 .font(.caption2).foregroundStyle(.secondary)
             Toggle("Continuous hairlines", isOn: $continuousNib)
                 .font(.subheadline)
-            Text("Connects thin strokes even as you turn the nib. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
+            Text("Applies to every pen. Connects thin strokes even as you turn the nib. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
                 .font(.caption2).foregroundStyle(.secondary)
             Toggle("Dry, streaky ink", isOn: $settings.streaky)
                 .font(.subheadline)
