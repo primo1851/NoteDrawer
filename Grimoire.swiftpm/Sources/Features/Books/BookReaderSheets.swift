@@ -18,13 +18,25 @@ struct BookPicture: Identifiable {
 /// does not read them from disk again.
 final class BookImageCache {
     private let cache = NSCache<NSString, UIImage>()
+    private var warning: NSObjectProtocol?
 
-    init() { cache.countLimit = 60 }
+    /// Capped by decoded bytes as well as count (KAN-75), and emptied on a memory warning.
+    init() {
+        cache.countLimit = 60
+        cache.totalCostLimit = ImageCacheBudget.bytes(physicalMemory: ProcessInfo.processInfo.physicalMemory)
+        warning = NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification,
+                                                         object: nil, queue: .main) { [weak cache] _ in
+            cache?.removeAllObjects()
+        }
+    }
+
+    deinit { if let warning { NotificationCenter.default.removeObserver(warning) } }
 
     func image(_ name: String, url: () -> URL?) -> UIImage? {
         if let known = cache.object(forKey: name as NSString) { return known }
         guard let file = url(), let image = UIImage(contentsOfFile: file.path) else { return nil }
-        cache.setObject(image, forKey: name as NSString)
+        let cost = ImageCacheBudget.cost(width: image.size.width, height: image.size.height, scale: image.scale)
+        cache.setObject(image, forKey: name as NSString, cost: cost)
         return image
     }
 }
