@@ -476,7 +476,7 @@ extension DomainWorkspace {
                         Button("Remove custom paper from every page", role: .destructive) { model.execute([.setNotebookPaper(nil)]) }
                     }
                     paperTemplateControls
-                    Text("Choose how new pages get their paper in Page settings under Notebook defaults.").font(.caption)
+                    Text("Choose how new pages get their paper in Page settings under New pages.").font(.caption)
                 }
                 Section("Reference and tracing") {
                     PhotosPicker(selection:$referencePhoto,matching:.images){Label("Import tracing reference",systemImage:"photo.on.rectangle")}

@@ -15,7 +15,47 @@ Baseline is **Beta 39.28, build 93**. The next release target is the standalone 
 
 Use the [technical acceptance criteria](Technical-Acceptance.md) when refining and reviewing these issues.
 
+## Native and imported Parallel behavior · audit, corrections proposed
+
+[Audit of the supplied HH Parallel Pens brushset](Audits/Parallel-Pens.md) records the three imported variants, their real archive properties, conversion results and differences from the native pens. The original archive and images are not bundled.
+
+The audit identifies a mismatch between native pen previews and the pen-specific width calculation, an automatic azimuth-to-barrel-roll compatibility choice, and the 0.5 mm minimum used by Continuous hairlines. Imported grain blending and contrast remain approximations. Proposed corrections are ranked in the report. This audit does not change existing pen behavior.
+
+## Writing control refinement · source complete, device acceptance pending
+
+Pen adjustments now reserves slider travel for handwriting widths and offers fine 0.1 mm Parallel increments or 0.1 pt round-pen increments. The close control stays outside the scrolling content. Selected nib sizes have a checkmark. Samples and vector practice choose contrasting paper for the selected ink without changing its color.
+
+The Linux domain harness passed 226 cases, including the new width scale, fine increments, invalid input handling and preview contrast checks.
+
+The docked passage can collapse to its header. Its text region scales with Dynamic Type and retains Quote actions and Return to passage. Interface checks cover increments, selected size, close visibility after scrolling and recovering canvas height when the passage folds. Native execution and iPad acceptance are pending.
+
+## Settings, session library and panel refinement · source complete, device acceptance pending
+
+Page settings separates This page, New pages and View, with an explicit route to personal preferences. The featured library card resumes the latest pair or opens only its notebook. It displays the selected page from package metadata and decodes chapter information only for the featured source. Missing sources keep the notebook route available. Shared panel styling now covers Page, Companion Pad, timer and command banners.
+
+The domain harness passed 225 cases. The added case checks the selected page across package saves and the chapter display without mutating a saved book position. BookAcceptanceTests includes settings scope and study-versus-notebook routes. Both native UI execution and physical iPad acceptance remain pending. See [the decision](ADR/009.md) and [device cases](Release-Notes.md).
+
+## Pen palette redesign · adjustments in source, device acceptance pending
+
+The floating palette provides a quick width and opacity popover for vector writing pens. Parallel widths show millimetres. The selector has a persistent current-pen sample and practice uses the current color and opacity. The sample uses the stored nib and vector outline renderer. Existing response profiles and saved favorites remain available.
+
+The Linux domain harness passed 224 cases. The new case checks nib preservation, bounded adjustments and undo. FeaturePassTests now includes a portrait and landscape flow through Parallel quick adjustments, dismissal and Pencil response. Native execution, actual practice isolation and Pencil feel remain pending. See [the device cases](Release-Notes.md).
+
+## Study workspace redesign · first phase in source, device acceptance pending
+
+[Product plan and width comparison](Redesign.md) · [Implementation plan](../../../docs/superpowers/plans/2026-12-18-grimoire-workspace.md)
+
+Presets now reflect the available width or height. Study actions float when space permits. The user can dock them or enter Page only from Notes actions. The Linux domain harness passed 223 cases, including the new checks for preset limits and placement around the palette and passage.
+
+The new BookAcceptanceTests cover both edges, expanding from the limited-width chooser, recovering at least 44 pt of canvas height relative to docked controls, palette collapse, and returning from focus with and without a pinned passage. Native execution is pending. Compare unobstructed writing space and verify the return to the passage on iPad before changing pen settings or the library.
+
 ## Reading and writing · device acceptance pending
+
+Linked notes and writing space · pending iPad verification. Check both notebook edges, interrupted drags, narrow-window quote navigation, a rejected edit and a quote that creates a page. Verify contrast and transparency settings for the palette and floating passage. See [device cases](Release-Notes.md).
+
+Reading and writing performance work covers live stroke sections, drying outlines, cached annotation ranges and direct page lookup. Domain tests exercise overlapping links and ambiguity. Verify the combined Smoothness check and live ink on iPad using the [release checklist](Release-Notes.md).
+
+Paper grain has four settings for current and future pages. Domain verification checks finish scaling, undo, persistence and the limits of extra ink under pressure. Device acceptance covers export fidelity, dip pen depletion and favorite selection after editing.
 
 The optional favorites palette reuses pinned presets in editor order. Domain checks cover space limits and ordering. Test one-tap switches, layer choice, legibility and Pencil contact on iPad.
 

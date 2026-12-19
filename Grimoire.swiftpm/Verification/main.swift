@@ -5763,3 +5763,273 @@ do {
     precondition(FavoritePenLayout(size: .zero, preferVertical: true).slots == 1)
     print("PASS: pinned pen order, duplicate filtering and floating palette capacity in both orientations")
 }
+
+do {
+    for finish in PaperFinish.allCases {
+        let normal = PaperGrain.tile(finish, size: 32)
+        let flat = PaperGrain.tile(finish, size: 32, strength: .flat)
+        let light = PaperGrain.tile(finish, size: 32, strength: .light)
+        let strong = PaperGrain.tile(finish, size: 32, strength: .strong)
+        precondition(flat.allSatisfy { $0 == 1 })
+        for i in normal.indices {
+            let delta: Float = normal[i] - 1
+            let faint: Float = 1 + delta * 0.5
+            let vivid: Float = 1 + delta * 1.5
+            precondition(abs(light[i] - faint) < Float(0.000001))
+            precondition(abs(strong[i] - vivid) < Float(0.000001))
+        }
+    }
+    precondition(GrainStrength(stored: nil) == .standard && GrainStrength(stored: 999) == .standard)
+    var doc = DomainDocument()
+    doc.grainPercent = 150
+    doc.pages[0].grainPercent = 0
+    var history = try DomainHistory(document: doc)
+    try history.execute([.addPage(DomainPage())])
+    var own = DomainPage()
+    own.grainPercent = 100
+    try history.execute([.insertPage(own, after: doc.pages[0].id)])
+    let previous = history.document.pages.map(\.grainPercent)
+    precondition(previous == [0, 100, 150])
+    try history.execute([.setPaperFinish("Cotton")])
+    precondition(history.document.pages.allSatisfy { $0.grainPercent == 150 })
+    history.undo()
+    let data = try JSONEncoder().encode(history.document)
+    let saved = try JSONDecoder().decode(DomainDocument.self, from: data)
+    precondition(saved.grainPercent == 150 && saved.pages.map(\.grainPercent) == previous)
+    for pen in PenKind.allCases {
+        precondition(PenFeel.deposition(pen, pressure: 0.1, speed: 10) == 1)
+        precondition(PenFeel.deposition(pen, pressure: 1, speed: 300) == 1)
+        let wet = PenFeel.deposition(pen, pressure: 1, speed: 0)
+        precondition(wet <= 1.10 && (wet > 1) == (pen == .dip || pen == .fountain))
+    }
+    print("PASS: paper grain levels, independent page defaults, bulk undo and bounded nib deposition")
+}
+
+do {
+    let book = UUID()
+    func link(_ lower: Int, _ upper: Int) -> BookLink {
+        BookLink(bookID: book, start: BookPosition(chapter: 0, block: 0, offset: lower),
+                 end: BookPosition(chapter: 0, block: 0, offset: upper))
+    }
+    let target = link(10, 20)
+    func note(_ source: BookLink) -> DomainLayer {
+        var layer = DomainLayer(name: "Note", kind: .text)
+        layer.bookLink = source
+        layer.payload = Data(repeating: 65, count: 2048)
+        return layer
+    }
+    var foreign = target
+    foreign.bookID = UUID()
+    var unrelated = DomainPage()
+    unrelated.layers = [note(foreign), note(link(0, 10)), note(link(20, 30))]
+    var nested = DomainPage()
+    var group = DomainLayer(name: "Group", kind: .group)
+    group.children = [note(link(9, 12)), note(link(18, 23))]
+    nested.layers = [group]
+    var second = DomainPage()
+    second.layers = [note(target)]
+    var last = DomainPage()
+    last.layers = [note(link(12, 14))]
+    let pages = [unrelated, nested, second, last]
+    precondition(target.notePageIDs(in: pages) == [nested.id, second.id, last.id])
+    precondition(target.notePageIDs(in: pages, limit: 2) == [nested.id, second.id])
+    precondition(target.notePageIDs(in: [unrelated, nested], limit: 2) == [nested.id])
+    precondition(target.notePageIDs(in: [unrelated]).isEmpty)
+    print("PASS: linked note lookup preserves page order, nested quotes, unique matches and ambiguity")
+
+    if CommandLine.arguments.contains("--measure-links") {
+        let fixture = (0..<498).map { _ -> DomainPage in
+            var page = DomainPage()
+            page.layers = [note(foreign), note(link(0, 10)), note(link(20, 30))]
+            return page
+        } + [nested, second]
+        func priorLookup() -> [UUID] {
+            fixture.filter { page in
+                let quotes = LayerTree.rows(page.layers).compactMap { row -> (BookLink, String, Double)? in
+                    guard row.layer.kind == .text, let source = row.layer.bookLink else { return nil }
+                    let text = row.layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                    return (source, text, row.layer.textBox?.y ?? 0)
+                }.sorted { $0.2 < $1.2 }
+                return quotes.contains { $0.0.bookID == book && $0.0.start < target.end && target.start < $0.0.end }
+            }.map(\.id)
+        }
+        func measure(_ lookup: () -> [UUID]) -> Double {
+            var times = [Double]()
+            for _ in 0..<31 {
+                let start = ProcessInfo.processInfo.systemUptime
+                let ids = lookup()
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                precondition(ids == [nested.id, second.id])
+                times.append(elapsed * 1000)
+            }
+            return times.sorted()[15]
+        }
+        let old = measure(priorLookup)
+        let new = measure { target.notePageIDs(in: fixture) }
+        print("500 pages, median of 31 lookups in ms, prior \(old), direct \(new)")
+    }
+}
+
+do {
+    let book = BookBenchmarkFixture.book(seed: 1601, chapters: 2, blocks: 4)
+    let start = BookPosition(chapter: 0, block: 0, offset: 0)
+    let end = BookPosition(chapter: 0, block: 1, offset: 0)
+    let link = BookLink(bookID: book.id, start: start, end: end)
+    var state = BookState()
+    precondition(state.quoteStatus(link, in: book) == .available)
+    var wrong = link
+    wrong.bookID = UUID()
+    precondition(state.quoteStatus(wrong, in: book) == .invalid)
+    var stale = link
+    stale.end.offset = Int.max
+    precondition(state.quoteStatus(stale, in: book) == .invalid)
+    stale.end = start
+    precondition(state.quoteStatus(stale, in: book) == .invalid)
+    let mark = BookAnnotation(style: .highlight, colorHex: BookMarkColors.quote, start: start, end: end,
+                              excerpt: "Test", created: Date(timeIntervalSince1970: 1))
+    state.annotations = Array(repeating: mark, count: BookState.maxAnnotations)
+    precondition(state.quoteStatus(link, in: book) == .existing)
+    var longer = link
+    longer.end.block = 2
+    precondition(state.quoteStatus(longer, in: book) == .full)
+    var page = DomainPage()
+    let note = DomainLayer(name: "Handwritten reflection", kind: .text, payload: Data("Original".utf8))
+    var index = DomainLayer(name: "Index", kind: .text)
+    index.indexText = true
+    var other = DomainLayer(name: "Other", kind: .text)
+    other.bookLink = wrong
+    var group = DomainLayer(name: "Hidden", kind: .group)
+    group.children = [note]
+    group.visible = false
+    page.layers = [group, index, other]
+    precondition(page.linkableNotes(for: link).isEmpty)
+    page.layers[0].visible = true
+    precondition(page.linkableNotes(for: link).map(\.id) == [note.id])
+    var doc = DomainDocument()
+    doc.pages = [page]
+    var history = try DomainHistory(document: doc)
+    precondition(LayerTree.edit(&page.layers, note.id) { $0.bookLink = link })
+    try history.execute([.replacePage(page)])
+    precondition(page.linkableNotes(for: link).isEmpty)
+    precondition(LayerTree.find(history.document.pages[0].layers, note.id)?.payload == note.payload)
+    history.undo()
+    precondition(history.document.pages == doc.pages)
+    print("PASS: invalid anchors, duplicate quote at capacity, hidden and generated layers, non-destructive relinking")
+}
+
+// Study workspace geometry
+do {
+    let pair = ReadingSplit(book: UUID(), notebook: UUID(), width: 0.8, height: 0.75, below: false)
+    func geometry(_ width: Double, _ split: ReadingSplit) -> ReadingGeometry {
+        ReadingGeometry(width: width, height: 600, split: split)
+    }
+    precondition(geometry(639, pair).axis == .overlay && geometry(639, pair).contentExtent == 639)
+    precondition(geometry(640, pair).contentExtent == 300)
+    precondition(geometry(1024, pair).contentExtent == 684)
+    precondition(geometry(1366, pair).contentExtent == 1026)
+    var study = pair
+    study.apply(.study)
+    precondition(geometry(768, study).contentExtent == 428 && geometry(768, pair).contentExtent == 428)
+    precondition(abs(geometry(1024, study).contentExtent - 594.4) < 0.001)
+    var portrait = pair
+    portrait.below = true
+    let stack = ReadingGeometry(width: 580, height: 1024, split: portrait)
+    precondition(stack.axis == .vertical && stack.contentExtent == 748)
+    precondition(geometry(580, portrait).axis == .overlay)
+    portrait.height = 10
+    precondition(ReadingGeometry(width: 680, height: 812, split: portrait).panelExtent == 572)
+    precondition(geometry(.nan, pair).contentExtent == 0)
+    print("PASS: reading geometry, preset limits, divider allowance, portrait and overlay")
+}
+
+do {
+    let size = CGSize(width: 768, height: 600)
+    let card = PassagePanelLayout().frame(in: size, folded: false)
+    let tools = CGRect(x: 8, y: 8, width: 250, height: 54)
+    let primary = StudyControlsPlacement(in: size, preferLeft: true, obstacles: [card])
+    precondition(primary.frame.minX == 8 && primary.frame.minY == 8)
+    let alternate = StudyControlsPlacement(in: size, preferLeft: false, obstacles: [card, tools])
+    precondition(!alternate.frame.intersects(card) && !alternate.frame.intersects(tools))
+    precondition(alternate.frame.maxY == 592)
+    let compact = StudyControlsPlacement(in: CGSize(width: 320, height: 240), preferLeft: false, obstacles: [])
+    precondition(compact.style == .compact && compact.frame.maxX == 312)
+    let blocked = StudyControlsPlacement(in: size, preferLeft: true, obstacles: [CGRect(origin: .zero, size: size)])
+    precondition(blocked.style == .docked)
+    print("PASS: study controls avoid passage and palette, compact width and docked fallback")
+}
+
+do {
+    let old = PenFeel.profile(.parallel, width: 2.4 * PenFeel.pointsPerMillimetre, angle: 40,
+                              followsRoll: true, relativeRoll: true, streaky: true)
+    let fine = WritingToolAdjustment.profile(old, width: 1.5 * PenFeel.pointsPerMillimetre, opacity: 0.4)
+    precondition(fine.pen == old.pen && fine.nib == old.nib && fine.curve == old.curve)
+    precondition(fine.size == 1.5 * PenFeel.pointsPerMillimetre && fine.opacity == 0.4)
+    precondition(old.opacity == 1 && old.size == 2.4 * PenFeel.pointsPerMillimetre)
+    precondition(WritingToolAdjustment.profile(old, width: .nan, opacity: .infinity) == old)
+    precondition(WritingToolAdjustment.profile(old, width: -1, opacity: 2).size == 0.5)
+    var layer = DomainLayer(name: "Parallel", kind: .vectorInk)
+    layer.vectorBrushProfile = old
+    var document = DomainDocument()
+    document.pages[0].layers = [layer]
+    var history = try DomainHistory(document: document)
+    var next = document.pages[0]
+    precondition(LayerTree.edit(&next.layers, layer.id) {
+        $0.brushSize = fine.size
+        $0.vectorBrushProfile = fine
+    })
+    try history.execute([.replacePage(next)])
+    precondition(LayerTree.find(history.document.pages[0].layers, layer.id)?.vectorBrushProfile == fine)
+    history.undo()
+    precondition(history.document.pages == document.pages)
+    print("PASS: pen adjustments preserve nib geometry and presets, clamp invalid input and undo")
+}
+
+do {
+    var document = DomainDocument()
+    document.pages.append(DomainPage(name: "Study notes"))
+    document.selectedPageID = document.pages[1].id
+    precondition(NotebookSummary(document).selectedPageNumber == 2)
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".grimoire")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    try package.save(document)
+    let initial = try package.summary()
+    precondition(initial == NotebookSummary(document))
+    var next = document
+    next.revision += 1
+    next.selectedPageID = next.pages[0].id
+    try package.save(next)
+    let updated = try package.summary()
+    precondition(updated.selectedPageNumber == 1)
+    let book = BookBenchmarkFixture.book(seed: 51, chapters: 2, blocks: 4)
+    var state = BookState()
+    state.position = BookPosition(chapter: 1, block: 0, offset: 0)
+    let session = StudyResumeSummary(book: book, state: state)
+    precondition(session.title == book.title && session.chapter == book.chapters[1].title)
+    state.position = BookPosition(chapter: 99, block: 0, offset: 0)
+    precondition(StudyResumeSummary(book: book, state: state).chapter == nil)
+    precondition(state.position?.chapter == 99)
+    print("PASS: selected notebook page summary round trip and source chapter without changing reading position")
+}
+
+do {
+    let scale = PenWidthScale(current: 3)
+    for width in [0.5, 0.8, 1.5, 3, 6.8, 24, 120] {
+        precondition(abs(scale.width(at: scale.fraction(for: width)) - width) < 0.000001)
+    }
+    precondition(scale.fraction(for: 6) > 0.4)
+    precondition(scale.width(at: -1) == 0.5)
+    precondition(abs(scale.width(at: 2) - 120) < 0.000001)
+    precondition(scale.fraction(for: .nan) == 0)
+    precondition(scale.nudged(0.5, by: -0.1) == 0.5)
+    precondition(abs(scale.nudged(1.5 * PenFeel.pointsPerMillimetre, by: 0.1 * PenFeel.pointsPerMillimetre) -
+                     1.6 * PenFeel.pointsPerMillimetre) < 0.000001)
+    precondition(PenWidthScale(current: 960).upper == 960)
+    precondition(!InkPreviewContrast.darkPaper(red: 0, green: 0, blue: 0, opacity: 1))
+    precondition(InkPreviewContrast.darkPaper(red: 1, green: 1, blue: 1, opacity: 1))
+    precondition(InkPreviewContrast.darkPaper(red: 1, green: 1, blue: 0, opacity: 0.4))
+    precondition(!InkPreviewContrast.darkPaper(red: 0.1, green: 0.05, blue: 0.3, opacity: 0.4))
+    print("PASS: fine pen width scaling and increments, bounded inputs and light ink preview contrast")
+}
+
+verifyHalftoneParallelAudit()

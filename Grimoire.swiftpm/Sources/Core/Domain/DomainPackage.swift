@@ -200,7 +200,8 @@ struct DomainPackage {
             summary = NotebookSummary(id: pointer.id, revision: pointer.revision, title: entry.metadata.title,
                                       pageCount: entry.pageReferences.count, tags: tags,
                                       hasCustomCover: entry.metadata.coverAssetID != nil || entry.metadata.coverImage != nil,
-                                      space: entry.metadata.space, bookID: entry.metadata.bookID)
+                                      space: entry.metadata.space, bookID: entry.metadata.bookID,
+                                      selectedPageNumber: entry.pageReferences.firstIndex(where: { $0.id == entry.metadata.selectedPageID }).map { $0 + 1 })
         } else {
             summary = NotebookSummary(try load())
         }

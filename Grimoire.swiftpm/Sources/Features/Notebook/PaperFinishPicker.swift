@@ -3,6 +3,8 @@ import SwiftUI
 /// A row of paper samples, each showing its real tint and grain.
 struct PaperFinishPicker: View {
     let selection: PaperFinish
+    let strength: GrainStrength
+    let changeGrain: (GrainStrength) -> Void
     let select: (PaperFinish) -> Void
 
     var body: some View {
@@ -12,7 +14,7 @@ struct PaperFinishPicker: View {
                     let chosen = finish == selection
                     Button { select(finish) } label: {
                         VStack(spacing: 6) {
-                            Image(uiImage: PaperTexture.tile(finish))
+                            Image(uiImage: PaperTexture.tile(finish, strength: strength))
                                 .resizable(resizingMode: .tile)
                                 .frame(width: 72, height: 92)
                                 .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
@@ -29,6 +31,16 @@ struct PaperFinishPicker: View {
                 }
             }
             .padding(.vertical, 6)
+        }
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Paper grain").font(.subheadline)
+            Picker("Paper grain", selection: Binding(get: { strength }, set: changeGrain)) {
+                ForEach(GrainStrength.allCases, id: \.self) { level in
+                    Text(level == .flat ? "Off" : "\(level.rawValue)%").tag(level)
+                }
+            }
+            .pickerStyle(.segmented)
+            .accessibilityHint("Changes the texture without changing the paper color.")
         }
     }
 }

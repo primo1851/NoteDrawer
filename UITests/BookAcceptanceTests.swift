@@ -119,6 +119,46 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Library")), Open notes \(app.buttons["Open notes"].exists)")
     }
 
+    func testPageSettingsSeparatePaperDefaultsAndView() {
+        openBook(orientation: .landscapeLeft)
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        tapWhenReady(app.buttons["Page settings"])
+        let scopes = app.segmentedControls["page.settings.scope"]
+        XCTAssertTrue(scopes.waitForExistence(timeout: 5))
+        XCTAssertTrue(scopes.buttons["This page"].isSelected)
+        XCTAssertFalse(app.buttons["reading.layout.Write"].exists)
+        tapWhenReady(scopes.buttons["New pages"])
+        XCTAssertTrue(scopes.buttons["New pages"].isSelected)
+        XCTAssertFalse(app.buttons["reading.layout.Write"].exists)
+        tapWhenReady(scopes.buttons["View"])
+        let write = app.buttons["reading.layout.Write"]
+        if !write.waitForExistence(timeout: 2) || !write.isHittable { app.swipeUp() }
+        XCTAssertTrue(write.exists)
+        let preferences = app.buttons["Interface and tool preferences"]
+        if !preferences.isHittable { app.swipeUp() }
+        tapWhenReady(preferences)
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Done"])
+        XCTAssertTrue(app.buttons["Hide notes"].waitForExistence(timeout: 5))
+    }
+
+    func testFeaturedSessionResumesStudyOrNotebookOnly() {
+        openBook(orientation: .landscapeLeft)
+        tapWhenReady(app.buttons["Close book"])
+        tapWhenReady(app.buttons["Library"])
+        let resume = app.buttons["library.resume"]
+        XCTAssertTrue(resume.waitForExistence(timeout: 10))
+        tapWhenReady(resume)
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Hide notes"].waitForExistence(timeout: 10))
+        tapWhenReady(app.buttons["Close book"])
+        tapWhenReady(app.buttons["Library"])
+        tapWhenReady(app.buttons["Open notebook only"])
+        XCTAssertTrue(app.buttons["Read"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Close book"].exists)
+    }
+
     func testExpandNotesAndRestoreReadingSplit() {
         openBook(orientation: .landscapeLeft, extra: ["-grimoire.reading.notesWidth", "0.55"])
         tapWhenReady(app.buttons["Open notes"])
@@ -148,11 +188,11 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         // accessibility, so what matters is that no Close book can be reached.
         XCTAssertFalse(closes.contains { $0.isHittable }, "Close book can still be tapped with the notes expanded")
         tapWhenReady(app.buttons["Page settings"])
-        let scopes = app.segmentedControls.containing(.button, identifier: "Notebook defaults").firstMatch
+        let scopes = app.segmentedControls.containing(.button, identifier: "New pages").firstMatch
         XCTAssertTrue(scopes.waitForExistence(timeout: 5))
         XCTAssertTrue(scopes.buttons["This page"].isSelected)
-        tapWhenReady(scopes.buttons["Notebook defaults"])
-        XCTAssertTrue(scopes.buttons["Notebook defaults"].isSelected)
+        tapWhenReady(scopes.buttons["New pages"])
+        XCTAssertTrue(scopes.buttons["New pages"].isSelected)
         capture("reading-page-settings")
         tapWhenReady(app.buttons["Done"])
         tapWhenReady(app.buttons["Restore split"])
@@ -162,30 +202,135 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertEqual(grip.frame.midX, original, accuracy: 2)
     }
 
-    func testWritingLayoutGivesNotesMoreSpace() {
-        openBook(orientation: .landscapeLeft)
+    func testStudyControlsRecoverWritingHeightAndKeepCanvasStable() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.pageOnlyHintSeen", "YES"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        tapWhenReady(app.buttons["Expand notes"])
+        let canvas = app.descendants(matching: .any)["study.canvas"]
+        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        settle(0.6)
+        let original = canvas.frame
+        let collapse = app.descendants(matching: .any)["Collapse tools"].firstMatch
+        let expand = app.descendants(matching: .any)["Expand tools"].firstMatch
+        tapWhenReady(collapse)
+        XCTAssertTrue(expand.waitForExistence(timeout: 5))
+        XCTAssertEqual(canvas.frame, original)
+        tapWhenReady(expand)
+        XCTAssertTrue(collapse.waitForExistence(timeout: 5))
+        XCTAssertEqual(canvas.frame, original)
+        XCTAssertTrue(app.buttons["Restore split"].isHittable)
+        XCTAssertTrue(app.buttons["Page settings"].isHittable)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Dock study controls"])
+        settle(0.6)
+        let baselineHeight = canvas.frame.height
+        XCTAssertGreaterThanOrEqual(original.height - baselineHeight, 44)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Float study controls"])
+        settle(0.6)
+        XCTAssertEqual(canvas.frame, original)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Page only"])
+        let exit = app.buttons["Return to study"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Page settings"].exists)
+        tapWhenReady(exit)
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(canvas.frame, original)
+        tapWhenReady(app.buttons["Restore split"])
+        XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 5))
+    }
+
+    func testFocusRestoresFloatingPassageAndPaletteAccess() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.pageOnlyHintSeen", "YES",
+            "-grimoire.uitest.studyPassage", "YES", "-grimoire.layout.locked", "NO"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let card = app.buttons["Passage actions"]
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        settle(0.6)
+        let previous = card.frame
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Page only"])
+        let exit = app.buttons["Return to study"]
+        XCTAssertTrue(exit.waitForExistence(timeout: 5))
+        XCTAssertFalse(card.exists)
+        tapWhenReady(exit)
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(card.frame, previous)
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Move tools"])
+        tapWhenReady(app.buttons["Move to the bottom"])
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Notes actions"])
+        tapWhenReady(app.buttons["Dock passage above notes"])
+        XCTAssertTrue(app.buttons["Return to passage"].waitForExistence(timeout: 5))
+        settle(0.6)
+        let canvas = app.descendants(matching: .any)["study.canvas"]
+        let expandedFrame = canvas.frame
+        tapWhenReady(app.buttons["Collapse reference"])
+        XCTAssertTrue(app.buttons["Expand reference"].waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertGreaterThan(canvas.frame.height, expandedFrame.height + 20)
+        XCTAssertTrue(app.buttons["Return to passage"].isHittable)
+        tapWhenReady(app.buttons["Expand reference"])
+        settle(0.6)
+        XCTAssertEqual(canvas.frame.height, expandedFrame.height, accuracy: 2)
+    }
+
+    func testExpandFromLimitedLayoutKeepsDivider() {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.uitest.limitedReading", "YES"])
+        tapWhenReady(app.buttons["Open notes"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
+        let grip = app.descendants(matching: .any)["Notes width"]
+        XCTAssertTrue(grip.waitForExistence(timeout: 10))
+        settle(0.6)
+        let original = grip.frame.midX
+        tapWhenReady(app.buttons["Page settings"])
+        tapWhenReady(app.buttons["View"])
+        let expand = app.buttons["reading.layout.expand"]
+        if !expand.waitForExistence(timeout: 2) || !expand.isHittable { app.swipeUp() }
+        tapWhenReady(expand)
+        XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Close book"].exists)
+        tapWhenReady(app.buttons["Restore split"])
+        XCTAssertTrue(grip.waitForExistence(timeout: 5))
+        settle(0.6)
+        XCTAssertEqual(grip.frame.midX, original, accuracy: 2)
+    }
+
+    func testWritingLayoutGivesNotesMoreSpace() { checkWritingLayout(leading: false) }
+    func testWritingLayoutOnLeft() { checkWritingLayout(leading: true) }
+
+    private func checkWritingLayout(leading: Bool) {
+        openBook(orientation: .landscapeLeft, extra: ["-grimoire.reading.notesLeading", leading ? "YES" : "NO"])
         tapWhenReady(app.buttons["Open notes"])
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
         let grip = app.descendants(matching: .any)["Notes width"]
         func choose(_ name: String) -> CGFloat {
             tapWhenReady(app.buttons["Page settings"])
+            tapWhenReady(app.buttons["View"])
             let choice = app.buttons["reading.layout." + name]
             if !choice.waitForExistence(timeout: 2) || !choice.isHittable { app.swipeUp() }
             tapWhenReady(choice)
             tapWhenReady(app.buttons["Done"])
             XCTAssertTrue(grip.waitForExistence(timeout: 5))
             settle(0.6)
-            return grip.frame.midX
+            return leading ? grip.frame.midX - app.frame.minX : app.frame.maxX - grip.frame.midX
         }
         let read = choose("Read")
         let write = choose("Write")
-        XCTAssertLessThan(write, read)
+        XCTAssertGreaterThan(write, read)
         tapWhenReady(app.buttons["Hide notes"])
         tapWhenReady(app.buttons["Open notes"])
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
         XCTAssertTrue(grip.waitForExistence(timeout: 5))
         settle(0.6)
-        XCTAssertEqual(grip.frame.midX, write, accuracy: 2)
+        let restored = leading ? grip.frame.midX - app.frame.minX : app.frame.maxX - grip.frame.midX
+        XCTAssertEqual(restored, write, accuracy: 2)
     }
 
     func test1601_NotesSlideInAndHide() throws {

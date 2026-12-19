@@ -632,6 +632,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
 
     private var shownFinish: PaperFinish?
+    private var shownGrain: GrainStrength?
     private let guides = CAShapeLayer()
     private let pdfPaper = UIImageView()
     private let customPaper=UIImageView()
@@ -921,7 +922,12 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         }
         customPaper.frame=paper.bounds;tracing.frame=paper.bounds
         let finish = PaperFinish(stored: p.paperFinish)
-        if finish != shownFinish { shownFinish = finish; paper.backgroundColor = PaperTexture.patternColor(finish) }
+        let grain = GrainStrength(stored: p.grainPercent)
+        if finish != shownFinish || grain != shownGrain {
+            shownFinish = finish
+            shownGrain = grain
+            paper.backgroundColor = PaperTexture.patternColor(finish, strength: grain)
+        }
         if paperData != p.paperBackground {paperData=p.paperBackground;customPaper.image=paperData.flatMap{UIImage(data:$0)}}
         if referenceData != p.referenceImage {referenceData=p.referenceImage;tracing.image=referenceData.flatMap{UIImage(data:$0)}}
         customPaper.isHidden=p.paperBackground == nil;tracing.isHidden=p.referenceImage == nil;tracing.alpha=CGFloat(p.tracingOpacity)

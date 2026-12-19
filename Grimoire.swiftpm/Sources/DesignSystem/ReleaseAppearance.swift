@@ -11,7 +11,12 @@ enum ReleaseAppearance {
     static let panel = color(light: 0xFFFAF7, dark: 0x272628)
     static let shelf = color(light: 0xF3EAE4, dark: 0x19191B)
     static let tile = color(light: 0xF1E8E5, dark: 0x333235)
-    static let border = color(light: 0xE3D5DA, dark: 0x575451)
+    static let border = Color(uiColor: UIColor { traits in
+        if traits.accessibilityContrast == .high {
+            return traits.userInterfaceStyle == .dark ? .lightGray : .darkGray
+        }
+        return rgb(traits.userInterfaceStyle == .dark ? 0x575451 : 0xE3D5DA)
+    })
     static let selection = color(light: 0xE9DCF0, dark: 0x51432D, calm: true)
     static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
     static let desk = UIColor { traits in
@@ -235,6 +240,33 @@ struct TransparencyGrid: View {
             context.fill(path, with: .color(Color(white: 0.88)))
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Keep floating controls legible against both paper and the dark desk.
+struct WorkspacePanelStyle: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    let radius: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        let strong = contrast == .increased
+        return content
+            .background {
+                if reduceTransparency || strong {
+                    shape.fill(ReleaseAppearance.panel)
+                } else {
+                    shape.fill(.regularMaterial)
+                        .overlay(shape.fill(ReleaseAppearance.chrome.opacity(0.6)))
+                }
+            }
+            .clipShape(shape)
+            .overlay {
+                shape.strokeBorder(strong ? Color.primary : ReleaseAppearance.border, lineWidth: strong ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            .shadow(color: .black.opacity(0.20), radius: 10, y: 4)
     }
 }
 

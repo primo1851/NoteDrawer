@@ -100,6 +100,7 @@ struct WritingNibPicker: View {
     /// The plain pen's width when the pen (no preset or brush) is in use; nil otherwise.
     var penWidth: Double? = nil
     var inkColor: Color = Color(red: 0.12, green: 0.09, blue: 0.18)
+    var penOpacity: Double = 1
     var openLibrary: ((WorkspaceToolMode) -> Void)? = nil
     /// The real pen in use and its width, if one is.
     var activePen: PenKind? = nil
@@ -120,6 +121,34 @@ struct WritingNibPicker: View {
 
     @AppStorage("grimoire.ink.natural") private var natural = false
     @State private var calibrating = false
+
+    private var currentProfile: VectorBrushProfile {
+        if let activePen {
+            return PenFeel.profile(activePen, width: penWidth ?? 3, opacity: penOpacity, angle: settings.angle,
+                followsRoll: settings.followsRoll, relativeRoll: settings.relative, streaky: settings.streaky)
+        }
+        return VectorBrushProfile(name: "Pen", size: penWidth ?? 3, opacity: penOpacity,
+                                  pressureGamma: 1, response: 1, pressureEnabled: true)
+    }
+
+    @ViewBuilder private var selectedPenPreview: some View {
+        if activePen != nil || penWidth != nil {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(currentProfile.name).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    let parallel = activePen == .parallel
+                    let value = parallel ? currentProfile.size / PenFeel.pointsPerMillimetre : currentProfile.size
+                    Text(value.formatted(.number.precision(.fractionLength(0...2))) + (parallel ? " mm" : " pt"))
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                WritingStrokePreview(profile: currentProfile, ink: inkColor)
+            }
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel)
+            .padding(.vertical, 10)
+            Divider()
+        }
+    }
 
     private var responseControls: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -149,7 +178,7 @@ struct WritingNibPicker: View {
             if natural {
                 Text(activePen == .parallel
                      ? "Turn on Preserve corners to follow small turns. The flat edge stays square."
-                     : "Follows pressure changes and softens quick lifts on fountain, dip, sketch and inking pens. Turn on Preserve corners for small turns.")
+                     : "Slow, firm strokes lay down more ink with fountain and dip pens. Quick lifts taper on fountain, dip, sketch and inking pens.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             LabeledContent("Steadiness") {
@@ -194,13 +223,13 @@ struct WritingNibPicker: View {
                         }
                     }
                 let kind = activePen ?? .fountain
-                let profile = PenFeel.profile(kind, width: penWidth ?? 3)
+                let profile = currentProfile
                 HStack {
                     Text("Practice · " + kind.name)
                     Spacer()
                     Button("Clear") { testReset += 1 }.frame(minHeight: 44)
                 }
-                VectorBrushTestSurface(profile: profile, reset: testReset)
+                VectorBrushTestSurface(profile: profile, reset: testReset, inkColor: UIColor(inkColor))
                     .frame(height: 112)
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                     .accessibilityLabel("Practice Pencil response")
@@ -241,6 +270,7 @@ struct WritingNibPicker: View {
             .padding(.leading, ReleaseAppearance.Spacing.panel)
             .padding(.trailing, ReleaseAppearance.Spacing.small)
             Divider()
+            selectedPenPreview
             ScrollView {
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                     DisclosureGroup("Pencil response · " + responseProfile.rawValue) {
@@ -252,7 +282,7 @@ struct WritingNibPicker: View {
                         ForEach(Self.nibs, id: \.name) { nib in nibChip(nib.name, width: nib.width) }
                     }
                     sectionTitle("Real pens")
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: ReleaseAppearance.Spacing.control), count: 4),
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 76), spacing: ReleaseAppearance.Spacing.control)],
                               spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(Self.realPens, id: \.kind) { pen in realPenChip(pen.kind, width: pen.width) }
                     }
@@ -333,7 +363,7 @@ struct WritingNibPicker: View {
                     .fill(inkColor)
                     .frame(width: 52, height: 18)
                 Text(kind.name).font(.caption.weight(selected ? .semibold : .regular))
-                    .lineLimit(1).minimumScaleFactor(0.8)
+                    .lineLimit(2).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(chipBackground(selected))
@@ -385,7 +415,7 @@ struct WritingNibPicker: View {
     private var parallelTest: some View {
         let fallback = 2.4 * PenFeel.pointsPerMillimetre
         let width = activePen == .parallel ? (penWidth ?? fallback) : fallback
-        let profile = PenFeel.profile(.parallel, width: width, angle: settings.angle,
+        let profile = PenFeel.profile(.parallel, width: width, opacity: penOpacity, angle: settings.angle,
                                       followsRoll: settings.followsRoll, relativeRoll: settings.relative,
                                       streaky: settings.streaky)
         return VStack(spacing: 4) {
@@ -395,7 +425,7 @@ struct WritingNibPicker: View {
                 Spacer()
                 Button("Clear") { testReset += 1 }.frame(minHeight: 44)
             }
-            VectorBrushTestSurface(profile: profile, reset: testReset)
+            VectorBrushTestSurface(profile: profile, reset: testReset, inkColor: UIColor(inkColor))
                 .frame(height: 128)
                 .clipShape(RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("Parallel pen practice area")

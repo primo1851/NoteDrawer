@@ -127,18 +127,42 @@ extension DomainWorkspace {
         readingPosition.surface?.restoreReadingPosition()
     }
 
-    /// Resume at the reader's saved passage without creating a new jump.
+    func openNotebookFromGallery(_ id: UUID) {
+        studyResumeRequest = nil
+        let preserveReader = keepBookOnSwitch
+        openFromLibrary(id)
+        guard !library, model.document.id == id, !preserveReader else { return }
+        readingBookID = nil
+        notesOpen = false
+    }
+
+    /// Validate the source off the main thread before restoring the study layout.
     func resumeStudy(_ id: UUID) {
         openFromLibrary(id)
         guard !library, model.document.id == id, let book = model.document.bookID else { return }
-        bookJump = nil
-        readingBookID = book
-        readingNotesID = id
-        notesExpanded = false
-        notesOpen = true
+        readingBookID = nil
+        notesOpen = false
+        let books = BookLibrary(notebooks: model.root)
+        let request = UUID()
+        studyResumeRequest = request
+        Task {
+            let available = await Task.detached(priority: .userInitiated) { books.load(book) != nil }.value
+            guard studyResumeRequest == request else { return }
+            studyResumeRequest = nil
+            guard model.document.id == id, !library, model.document.bookID == book, readingBookID == nil else { return }
+            guard available else {
+                showToast("Your notes are available. Restore the original book from a backup to resume reading.", symbol: "book.closed")
+                return
+            }
+            bookJump = nil
+            readingBookID = book
+            readingNotesID = id
+            notesExpanded = false
+            notesOpen = true
+        }
     }
 
-    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openFromLibrary,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil,onNewIn:{ space in openNotebookSetup(); newNotebookSpace = space },onQuickStart:{ space in quickStart(space) },onBookHit:{ notebook, link in openBookHit(notebook, link) },onStudy: keepBookOnSwitch ? nil : resumeStudy)}
+    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openNotebookFromGallery,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil,onNewIn:{ space in openNotebookSetup(); newNotebookSpace = space },onQuickStart:{ space in quickStart(space) },onBookHit:{ notebook, link in openBookHit(notebook, link) },onStudy: keepBookOnSwitch ? nil : resumeStudy)}
     func duplicateFromLibrary(_ id: UUID) {
         guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }
         if let folder = folders[id.uuidString], !folder.isEmpty { folderName = folder; assignFolder(copy) }

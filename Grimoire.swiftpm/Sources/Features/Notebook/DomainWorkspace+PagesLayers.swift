@@ -304,8 +304,20 @@ extension DomainWorkspace {
                 set: { style in edit { $0.paperStyle = style.rawValue } })
     }
 
+    enum PageSettingsScope: String, CaseIterable, Identifiable {
+        case page = "This page", newPages = "New pages", view = "View"
+        var id: Self { self }
+        var explanation: String {
+            switch self {
+            case .page: "Changes affect this page. Existing marks keep their coordinates."
+            case .newPages: "Defaults for pages you create next. Applying a finish to existing pages requires confirmation."
+            case .view: "Layout and zoom for your workspace. These controls do not edit the paper."
+            }
+        }
+    }
+
     enum PageSettingsDestination {
-        case templates, saveTemplate, setups, guides, notebook
+        case templates, saveTemplate, setups, guides, notebook, preferences
     }
 
     func leavePageSettings(for destination: PageSettingsDestination) {
@@ -314,7 +326,7 @@ extension DomainWorkspace {
     }
 
     func finishPageSettings() {
-        editingPageDefaults = false
+        pageSettingsScope = .page
         pendingPageFormat = nil
         confirmNotebookFinish = false
         let destination = afterPageSettings
@@ -325,6 +337,7 @@ extension DomainWorkspace {
         case .setups: showingSetups = true
         case .guides: editingRuling = true
         case .notebook: notebookTools = true
+        case .preferences: settingsCategory = .appearance; settingsOpen = true
         case nil: break
         }
     }
@@ -335,24 +348,36 @@ extension DomainWorkspace {
         model.execute([.restoreDocument(document)])
     }
 
+    private var pageScopePicker: some View {
+        Picker("Page settings category", selection: $pageSettingsScope) {
+            ForEach(PageSettingsScope.allCases) { scope in Text(scope.rawValue).tag(scope) }
+        }
+        .accessibilityIdentifier("page.settings.scope")
+    }
+
     var pageSettingsPanel: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                Picker("Apply changes to", selection: $editingPageDefaults) {
-                    Text("This page").tag(false)
-                    Text("Notebook defaults").tag(true)
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        pageScopePicker.pickerStyle(.menu)
+                    } else {
+                        pageScopePicker.pickerStyle(.segmented)
+                    }
                 }
-                .pickerStyle(.segmented)
                 .padding(.horizontal)
                 .padding(.vertical, 8)
                 Form {
-                    if editingPageDefaults {
-                        notebookDefaultsControls
-                    } else {
-                        currentPageControls
+                    Section {
+                        Text(pageSettingsScope.explanation).font(.subheadline).foregroundStyle(.secondary)
+                    }.listRowBackground(Color.clear)
+                    switch pageSettingsScope {
+                    case .page: currentPageControls
+                    case .newPages: notebookDefaultsControls
+                    case .view: pageViewControls
                     }
                 }
-                .id(editingPageDefaults)
+                .id(pageSettingsScope)
                 .scrollContentBackground(.hidden)
             }
             .grimoireSheetSurface()
@@ -370,6 +395,20 @@ extension DomainWorkspace {
         }
     }
 
+    @ViewBuilder private var pageViewControls: some View {
+        Section("Zoom") { notesZoomRow }
+        if readingBookID != nil {
+            Section("Book and notebook") { readingLayoutControls }
+        }
+        Section {
+            Button("Interface and tool preferences", systemImage: "slider.horizontal.3") {
+                leavePageSettings(for: .preferences)
+            }
+        } header: { Text("Personal preferences") } footer: {
+            Text("Theme, floating tools and control placement are shared across your notebooks.")
+        }
+    }
+
     @ViewBuilder private var currentPageControls: some View {
         Section("This page") {
             TextField("Page name", text: Binding(get: { page.name }, set: { name in edit { $0.name = name } }))
@@ -382,12 +421,6 @@ extension DomainWorkspace {
                 set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
                 .disabled(page.pdfBackground != nil)
             Button("Calligraphy guides", systemImage: "ruler") { leavePageSettings(for: .guides) }
-        }
-        if readingBookID != nil {
-            Section("Reading layout") {
-                notesZoomRow
-                readingLayoutControls
-            }
         }
         Section("Paper") {
             PaperStylePicker(selection: paperStyleBinding, spacing: page.guideSpacing, previewHeight: 84)
@@ -405,9 +438,15 @@ extension DomainWorkspace {
             }
         }
         Section("Paper finish") {
-            PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish)) { finish in
+            PaperFinishPicker(selection: PaperFinish(stored: page.paperFinish),
+                              strength: GrainStrength(stored: page.grainPercent),
+                              changeGrain: { strength in edit { $0.grainPercent = strength.rawValue } }) { finish in
                 edit { $0.paperFinish = finish == .smooth ? nil : finish.rawValue }
                 Haptics.selection()
+            }
+            if page.pdfBackground != nil || page.paperBackground != nil {
+                Text("The PDF or paper image sits above the texture and may cover it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         Section("Templates and setups") {
@@ -419,7 +458,6 @@ extension DomainWorkspace {
             setupLibraryButton
         }
         Section("More options") {
-            if readingBookID == nil { notesZoomRow }
             Button("Reference, tracing and notebook tools", systemImage: "square.on.square") {
                 leavePageSettings(for: .notebook)
             }
@@ -505,12 +543,14 @@ extension DomainWorkspace {
             setupLibraryButton
         }
         Section("Finish for new pages") {
-            PaperFinishPicker(selection: PaperFinish(stored: model.document.paperFinish)) { finish in
+            PaperFinishPicker(selection: PaperFinish(stored: model.document.paperFinish),
+                              strength: GrainStrength(stored: model.document.grainPercent),
+                              changeGrain: { strength in changeDefaults { $0.grainPercent = strength.rawValue } }) { finish in
                 changeDefaults { $0.paperFinish = finish == .smooth ? nil : finish.rawValue }
                 Haptics.selection()
             }
-            Button("Apply this finish to all existing pages…") { confirmNotebookFinish = true }
-                .confirmationDialog("Replace the finish on all \(model.document.pages.count) pages?",
+            Button("Apply finish and grain to all existing pages…") { confirmNotebookFinish = true }
+                .confirmationDialog("Replace finish and grain on all \(model.document.pages.count) pages?",
                                     isPresented: $confirmNotebookFinish, titleVisibility: .visible) {
                     Button("Apply to all pages") { model.execute([.setPaperFinish(model.document.paperFinish)]) }
                     Button("Cancel", role: .cancel) {}

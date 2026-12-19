@@ -48,6 +48,8 @@ import UIKit
     private var tags:[String]{Array(Set(entries.flatMap(\.tags))).sorted()}
     private func setCover(_ style:String,id:UUID){var next=covers;next[id.uuidString]=style;if let data=try? JSONEncoder().encode(next){coverData=String(decoding:data,as:UTF8.self)}}
     @State private var entries:[GalleryEntry]=[]
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var showCovers: Bool { grid && !typeSize.isAccessibilitySize }
     @State private var toast: GrimoireToast? = nil
 
     /// Whether the two-week backup nudge is showing (E17: the footer appears only then).
@@ -157,7 +159,8 @@ import UIKit
             }.background(ReleaseAppearance.panel)
         }
         .grimoireToast($toast)
-        .task(id:model.books){await reload()}
+        .onAppear { organiser.attach(notebooks: model.root) }
+        .task(id: model.books.map(\.uuidString) + [filter]) { await reload() }
         .task(id: query) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
@@ -324,8 +327,8 @@ import UIKit
         } else {
             Group {
                 if !childFolders.isEmpty { folderShelf.padding(.bottom, 12) }
-                if grid {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 28, alignment: .top)], spacing: 26) {
+                if showCovers {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 28, alignment: .top)], spacing: 26) {
                         ForEach(entries) { entry in card(entry) }
                     }
                 } else {
@@ -413,7 +416,7 @@ import UIKit
     }
     private func card(_ entry: GalleryEntry) -> some View {
         Group {
-            if grid {
+            if showCovers {
                 // A cover and its name, nothing else (E17): the name opens the notebook's menu,
                 // and touching and holding the cover shows the same menu.
                 VStack(spacing: 2) {
@@ -476,7 +479,7 @@ import UIKit
         Menu { notebookMenuItems(entry) } label: {
             if showsTitle {
                 HStack(spacing: 4) {
-                    Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                         .foregroundStyle(Color.primary)
                     Image(systemName: "chevron.down").font(.caption2.weight(.bold))
                         .foregroundStyle(.secondary)
@@ -546,15 +549,15 @@ import UIKit
             // The spine's shade, as on a bound book.
             LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.10), .clear],
                            startPoint: .leading, endPoint: .trailing)
-                .frame(width: grid ? 14 : 4)
+                .frame(width: showCovers ? 14 : 4)
         }
-        .aspectRatio(grid ? 0.75 : nil, contentMode: .fit)
-        .frame(width: grid ? nil : 42, height: grid ? nil : 56)
-        .frame(maxWidth: grid ? .infinity : nil)
+        .aspectRatio(showCovers ? 0.75 : nil, contentMode: .fit)
+        .frame(width: showCovers ? nil : 42, height: showCovers ? nil : 56)
+        .frame(maxWidth: showCovers ? .infinity : nil)
         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08)))
         .overlay(alignment: .topTrailing) {
-            if favorite && grid {
+            if favorite && showCovers {
                 Image(systemName: "star.fill").font(.caption2.weight(.bold))
                     .foregroundStyle(Color.white)
                     .padding(6)
@@ -574,7 +577,7 @@ import UIKit
             // A soft cloth sheen, lighter at the top.
             LinearGradient(colors: [.white.opacity(0.14), .clear, .black.opacity(0.12)],
                            startPoint: .top, endPoint: .bottom)
-            if grid {
+            if showCovers {
                 VStack {
                     Spacer(minLength: 0)
                     // A paper title plate, as on a bound notebook.
@@ -646,32 +649,115 @@ import UIKit
     /// sidebar and the one-tap starts in New).
     @ViewBuilder private var libraryHome: some View {
         let recent = continuing
-        if !recent.isEmpty {
+        if let latest = recent.first {
             VStack(alignment: .leading, spacing: 8) {
                 sectionHeading("Continue")
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(alignment: .top, spacing: 12) {
-                        ForEach(recent) { entry in
-                            VStack(alignment: .leading, spacing: 0) {
-                                continueCard(entry)
-                                if entry.bookID != nil, let onStudy {
-                                    Button { onStudy(entry.id) } label: {
-                                        Label("Book and notes", systemImage: "rectangle.split.2x1")
-                                            .font(.subheadline.weight(.medium))
-                                            .frame(minHeight: 44).padding(.horizontal, 10)
-                                    }
-                                    .foregroundStyle(ReleaseAppearance.accent)
-                                    .accessibilityLabel("Open book and notes for " + entry.title)
-                                }
+                featuredSession(latest)
+                if recent.count > 1 {
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 12) {
+                            secondarySessions(Array(recent.dropFirst()))
+                        }
+                    } else {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 12) {
+                                secondarySessions(Array(recent.dropFirst()))
                             }
+                            .padding(.vertical, 2)
                         }
                     }
-                        .padding(.vertical, 2)
                 }
-                .onAppear { organiser.attach(notebooks: model.root) }
                 sectionHeading("Notebooks").padding(.top, 10)
             }
         }
+    }
+
+    @ViewBuilder private func secondarySessions(_ recent: [GalleryEntry]) -> some View {
+        ForEach(recent) { entry in
+            VStack(alignment: .leading, spacing: 0) {
+                continueCard(entry)
+                if entry.bookID != nil, entry.source?.available != false, let onStudy {
+                    Button { onStudy(entry.id) } label: {
+                        Label("Book and notes", systemImage: "rectangle.split.2x1")
+                            .font(.subheadline.weight(.medium))
+                            .frame(minHeight: 44).padding(.horizontal, 10)
+                    }
+                    .foregroundStyle(ReleaseAppearance.accent)
+                    .accessibilityLabel("Open book and notes for " + entry.title)
+                }
+            }
+        }
+    }
+
+    private func sessionCover(_ entry: GalleryEntry) -> some View {
+        ZStack {
+            ReleaseAppearance.paper
+            if !entry.hasCustomCover, case let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
+                legacyCover(style, title: entry.title)
+            } else {
+                ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
+            }
+        }
+        .frame(width: 72, height: 96)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .accessibilityHidden(true)
+    }
+
+    private func featuredSession(_ entry: GalleryEntry) -> some View {
+        let study = entry.bookID != nil && onStudy != nil && entry.source?.available != false
+        return VStack(alignment: .leading, spacing: 0) {
+            Button {
+                if study, let onStudy { onStudy(entry.id) } else { onOpen(entry.id) }
+            } label: {
+                HStack(alignment: .top, spacing: 16) {
+                    if !typeSize.isAccessibilitySize { sessionCover(entry) }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Label(study ? "Resume study" : "Continue writing",
+                              systemImage: study ? "rectangle.split.2x1" : "pencil.line")
+                            .font(.subheadline.weight(.medium)).foregroundStyle(ReleaseAppearance.accent)
+                        Text(study ? (entry.source?.title ?? entry.title) : entry.title)
+                            .font(.system(.title3, design: .serif, weight: .semibold))
+                            .fixedSize(horizontal: false, vertical: true)
+                        if study, entry.source?.title != nil {
+                            Text(entry.title).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        if study, let chapter = entry.source?.chapter {
+                            Text(chapter).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        if let number = entry.pageNumber {
+                            Text("Notebook page \(number) of \(entry.count)").font(.caption).foregroundStyle(.secondary)
+                        }
+                        if let progress = entry.progress { readingProgress(progress, lastRead: entry.lastRead) }
+                        if let note = stopNote(entry) {
+                            Label(note, systemImage: "bookmark").font(.subheadline).lineLimit(3)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                }
+                .padding(16)
+                .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("library.resume")
+            .accessibilityElement(children: .combine)
+            .accessibilityHint(study ? "Opens the book and notebook at your saved places." : "Opens your saved notebook.")
+            if study {
+                Divider().padding(.horizontal, 16)
+                Button { onOpen(entry.id) } label: {
+                    Label("Open notebook only", systemImage: "book.closed")
+                        .font(.subheadline).frame(minHeight: 44).padding(.horizontal, 16)
+                }.buttonStyle(.plain)
+            } else if entry.bookID != nil && entry.source?.available == false {
+                Text("Book unavailable. You can open the notebook separately. Restore the original book from a backup to resume reading.")
+                    .font(.subheadline).foregroundStyle(.secondary).padding(16)
+            }
+        }
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
+            .strokeBorder(ReleaseAppearance.border).allowsHitTesting(false))
     }
 
     private func sectionHeading(_ title: String) -> some View {
@@ -725,7 +811,7 @@ import UIKit
                 Spacer(minLength: 8)
             }
             .padding(10)
-            .frame(width: 260)
+            .frame(width: typeSize.isAccessibilitySize ? nil : 260)
             .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border.opacity(0.6)))
             .contentShape(Rectangle())
@@ -807,7 +893,7 @@ import UIKit
             for (id, package) in packages { result[id] = try? package.summary() }
             return result
         }.value
-        guard ids == model.books else { return }
+        guard !Task.isCancelled, ids == model.books else { return }
         // A notebook restored from a backup or export brings its space with it.
         var stored: [UUID: String] = [:]
         for id in ids { if let space = (open[id] ?? read[id])?.space { stored[id] = space } }
@@ -815,21 +901,30 @@ import UIKit
         if adopted != spaceData { spaceData = adopted }
         let books = BookLibrary(notebooks: model.root)
         let bookIDs = ids.compactMap { (open[$0] ?? read[$0])?.bookID }
+        let featured = LibrarySpace.continuing(recent: recentIDs, available: ids, spaces: spaces, in: currentSpace).first
+        let featuredBook = (filter == "All notebooks" || currentSpace != nil)
+            ? featured.flatMap { (open[$0] ?? read[$0])?.bookID } : nil
         let reading = await Task.detached(priority: .utility) { () -> [UUID: GalleryReading] in
             var result: [UUID: GalleryReading] = [:]
-            for id in bookIDs {
+            for id in Set(bookIDs) {
+                guard !Task.isCancelled else { return result }
                 let state = books.state(id)
-                if state.progress != nil || state.lastRead != nil { result[id] = GalleryReading(progress: state.progress, lastRead: state.lastRead) }
+                let exists = FileManager.default.fileExists(atPath: books.directory(id).appendingPathComponent("book.json").path)
+                let book = id == featuredBook ? books.load(id) : nil
+                let source = book.map { StudyResumeSummary(book: $0, state: state) }
+                result[id] = GalleryReading(progress: state.progress, lastRead: state.lastRead,
+                    title: source?.title, chapter: source?.chapter, available: id == featuredBook ? book != nil : exists)
             }
             return result
         }.value
-        guard ids == model.books else { return }
+        guard !Task.isCancelled, ids == model.books else { return }
         entries = ids.map { id in
             let summary = open[id] ?? read[id]
             return GalleryEntry(id: id, title: summary?.title ?? model.title(id), count: summary?.pageCount ?? 0,
                                 tags: summary?.tags ?? [], hasCustomCover: summary?.hasCustomCover ?? false,
                                 bookID: summary?.bookID, progress: summary?.bookID.flatMap { reading[$0]?.progress },
-                                lastRead: summary?.bookID.flatMap { reading[$0]?.lastRead })
+                                lastRead: summary?.bookID.flatMap { reading[$0]?.lastRead },
+                                source: summary?.bookID.flatMap { reading[$0] }, pageNumber: summary?.selectedPageNumber)
         }
     }
 }
@@ -838,12 +933,17 @@ struct GalleryEntry:Identifiable {let id:UUID;let title:String;let count:Int;let
     var progress: Double? = nil
     /// When its book was last read (E13).
     var lastRead: Date? = nil
+    var source: GalleryReading? = nil
+    var pageNumber: Int? = nil
 }
 
 /// How far through a book and when it was last read, for the Library's cards.
 struct GalleryReading {
     var progress: Double?
     var lastRead: Date?
+    var title: String? = nil
+    var chapter: String? = nil
+    var available = true
 }
 
 @MainActor struct ReleaseNotebookCover:View {

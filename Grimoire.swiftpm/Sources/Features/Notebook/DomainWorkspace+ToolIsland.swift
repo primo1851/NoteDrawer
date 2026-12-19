@@ -6,6 +6,7 @@ import Combine
 struct WritingToolVisibility: ViewModifier {
     let contact: PassthroughSubject<Bool, Never>
     let enabled: Bool
+    @Environment(\.scenePhase) private var scenePhase
     @State private var lift: UUID?
     @State private var hidden = false
 
@@ -21,6 +22,10 @@ struct WritingToolVisibility: ViewModifier {
                 hidden = true
             }
             .onChange(of: enabled) { _, _ in hidden = false; lift = nil }
+            .onChange(of: scenePhase) { _, phase in
+                // An interrupted Pencil touch may not send a lift.
+                if phase != .active { hidden = false; lift = nil }
+            }
             .task(id: lift) {
                 guard let current = lift else { return }
                 try? await Task.sleep(for: .milliseconds(750))
@@ -53,6 +58,54 @@ extension DomainWorkspace {
             .accessibilityHidden(true)
     }
 
+    var canAdjustPen: Bool {
+        toolMode == .write && !eraseInk && !smudgeInk && !highlighting && !transforming &&
+            currentLayer?.kind == .vectorInk && currentLayer?.brushDefinition == nil
+    }
+
+    var penQuickButton: some View {
+        tool("slider.horizontal.3", "Pen adjustments", active: showingQuickPen) {
+            let opening = !showingQuickPen
+            closePanels()
+            quickPenOwner = active
+            showingQuickPen = opening
+        }
+    }
+
+    var quickPenPopover: some View {
+        let owner = quickPenOwner
+        let original = currentLayer?.vectorBrushProfile ?? VectorBrushProfile(
+            name: "Pen", size: sizeDraft, opacity: opacityDraft, pressureGamma: 1, response: 1, pressureEnabled: true)
+        return WritingQuickControls(profile: original, ink: inkColor, width: $sizeDraft, opacity: $opacityDraft,
+            commit: { commitQuickPen(owner) },
+            details: {
+                showingQuickPen = false
+                // Present the selector after this popover has finished dismissing.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                    guard active == owner else { return }
+                    parallelDraft = ParallelSettings(angle: parallelAngle, followsRoll: parallelFollowsRoll,
+                        relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
+                        streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")).forPen(currentLayer?.vectorBrushProfile)
+                    showPenPresets = true
+                }
+            }, dismiss: { showingQuickPen = false })
+            .presentationCompactAdaptation(.popover)
+    }
+
+    func commitQuickPen(_ owner: UUID?) {
+        guard canAdjustPen, let owner, active == owner, let layer = currentLayer else { return }
+        let changed = abs((layer.brushSize ?? sizeDraft) - sizeDraft) > 0.001 ||
+            abs((layer.vectorBrushProfile?.opacity ?? 1) - opacityDraft) > 0.001
+        guard changed else { return }
+        let profile = layer.vectorBrushProfile ?? VectorBrushProfile(name: "Pen", size: sizeDraft,
+            opacity: opacityDraft, pressureGamma: 1, response: 1, pressureEnabled: true)
+        let next = WritingToolAdjustment.profile(profile, width: sizeDraft, opacity: opacityDraft)
+        updateLayer(owner) {
+            $0.brushSize = next.size
+            $0.vectorBrushProfile = next
+        }
+    }
+
     @ViewBuilder private func standardIslandTools(length: CGFloat) -> some View {
         let inkLayout = islandVertical ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
         let compact = length < 500
@@ -62,7 +115,8 @@ extension DomainWorkspace {
         // Calm mode (E19) keeps only the pen, the eraser, Capture and the ink.
         if !calmMode && !short { highlighterTool }
         eraserTool
-        if !calmMode && !narrow { lassoTool }
+        if !calmMode && !narrow && !(canAdjustPen && compact) { lassoTool }
+        if canAdjustPen && !calmMode && !narrow { penQuickButton }
         if guidesPinned && !calmMode && !compact { guidesButton(labeled: false) }
         if !compact { tool("square.and.pencil", "Capture", action: startCapture) }
         islandDivider
@@ -85,9 +139,11 @@ extension DomainWorkspace {
 
     @ViewBuilder private func favoriteTools(_ capacity: FavoritePenLayout) -> some View {
         if capacity.slots >= 2 { inkingTool(labeled: false) }
-        ForEach(Array(islandFavorites.prefix(capacity.favoriteCount))) { preset in
+        let quick = canAdjustPen && capacity.slots >= 6
+        ForEach(Array(islandFavorites.prefix(max(0, capacity.favoriteCount - (quick ? 1 : 0))))) { preset in
             favoriteButton(preset)
         }
+        if quick { penQuickButton }
         if capacity.slots >= 3 { eraserTool }
         if capacity.slots >= 4 { colorsTool }
     }
@@ -99,8 +155,15 @@ extension DomainWorkspace {
         if activeWritingPresetID == preset.id { Haptics.selection() }
     }
 
+    func matchesWritingPreset(_ preset: WritingPreset) -> Bool {
+        guard preset.id == activeWritingPresetID, toolMode == .write, preset.valid,
+              !eraseInk, !smudgeInk, !transforming, !highlighting,
+              abs(sizeDraft - preset.width) < 0.001, abs(opacityDraft - preset.opacity) < 0.001 else { return false }
+        return currentHex() == ColorHex.string(red: preset.color[0], green: preset.color[1], blue: preset.color[2])
+    }
+
     private func favoriteButton(_ preset: WritingPreset) -> some View {
-        let selected = preset.id == activeWritingPresetID && !eraseInk && !smudgeInk && !transforming && !highlighting
+        let selected = matchesWritingPreset(preset)
         let ink = Color(red: preset.color[0], green: preset.color[1], blue: preset.color[2])
         let symbol = preset.brushID != nil ? "paintbrush.pointed" :
             (preset.penProfile?.pen == .parallel ? "highlighter" : "pencil.tip")
@@ -133,7 +196,20 @@ extension DomainWorkspace {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
+    var showsToolIsland: Bool {
+        !focus && floatsOnPage && !precisionMode && !islandHidden
+    }
+
+    /// Use the settled position for collision checks so controls stay still during a drag.
+    func islandFrame(in size: CGSize, drag: CGSize = .zero) -> CGRect {
+        let x = islandCenter(islandX * size.width + drag.width, length: size.width, extent: islandSize.width)
+        let y = islandCenter(islandY * size.height + drag.height, length: size.height, extent: islandSize.height)
+        return CGRect(x: x - islandSize.width / 2, y: y - islandSize.height / 2,
+                      width: islandSize.width, height: islandSize.height)
+    }
+
     func toolIsland(in size: CGSize) -> some View {
+        let frame = islandFrame(in: size, drag: islandDrag)
         let capacity = FavoritePenLayout(size: size, preferVertical: islandVertical)
         let favorites = favoritePensOnly && toolMode == .write && !calmMode
         let vertical = favorites ? capacity.vertical : islandVertical
@@ -150,13 +226,10 @@ extension DomainWorkspace {
             }
         }
         .padding(5)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet, style: .continuous).strokeBorder(ReleaseAppearance.border.opacity(0.8)))
-        .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+        .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
-        .position(x: islandCenter(islandX * size.width + islandDrag.width, length: size.width, extent: islandSize.width),
-                  y: islandCenter(islandY * size.height + islandDrag.height, length: size.height, extent: islandSize.height))
+        .position(x: frame.midX, y: frame.midY)
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: vertical)
         .onChange(of: writingPresetsData, initial: true) { _, data in
             islandFavorites = FavoritePenLayout.pinned(in: WritingPresetCollection.read(data).presets)
@@ -165,6 +238,12 @@ extension DomainWorkspace {
             Button(islandCollapsed ? "Expand tools" : "Collapse tools",
                    systemImage: islandCollapsed ? "arrow.up.left.and.arrow.down.right" : "arrow.down.right.and.arrow.up.left",
                    action: toggleIslandSize)
+            if canAdjustPen {
+                Button("Pen adjustments", systemImage: "slider.horizontal.3") {
+                    quickPenOwner = active
+                    showingQuickPen = true
+                }
+            }
             Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
             if !calmMode {
                 Toggle("Favorites palette in Write", isOn: $favoritePensOnly)
@@ -187,15 +266,12 @@ extension DomainWorkspace {
                     if highlighting { endHighlighter() } else { startHighlighter() }
                 }
             }
-            if (favorites || length < 314) && !calmMode {
+            if (favorites || length < 314 || (canAdjustPen && length < 500)) && !calmMode {
                 Button("Lasso", systemImage: "lasso") { endHighlighter(); toggleSelection(lasso: true) }
             }
             if favorites || length < 500 { Button("Capture", systemImage: "square.and.pencil", action: startCapture) }
             if !layoutLocked {
-                Button("Move to the top", systemImage: "arrow.up.to.line") { islandX = 0.5; islandY = 0.07 }
-                Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
-                Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
-                Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
+                islandDestinations
                 if readingBookID == nil {
                     Button("Put tools in the top bar", systemImage: "menubar.rectangle") { floatingTools = false }
                 }
@@ -204,8 +280,17 @@ extension DomainWorkspace {
                 layoutLocked.toggle()
             }
         }
+        .onChange(of: active) { _, _ in showingQuickPen = false }
+        .popover(isPresented: $showingQuickPen, arrowEdge: penPopoverEdge) { quickPenPopover }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tools")
+    }
+
+    @ViewBuilder var islandDestinations: some View {
+        Button("Move to the top", systemImage: "arrow.up.to.line") { islandX = 0.5; islandY = 0.07 }
+        Button("Move to the bottom", systemImage: "arrow.down.to.line") { islandX = 0.5; islandY = 0.93 }
+        Button("Move to the left edge", systemImage: "arrow.left.to.line") { islandX = 0.04; islandY = 0.5 }
+        Button("Move to the right edge", systemImage: "arrow.right.to.line") { islandX = 0.96; islandY = 0.5 }
     }
 
     // A location saved on a wide page must still leave the handle reachable in split view.
@@ -239,7 +324,7 @@ extension DomainWorkspace {
 
     private func islandDragGesture(in size: CGSize) -> some Gesture {
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
-                    .onChanged { islandDrag = $0.translation }
+                    .updating($islandDrag) { value, offset, _ in offset = value.translation }
                     .onEnded { value in
                         let width = max(1, size.width), height = max(1, size.height)
                         var x = islandX + value.translation.width / width
@@ -250,7 +335,7 @@ extension DomainWorkspace {
                         y = min(0.95, max(0.05, y))
                         var settle = Transaction()
                         settle.disablesAnimations = true
-                        withTransaction(settle) { islandX = x; islandY = y; islandDrag = .zero }
+                        withTransaction(settle) { islandX = x; islandY = y }
                         Haptics.tap()
                     }
     }

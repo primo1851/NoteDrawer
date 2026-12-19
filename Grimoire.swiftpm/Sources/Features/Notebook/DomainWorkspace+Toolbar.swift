@@ -70,11 +70,12 @@ extension DomainWorkspace {
         // Bar icons keep their size at large text; a long press shows the large label instead.
         .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
-    func closePanels(){showPenPresets=false;brushLibraryMode=nil;selectingLayers=false;selectedLayers=[];actionsSection=nil;backupActionsExpanded=false;if colors{rememberColor()};studio=false;layers=false;pages=false;colors=false;quickActions=false;panelPlacement = .toolbar;pickingColor=false;transforming=false;lassoMode=false;clearLasso()}
+    func closePanels(){showingQuickPen=false;showPenPresets=false;brushLibraryMode=nil;selectingLayers=false;selectedLayers=[];actionsSection=nil;backupActionsExpanded=false;if colors{rememberColor()};studio=false;layers=false;pages=false;colors=false;quickActions=false;panelPlacement = .toolbar;pickingColor=false;transforming=false;lassoMode=false;clearLasso()}
     /// A toolbar menu opening over a floating panel closes the panel first, as one popover
     /// replaces another. A selection or lasso in progress is left alone.
     func closeFloatingPanels() {
-        guard colors || layers || pages || studio || quickActions || actionsSection != nil || showPenPresets else { return }
+        guard colors || layers || pages || studio || quickActions || actionsSection != nil || showPenPresets || showingQuickPen else { return }
+        showingQuickPen = false
         if colors { rememberColor() }
         showPenPresets = false
         actionsSection = nil
@@ -286,7 +287,8 @@ extension DomainWorkspace {
     }
 
     var penPresetPopover: some View {
-        WritingNibPicker(presets: writingPresets.filter(\.pinned), selectedID: activeWritingPresetID,
+        let pinned = FavoritePenLayout.pinned(in: writingPresets)
+        return WritingNibPicker(presets: pinned, selectedID: pinned.first(where: matchesWritingPreset)?.id,
                          select: applyWritingPreset, usePen: usePenFromPopover,
                          manage: openWritingPresetEditor, dismiss: { showPenPresets = false },
                          recent: recentWritingBrushes.map { $0.brush },
@@ -296,8 +298,10 @@ extension DomainWorkspace {
                              let key = recentWritingBrushes.first { $0.brush.id == brush.id }?.key
                              useWritingBrush(brush, key: key)
                          },
-                         penWidth: parallelNibWidth ?? (activeBrush == nil && activeWritingPresetID == nil && !eraseInk && !smudgeInk ? toolSize : nil),
+                         penWidth: activeBrush == nil && !eraseInk && !smudgeInk &&
+                            (activeWritingPresetID == nil || currentLayer?.vectorBrushProfile?.pen != nil) ? toolSize : nil,
                          inkColor: inkColor,
+                         penOpacity: toolOpacity,
                          openLibrary: { mode in openBrushLibrary(for: mode) },
                          activePen: currentLayer?.vectorBrushProfile?.pen,
                          usePenKind: { kind, width in

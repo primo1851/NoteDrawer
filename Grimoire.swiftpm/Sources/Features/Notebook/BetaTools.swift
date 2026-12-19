@@ -226,7 +226,7 @@ struct BrightnessBar: View {
         context.strokePath()
     }
     static func draw(_ p:DomainPage,_ c:CGContext,previewPixels:PagePixels?=nil,highPrecision:Bool=false,onFailure:(()->Void)?=nil){
-        let bounds=rect(p); PaperTexture.fill(PaperFinish(stored:p.paperFinish),in:bounds,context:c)
+        let bounds=rect(p); PaperTexture.fill(PaperFinish(stored: p.paperFinish), strength: GrainStrength(stored: p.grainPercent), in: bounds, context: c)
         if let custom=p.paperBackground {if let image=UIImage(data:custom){image.draw(in:bounds)}else{onFailure?()}}
         if let background=p.pdfBackground {if !PDFNotebook.draw(background,in:bounds,context:c){onFailure?()}}
         c.setStrokeColor(UIColor.gray.withAlphaComponent(0.24).cgColor);c.setLineWidth(0.7)

@@ -566,7 +566,7 @@ extension DomainWorkspace {
                 TextBoxEditor(text: layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? "",
                               style: layer.textBox ?? TextBoxStyle.standard(on: source),
                               pageWidth: source.width,
-                              openInBook: layer.bookLink.map { link -> () -> Void in { bookJump = link; readingBookID = link.bookID; notesOpen = true } },
+                              openInBook: layer.bookLink.map { link -> () -> Void in { openQuoteSource(link) } },
                               note: layer.indexText == true ? "The index writes this list and rewrites it when it refreshes. Change what it lists with Edit on the index banner; the box's size and place are yours." : nil) { text, style in
                     guard var updated = model.document.pages.first(where: { $0.id == target.pageID }),
                           LayerTree.edit(&updated.layers, target.layerID, { $0.payload = Data(text.utf8); $0.textBox = style }) else { return }
@@ -644,8 +644,15 @@ extension DomainWorkspace {
 
     var workspacePageArea: some View {
         GeometryReader { geometry in
-            if let bookID = readingBookID, !focus {
+            if let bookID = readingBookID, !focus || notesOpen {
+                #if targetEnvironment(simulator)
+                let limited = UserDefaults.standard.bool(forKey: "grimoire.uitest.limitedReading")
+                let size = CGSize(width: limited ? min(768, geometry.size.width) : geometry.size.width,
+                                  height: geometry.size.height)
+                AnyView(readingArea(bookID, in: size)).frame(width: size.width, height: size.height)
+                #else
                 AnyView(readingArea(bookID, in: geometry.size))
+                #endif
             } else {
                 AnyView(notebookPageArea(in: geometry))
             }
@@ -681,6 +688,14 @@ extension DomainWorkspace {
         }
     }
 
+    var showsWritingPrompt: Bool {
+        !focus && toolMode == .write && activeWritingLayer == nil && !precisionMode && !transforming && !pickingColor
+    }
+
+    var showsDrawingControls: Bool {
+        !focus && toolMode == .draw && showSidebar && !precisionMode
+    }
+
     var workspaceCanvas: some View {
         ZStack {
             AnyView(workspaceCanvasContent)
@@ -708,17 +723,17 @@ extension DomainWorkspace {
                             .padding(.top, 8)
                     }
                 }
-            if !focus && toolMode == .draw && showSidebar && !precisionMode {
+            if showsDrawingControls {
                 AnyView(workspaceDrawingControls)
             }
-            if !focus && toolMode == .write && activeWritingLayer == nil && !precisionMode && !transforming && !pickingColor {
+            if showsWritingPrompt {
                 AnyView(workspaceWritingPrompt)
             }
             if !focus && pickingColor { AnyView(workspaceColorPrompt) }
             VStack { AnyView(pencilDialReadout); Spacer() }.allowsHitTesting(false)
             if drawingCommand && !focus { VStack { AnyView(commandBanner); Spacer() } }
             else if editingTemplate != nil && !focus { VStack { AnyView(templateEditBanner); Spacer() } }
-            if !focus && floatsOnPage && !precisionMode && !islandHidden {
+            if showsToolIsland {
                 GeometryReader { area in AnyView(toolIsland(in: area.size)) }
                     .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
             }
@@ -942,7 +957,7 @@ extension DomainWorkspace {
         let brushSelected = activeBrush != nil
         return BrushLibraryView(onUse: useLibraryBrush, onClose: { closePanels() }, onVectorInk: vectorPenAction,
                                 activeKey: brushLibraryActiveKey, activeBrushName: brushLibraryActiveName,
-                                writingPresets: presets, activeWritingPresetID: activeWritingPresetID,
+                                writingPresets: presets, activeWritingPresetID: presets.first(where: matchesWritingPreset)?.id,
                                 onApplyWritingPreset: applyWritingPreset, onSaveWritingPreset: onSavePreset,
                                 previewSize: brushSelected ? sizeDraft : nil,
                                 previewOpacity: brushSelected ? opacityDraft : nil)

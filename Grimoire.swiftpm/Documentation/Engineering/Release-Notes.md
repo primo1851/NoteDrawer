@@ -2,6 +2,56 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Fine writing controls and compact reference · device test candidate
+
+Open Pen adjustments with a Parallel pen. Compare 1.5 and 2.4 mm, then use plus and minus for 0.1 mm increments. For round pens the increment is 0.1 pt. Fine widths now occupy more of the slider. The selected Parallel size shows a checkmark. Scroll the controls with large text and confirm Close pen adjustments stays visible.
+
+Choose a very light ink, then a dark ink. Confirm the sample and practice surface choose contrasting paper while preserving the actual ink color and opacity. Compare the next mark on the notebook separately. Previous practice marks may have different contrast after changing the ink.
+
+Dock a selected passage above the notes. Collapse reference should free height while keeping its title, Quote actions and Return to passage available. Expand it again. Use Quote actions to resize the text area or float the passage. Repeat with larger text and both notebook edges.
+
+Device acceptance is pending. Compare the writing line and actual Pencil behavior on the same iPad.
+
+## Page settings and study library · device test candidate
+
+Open Page settings. This page changes the selected page. New pages sets future defaults. View contains zoom and the book–notebook layout. From View, open Interface and tool preferences. Confirm the sheet closes before Settings opens. Change a future paper default, create a page and verify previous sheets remain unchanged. Applying finish to existing sheets still asks for confirmation.
+
+Open the Library. The featured session shows its cover, saved chapter when available and selected notebook page. Tap Resume study to open the saved pair. Return and choose Open notebook only. With the original book absent, confirm the notes remain accessible and recovery guidance is visible. Try a different library space, an empty library, list view, search and favorites.
+
+Repeat with larger text. The shelf uses list presentation at accessibility sizes and older sessions stack vertically. Compare Page, Companion Pad, timer and command panels in dark and light appearance, Increase Contrast and Reduce Transparency. Watch for clipped controls and overlays covering the writing line.
+
+Domain checks passed locally. Native interface, actual Pencil input and perceived performance remain pending on iPad.
+
+## Pen adjustments and practice · device test candidate
+
+Choose a Fountain or Parallel pen. Open Pen adjustments from the floating palette. Change width and opacity, close the panel, change tools and reopen it. For Parallel, compare 1.5, 2.4 and 3.8 mm. Existing marks must keep their shape and opacity. Undo the adjustment and check the next stroke. Reopen the notebook and verify the chosen settings.
+
+Use Nib and Pencil response to open the selector. Compare its current-pen sample with the selected width, nib angle, ink and opacity. Expand Pencil response and try the practice surface. Switch between response profiles and verify their saved values. Practice must leave the notebook and its undo history intact. Repeat in portrait and landscape with larger text.
+
+In a compact or Calm palette, hold the handle for Pen adjustments. The favorites palette reserves one slot for adjustments when six or more slots fit. Brush and PencilKit controls continue through their existing tool editors. Actual Pencil feel and native interface checks are pending.
+
+## Floating study controls · device test candidate
+
+Open notes beside a book and compare the width shown for each preset. Narrow the window until Study and Write show the same space. Expand from Page settings, then restore the split. Try the other edge and the stacked portrait layout.
+
+In Notes actions, compare floating and docked controls. Write three lines at the same zoom in each layout. Check both ends of the line and try Hide tools while writing. Switch apps mid-stroke and confirm the controls return. With a passage floating, try Move tools or dock the passage from Notes actions. Choose Page only and Return to study. Check the same passage, notebook page and zoom. Repeat with larger text and VoiceOver.
+
+## Writing space and linked notes · device test candidate
+
+Open Page settings with a book and notebook. Compare Read, Study and Write, switch sides and pull the tab inward. Interrupt a divider or palette drag by switching apps. Check that neither control stays displaced. Try Increase Contrast and Reduce Transparency with a floating passage over handwriting.
+
+Quote the same passage twice. Check for two notes and one book mark. Fill a page, quote again and undo the new page. Try a read-only notebook and check that a refused quote leaves no new mark. Return to the book from the note editor and the quotes menu in a narrow window. Confirm the passage is visible.
+
+## Reading and writing performance · device test candidate
+
+Choose Reading and writing in Smoothness check. With a book and notebook side by side, write long connected words, hold a line to straighten it, erase and undo. Open a quote with one note and another with several linked pages. Change text size and try again. Repeat in portrait. Compare timing and perceived lag separately on the same iPad. Check that wet ink matches the final outline and late pressure updates leave no gaps at joins.
+
+## Paper and ink · device test candidate
+
+In Page settings, compare Cotton and Laid at Off, 50%, 100% and 150%. Check one page first. Set a different default, add a page and verify the original. On a disposable notebook, apply finish and grain to all pages and undo. Reopen and compare the canvas with a thumbnail and exported PDF.
+
+With Natural strokes enabled, compare fast joins and slow, firm downstrokes using the fountain and dip pens. Turn off ink depletion, write a paragraph, then turn it back on. Compare a saved favorite with a changed ink color, opacity and width.
+
 ## Favorite pens · device test candidate
 
 In Write, save three pens of different colors and widths in Manage presets. Pin them, reorder with Edit and enable Favorites palette in Write. Tap each pen after using the eraser and highlighter. Check its width, opacity, color and target layer. Try a narrow split and drag the palette to the left and right. Hold the handle for all favorites. Turn on Hide tools while writing and write to the edge. Check that the page stays still and the palette returns after a pause.

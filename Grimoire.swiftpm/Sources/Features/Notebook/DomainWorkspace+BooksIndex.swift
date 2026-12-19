@@ -36,7 +36,6 @@ extension DomainWorkspace {
                            guard readingBookID == passage.link.bookID else { return }
                            pinnedPassage = passage
                            passageFolded = false
-                           notesDrag = nil
                            notesOpen = true
                            notesExpanded = true
                            if action == .annotate { placeQuote(passage, at: nil) }
@@ -279,20 +278,22 @@ extension DomainWorkspace {
     }
 
     func linkTargets(for passage: BookQuoteDrag) -> [DomainLayer] {
-        LayerTree.rows(page.layers).map(\.layer).filter { layer in
-            layer.visible && layer.kind == .text && layer.bookLink != passage.link &&
-                (layer.bookLink == nil || layer.bookLink?.bookID == passage.link.bookID)
-        }
+        page.linkableNotes(for: passage.link)
     }
 
     func relinkQuote(_ id: UUID, to passage: BookQuoteDrag) {
         guard passage.link.bookID == readingBookID,
-              let original = LayerTree.find(page.layers, id),
-              original.kind == .text, original.bookLink == nil || original.bookLink?.bookID == readingBookID else { return }
+              linkTargets(for: passage).contains(where: { $0.id == id }) else {
+            showToast("That note is no longer available on this page.", symbol: "link")
+            return
+        }
         var updated = page
         guard LayerTree.edit(&updated.layers, id, { $0.bookLink = passage.link }) else { return }
         model.execute([.replacePage(updated)])
-        guard LayerTree.find(page.layers, id)?.bookLink == passage.link else { return }
+        guard LayerTree.find(page.layers, id)?.bookLink == passage.link else {
+            statusAlert = true
+            return
+        }
         NotificationCenter.default.post(name: .grimoireQuoteDropped, object: nil, userInfo: ["link": passage.link])
         showToast("Note linked to this passage", symbol: "link", undo: { model.undo() })
     }
@@ -314,6 +315,7 @@ extension DomainWorkspace {
         let lowest = Self.lowestContent(on: updated)
         let needed = Self.textHeight(text, box: box)
         var onNewPage = false
+        var newNib: UUID?
         let sourceID = updated.id
         if let point {
             // Where it was dropped, kept on the page; an endless page grows rather than clip it.
@@ -333,7 +335,7 @@ extension DomainWorkspace {
                 box.y = top
             } else {
                 let created = model.document.newPage(following: updated, layers: writingLayersForNewPage())
-                if let nib = created.setupNib { writingLayers[created.page.id] = nib }
+                newNib = created.setupNib
                 updated = created.page
                 box = TextBoxStyle.standard(on: updated)
                 box.size = 15
@@ -352,11 +354,17 @@ extension DomainWorkspace {
         }
         if onNewPage {
             model.execute([.insertPage(updated, after: sourceID), .selectPage(updated.id)])
-            showToast("Quote added on a new page", symbol: "text.quote")
         } else {
             model.execute([.replacePage(updated)])
-            showToast(point == nil ? "Quote added to the page" : "Quote placed", symbol: "text.quote", undo: { model.undo() })
         }
+        guard let accepted = model.document.pages.first(where: { $0.id == updated.id }),
+              LayerTree.find(accepted.layers, layer.id)?.bookLink == quote.link else {
+            statusAlert = true
+            return
+        }
+        if let newNib { writingLayers[accepted.id] = newNib }
+        let notice = onNewPage ? "Quote added on a new page" : (point == nil ? "Quote added to the page" : "Quote placed")
+        showToast(notice, symbol: "text.quote", undo: { model.undo() })
         Haptics.tap()
         if quoteGuideStep == 0 && pinnedPassage?.link == quote.link { quoteGuideStep = 1 }
         // The book marks the passage as quoted (a dragged one is not marked yet), so it leads back here.
@@ -367,14 +375,12 @@ extension DomainWorkspace {
     /// the notes were written in during the last half minute or following is turned off.
     func followQuote(_ link: BookLink) {
         guard notesFollowBook, notesOpen, !notesExpanded, Date().timeIntervalSince(model.lastEdit) > 30 else { return }
-        let matches = model.document.pages.filter { candidate in
-            Self.quotes(on: candidate).contains { quote in
-                quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
-            }
+        let matches = FrameMonitor.shared.measureLookup {
+            link.notePageIDs(in: model.document.pages, limit: 2)
         }
-        guard matches.count == 1, let found = matches.first, found.id != page.id else { return }
+        guard matches.count == 1, let found = matches.first, found != page.id else { return }
         let back = page.id
-        model.execute([.selectPage(found.id)])
+        model.execute([.selectPage(found)])
         showToast("Notes turned to this passage's quote", symbol: "text.quote", undo: { selectPage(back) })
     }
 
@@ -404,10 +410,8 @@ extension DomainWorkspace {
 
     /// From a quoted passage in the book to its note: the page holding the quote, beside the book.
     func openQuotedNote(_ link: BookLink) {
-        let matches = model.document.pages.filter { candidate in
-            Self.quotes(on: candidate).contains { quote in
-                quote.link.bookID == link.bookID && quote.link.start < link.end && link.start < quote.link.end
-            }
+        let matches = FrameMonitor.shared.measureLookup {
+            link.notePageIDs(in: model.document.pages)
         }
         guard let found = matches.first else {
             showToast("This passage's note is not in \(model.document.title)", symbol: "note.text")
@@ -415,10 +419,10 @@ extension DomainWorkspace {
         }
         if quoteGuideStep == 1 { quoteGuideStep = 2 }
         if matches.count > 1 {
-            linkedNotePages = matches.map(\.id)
+            linkedNotePages = matches
             return
         }
-        showLinkedNote(found.id)
+        showLinkedNote(found)
     }
 
     func showLinkedNote(_ id: UUID) {

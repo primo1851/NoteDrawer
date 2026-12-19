@@ -30,7 +30,7 @@ struct FloatingPassage<Actions: View>: View {
                         .updating($movement) { value, state, _ in state = value.translation }
                         .onEnded { layout = layout.moved(by: $0.translation, in: size, folded: compact) })
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Move passage, " + passage.chapter)
+                    .accessibilityLabel("Move passage, " + (passage.chapter.isEmpty ? passage.title : passage.chapter))
                     .accessibilityAction(named: "Move left") { layout.anchor.x = 0 }
                     .accessibilityAction(named: "Move right") { layout.anchor.x = 1 }
                     .accessibilityAction(named: "Move up") { layout.anchor.y = 0 }
@@ -61,7 +61,8 @@ struct FloatingPassage<Actions: View>: View {
                             .padding(.horizontal, 14).padding(.vertical, 8)
                     }
                     .id(passage.text)
-                    .padding(.trailing, 34)
+                    .padding(.trailing, 44)
+                    .background(ReleaseAppearance.panel)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .frame(width: 44, height: 44)
@@ -79,10 +80,7 @@ struct FloatingPassage<Actions: View>: View {
             }
             .buttonStyle(.plain)
             .frame(width: rect.width, height: rect.height, alignment: .top)
-            .background(ReleaseAppearance.panel)
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(ReleaseAppearance.border).allowsHitTesting(false))
-            .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
+            .modifier(WorkspacePanelStyle(radius: 16))
             .position(x: rect.midX, y: rect.midY)
         }
     }

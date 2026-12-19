@@ -77,18 +77,21 @@ struct NotebookSummary: Equatable {
     var space: String? = nil
     /// The book a reading notebook is kept beside (E10).
     var bookID: UUID? = nil
+    var selectedPageNumber: Int? = nil
 
     init(id: UUID, revision: Int, title: String, pageCount: Int, tags: [String], hasCustomCover: Bool,
-         space: String? = nil, bookID: UUID? = nil) {
+         space: String? = nil, bookID: UUID? = nil, selectedPageNumber: Int? = nil) {
         self.id = id; self.revision = revision; self.title = title; self.pageCount = pageCount
         self.tags = Array(Set(tags)).sorted(); self.hasCustomCover = hasCustomCover; self.space = space
         self.bookID = bookID
+        self.selectedPageNumber = selectedPageNumber
     }
 
     init(_ document: DomainDocument) {
         self.init(id: document.id, revision: document.revision, title: document.title,
                   pageCount: document.pages.count, tags: document.pages.flatMap { $0.tags ?? [] },
-                  hasCustomCover: document.coverImage != nil, space: document.space, bookID: document.bookID)
+                  hasCustomCover: document.coverImage != nil, space: document.space, bookID: document.bookID,
+                  selectedPageNumber: document.pages.firstIndex(where: { $0.id == document.selectedPageID }).map { $0 + 1 })
     }
 }
 

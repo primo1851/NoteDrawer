@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" role="img" aria-labelledby="title desc">
+  <title id="title">Largura do caderno em paisagem</title>
+  <desc id="desc">Em 768 pontos Study e Write oferecem 428 pontos. Em 1024 passam a oferecer 594 e 684. Expandir usa toda a largura.</desc>
+  <rect width="880" height="500" rx="20" fill="#19191b"/>
+  <g font-family="system-ui, sans-serif" font-size="19" fill="#f8f3ec">
+    <text x="32" y="48" font-weight="600" font-size="25">Espaço do caderno</text>
+    <rect x="420" y="32" width="16" height="16" rx="4" fill="#706e7c"/><text x="445" y="47">Livro</text>
+    <rect x="536" y="32" width="16" height="16" rx="4" fill="#c7bdd0"/><text x="561" y="47">Divisor</text>
+    <rect x="676" y="32" width="16" height="16" rx="4" fill="#ebc97e"/><text x="701" y="47">Caderno</text>
+    <text x="32" y="100" font-weight="600">768 pt de largura</text>
+    <text x="32" y="141">Study</text>
+    <rect x="155.00" y="117" width="176.00" height="34" rx="3" fill="#706e7c"/>
+    <rect x="331.00" y="117" width="11.00" height="34" rx="3" fill="#c7bdd0"/>
+    <rect x="342.00" y="117" width="235.40" height="34" rx="3" fill="#ebc97e"/>
+    <text x="590.40" y="141" font-weight="600" fill="#ebc97e">428 pt</text>
+    <text x="32" y="189">Write</text>
+    <rect x="155.00" y="165" width="176.00" height="34" rx="3" fill="#706e7c"/>
+    <rect x="331.00" y="165" width="11.00" height="34" rx="3" fill="#c7bdd0"/>
+    <rect x="342.00" y="165" width="235.40" height="34" rx="3" fill="#ebc97e"/>
+    <text x="590.40" y="189" font-weight="600" fill="#ebc97e">428 pt</text>
+    <text x="32" y="237">Expandido</text>
+    <rect x="155.00" y="213" width="422.40" height="34" rx="3" fill="#ebc97e"/>
+    <text x="590.40" y="237" font-weight="600" fill="#ebc97e">768 pt</text>
+    <text x="32" y="305" font-weight="600">1.024 pt de largura</text>
+    <text x="32" y="346">Study</text>
+    <rect x="155.00" y="322" width="225.28" height="34" rx="3" fill="#706e7c"/>
+    <rect x="380.28" y="322" width="11.00" height="34" rx="3" fill="#c7bdd0"/>
+    <rect x="391.28" y="322" width="326.92" height="34" rx="3" fill="#ebc97e"/>
+    <text x="731.20" y="346" font-weight="600" fill="#ebc97e">594 pt</text>
+    <text x="32" y="394">Write</text>
+    <rect x="155.00" y="370" width="176.00" height="34" rx="3" fill="#706e7c"/>
+    <rect x="331.00" y="370" width="11.00" height="34" rx="3" fill="#c7bdd0"/>
+    <rect x="342.00" y="370" width="376.20" height="34" rx="3" fill="#ebc97e"/>
+    <text x="731.20" y="394" font-weight="600" fill="#ebc97e">684 pt</text>
+    <text x="32" y="442">Expandido</text>
+    <rect x="155.00" y="418" width="563.20" height="34" rx="3" fill="#ebc97e"/>
+    <text x="731.20" y="442" font-weight="600" fill="#ebc97e">1.024 pt</text>
+  </g>
+</svg>

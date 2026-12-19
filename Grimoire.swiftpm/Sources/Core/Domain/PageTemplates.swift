@@ -351,6 +351,7 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         next.ruling = page.ruling
         next.paperSpacing = page.paperSpacing
         next.paperFinish = page.paperFinish
+        next.grainPercent = page.grainPercent
         if let background = page.paperBackground { next.paperBackground = background }
 
         var templateLayers: [UUID: DomainLayer] = [:]

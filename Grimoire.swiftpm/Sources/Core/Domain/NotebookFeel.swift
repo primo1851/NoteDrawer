@@ -29,6 +29,14 @@ enum PaperFinish: String, CaseIterable, Identifiable {
     }
 }
 
+enum GrainStrength: Int, CaseIterable {
+    case flat = 0, light = 50, standard = 100, strong = 150
+
+    init(stored: Int?) {
+        self = stored.flatMap(Self.init(rawValue:)) ?? .standard
+    }
+}
+
 /// A seamless grain tile for a finish: brightness multipliers around 1, row by row.
 /// Deterministic, so a page looks the same on screen, in thumbnails and in exports.
 enum PaperGrain {
@@ -66,8 +74,9 @@ enum PaperGrain {
         return out
     }
 
-    static func tile(_ finish: PaperFinish, size: Int = tileSize) -> [Float] {
+    static func tile(_ finish: PaperFinish, size: Int = tileSize, strength: GrainStrength = .standard) -> [Float] {
         let size = max(16, size)
+        if strength == .flat { return Array(repeating: 1, count: size * size) }
         let seed = UInt64(PaperFinish.allCases.firstIndex(of: finish) ?? 0) &* 7919 &+ 1
         let fine = noise(size: size, cells: size / 2, seed: seed)
         let medium = noise(size: size, cells: max(4, size / 16), seed: seed &+ 11)
@@ -112,7 +121,11 @@ enum PaperGrain {
                 }
             }
         }
-        return values.map { Float(min(1.08, max(0.86, $0))) }
+        let gain = Double(strength.rawValue) / 100
+        return values.map { value in
+            let original = min(1.08, max(0.86, value))
+            return Float(1 + (original - 1) * gain)
+        }
     }
 }
 

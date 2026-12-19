@@ -616,8 +616,8 @@ struct BookReaderView: View {
                     Label(chapterTitle(index), systemImage: index < chapter ? "chevron.left" : "chevron.right")
                 }
             }
-            if onOpenNote != nil {
-                let quotes = state.annotations.lazy.filter { $0.start.chapter == chapter && $0.colorHex == Self.quoteColor }.prefix(6)
+            if onOpenNote != nil, let layout {
+                let quotes = layout.quotedRanges.lazy.filter { $0.mark.start.chapter == chapter }.prefix(6).map { $0.mark }
                 if !quotes.isEmpty {
                     Section("Linked notes in this chapter") {
                         ForEach(Array(quotes)) { mark in
@@ -1254,19 +1254,15 @@ struct BookReaderView: View {
 
     private func hasMark(in range: NSRange) -> Bool {
         guard let layout else { return false }
-        return state.annotations.contains { mark in
-            guard let r = layout.range(from: mark.start, to: mark.end) else { return false }
-            return NSIntersectionRange(r, range).length > 0
-        }
+        return layout.markedRanges.contains { NSIntersectionRange($0, range).length > 0 }
     }
 
     /// A quote mark the range touches, for Open note.
     private func quoteMark(in range: NSRange) -> BookAnnotation? {
         guard let layout else { return nil }
-        return state.annotations.first { mark in
-            guard mark.colorHex == Self.quoteColor, let r = layout.range(from: mark.start, to: mark.end) else { return false }
-            return NSIntersectionRange(r, range).length > 0 || NSLocationInRange(range.location, r)
-        }
+        return layout.quotedRanges.first {
+            NSIntersectionRange($0.range, range).length > 0 || NSLocationInRange(range.location, $0.range)
+        }?.mark
     }
 
     private func isQuoted(_ range: NSRange) -> Bool { onOpenNote != nil && quoteMark(in: range) != nil }
@@ -1334,19 +1330,13 @@ struct BookReaderView: View {
     /// A dragged passage landed in the notes: mark it as quoted, as Quote in the menu does.
     private func quoteDropped(_ link: BookLink) {
         guard let book, link.bookID == book.id else { return }
-        let marked = state.annotations.contains { mark in
-            mark.colorHex == Self.quoteColor && mark.start == link.start && mark.end == link.end
-        }
-        if !marked { mark(from: link.start, to: link.end, .quote, sendsQuote: false) }
+        mark(from: link.start, to: link.end, .quote, sendsQuote: false)
     }
 
     /// The text on screen changed: report the first quoted passage in it, once.
     private func visibleChanged(_ range: NSRange) {
         guard let onQuoteInView, let book, let layout else { return }
-        let shown = state.annotations.first { mark in
-            guard mark.colorHex == Self.quoteColor, let r = layout.range(from: mark.start, to: mark.end) else { return false }
-            return NSIntersectionRange(r, range).length > 0
-        }
+        let shown = layout.quotedRanges.first { NSIntersectionRange($0.range, range).length > 0 }?.mark
         guard let shown else { quoteInView = nil; return }
         guard shown.id != quoteInView else { return }
         quoteInView = shown.id
@@ -1370,6 +1360,30 @@ struct BookReaderView: View {
         case .remove:
             state.annotations.removeAll { mark in mark.start < end && start < mark.end }
         case .highlight, .underline, .quote:
+            if action == .quote {
+                let link = BookLink(bookID: book.id, start: start, end: end)
+                switch state.quoteStatus(link, in: book) {
+                case .invalid:
+                    message = "The passage is no longer available. Select it again in the book."
+                    return
+                case .full:
+                    message = sendsQuote ? "Remove a mark before quoting another passage."
+                        : "The note was saved, but the book has reached its limit for marks."
+                    return
+                case .existing:
+                    if !sendsQuote { return }
+                case .available:
+                    break
+                }
+                // Only the notebook's success notification may create the reader mark.
+                if sendsQuote {
+                    let text = book.excerpt(from: start, to: end)
+                    guard !text.isEmpty else { return }
+                    onQuote(BookQuote(book: book, link: link, text: text, chapter: book.chapters[start.chapter].title,
+                                      sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil))
+                    return
+                }
+            }
             let text = book.excerpt(from: start, to: end)
             guard state.annotations.count < BookState.maxAnnotations else { message = "This book has the most marks it can hold."; return }
             let style: BookAnnotation.Style = action == .underline ? .underline : .highlight
@@ -1377,11 +1391,7 @@ struct BookReaderView: View {
             state.annotations.append(BookAnnotation(style: style, colorHex: action == .quote ? Self.quoteColor : markColor,
                                                     start: start, end: end, excerpt: String(text.prefix(2000)), created: Date(),
                                                     prefix: context?.prefix, suffix: context?.suffix))
-            Haptics.tap()
-            if action == .quote && sendsQuote {
-                onQuote(BookQuote(book: book, link: BookLink(bookID: book.id, start: start, end: end), text: text,
-                                  chapter: book.chapters[start.chapter].title, sourcePage: book.source == .pdf ? book.sourcePage(at: start) : nil))
-            }
+            if action != .quote { Haptics.tap() }
         }
         persist()
         rebuild()

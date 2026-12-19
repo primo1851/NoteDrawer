@@ -109,6 +109,14 @@ enum PenFeel {
         }
     }
 
+    /// Subtle extra ink under a slow, loaded nib. Preserve fast joins and light hairlines.
+    static func deposition(_ pen: PenKind, pressure: Double, speed: Double) -> Double {
+        guard pen == .fountain || pen == .dip, speed.isFinite, pressure.isFinite else { return 1 }
+        let load = min(1, max(0, (pressure - 0.15) / 0.7))
+        let slow = min(1, max(0, 1 - speed / 260))
+        return 1 + (pen == .dip ? 0.10 : 0.06) * load * slow * slow
+    }
+
     /// The plain pen: pressure moves the width between 45% and all of it, as a soft-tipped
     /// pen does, rather than from a hairline, so ordinary writing keeps an even line.
     static func plainRadius(diameter: Double, pressure: Double, gamma: Double) -> Double {

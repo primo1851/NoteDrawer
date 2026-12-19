@@ -271,6 +271,9 @@ struct DomainWorkspace: View {
     @State var notesOpen = false
     @Environment(\.layoutDirection) var workspaceDirection
     @State var notesExpanded = false
+    @State var readingAreaSize = CGSize.zero
+    @State var dockStudyControls = false
+    @State var flipStudyControls = false
     @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0
     @State var pinnedPassage: BookQuoteDrag?
     @State var passageFloats = false
@@ -283,8 +286,10 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.reading.notesLeading") var notesLeading = false
     @State var choosingNotes = false
     @State var readingNotesID: UUID?
-    @State var notesDrag: CGFloat?
-    @State var editingPageDefaults = false
+    @State var studyResumeRequest: UUID?
+    @GestureState var notesDrag: CGFloat? = nil
+    @State var pageSettingsScope = PageSettingsScope.page
+    var editingPageDefaults: Bool { pageSettingsScope == .newPages }
     @State var afterPageSettings: PageSettingsDestination?
     @State var pendingPageFormat: NotebookPageFormat?
     @State var confirmNotebookFinish = false
@@ -344,7 +349,7 @@ struct DomainWorkspace: View {
     /// The tool island's centre, as a fraction of the page area.
     @AppStorage("grimoire.tools.island.x") var islandX = 0.5
     @AppStorage("grimoire.tools.island.y") var islandY = 0.93
-    @State var islandDrag: CGSize = .zero
+    @GestureState var islandDrag: CGSize = .zero
     /// The Page card on the right (E7).
     @AppStorage("grimoire.page-card") var pageCardOpen = false
     @State var pageCardTemplates: [PageTemplate] = []
@@ -648,6 +653,8 @@ struct DomainWorkspace: View {
     @State var sizeDraft:Double=24
     @State var opacityDraft:Double=1
     @State var showingToolControls = false
+    @State var showingQuickPen = false
+    @State var quickPenOwner: UUID?
 
     // MARK: Highlighter
 
@@ -712,11 +719,11 @@ struct DomainWorkspace: View {
                 pinnedPassage = nil
                 linkedNotePages = []
                 notesExpanded = false
-                notesDrag = nil
                 if let id {
                     if model.document.bookID == id { readingNotesID = model.document.id }
                 } else {
                     notesOpen = false
+                    readingAreaSize = .zero
                     readingNotesID = nil
                 }
             }
