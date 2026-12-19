@@ -322,12 +322,16 @@ extension DomainWorkspace {
     var storageSettings: some View {
         Section {
             Text(model.status).foregroundStyle(.secondary)
+            LabeledContent("Free on this iPad", value: model.availableCapacity.map(StorageGuard.size) ?? "Unknown")
+            if let warning = StorageGuard.warning(available: model.availableCapacity, for: .save) {
+                Label(warning, systemImage: "externaldrive.badge.exclamationmark").foregroundStyle(.orange)
+            }
             Button("Save now", systemImage: "checkmark.circle") { model.save() }
             Button("Clean unused page files", systemImage: "internaldrive") { model.cleanStorage() }
         } header: {
             Text("On this iPad")
         } footer: {
-            Text("Portable backup and export are available in the Notebook menu.")
+            Text("Portable backup and export are available in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.")
         }.listRowBackground(ReleaseAppearance.panel)
     }
 

@@ -654,8 +654,14 @@ extension DomainWorkspace {
     }
     func makeBackup(){
         guard model.save() else{statusAlert=true;return}
+        // A backup copies the library: check there is room first (KAN-26).
+        let space=model.availableCapacity,operation=StorageGuard.Operation.backup(bytes:DiagnosticSummary.bytes(under:model.root))
+        if let warning=StorageGuard.warning(available:space,for:operation){
+            if StorageGuard.blocks(available:space,for:operation){model.status=warning;statusAlert=true;return}
+            model.storageWarning=warning
+        }
         let folder=FileManager.default.temporaryDirectory.appendingPathComponent("Grimoire-Backup-\(UUID().uuidString)",isDirectory:true)
-        do {try PortableBackup.make(at:folder,notebooks:model.root,archives:BrushArchiveStore.standard.folder,brushes:NativeBrush.folder,preferences:UserDefaults.standard);backupFolder=folder;backupSheet=true}catch{model.status="Backup failed: \(error.localizedDescription)";statusAlert=true}
+        do {try PortableBackup.make(at:folder,notebooks:model.root,archives:BrushArchiveStore.standard.folder,brushes:NativeBrush.folder,preferences:UserDefaults.standard);backupFolder=folder;backupSheet=true}catch{try? FileManager.default.removeItem(at:folder);model.status=StorageGuard.failed("Backup",error);statusAlert=true}
     }
     func exportSelection() {
         guard let request = pendingExport else { return }

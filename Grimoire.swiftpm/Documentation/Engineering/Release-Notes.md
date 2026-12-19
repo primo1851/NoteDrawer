@@ -2,6 +2,10 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Low storage warnings · device test candidate
+
+Fill the iPad until less than 200 MB is free. Write a few strokes: a toast says the iPad is almost full, at most every ten minutes. Settings › Storage shows the free space and the same warning. Import a large PDF or EPUB and make a portable backup: each warns first, and stops before writing when there is not enough room. If a save fails because the disk is full, the message says so and the last saved version is kept.
+
 ## Fine writing controls and compact reference · device test candidate
 
 Open Pen adjustments with a Parallel pen. Compare 1.5 and 2.4 mm, then use plus and minus for 0.1 mm increments. For round pens the increment is 0.1 pt. Fine widths now occupy more of the slider. The selected Parallel size shows a checkmark. Scroll the controls with large text and confirm Close pen adjustments stays visible.

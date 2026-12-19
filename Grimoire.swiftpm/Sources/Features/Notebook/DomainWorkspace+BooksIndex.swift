@@ -76,6 +76,12 @@ extension DomainWorkspace {
                 openBookHit(readingNotebook(for: existing), BookLink(bookID: existing, start: start, end: start))
                 return
             }
+            let space = model.availableCapacity, operation = StorageGuard.Operation.importing(bytes: Int64(data.count))
+            if let warning = StorageGuard.warning(available: space, for: operation) {
+                // Too little room stops the import before anything is written (KAN-26).
+                showToast(warning, symbol: "externaldrive.badge.exclamationmark")
+                if StorageGuard.blocks(available: space, for: operation) { return }
+            }
             showToast("Converting “\(name)”…", symbol: "book")
             do {
                 let converted: (book: ReflowBook, images: [String: Data], skipped: [Int]) = try await Task.detached(priority: .userInitiated) {
@@ -97,7 +103,8 @@ extension DomainWorkspace {
             } catch BookImport.Failure.invalidPage(let page) where isPDF && !skipUnreadable {
                 unreadablePDF = UnreadablePDFImport(data: data, name: name, asBook: true, page: page)
             } catch {
-                model.status = "The book could not be imported. \(error.localizedDescription)"
+                model.status = StorageGuard.isOutOfSpace(error) ? StorageGuard.failed("Book import", error)
+                    : "The book could not be imported. \(error.localizedDescription)"
                 statusAlert = true
             }
         }

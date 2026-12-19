@@ -21,6 +21,30 @@ import UniformTypeIdentifiers
         didSet { if !penDown && saveWaiting != nil { saveWaiting = nil; scheduleSave() } }
     }
     private var saveWaiting: TimeInterval?
+    /// A low-space or out-of-space message for the workspace to show once as a toast (KAN-26).
+    @Published var storageWarning: String?
+    private var lastSpaceCheck: TimeInterval = -.infinity
+    private var lastSpaceWarning: TimeInterval = -.infinity
+    /// Free space for important data on the volume holding the library, or nil when unknown.
+    nonisolated static func availableCapacity(at url: URL) -> Int64? {
+        let values = try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage
+    }
+    var availableCapacity: Int64? { Self.availableCapacity(at: root) }
+    /// Checks free space before a save at most once a minute and warns at most every ten minutes.
+    private func checkSpaceBeforeSave() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastSpaceCheck >= 60 else { return }
+        lastSpaceCheck = now
+        guard now - lastSpaceWarning >= 600,
+              let warning = StorageGuard.warning(available: availableCapacity, for: .save) else { return }
+        lastSpaceWarning = now
+        storageWarning = warning
+    }
+    private func reportSaveFailure(_ error: Error) {
+        status = StorageGuard.saveFailed(error)
+        if StorageGuard.isOutOfSpace(error) { storageWarning = status }
+    }
     var document:DomainDocument{history.document}
     /// True while another window edits this notebook: this one shows its changes and saves nothing.
     @Published private(set) var following = false
@@ -90,7 +114,7 @@ import UniformTypeIdentifiers
     private func storeTabs(){let defaults=UserDefaults.standard;let recent=defaults.stringArray(forKey:"grimoire.gallery.recentIDs") ?? [];defaults.set(InterfaceLibrary.recent(recent,opened:document.id.uuidString),forKey:"grimoire.gallery.recentIDs");if let bytes=try? JSONEncoder().encode(tabs){UserDefaults.standard.set(bytes,forKey:"grimoire.v2.tabs")};UserDefaults.standard.set(document.id.uuidString,forKey:"grimoire.v2.last")}
     @discardableResult func save()->Bool {
         if following || savedRevision == document.revision{return true}
-        do{try writer.flush(document,to:package(document.id));savedRevision=document.revision;tabTitles[document.id]=document.title;refresh();storeTabs();status="Saved · \(document.revision)";return true}catch{status="Save failed: \(error.localizedDescription)";return false}
+        do{try writer.flush(document,to:package(document.id));savedRevision=document.revision;tabTitles[document.id]=document.title;refresh();storeTabs();status="Saved · \(document.revision)";return true}catch{reportSaveFailure(error);return false}
     }
     func scheduleSave(){
         guard !following, savedRevision != document.revision else{return}
@@ -100,6 +124,7 @@ import UniformTypeIdentifiers
             return
         }
         saveWaiting=nil
+        checkSpaceBeforeSave()
         let snapshot=document
         // "Saving…" shows only when a save takes a while: setting it on every stroke redrew
         // the whole workspace twice per stroke for a word that vanished at once.
@@ -117,7 +142,7 @@ import UniformTypeIdentifiers
                     if revision > (self.savedRevision ?? -1){self.savedRevision=revision}
                     if self.savedRevision==self.document.revision && self.status != "Saved" {self.status="Saved"}
                 case .failure(let error):
-                    if revision==self.document.revision && self.savedRevision != revision {self.status="Save failed: \(error.localizedDescription)"}
+                    if revision==self.document.revision && self.savedRevision != revision {self.reportSaveFailure(error)}
                 }
             }
         }
@@ -501,6 +526,11 @@ import UniformTypeIdentifiers
     /// Imports a PDF as a notebook. Returns the number of the first unreadable page when the
     /// import stopped there, so the caller can offer to import the other pages.
     @discardableResult func importPDF(_ data:Data,title:String,skipUnreadable:Bool=false)->Int? {
+        let space=availableCapacity,operation=StorageGuard.Operation.importing(bytes:Int64(data.count))
+        if let warning=StorageGuard.warning(available:space,for:operation){
+            storageWarning=warning
+            if StorageGuard.blocks(available:space,for:operation){status=warning;return nil}
+        }
         do {
             let made=try PDFNotebook.make(data:data,title:title,skipUnreadable:skipUnreadable)
             if insert(made.document), let note=UnreadablePages.note(made.skipped) { status=note }
@@ -508,7 +538,7 @@ import UniformTypeIdentifiers
         } catch PDFNotebook.ImportError.page(let page) where !skipUnreadable {
             status=PDFNotebook.ImportError.page(page).localizedDescription
             return page
-        } catch {status="PDF import failed: \(error.localizedDescription)";return nil}
+        } catch {status=StorageGuard.failed("PDF import",error);if StorageGuard.isOutOfSpace(error){storageWarning=status};return nil}
     }
     func importData(_ data:Data){do{var doc:DomainDocument;if let envelope=try? JSONDecoder().decode(Envelope.self,from:data){_ = try envelope.decode();doc=try JSONDecoder().decode(LegacyNotebookPayload.self,from:envelope.payload).migrate()}else{doc=try JSONDecoder().decode(DomainDocument.self,from:data)};doc.assignImportedIdentity(UUID());doc.revision=0;doc.title += " (imported)";insert(doc)}catch{status="Import rejected: \(error.localizedDescription)"}}
 }

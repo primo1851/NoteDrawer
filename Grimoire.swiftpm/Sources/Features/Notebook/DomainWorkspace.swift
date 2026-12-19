@@ -731,6 +731,12 @@ struct DomainWorkspace: View {
                 // Leaving the Library without choosing a notebook forgets the choice.
                 if !open { DispatchQueue.main.async { keepBookOnSwitch = false; notesAfterSwitch = false } }
             }
+            .onChange(of: model.storageWarning) { _, warning in
+                // Low or no space before a save, import or backup (KAN-26).
+                guard let warning else { return }
+                showToast(warning, symbol: "externaldrive.badge.exclamationmark")
+                model.storageWarning = nil
+            }
             .onAppear {
                 seedTestBookIfAsked()
                 // An unclean close last time: say so, and whether a later save was recovered (KAN-76).
