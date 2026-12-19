@@ -313,3 +313,71 @@ extension DomainPackage {
         return removed
     }
 }
+
+// KAN-27: what a notebook's current version takes, what its history takes, and clearing history.
+extension DomainPackage {
+    struct Usage: Equatable { var current: Int64 = 0; var history: Int64 = 0 }
+
+    private static func size(_ url: URL) -> Int64 {
+        Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+
+    /// Files the current revision needs: the manifest, its revision file, its page files and cover.
+    private func currentFiles() throws -> Set<URL> {
+        let pointer = try currentPointer()
+        var files: Set<URL> = [manifest, revisions.appendingPathComponent("\(pointer.revision).json")]
+        if let entry = index(pointer.revision) {
+            files.formUnion(entry.pageReferences.map { pageURL($0.file) })
+            if let id = entry.metadata.coverAssetID { files.insert(cover(id)) }
+        }
+        return Set(files.map(\.standardizedFileURL))
+    }
+
+    /// Splits the package's size into the current version and everything kept for history.
+    func usage() -> Usage {
+        let current = (try? currentFiles()) ?? []
+        var usage = Usage()
+        guard let items = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey]) else { return usage }
+        for case let url as URL in items where (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            if current.contains(url.standardizedFileURL) { usage.current += Self.size(url) } else { usage.history += Self.size(url) }
+        }
+        return usage
+    }
+
+    /// Removes every revision older than the current one, then page files and covers no remaining
+    /// revision uses. Files written in the last `grace` seconds stay, in case a save in another
+    /// window has not referenced them yet. Stops before deleting anything if the current
+    /// revision cannot be read, and checks it opens afterwards. Returns the bytes freed.
+    @discardableResult func removeOldRevisions(now: Date = Date(), grace: TimeInterval = 300) throws -> Int64 {
+        let current = try load()
+        let fm = FileManager.default
+        var freed: Int64 = 0
+        func remove(_ url: URL) throws {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .contentModificationDateKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true,
+                  now.timeIntervalSince(values.contentModificationDate ?? now) >= grace else { return }
+            freed += Int64(values.fileSize ?? 0)
+            try fm.removeItem(at: url)
+        }
+        for revision in availableRevisions() where revision < current.revision {
+            try remove(revisions.appendingPathComponent("\(revision).json"))
+        }
+        // Whatever revisions remain (the current one and any newer, unpublished ones) keep their files.
+        var pages = Set<UUID>(), covers = Set<UUID>()
+        for revision in availableRevisions() {
+            guard let entry = index(revision) else { continue }
+            pages.formUnion(entry.pageReferences.map(\.file))
+            if let id = entry.metadata.coverAssetID { covers.insert(id) }
+        }
+        for (folder, kept, ext) in [(pageFiles, pages, "json"), (self.covers, covers, "jpg")] where fm.fileExists(atPath: folder.path) {
+            for url in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) {
+                guard url.pathExtension == ext, let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
+                      !kept.contains(id) else { continue }
+                try remove(url)
+            }
+        }
+        PackageCache.shared.forget(root)
+        guard try load() == current else { throw DomainError.invalid }
+        return freed
+    }
+}

@@ -326,6 +326,11 @@ extension DomainWorkspace {
             if let warning = StorageGuard.warning(available: model.availableCapacity, for: .save) {
                 Label(warning, systemImage: "externaldrive.badge.exclamationmark").foregroundStyle(.orange)
             }
+            NavigationLink {
+                StorageView(model: model)
+            } label: {
+                Label("What takes space", systemImage: "chart.bar.doc.horizontal")
+            }
             Button("Save now", systemImage: "checkmark.circle") { model.save() }
             Button("Clean unused page files", systemImage: "internaldrive") { model.cleanStorage() }
         } header: {

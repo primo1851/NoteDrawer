@@ -532,6 +532,18 @@ final class FeaturePassTests: WorkspaceTestCase {
         open("Drawing")
         capture("2209-drawing")
         XCTAssertFalse(shows("Haptic feedback"), "Haptic feedback is still under Drawing")
+        // KAN-26/27: free space, and what takes space by category.
+        open("Storage")
+        XCTAssertTrue(shows("Free on this iPad"), "Settings › Storage shows free space")
+        let breakdown = onScreenButton("What takes space")
+        XCTAssertTrue(breakdown.waitForExistence(timeout: 3), "Settings › Storage has What takes space")
+        tapCenter(breakdown)
+        settle(1.5)
+        capture("2209-storage")
+        for category in ["Notebooks", "Version history", "Books", "Recently Deleted", "Total"] {
+            XCTAssertTrue(shows(category), "Storage shows \(category)")
+        }
+        XCTAssertTrue(shows("Clear version history"), "Storage offers to clear version history")
     }
 
     func test2207_LibraryNewAndSettings() throws {

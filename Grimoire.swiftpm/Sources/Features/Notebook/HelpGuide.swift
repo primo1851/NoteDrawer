@@ -34,6 +34,7 @@ enum HelpGuide {
             Item(name: "Tool island", place: "Floating, bottom of the page", how: "Tap the handle to collapse the tools. Tap the small pen tip to expand them. Drag the handle to move the tools. Pen (tap it again for pens and brushes), highlighter, eraser, Lasso, then the current ink (ringed; tap for colors) and two recent inks."),
             Item(name: "Take the tour", place: "Settings › Help, the welcome card, or the command palette", how: "A step-by-step walk through the main features that picks up where you left it."),
             Item(name: "Low storage", place: "Settings › Storage", how: "Shows the free space on this iPad. Grimoire warns before saving, importing or backing up when less than 200 MB is free, and an import or backup that cannot fit stops before it writes anything. Your last saved version is always kept."),
+            Item(name: "What takes space", place: "Settings › Storage › What takes space", how: "Sizes for notebooks, version history, books, Recently Deleted and other files. Clear version history keeps the current version of every notebook; Empty Recently Deleted removes those notebooks for good. Each asks first."),
             Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Apple Pencil, Organizing and calm, Notebook, Storage, About and Help."),
         ]),
         Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. The × at the top right goes back to your notebook.", items: [
