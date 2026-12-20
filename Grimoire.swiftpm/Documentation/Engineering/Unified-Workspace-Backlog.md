@@ -1,5 +1,8 @@
 # Grimoire · Unified workspace backlog
 
+> **Status, 20 December 2026: historical.** The work listed here is done or was replaced by the epics in [Development-Roadmap.md](Development-Roadmap.md). Open work is tracked on the [KAN board](https://primodevtest.atlassian.net/jira/software/projects/KAN/boards/1). Nothing below is pending unless the board says so.
+
+
 The [Grimoire 1.0 backlog](Grimoire-1.0-Backlog.md) continues from these interface and standalone-beta milestones through feature completion, optimization, and release.
 
 Baseline is **Beta 39.28, build 93**. The next release target is the standalone iPad beta built from the build 93 Playgrounds sources. The backlog below is proposed work. The existing notebook Kanban continues to track E2 writing, E3 organization, E4 release readiness, and E1 standalone delivery. [Notebook Kanban](Manuscript-Kanban.md) · [Figma screen and menu index](https://www.figma.com/design/klRLLhPCDcwEiR9PmdIe7y?node-id=6-2)

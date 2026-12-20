@@ -3,6 +3,8 @@
 Built for three uses: work notes, reading notes on PDF and EPUB books, and a grimoire or book of
 shadows. One TestFlight build per finished epic. Epics E1 to E14 are done.
 
+This page is the summary of epics. Stories, bugs and their status are on the [KAN board](https://primodevtest.atlassian.net/jira/software/projects/KAN/boards/1).
+
 1.0 is for the owner's own use through TestFlight, not the App Store: no store listing,
 review, support pages or privacy policy. Interface comes before polish, because the code split
 it starts with makes every later epic safer, and daily use of the new interface will show which

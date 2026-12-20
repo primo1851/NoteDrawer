@@ -1,5 +1,8 @@
 # Backlog
-All stories pending; no implementation authorization. Priority follows milestone dependencies.
+
+> **Status, 20 December 2026: historical.** The work listed here is done or was replaced by the epics in [Development-Roadmap.md](Development-Roadmap.md). Open work is tracked on the [KAN board](https://primodevtest.atlassian.net/jira/software/projects/KAN/boards/1). Nothing below is pending unless the board says so.
+
+The stories below were the original milestone plan. They are kept for traceability; the old CSV tracker is in [Archive/BACKLOG.csv](Archive/BACKLOG.csv).
 
 | ID | Story | Acceptance criteria |
 |---|---|---|

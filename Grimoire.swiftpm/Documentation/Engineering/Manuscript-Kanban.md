@@ -1,5 +1,8 @@
 # Notebook 1.0 Kanban
 
+> **Status, 20 December 2026: historical.** The work listed here is done or was replaced by the epics in [Development-Roadmap.md](Development-Roadmap.md). Open work is tracked on the [KAN board](https://primodevtest.atlassian.net/jira/software/projects/KAN/boards/1). Nothing below is pending unless the board says so.
+
+
 Build 89, Beta 39.24. Move a story to Done after its acceptance check passes on the intended platform. Record device model, OS, Pencil, build number, source revision, result, and evidence. A failed check returns the story to In progress. Keep at most two stories in progress.
 
 | Story | State | Implementation and acceptance check |

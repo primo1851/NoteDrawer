@@ -1,5 +1,8 @@
 # Grimoire 1.0 · Feature completion and release backlog
 
+> **Status, 20 December 2026: historical.** The work listed here is done or was replaced by the epics in [Development-Roadmap.md](Development-Roadmap.md). Open work is tracked on the [KAN board](https://primodevtest.atlassian.net/jira/software/projects/KAN/boards/1). Nothing below is pending unless the board says so.
+
+
 **Goal.** Ship an offline-first iPad notebook that can replace a daily writing notebook, accommodate serious drawing on the same page, organize linked knowledge, and preserve work through crashes, backups, and updates.
 
 **Baseline.** Beta 39.28, build 93, is the latest packaged baseline recorded here. Its 124 automated regression groups, source parsing, and archive integrity passed. Beta 39.30, build 96, compiles with the Apple SDK in CI and passes an iPad simulator launch test; see the [native build record](../../Verification/Beta39.30-NativeBuild.md). Signed builds, behavior on the supported iPads, and performance measurements still require evidence. Earlier prototype results establish feasibility for their own builds. [Product requirements](PRODUCT.md) · [Notebook Kanban](Manuscript-Kanban.md) · [Existing verification targets](VERIFICATION.md)
