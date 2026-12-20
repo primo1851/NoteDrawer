@@ -25,6 +25,8 @@ import UIKit
     /// the book, and where in it.
     var onBookHit: ((UUID?, BookLink) -> Void)? = nil
     var onStudy: ((UUID) -> Void)? = nil
+    /// Opens a theme's page, or every theme for nil (KAN-115).
+    var onTheme: ((String?) -> Void)? = nil
     @State private var bookResults: [LibraryBookResult] = []
     @State private var searchedBooks: [ReflowBook]?
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
@@ -140,6 +142,9 @@ import UIKit
                                     libraryHeader
                                     if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
                                         libraryHome
+                                    }
+                                    if query.isEmpty && filter == "All notebooks", let onTheme {
+                                        ThemeGraphCard(model: model, onTheme: onTheme)
                                     }
                                     if !bookResults.isEmpty && onBookHit != nil { bookSearchResults }
                                     notebookResults

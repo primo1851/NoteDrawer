@@ -56,9 +56,12 @@ extension DomainWorkspace {
             openPage: { address in _ = followPage(address) },
             openConnections: { connectionsCategory = "Links"; connected = true },
             toggleBook: { toggleBook() },
-            close: { pageCardOpen = false })
+            close: { pageCardOpen = false },
+            handwrittenThemes: pageCardHandwritten,
+            openTheme: { theme in themesFocus = theme; showingThemes = true })
         .id(model.document.id)
         .onAppear { reloadPageCard() }
+        .task(id: page.id) { await loadHandwrittenThemes() }
         .onChange(of: savingTemplatePage == nil) { _, closed in if closed { pageCardTemplates = templateLibrary.load() } }
     }
 
@@ -80,6 +83,17 @@ extension DomainWorkspace {
     }
 
     /// Reads saved templates, and other notebooks' pages for backlinks off the main thread.
+    /// The #themes written on the current page, while its recognized handwriting is up to date.
+    func loadHandwrittenThemes() async {
+        let current = page, store = model.package(model.document.id).recognitionStore, root = model.root
+        let found = await Task.detached(priority: .utility) { () -> [String] in
+            guard let fingerprint = current.handwritingFingerprint, let record = store.load(current.id, fingerprint: fingerprint) else { return [] }
+            return ThemeStore(notebooks: root).load().resolved(Themes.hashtags(in: record.text))
+        }.value
+        guard !Task.isCancelled, current.id == page.id else { return }
+        pageCardHandwritten = found
+    }
+
     func reloadPageCard() {
         pageCardTemplates = templateLibrary.load()
         let ids = model.books.filter { $0 != model.document.id }

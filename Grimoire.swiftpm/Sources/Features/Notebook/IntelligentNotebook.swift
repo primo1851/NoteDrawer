@@ -45,12 +45,26 @@ private enum RecognitionError: LocalizedError {
     }
 }
 
+/// What the recognizer read on a page: its first reading, the other readings of each line
+/// (KAN-113) and where each line is, in page points (KAN-112).
+struct HandwritingReading {
+    var text: String
+    var alternatives: [String]
+    var lines: [RecognizedLine]
+
+    func record(fingerprint: String, language: String) -> RecognitionRecord {
+        RecognitionRecord(fingerprint: fingerprint, text: text, language: language,
+                          alternatives: alternatives.isEmpty ? nil : Array(alternatives.prefix(RecognitionRecord.maxAlternatives)),
+                          lines: lines.isEmpty ? nil : lines)
+    }
+}
+
 private enum HandwritingVision {
-    static func recognize(_ image: Data, language: String, priority: TaskPriority) async throws -> String {
-        try await withThrowingTaskGroup(of: String.self) { group in
+    static func recognize(_ image: Data, language: String, pageSize: CGSize, priority: TaskPriority) async throws -> HandwritingReading {
+        try await withThrowingTaskGroup(of: HandwritingReading.self) { group in
             group.addTask(priority: priority) {
                 try Task.checkCancellation()
-                let text = try recognizeImage(image, language: language)
+                let text = try recognizeImage(image, language: language, pageSize: pageSize)
                 try Task.checkCancellation()
                 return text
             }
@@ -60,7 +74,7 @@ private enum HandwritingVision {
         }
     }
 
-    private static func recognizeImage(_ image:Data, language:String) throws -> String {
+    private static func recognizeImage(_ image:Data, language:String, pageSize: CGSize) throws -> HandwritingReading {
         let request = VNRecognizeTextRequest(); request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         let supported = try request.supportedRecognitionLanguages()
@@ -69,7 +83,20 @@ private enum HandwritingVision {
         guard !available.isEmpty else { throw RecognitionError.unsupportedLanguage }
         request.recognitionLanguages = available
         try VNImageRequestHandler(data:image,options:[:]).perform([request])
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator:"\n")
+        var reading = HandwritingReading(text: "", alternatives: [], lines: [])
+        var first: [String] = []
+        for observation in request.results ?? [] {
+            let candidates = observation.topCandidates(3)
+            guard let best = candidates.first?.string else { continue }
+            first.append(best)
+            reading.alternatives += candidates.dropFirst().map(\.string).filter { $0 != best }
+            // Vision's box is normalized with its origin at the bottom left; the image is the whole page.
+            let box = observation.boundingBox
+            reading.lines.append(RecognizedLine(text: best, x: Double(box.minX * pageSize.width), y: Double((1 - box.maxY) * pageSize.height),
+                                                width: Double(box.width * pageSize.width), height: Double(box.height * pageSize.height)))
+        }
+        reading.text = first.joined(separator: "\n")
+        return reading
     }
 }
 
@@ -88,12 +115,12 @@ private enum HandwritingVision {
     let image: Data
     do { image = try HandwritingImage.make(page) }
     catch RecognitionError.empty { return }
-    let text = try await HandwritingVision.recognize(image, language: language, priority: .utility)
+    let reading = try await HandwritingVision.recognize(image, language: language, pageSize: CGSize(width: page.width, height: page.height), priority: .utility)
     try Task.checkCancellation()
-    guard !text.isEmpty, model.document.id == notebookID, (model.document.selectedPageID ?? model.document.pages.first?.id) == pageID,
+    guard !reading.text.isEmpty, model.document.id == notebookID, (model.document.selectedPageID ?? model.document.pages.first?.id) == pageID,
           model.document.pages.first(where: { $0.id == pageID })?.handwritingFingerprint == fingerprint,
           store.load(pageID, fingerprint: fingerprint) == nil else { return }
-    try store.save(RecognitionRecord(fingerprint: fingerprint, text: text, language: language), page: pageID)
+    try store.save(reading.record(fingerprint: fingerprint, language: language), page: pageID)
 }
 
 @MainActor struct HandwritingPanel28: View {
@@ -172,11 +199,11 @@ private enum HandwritingVision {
                 do {
                     await Task.yield()
                     let bytes = try HandwritingImage.make(source)
-                    let result = try await HandwritingVision.recognize(bytes, language: chosenLanguage, priority: .userInitiated)
+                    let reading = try await HandwritingVision.recognize(bytes, language: chosenLanguage, pageSize: CGSize(width: source.width, height: source.height), priority: .userInitiated)
                     try Task.checkCancellation()
                     guard model.document.id == notebookID, model.document.pages.first(where:{$0.id == id})?.handwritingFingerprint == hash else { throw RecognitionError.changed }
-                    try store.save(RecognitionRecord(fingerprint:hash,text:result,language:chosenLanguage),page:id)
-                    if id == pageID { text = result; fingerprint = hash }
+                    try store.save(reading.record(fingerprint: hash, language: chosenLanguage),page:id)
+                    if id == pageID { text = reading.text; fingerprint = hash }
                     indexed += 1
                 } catch is CancellationError { message = "Cancelled after \(indexed) indexed pages."; return }
                 catch RecognitionError.empty { skipped += 1; if !all { message = RecognitionError.empty.localizedDescription; return } }
@@ -184,171 +211,5 @@ private enum HandwritingVision {
             }
             message = all ? "Indexed \(indexed) · skipped \(skipped) · failed \(failed)." : (text.isEmpty ? "No text recognized. Try another language or darker writing." : "Recognition complete. Review the text below.")
         }
-    }
-}
-
-@MainActor struct GlobalSearch28: View {
-    @ObservedObject var model: WorkspaceModel
-    var initialQuery: String = ""
-    @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
-    @State private var all = true
-    @State private var loading = true
-    @State private var entries: [NotebookSearchEntry] = []
-    @State private var message = ""
-    @AppStorage("grimoire.search.recent") private var recentJSON = "[]"
-    let onSelect: (NotebookSearchEntry)->Bool
-
-    private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var recentSearches: [String] { (try? JSONDecoder().decode([String].self, from: Data(recentJSON.utf8))) ?? [] }
-
-    private func remember(_ text: String) {
-        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
-        var list = recentSearches.filter { $0.caseInsensitiveCompare(value) != .orderedSame }
-        list.insert(value, at: 0)
-        if let bytes = try? JSONEncoder().encode(Array(list.prefix(8))) { recentJSON = String(decoding: bytes, as: UTF8.self) }
-    }
-
-    private var matches: [NotebookSearchEntry] {
-        entries.filter { (all || $0.notebookID == model.document.id) && $0.matches(query) }
-    }
-
-    /// Results grouped by notebook, the current notebook first.
-    struct ResultGroup: Identifiable {
-        var id: UUID
-        var title: String
-        var hits: [NotebookSearchEntry]
-    }
-
-    private func grouped(_ hits: [NotebookSearchEntry]) -> [ResultGroup] {
-        var order: [UUID] = []
-        var titles: [UUID: String] = [:]
-        var buckets: [UUID: [NotebookSearchEntry]] = [:]
-        for hit in hits {
-            if buckets[hit.notebookID] == nil { order.append(hit.notebookID); titles[hit.notebookID] = hit.notebook }
-            buckets[hit.notebookID, default: []].append(hit)
-        }
-        let current = model.document.id
-        let sorted = order.filter { $0 == current } + order.filter { $0 != current }
-        return sorted.map { ResultGroup(id: $0, title: titles[$0] ?? "Notebook", hits: buckets[$0] ?? []) }
-    }
-
-    private func symbol(_ kind: String) -> String {
-        switch kind {
-        case "Page": return "doc.text"
-        case "Handwriting": return "pencil.and.scribble"
-        case "Text": return "textformat"
-        default: return "square.3.layers.3d"
-        }
-    }
-
-    private func resultRow(_ hit: NotebookSearchEntry) -> some View {
-        Button {
-            remember(query)
-            if onSelect(hit) { dismiss() } else { message = model.status }
-        } label: {
-            HStack(alignment: .top, spacing: 12) {
-                Image(systemName: symbol(hit.kind))
-                    .foregroundStyle(ReleaseAppearance.accent)
-                    .frame(width: 28, height: 28)
-                    .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(MatchHighlight.terms(hit.title.isEmpty ? hit.page : hit.title, query: query))
-                        .font(.body.weight(.medium)).lineLimit(2)
-                    Text(hit.kind == "Page" ? hit.kind : hit.kind + " · " + (hit.page.isEmpty ? "Untitled page" : hit.page))
-                        .font(.caption).foregroundStyle(.secondary)
-                    if !hit.content.isEmpty {
-                        Text(MatchHighlight.terms(hit.excerpt(for: query), query: query)).font(.subheadline)
-                            .foregroundStyle(.secondary).lineLimit(3)
-                    }
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-
-    @ViewBuilder
-    private var startState: some View {
-        if !recentSearches.isEmpty {
-            Section {
-                ForEach(recentSearches, id: \.self) { text in
-                    Button { query = text } label: {
-                        Label(text, systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-                Button("Clear recent searches", role: .destructive) { recentJSON = "[]" }.font(.subheadline)
-            } header: { Text("Recent searches") }
-        }
-        Section {
-            Label("Notebook and page names", systemImage: "doc.text")
-            Label("Typed text and captions", systemImage: "textformat")
-            Label("Handwriting you have recognized", systemImage: "pencil.and.scribble")
-            Label("Tags and links", systemImage: "link")
-        } header: { Text("Search looks in") }
-            .font(.subheadline).foregroundStyle(.secondary)
-    }
-
-    var body: some View {
-        NavigationStack {
-            List {
-                Section {
-                    Picker("Scope", selection: $all) {
-                        Text("All notebooks").tag(true)
-                        Text("Current notebook").tag(false)
-                    }.pickerStyle(.segmented)
-                }
-                if loading { ProgressView("Building search index…") }
-                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
-                if !loading && trimmedQuery.isEmpty { startState }
-                if !loading && !trimmedQuery.isEmpty {
-                    let hits = matches
-                    if hits.isEmpty {
-                        ContentUnavailableView {
-                            Label("No matching notes", systemImage: "magnifyingglass")
-                        } description: {
-                            Text(all ? "Try fewer words, or recognize handwriting on more pages." : "Try searching all notebooks.")
-                        } actions: {
-                            if !all { Button("Search all notebooks") { all = true }.grimoirePrimaryButton() }
-                            Button("Clear search") { query = "" }
-                        }.listRowBackground(Color.clear)
-                    } else {
-                        Text(hits.count == 1 ? "1 result" : "\(min(hits.count, 500)) results")
-                            .font(.caption).foregroundStyle(.secondary)
-                        ForEach(grouped(Array(hits.prefix(500)))) { group in
-                            Section {
-                                ForEach(group.hits) { resultRow($0) }
-                            } header: {
-                                Label(group.title, systemImage: "book.closed")
-                            }
-                        }
-                        if hits.count > 500 { Text("Showing the first 500 results. Add a word to narrow them.").font(.caption) }
-                    }
-                }
-            }
-            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
-            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes and handwriting")
-            .onSubmit(of: .search) { remember(query) }
-            .navigationTitle("Search notebooks").navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
-            .task {
-                if query.isEmpty { query = initialQuery }
-                await rebuild()
-            }
-        }
-    }
-    private func rebuild() async {
-        let root = model.root, current = model.document, ids = model.books.filter{$0 != current.id}
-        let result = await Task.detached(priority:.userInitiated) {
-            SearchCorpus.build(notebooks: root, current: current, others: ids) { $0.handwritingFingerprint }
-        }.value
-        guard !Task.isCancelled else { return }
-        entries = result.entries; loading = false
-        message = result.unreadable == 0 ? "" : "\(result.unreadable) notebooks could not be read."
     }
 }

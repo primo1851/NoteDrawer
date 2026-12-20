@@ -370,13 +370,20 @@ extension DomainWorkspace {
                     switching = false
                 })
             }
-            .sheet(isPresented: $searching) {
-                GlobalSearch28(model: model, initialQuery: searchSeed) { hit in
-                    guard model.open(hit.notebookID) else { return false }
-                    model.execute([.selectPage(hit.pageID)])
-                    selected = hit.layerID
-                    return true
-                }
+            .sheet(isPresented: $searching, onDismiss: {
+                let action = afterSearch
+                afterSearch = nil
+                action?()
+            }) {
+                GlobalSearch28(model: model, initialQuery: searchSeed) { hit in openSearchResult(hit) }
+            }
+            .sheet(isPresented: $showingThemes, onDismiss: {
+                themesFocus = nil
+                let action = afterSearch
+                afterSearch = nil
+                action?()
+            }) {
+                ThemesSheet(model: model, focus: themesFocus) { ref in openThemeItem(ref) }
             }
             .sheet(isPresented: $connected, onDismiss: revealLinkedObject) {
                 ConnectionsPanel(model: model, pageID: page.id, openPage: followPage, onOpenObject: followObject,
@@ -593,9 +600,10 @@ extension DomainWorkspace {
         .sheet(isPresented: $showingFigures) {
             SacredGeometrySheet { options, millimetres in addSacredFigure(options, millimetres: millimetres) }
         }
-        .sheet(isPresented: $showingCorrespondences) {
+        .sheet(isPresented: $showingCorrespondences, onDismiss: { correspondenceTable = nil }) {
             CorrespondenceTablesView(
                 library: CorrespondenceLibrary(notebooks: model.root),
+                openTable: correspondenceTable,
                 currentPage: PageAddress(notebookID: model.document.id, pageID: page.id),
                 currentPageName: page.name.isEmpty ? "this page" : page.name,
                 pageName: { address in model.snapshot(address.notebookID)?.pages.first { $0.id == address.pageID }?.name },

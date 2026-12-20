@@ -38,6 +38,10 @@ struct PageCardTemplate: Equatable {
     let openConnections: () -> Void
     let toggleBook: () -> Void
     let close: () -> Void
+    /// #themes written by hand on the page, read from its recognized handwriting (KAN-114).
+    var handwrittenThemes: [String] = []
+    /// Opens a theme's page, listing everything with that theme.
+    var openTheme: ((String) -> Void)? = nil
 
     /// Filled in when the page is made, read only here.
     static let automaticKeys = ["Date", "Weekday", "Moon"]
@@ -211,6 +215,23 @@ struct PageCardTemplate: Equatable {
                             .accessibilityLabel("Remove tag \(tag)")
                         }
                     }
+                }
+                let written = handwrittenThemes.filter { !Themes.contains(tags, $0) }
+                if !written.isEmpty {
+                    PageCardFlow(spacing: 6) {
+                        ForEach(written, id: \.self) { theme in
+                            Button { openTheme?(theme) } label: {
+                                Label("#" + theme, systemImage: "pencil.and.scribble")
+                                    .font(.callout)
+                                    .padding(.horizontal, 9).padding(.vertical, 5)
+                                    .overlay(Capsule().strokeBorder(ReleaseAppearance.border))
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(openTheme == nil)
+                            .accessibilityLabel("Theme \(theme), written on the page")
+                        }
+                    }
+                    Text("Written on the page. Erase the #word to remove it.").font(.caption).foregroundStyle(.secondary)
                 }
                 TextField("Add tags, separated by commas", text: $newTag)
                     .font(.callout)

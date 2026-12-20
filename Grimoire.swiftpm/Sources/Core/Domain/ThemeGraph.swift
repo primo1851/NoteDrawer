@@ -91,13 +91,20 @@ struct ThemeGraph: Codable, Equatable {
         edges.compactMap { $0.a == index ? $0.b : $0.b == index ? $0.a : nil }.sorted()
     }
 
+    struct Row: Identifiable, Equatable {
+        var node: Node
+        /// Connected themes, the most shared first.
+        var connected: [String]
+        var id: String { node.key }
+    }
+
     /// The same data as a list, for VoiceOver: theme, item count and connected themes, largest first.
-    var rows: [(node: Node, connected: [String])] {
+    var rows: [Row] {
         nodes.indices.map { i in
             let others = neighbors(of: i).sorted { a, b in
                 shared(i, a) != shared(i, b) ? shared(i, a) > shared(i, b) : nodes[a].name < nodes[b].name
             }
-            return (nodes[i], others.map { nodes[$0].name })
+            return Row(node: nodes[i], connected: others.map { nodes[$0].name })
         }
     }
 
@@ -174,6 +181,8 @@ enum ThemeLibrary {
         var sources: [ThemeSource] = []
         var boost: Set<String> = []
         var unreadable = 0
+        /// Title and where it is, for every page, book and highlight read, by `ThemeRef.id`.
+        var titles: [String: (title: String, subtitle: String)] = [:]
     }
 
     static func scan(notebooks root: URL, current: DomainDocument, others: [UUID], registry: ThemeRegistry,
@@ -183,7 +192,7 @@ enum ThemeLibrary {
             let records = UnifiedCorpus.recognition(root: root, doc: doc, fingerprint: fingerprint)
             scan.items += ThemeCatalog.items(notebook: doc, recognized: records.mapValues(\.text), registry: registry)
             guard includeText else { return }
-            for page in doc.pages {
+            for (number, page) in doc.pages.enumerated() {
                 var text = records[page.id]?.text ?? ""
                 func visit(_ layers: [DomainLayer]) {
                     for layer in layers {
@@ -193,7 +202,10 @@ enum ThemeLibrary {
                 }
                 visit(page.layers)
                 if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    scan.sources.append(ThemeSource(ref: .page(PageAddress(notebookID: doc.id, pageID: page.id)), text: text))
+                    let ref = ThemeRef.page(PageAddress(notebookID: doc.id, pageID: page.id))
+                    scan.sources.append(ThemeSource(ref: ref, text: text))
+                    let name = page.name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    scan.titles[ref.id] = (name.isEmpty || name == "Page" ? "Page \(number + 1)" : name, doc.title)
                 }
             }
         }
@@ -208,13 +220,16 @@ enum ThemeLibrary {
             guard let book = books.load(id) else { scan.unreadable += 1; continue }
             scan.items += ThemeCatalog.items(bookID: id, title: book.title, state: state, registry: registry)
             guard includeText else { continue }
+            scan.titles[ThemeRef.book(id).id] = (book.title, "Book")
             for chapter in book.chapters {
                 for block in chapter.blocks where !block.text.isEmpty {
                     scan.sources.append(ThemeSource(ref: .book(id), text: block.text))
                 }
             }
             for mark in state.annotations {
-                scan.sources.append(ThemeSource(ref: .highlight(book: id, annotation: mark.id), text: mark.excerpt + "\n" + (mark.note ?? "")))
+                let ref = ThemeRef.highlight(book: id, annotation: mark.id)
+                scan.sources.append(ThemeSource(ref: ref, text: mark.excerpt + "\n" + (mark.note ?? "")))
+                scan.titles[ref.id] = (String(mark.excerpt.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(120)), book.title)
             }
         }
         if includeText {
@@ -222,6 +237,7 @@ enum ThemeLibrary {
                 for entry in table.entries { scan.boost.insert(SearchFold.fold(entry.name.lowercased())) }
             }
         }
+        for item in scan.items where scan.titles[item.ref.id] == nil { scan.titles[item.ref.id] = (item.title, item.subtitle) }
         return scan
     }
 }

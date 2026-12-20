@@ -5,6 +5,8 @@ import SwiftUI
 struct CorrespondenceTablesView: View {
     @Environment(\.dismiss) private var dismiss
     let library: CorrespondenceLibrary
+    /// A table to open straight away, as from a search result (KAN-112).
+    var openTable: UUID? = nil
     let currentPage: PageAddress
     let currentPageName: String
     let pageName: (PageAddress) -> String?
@@ -107,6 +109,7 @@ struct CorrespondenceTablesView: View {
             guard !loaded else { return }
             tables = library.load()
             loaded = true
+            if let openTable, tables.contains(where: { $0.id == openTable }) { path = [openTable] }
         }
         .onDisappear { persist() }
     }

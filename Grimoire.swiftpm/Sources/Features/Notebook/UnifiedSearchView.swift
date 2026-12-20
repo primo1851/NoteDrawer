@@ -1,0 +1,308 @@
+import SwiftUI
+import UIKit
+
+extension MatchHighlight {
+    /// Marks every word the query matches, typos and accents included (KAN-113).
+    static func query(_ text: String, _ query: SearchQuery) -> AttributedString {
+        var result = AttributedString(text)
+        for range in SearchText.matchRanges(in: text, query: query) {
+            guard let marked = Range<AttributedString.Index>(range, in: result) else { continue }
+            result[marked].inlinePresentationIntent = .stronglyEmphasized
+            result[marked].foregroundColor = ReleaseAppearance.accent
+        }
+        return result
+    }
+}
+
+/// One search over notebooks, books, highlights and correspondences (KAN-112), forgiving of
+/// accents, case and typos, with phrases and exclusions (KAN-113).
+@MainActor struct GlobalSearch28: View {
+    @ObservedObject var model: WorkspaceModel
+    var initialQuery: String = ""
+    let onSelect: (SearchResult) -> Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var loading = true
+    @State private var index = SearchIndex([])
+    @State private var groups: [SearchGroup] = []
+    @State private var resultCount = 0
+    @State private var message = ""
+    @State private var filters = SearchFilters()
+    @State private var dates = DateChoice.any
+    @State private var previews: [String: DomainPage] = [:]
+    @AppStorage("grimoire.search.recent") private var recentJSON = "[]"
+
+    enum DateChoice: String, CaseIterable, Identifiable {
+        case any = "Any time", week = "Past week", month = "Past month", year = "Past year"
+        var id: String { rawValue }
+        func start(_ now: Date) -> Date? {
+            let calendar = Calendar.current
+            switch self {
+            case .any: return nil
+            case .week: return calendar.date(byAdding: .day, value: -7, to: now)
+            case .month: return calendar.date(byAdding: .month, value: -1, to: now)
+            case .year: return calendar.date(byAdding: .year, value: -1, to: now)
+            }
+        }
+    }
+
+    private var parsed: SearchQuery { SearchQuery(query) }
+    private var recentSearches: [String] { (try? JSONDecoder().decode([String].self, from: Data(recentJSON.utf8))) ?? [] }
+
+    private func remember(_ text: String) {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty else { return }
+        var list = recentSearches.filter { $0.caseInsensitiveCompare(value) != .orderedSame }
+        list.insert(value, at: 0)
+        if let bytes = try? JSONEncoder().encode(Array(list.prefix(8))) { recentJSON = String(decoding: bytes, as: UTF8.self) }
+    }
+
+    struct Choice: Identifiable { var id: UUID; var title: String }
+
+    /// Notebooks, books and themes present in the index, for the filter menus.
+    private var notebooks: [Choice] {
+        var seen = Set<UUID>(); var out: [Choice] = []
+        for item in index.items where item.kind == .page { if let id = item.notebookID, seen.insert(id).inserted { out.append(Choice(id: id, title: item.subtitle)) } }
+        return out.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+    private var books: [Choice] {
+        index.items.filter { $0.kind == .book && !$0.id.contains("/") }
+            .compactMap { item in item.bookID.map { Choice(id: $0, title: item.title) } }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+    private var themes: [String] {
+        Themes.unique(index.items.flatMap(\.themes)).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+
+    private func symbol(_ kind: SearchKind) -> String {
+        switch kind {
+        case .page: return "doc.text"
+        case .book: return "book"
+        case .highlight: return "highlighter"
+        case .correspondence: return "tablecells"
+        }
+    }
+
+    private func refresh() {
+        var f = filters
+        f.from = dates.start(Date())
+        let results = index.search(parsed, filters: f)
+        resultCount = results.count
+        groups = SearchIndex.group(results)
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section { filterBar }
+                if loading { ProgressView("Building search index…") }
+                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+                if !loading && parsed.isEmpty { startState }
+                if !loading && !parsed.isEmpty { resultsList }
+            }
+            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search pages, books, highlights")
+            .onSubmit(of: .search) { remember(query) }
+            .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() } }
+            .task {
+                if query.isEmpty { query = initialQuery }
+                await rebuild()
+            }
+            .onChange(of: query) { _, _ in refresh() }
+            .onChange(of: filters) { _, _ in refresh() }
+            .onChange(of: dates) { _, _ in refresh() }
+            .task(id: groups.first { $0.kind == .page }?.results.prefix(20).map(\.id) ?? []) { await loadPreviews() }
+        }
+    }
+
+    // MARK: Filters
+
+    private var filterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(SearchKind.allCases) { kind in
+                    let on = filters.kinds.contains(kind)
+                    Button {
+                        if on && filters.kinds.count > 1 { filters.kinds.remove(kind) } else { filters.kinds.insert(kind) }
+                    } label: {
+                        Label(kind.title, systemImage: symbol(kind)).font(.subheadline)
+                            .padding(.horizontal, 10).frame(minHeight: 32)
+                            .background(on ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+                Divider().frame(height: 24)
+                Menu {
+                    Button("Any notebook") { filters.notebookID = nil }
+                    Button("This notebook") { filters.notebookID = model.document.id }
+                    ForEach(notebooks) { choice in Button(choice.title) { filters.notebookID = choice.id } }
+                } label: { filterLabel(filters.notebookID.flatMap { id in notebooks.first { $0.id == id }?.title } ?? "Notebook", active: filters.notebookID != nil) }
+                Menu {
+                    Button("Any book") { filters.bookID = nil }
+                    ForEach(books) { choice in Button(choice.title) { filters.bookID = choice.id } }
+                } label: { filterLabel(filters.bookID.flatMap { id in books.first { $0.id == id }?.title } ?? "Book", active: filters.bookID != nil) }
+                Menu {
+                    ForEach(DateChoice.allCases) { choice in Button(choice.rawValue) { dates = choice } }
+                } label: { filterLabel(dates == .any ? "Date" : dates.rawValue, active: dates != .any) }
+                if !themes.isEmpty {
+                    Menu {
+                        Button("Any theme") { filters.theme = nil }
+                        ForEach(themes, id: \.self) { name in Button("#" + name) { filters.theme = name } }
+                    } label: { filterLabel(filters.theme.map { "#" + $0 } ?? "Theme", active: filters.theme != nil) }
+                }
+                if !filters.isDefault || dates != .any {
+                    Button("Clear filters") { filters = SearchFilters(); dates = .any }.font(.subheadline)
+                }
+            }
+        }
+    }
+
+    private func filterLabel(_ text: String, active: Bool) -> some View {
+        HStack(spacing: 4) { Text(text).lineLimit(1); Image(systemName: "chevron.down").font(.caption2) }
+            .font(.subheadline).padding(.horizontal, 10).frame(minHeight: 32)
+            .background(active ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
+    }
+
+    // MARK: Results
+
+    @ViewBuilder private var resultsList: some View {
+        if groups.isEmpty {
+            ContentUnavailableView {
+                Label("Nothing found", systemImage: "magnifyingglass")
+            } description: {
+                Text(filters.isDefault && dates == .any ? "Try fewer words, or recognize handwriting on more pages." : "Try clearing the filters.")
+            } actions: {
+                if !filters.isDefault || dates != .any { Button("Clear filters") { filters = SearchFilters(); dates = .any }.grimoirePrimaryButton() }
+                Button("Clear search") { query = "" }
+            }.listRowBackground(Color.clear)
+        } else {
+            Text(resultCount == 1 ? "1 result" : "\(resultCount) results").font(.caption).foregroundStyle(.secondary)
+            ForEach(groups) { group in
+                Section {
+                    ForEach(group.results) { resultRow($0) }
+                    if group.total > group.results.count {
+                        Text(group.kind == .book ? "A few passages of each book are shown. Add a word to narrow them."
+                                                 : "Showing \(group.results.count) of \(group.total). Add a word to narrow them.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Label("\(group.kind.title) · \(group.total)", systemImage: symbol(group.kind))
+                }
+            }
+        }
+    }
+
+    private func resultRow(_ hit: SearchResult) -> some View {
+        Button {
+            remember(query)
+            if onSelect(hit) { dismiss() } else { message = model.status }
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                thumbnail(hit)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(MatchHighlight.query(hit.item.title, parsed)).font(.body.weight(.medium)).lineLimit(2)
+                    Text(hit.item.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    if !hit.snippet.isEmpty && hit.snippet != hit.item.title {
+                        Text(MatchHighlight.query(hit.snippet, parsed)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                    }
+                    if hit.alternativeOnly {
+                        Label("Found in another reading of the handwriting", systemImage: "pencil.and.scribble")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(hit.item.kind == .page ? "Opens the page" : hit.item.kind == .correspondence ? "Opens the table" : "Opens the book at this place")
+    }
+
+    @ViewBuilder private func thumbnail(_ hit: SearchResult) -> some View {
+        if case .page(let address, _) = hit.item.target, let page = previews[address.id] {
+            PagePreview23(page: page, maxWidth: 44, maxDimension: 120)
+                .frame(width: 44, height: 58).clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                .accessibilityHidden(true)
+        } else {
+            Image(systemName: symbol(hit.item.kind))
+                .foregroundStyle(ReleaseAppearance.accent)
+                .frame(width: 44, height: 44)
+                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var startState: some View {
+        if !recentSearches.isEmpty {
+            Section {
+                ForEach(recentSearches, id: \.self) { text in
+                    Button { query = text } label: {
+                        Label(text, systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                Button("Clear recent searches", role: .destructive) { recentJSON = "[]" }.font(.subheadline)
+            } header: { Text("Recent searches") }
+        }
+        Section {
+            Label("Handwriting you have recognized, typed text, page names and tags", systemImage: "doc.text")
+            Label("The full text of your books", systemImage: "book")
+            Label("Highlights and their notes", systemImage: "highlighter")
+            Label("Correspondence tables", systemImage: "tablecells")
+        } header: { Text("Search looks in") }
+            .font(.subheadline).foregroundStyle(.secondary)
+        Section {
+            Text("Accents, capitals and small typos don't matter. Put words in \"quotes\" to find them in that order, and a minus before a word to leave it out: lua -sol.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+
+    // MARK: Loading
+
+    private func rebuild() async {
+        let root = model.root, current = model.document, ids = model.books.filter { $0 != current.id }
+        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int) in
+            let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids) { $0.handwritingFingerprint }
+            return (SearchIndex(corpus.items), corpus.unreadable)
+        }.value
+        guard !Task.isCancelled else { return }
+        index = built.0
+        loading = false
+        message = built.1 == 0 ? "" : "\(built.1) notebooks or books could not be read."
+        refresh()
+    }
+
+    /// Page thumbnails for the first page results, from open notebooks or read from disk.
+    private func loadPreviews() async {
+        guard let pages = groups.first(where: { $0.kind == .page })?.results.prefix(20) else { return }
+        var wanted: [UUID: [UUID]] = [:]
+        for hit in pages {
+            guard case .page(let address, _) = hit.item.target, previews[address.id] == nil else { continue }
+            wanted[address.notebookID, default: []].append(address.pageID)
+        }
+        guard !wanted.isEmpty else { return }
+        var found: [String: DomainPage] = [:]
+        var onDisk: [UUID: [UUID]] = [:]
+        for (notebook, ids) in wanted {
+            if let doc = model.openDocument(notebook) {
+                for page in doc.pages where ids.contains(page.id) { found[PageAddress(notebookID: notebook, pageID: page.id).id] = page }
+            } else { onDisk[notebook] = ids }
+        }
+        let root = model.root
+        let loaded = await Task.detached(priority: .utility) { () -> [String: DomainPage] in
+            var out: [String: DomainPage] = [:]
+            for (notebook, ids) in onDisk {
+                guard let doc = try? DomainPackage(root: root.appendingPathComponent(notebook.uuidString + ".grimoire")).load() else { continue }
+                for page in doc.pages where ids.contains(page.id) { out[PageAddress(notebookID: notebook, pageID: page.id).id] = page }
+            }
+            return out
+        }.value
+        guard !Task.isCancelled else { return }
+        if previews.count > 80 { previews.removeAll() }
+        previews.merge(found.merging(loaded) { a, _ in a }) { a, _ in a }
+    }
+}

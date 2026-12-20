@@ -409,24 +409,33 @@ import UniformTypeIdentifiers
     /// changes in one undo step and one edited in another window changes there. The rest are read
     /// and saved away from the main thread, each copied first so the whole change can be put back.
     func updateEverywhere(_ template: PageTemplate, progress: @escaping (Int, Int) -> Void) async -> TemplateUpdateResult {
-        var result = TemplateUpdateResult()
-        func context(_ title: String) -> (Int) -> TemplateContext {
-            { TemplateClock.context(pageNumber: $0, notebook: title) }
+        await changePagesEverywhere(progress: progress) { document in
+            let title = document.title
+            return TemplateUpdate.changedPages(template, in: document) { TemplateClock.context(pageNumber: $0, notebook: title) }
         }
+    }
+
+    /// Changes pages in every notebook, or only in `notebooks`: `change` returns a notebook's
+    /// changed pages. The open notebook changes in one undo step and one edited in another window
+    /// changes there. The rest are read and saved away from the main thread, each copied first
+    /// so the whole change can be put back (E8, E10, KAN-114).
+    func changePagesEverywhere(in notebooks: Set<UUID>? = nil, progress: @escaping (Int, Int) -> Void = { _, _ in },
+                               _ change: @escaping @Sendable (DomainDocument) -> [DomainPage]) async -> TemplateUpdateResult {
+        var result = TemplateUpdateResult()
         refresh()
         var onDisk: [UUID] = []
-        for id in books {
+        for id in books where notebooks?.contains(id) ?? true {
             if id == document.id {
-                let changed = TemplateUpdate.changedPages(template, in: document, context: context(document.title))
+                let changed = change(document)
                 if !changed.isEmpty {
                     execute(changed.map { .replacePage($0) }); result.notebooks += 1; result.pages += changed.count
                     result.openChanged = true
                 }
             } else if let other = ownership.owner(of: id, besides: self) {
-                let changed = TemplateUpdate.changedPages(template, in: other.document, context: context(other.document.title))
+                let changed = change(other.document)
                 if !changed.isEmpty { other.execute(changed.map { .replacePage($0) }); result.notebooks += 1; result.pages += changed.count }
             } else if var cached = sessions[id] {
-                let changed = TemplateUpdate.changedPages(template, in: cached.document, context: context(cached.document.title))
+                let changed = change(cached.document)
                 guard !changed.isEmpty else { continue }
                 do {
                     try cached.execute(changed.map { .replacePage($0) })
@@ -448,8 +457,7 @@ import UniformTypeIdentifiers
                 let package = DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire"))
                 do {
                     let stored = try package.load()
-                    let title = stored.title
-                    let changed = TemplateUpdate.changedPages(template, in: stored) { TemplateClock.context(pageNumber: $0, notebook: title) }
+                    let changed = change(stored)
                     if !changed.isEmpty {
                         if out.copies == nil { out.copies = try copies.begin() }
                         if let folder = out.copies { try copies.copy(id, into: folder) }

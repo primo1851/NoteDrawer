@@ -595,6 +595,14 @@ struct DomainWorkspace: View {
     @State var showingTour = false
     @State var showingCalendar = false
     @State var showingCorrespondences = false
+    /// The table a search result opens in the correspondence tables (KAN-112).
+    @State var correspondenceTable: UUID?
+    /// Themes and suggested themes (KAN-114), opened at `themesFocus` when set.
+    @State var showingThemes = false
+    @State var themesFocus: String?
+    @State var pageCardHandwritten: [String] = []
+    /// Run once the search sheet has closed, to open a book or a table without two sheets at once.
+    @State var afterSearch: (() -> Void)?
     @State var showingFigures = false
     @State var showingActions = false
     @State var showingReview = false

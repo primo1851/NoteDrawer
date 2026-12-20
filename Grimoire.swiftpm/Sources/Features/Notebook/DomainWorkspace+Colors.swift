@@ -159,6 +159,7 @@ extension DomainWorkspace {
         list.append(PaletteCommand("notebook.recognize", "Recognize handwriting", section: "Notebook", symbol: "text.viewfinder", keywords: ["ocr", "text"]) { recognizing = true })
         list.append(PaletteCommand("notebook.library", "Library", section: "Notebook", symbol: "books.vertical", shortcut: "⇧⌘L", keywords: ["notebooks", "home"]) { openLibrary() })
         list.append(PaletteCommand("notebook.new", "New notebook", section: "Notebook", symbol: "book.closed", keywords: ["create"]) { openNotebookSetup() })
+        list.append(PaletteCommand("library.themes", "Themes", section: "Notebook", symbol: "number", keywords: ["tags", "topics", "suggested themes", "graph"]) { themesFocus = nil; showingThemes = true })
         list.append(PaletteCommand("library.backup", "Back up all notebooks", section: "Notebook", symbol: "externaldrive.badge.plus", keywords: ["backup", "save copy", "files"]) { makeBackup() })
         list.append(PaletteCommand("app.settings", "Settings", section: "App", symbol: "gearshape", shortcut: "⌘,", keywords: ["preferences"]) { settingsOpen = true })
         list.append(PaletteCommand("app.help", "Help", section: "App", symbol: "questionmark.circle", keywords: ["guide", "where", "how"]) {

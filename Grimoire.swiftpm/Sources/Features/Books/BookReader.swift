@@ -377,6 +377,9 @@ struct BookReaderView: View {
     @State private var originalSelection: OriginalSelection?
     @State private var showingType = false
     @State var showingMarks = false
+    /// Themes given to the whole book (KAN-114), edited as comma-separated names.
+    @State var editingBookThemes = false
+    @State var bookThemesDraft = ""
     /// An unanchored highlight waiting for the reader to select its passage (KAN-81).
     @State var reattaching: BookAnnotation?
     @State private var showingContents = false
@@ -643,6 +646,10 @@ struct BookReaderView: View {
         }
         Button("Contents", systemImage: "list.bullet") { showingContents = true }
         Button("Highlights and bookmarks", systemImage: "highlighter") { showingMarks = true }
+        Button("Book themes…", systemImage: "number") {
+            bookThemesDraft = (state.themes ?? []).joined(separator: ", ")
+            editingBookThemes = true
+        }
     }
 
     private var header: some View {
@@ -650,6 +657,17 @@ struct BookReaderView: View {
         return HStack(spacing: 2) {
             Button(action: onClose) { Image(systemName: "xmark").frame(width: 44, height: 44) }
                 .accessibilityLabel("Close book")
+                .alert("Book themes", isPresented: $editingBookThemes) {
+                    TextField("Moon, herbalism", text: $bookThemesDraft)
+                    Button("Cancel", role: .cancel) {}
+                    Button("Save") {
+                        let themes = Themes.unique(KnowledgeGraph.tags(bookThemesDraft))
+                        state.themes = themes.isEmpty ? nil : themes
+                        persist()
+                    }
+                } message: {
+                    Text("Separate themes with commas. Search and the Library's theme graph use them.")
+                }
             Menu {
                 chapterShortcuts
             } label: {

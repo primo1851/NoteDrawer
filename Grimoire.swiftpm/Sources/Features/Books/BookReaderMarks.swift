@@ -228,10 +228,11 @@ extension BookReaderView {
     }
 
     func noteEditor(_ mark: BookAnnotation) -> some View {
-        BookNoteEditor(excerpt: mark.excerpt, note: mark.note ?? "") { text in
+        BookNoteEditor(excerpt: mark.excerpt, note: mark.note ?? "", themes: mark.themes) { text, themes in
             guard let i = state.annotations.firstIndex(where: { $0.id == mark.id }) else { return }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             state.annotations[i].note = trimmed.isEmpty ? nil : String(trimmed.prefix(BookAnnotation.maxNote))
+            state.annotations[i].themes = themes
             state.annotations[i].modified = Date()
             persist()
         }

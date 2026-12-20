@@ -145,13 +145,21 @@ struct BookNoteEditor: View {
     @Environment(\.dismiss) private var dismiss
     let excerpt: String
     @State var note: String
-    let save: (String) -> Void
+    /// The highlight's themes (KAN-114), comma separated while editing.
+    @State var themes: String
+    let save: (String, [String]?) -> Void
     @FocusState private var focused: Bool
 
-    init(excerpt: String, note: String, save: @escaping (String) -> Void) {
+    init(excerpt: String, note: String, themes: [String]? = nil, save: @escaping (String, [String]?) -> Void) {
         self.excerpt = excerpt
         _note = State(initialValue: note)
+        _themes = State(initialValue: (themes ?? []).joined(separator: ", "))
         self.save = save
+    }
+
+    private var themeList: [String]? {
+        let list = Themes.unique(KnowledgeGraph.tags(themes))
+        return list.isEmpty ? nil : list
     }
 
     var body: some View {
@@ -170,12 +178,21 @@ struct BookNoteEditor: View {
                 } footer: {
                     Text("Notes go with the highlight into every export. Markdown is kept as written.")
                 }
+                Section {
+                    TextField("Moon, herbalism", text: $themes)
+                        .textInputAutocapitalization(.never)
+                        .accessibilityLabel("Themes")
+                } header: {
+                    Text("Themes")
+                } footer: {
+                    Text("Separate themes with commas. Search and the Library's theme graph use them.")
+                }
             }
             .navigationTitle("Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(note); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save") { save(note, themeList); dismiss() } }
             }
             .onAppear { focused = true }
         }
