@@ -143,6 +143,7 @@ extension DomainWorkspace {
                         actionRow("Paper, tracing and geometry","ruler"){notebookTools=true}
                         Divider()
                         actionRow("Export", "square.and.arrow.up") { choosingExport = true }
+                        actionRow("Replay page", "play.circle") { replayingPage = true }
                         DisclosureGroup(isExpanded:$backupActionsExpanded){
                             actionRow("Export portable backup","externaldrive.badge.plus"){makeBackup()}
                             actionRow("Import portable backup", "externaldrive.badge.checkmark") { openImportChooser() }
@@ -593,6 +594,7 @@ extension DomainWorkspace {
         Button("Today's page", systemImage: "calendar") { openTodayPage() }
         Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
         Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
+        Button("Replay page", systemImage: "play.circle") { closePanels(); replayingPage = true }
         if supportsMultipleWindows {
             Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
         }

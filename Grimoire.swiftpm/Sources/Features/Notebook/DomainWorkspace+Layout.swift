@@ -210,6 +210,9 @@ extension DomainWorkspace {
                     choosingExport = false
                 }
             }
+            .sheet(isPresented: $replayingPage) {
+                InkReplaySheet(page: page)
+            }
             .sheet(isPresented: $choosingPageTemplate) {
                 PageTemplateSheet(library: templateLibrary, previous: page,
                                   context: TemplateClock.context(pageNumber: (model.document.pages.firstIndex { $0.id == page.id } ?? 0) + 2,

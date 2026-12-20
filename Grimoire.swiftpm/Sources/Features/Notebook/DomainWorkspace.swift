@@ -316,6 +316,7 @@ struct DomainWorkspace: View {
     @State var pendingBookImport: PendingBookImport?
     @State var unreadablePDF: UnreadablePDFImport?
     @State var choosingExport = false
+    @State var replayingPage = false
     @State var pendingExport: NotebookExportRequest?
     @State var pendingRevision: Int?
     @State var backupActionsExpanded=false
