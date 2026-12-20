@@ -405,6 +405,9 @@ struct BookReaderView: View {
     @State private var note: BookNotePopup?
     @State private var picture: BookPicture?
     @State private var resume: String?
+    /// The highlight a link just named, shown strongly for a moment (KAN-82).
+    @State private var flash: UUID?
+    static let flashColor = "#F5B83D"
     @State private var refreshing = false
     @State private var askingReread = false
     /// The paper theme, for the notes notebook beside the book (E16).
@@ -515,7 +518,7 @@ struct BookReaderView: View {
                 Button("OK") { message = "" }
             } message: { Text(message) }
             .task(id: bookID) { load() }
-            .onChange(of: jump) { _, link in if let link { go(to: link.start, remember: true); jump = nil } }
+            .onChange(of: jump) { _, link in if let link { follow(link); jump = nil } }
             .onChange(of: showsOriginal) { _, _ in originalSelection = nil }
     }
 
@@ -1065,7 +1068,7 @@ struct BookReaderView: View {
         if let page = loaded.sourcePage(at: start) { originalPage = page }
         rebuild()
         if let link = jump {
-            go(to: link.start, remember: true)
+            follow(link)
             jump = nil
         } else {
             if let location = layout?.location(of: start) { target = (location, 0, UUID()) }
@@ -1081,7 +1084,12 @@ struct BookReaderView: View {
         let center = min(max(0, chapter), book.chapters.count - 1)
         let low = paged ? center : max(0, center - 1)
         let high = paged ? center : min(book.chapters.count - 1, center + 1)
-        let marks = state.annotations.filter { $0.start.chapter <= high && $0.end.chapter >= low }
+        var marks = state.annotations.filter { $0.start.chapter <= high && $0.end.chapter >= low }
+        // A highlight a link named shows strongly for a moment.
+        if let flash, let index = marks.firstIndex(where: { $0.id == flash }) {
+            marks[index].colorHex = Self.flashColor
+            marks[index].style = .highlight
+        }
         let cache = images
         let library = library, bookID = bookID
         layout = BookTextLayout.make(book: book, chapters: low...high, center: center, typography: typography, annotations: marks,
@@ -1131,6 +1139,20 @@ struct BookReaderView: View {
             pageMap = map
             countingKey = nil
             try? library.savePageMap(map, for: bookID)
+        }
+    }
+
+    /// A link from outside: to the highlight it names, where it is now, flashed so it is seen (KAN-82).
+    func follow(_ link: BookLink) {
+        let place = BookLocator.target(link, in: state.annotations)
+        go(to: place.start, remember: true)
+        guard let mark = place.mark else { return }
+        flash = mark.id
+        rebuild()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+            guard flash == mark.id else { return }
+            flash = nil
+            rebuild()
         }
     }
 

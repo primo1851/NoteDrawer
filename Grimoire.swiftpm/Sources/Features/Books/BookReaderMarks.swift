@@ -148,7 +148,9 @@ extension BookReaderView {
     }
 
     func export(_ format: BookHighlightsExport.Format, book: ReflowBook) {
-        let data = BookHighlightsExport.data(format, book: book, marks: state.annotations, orphans: state.orphans ?? [])
+        // The file's hash in each link lets it find the book after it is imported again (KAN-82).
+        let data = BookHighlightsExport.data(format, book: book, marks: state.annotations, orphans: state.orphans ?? [],
+                                             sha256: library.identity(book.id)?.sha256)
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Highlights", isDirectory: true)
         let url = folder.appendingPathComponent(BookHighlightsExport.fileName(book, format))
         do {

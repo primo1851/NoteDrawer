@@ -38,15 +38,32 @@ enum BookLocator {
         return start <= end ? (start, end) : nil
     }
 
-    static func url(book: UUID, start: BookPosition, end: BookPosition) -> URL {
-        AppRoute.book(id: book, loc: encode(start: start, end: end)).url
+    static func url(book: UUID, start: BookPosition, end: BookPosition, annotation: UUID? = nil, sha256: String? = nil) -> URL {
+        AppRoute.book(id: book, loc: encode(start: start, end: end), annotation: annotation, sha256: sha256).url
     }
 
     /// The passage a book route names; the book's start when it names none or cannot be read.
-    static func link(book: UUID, loc: String?) -> BookLink {
+    static func link(book: UUID, loc: String?, annotation: UUID? = nil) -> BookLink {
         let place = loc.flatMap(decode)
         let start = place?.start ?? BookPosition(chapter: 0, block: 0, offset: 0)
-        return BookLink(bookID: book, start: start, end: place?.end ?? start)
+        return BookLink(bookID: book, start: start, end: place?.end ?? start, annotation: annotation)
+    }
+
+    /// Where a link takes the reader: the named highlight where it is now (it may have moved
+    /// when the text changed), or else the passage the link was written with. Nil for the
+    /// highlight means it is gone or waits unanchored.
+    static func target(_ link: BookLink, in marks: [BookAnnotation]) -> (start: BookPosition, end: BookPosition, mark: BookAnnotation?) {
+        if let id = link.annotation, let mark = marks.first(where: { $0.id == id }), mark.anchor != .orphaned {
+            return (mark.start, mark.end, mark)
+        }
+        return (link.start, link.end, nil)
+    }
+
+    /// The book a link means: the one with its id, or else the one imported from the same file.
+    static func resolve(id: UUID?, sha256: String?, in library: BookLibrary) -> UUID? {
+        let known = library.ids()
+        if let id, known.contains(id) { return id }
+        return sha256.flatMap { library.book(withHash: $0) }
     }
 }
 
@@ -79,13 +96,14 @@ enum BookHighlightsExport {
         return String((base.isEmpty ? "Book" : base).prefix(80)) + " highlights." + format.fileExtension
     }
 
+    /// `sha256` is the book file's hash, put in each link so it survives importing the book again.
     static func data(_ format: Format, book: ReflowBook, marks: [BookAnnotation], orphans: [BookAnnotation] = [],
-                     exported: Date = Date()) -> Data {
+                     exported: Date = Date(), sha256: String? = nil) -> Data {
         switch format {
-        case .markdown: return Data(markdown(book: book, marks: marks, orphans: orphans, obsidian: false, exported: exported).utf8)
-        case .obsidian: return Data(markdown(book: book, marks: marks, orphans: orphans, obsidian: true, exported: exported).utf8)
+        case .markdown: return Data(markdown(book: book, marks: marks, orphans: orphans, obsidian: false, exported: exported, sha256: sha256).utf8)
+        case .obsidian: return Data(markdown(book: book, marks: marks, orphans: orphans, obsidian: true, exported: exported, sha256: sha256).utf8)
         case .json: return json(book: book, marks: marks, orphans: orphans, exported: exported)
-        case .csv: return Data(csv(book: book, marks: marks, orphans: orphans).utf8)
+        case .csv: return Data(csv(book: book, marks: marks, orphans: orphans, sha256: sha256).utf8)
         }
     }
 
@@ -120,7 +138,7 @@ enum BookHighlightsExport {
     /// One file per book: YAML front matter, the passages by chapter in reading order, each as a
     /// block quote with its note and a link back to the place. No boilerplate around the words.
     static func markdown(book: ReflowBook, marks: [BookAnnotation], orphans: [BookAnnotation] = [], obsidian: Bool,
-                         exported: Date = Date()) -> String {
+                         exported: Date = Date(), sha256: String? = nil) -> String {
         let sorted = marks.filter { !$0.excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.sorted { $0.start < $1.start }
         var lines = ["---", "title: " + yaml(book.title)]
         if let author = book.author, !author.isEmpty { lines.append("author: " + yaml(author)) }
@@ -136,28 +154,28 @@ enum BookHighlightsExport {
                 lines += ["", "## " + chapterTitle(book, mark.start.chapter)]
             }
             lines.append("")
-            lines += passage(mark, book: book, obsidian: obsidian, linked: true)
+            lines += passage(mark, book: book, obsidian: obsidian, linked: true, sha256: sha256)
         }
         let lost = orphans.filter { !$0.excerpt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if !lost.isEmpty {
             lines += ["", "## Unanchored", "", "*These passages could not be found in the current text of the book.*"]
             for mark in lost {
                 lines.append("")
-                lines += passage(mark, book: book, obsidian: obsidian, linked: false)
+                lines += passage(mark, book: book, obsidian: obsidian, linked: false, sha256: sha256)
                 if let reason = mark.unanchored { lines += ["", "*\(reason.explanation)*"] }
             }
         }
         return lines.joined(separator: "\n") + "\n"
     }
 
-    private static func passage(_ mark: BookAnnotation, book: ReflowBook, obsidian: Bool, linked: Bool) -> [String] {
+    private static func passage(_ mark: BookAnnotation, book: ReflowBook, obsidian: Bool, linked: Bool, sha256: String? = nil) -> [String] {
         var lines = mark.excerpt.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").map { "> " + $0 }
         if let note = mark.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty {
             lines.append("")
             lines += note.components(separatedBy: "\n")
         }
         var details: [String] = []
-        if linked { details.append("[Open in Grimoire](" + BookLocator.url(book: book.id, start: mark.start, end: mark.end).absoluteString + ")") }
+        if linked { details.append("[Open in Grimoire](" + BookLocator.url(book: book.id, start: mark.start, end: mark.end, annotation: mark.id, sha256: sha256).absoluteString + ")") }
         if linked, book.source == .pdf, let page = book.sourcePage(at: mark.start) { details.append("p. \(page)") }
         let k = kind(mark)
         if k != "Highlight" { details.append(k) }
@@ -171,7 +189,7 @@ enum BookHighlightsExport {
     // MARK: CSV
 
     /// Passages as rows. A cell that a spreadsheet would read as a formula starts with an apostrophe.
-    static func csv(book: ReflowBook, marks: [BookAnnotation], orphans: [BookAnnotation] = []) -> String {
+    static func csv(book: ReflowBook, marks: [BookAnnotation], orphans: [BookAnnotation] = [], sha256: String? = nil) -> String {
         var rows = [["Title", "Author", "Chapter", "Page", "Kind", "Colour", "Highlight", "Note", "Created", "Status", "Link"]]
         let iso = ISO8601DateFormatter()
         for mark in marks.sorted(by: { $0.start < $1.start }) + orphans {
@@ -181,7 +199,7 @@ enum BookHighlightsExport {
                 (!orphan && book.source == .pdf) ? book.sourcePage(at: mark.start).map(String.init) ?? "" : "",
                 kind(mark), BookMarkColors.name(mark.colorHex), mark.excerpt, mark.note ?? "", iso.string(from: mark.created),
                 (mark.anchor ?? .ok).rawValue,
-                orphan ? "" : BookLocator.url(book: book.id, start: mark.start, end: mark.end).absoluteString,
+                orphan ? "" : BookLocator.url(book: book.id, start: mark.start, end: mark.end, annotation: mark.id, sha256: sha256).absoluteString,
             ])
         }
         return rows.map { $0.map(cell).joined(separator: ",") }.joined(separator: "\r\n") + "\r\n"

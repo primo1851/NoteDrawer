@@ -139,10 +139,10 @@ func bookHighlightsExportTest() throws {
 
     // The deep link opens the passage.
     let link = BookLocator.url(book: book.id, start: first.start, end: first.end)
-    guard case .book(let id, let loc)? = AppRoute(url: link) else { preconditionFailure("\(link)") }
+    guard case .book(let id?, let loc, _, _)? = AppRoute(url: link) else { preconditionFailure("\(link)") }
     precondition(BookLocator.link(book: id, loc: loc) == BookLink(bookID: book.id, start: first.start, end: first.end))
     precondition(BookLocator.decode("not-a-locator") == nil)
-    guard case .book(let bareID, let bareLoc)? = AppRoute(url: URL(string: "grimoire://book/\(book.id.uuidString)")!) else { preconditionFailure() }
+    guard case .book(let bareID?, let bareLoc, _, _)? = AppRoute(url: URL(string: "grimoire://book/\(book.id.uuidString)")!) else { preconditionFailure() }
     precondition(bareLoc == nil && BookLocator.link(book: bareID, loc: bareLoc).start == pos(0, 0, 0))
 
     // CSV: quoted cells, formulas defused, every mark including orphans.

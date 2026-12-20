@@ -48,9 +48,15 @@ extension DomainWorkspace {
             closePanels()
             library = false
             showingNow = true
-        case .book(let id, let loc):
-            let link = BookLocator.link(book: id, loc: loc)
-            guard BookLibrary(notebooks: model.root).load(link.bookID) != nil else {
+        case .book(let id, let loc, let annotation, let sha256):
+            // By its id, or by its file's hash after the book was imported again (KAN-82).
+            let library = BookLibrary(notebooks: model.root)
+            guard let found = BookLocator.resolve(id: id, sha256: sha256, in: library) else {
+                routeFailed("This link needs the original book. Restore it from your backup and open the link again.")
+                return
+            }
+            let link = BookLocator.link(book: found, loc: loc, annotation: annotation)
+            guard library.load(link.bookID) != nil else {
                 routeFailed("This link needs the original book. Restore it from your backup and open the link again.")
                 return
             }

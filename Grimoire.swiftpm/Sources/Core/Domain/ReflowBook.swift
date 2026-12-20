@@ -220,6 +220,8 @@ struct BookLink: Codable, Equatable {
     var bookID: UUID
     var start: BookPosition
     var end: BookPosition
+    /// The highlight the link names (KAN-82): the reader goes to where it is now and flashes it.
+    var annotation: UUID? = nil
 }
 
 struct BookTypography: Codable, Equatable {

@@ -15,13 +15,23 @@ enum AppRoute: Equatable {
     case now
     /// A passage of a book, from an exported highlight's link. `loc` is the passage as
     /// `BookLocator` writes it; it stays a string here so the widgets need no book types.
-    case book(id: UUID, loc: String?)
+    /// `annotation` names the highlight; `sha256` is the book file's hash, so the link still
+    /// finds the book after it is imported again under a new id (KAN-82). A link may give
+    /// only the hash, in place of the id.
+    case book(id: UUID?, loc: String?, annotation: UUID? = nil, sha256: String? = nil)
 
     static let scheme = "grimoire"
 
+    /// A SHA-256 as 64 lowercase hex digits, or nil.
+    static func validHash(_ text: String) -> String? {
+        let hex = text.lowercased()
+        return hex.count == 64 && hex.allSatisfy({ $0.isHexDigit }) ? hex : nil
+    }
+
     /// grimoire://continue, grimoire://moon, grimoire://notebook/<id>,
     /// grimoire://new?template=<id>&notebook=<id>, grimoire://page/<notebook>/<page>,
-    /// grimoire://capture, grimoire://now, grimoire://book/<id>?loc=<locator>
+    /// grimoire://capture, grimoire://now,
+    /// grimoire://book/<id or sha256>?loc=<locator>&annotation=<id>&sha256=<hex>
     var url: URL {
         var parts = URLComponents()
         parts.scheme = Self.scheme
@@ -44,10 +54,15 @@ enum AppRoute: Equatable {
             parts.host = "capture"
         case .now:
             parts.host = "now"
-        case .book(let id, let loc):
+        case .book(let id, let loc, let annotation, let sha256):
             parts.host = "book"
-            parts.path = "/" + id.uuidString
-            if let loc { parts.queryItems = [URLQueryItem(name: "loc", value: loc)] }
+            let hash = sha256.flatMap(Self.validHash)
+            parts.path = "/" + (id?.uuidString ?? hash ?? "")
+            var items: [URLQueryItem] = []
+            if let loc { items.append(URLQueryItem(name: "loc", value: loc)) }
+            if let annotation { items.append(URLQueryItem(name: "annotation", value: annotation.uuidString)) }
+            if let hash, id != nil { items.append(URLQueryItem(name: "sha256", value: hash)) }
+            if !items.isEmpty { parts.queryItems = items }
         }
         return parts.url ?? URL(string: "grimoire://continue")!
     }
@@ -71,8 +86,13 @@ enum AppRoute: Equatable {
         case "capture": self = .capture
         case "now": self = .now
         case "book":
-            guard let id = parts.path.split(separator: "/").first.flatMap({ UUID(uuidString: String($0)) }) else { return nil }
-            self = .book(id: id, loc: parts.queryItems?.first { $0.name == "loc" }?.value)
+            let first = parts.path.split(separator: "/").first.map(String.init) ?? ""
+            let id = UUID(uuidString: first)
+            let hash = (id == nil ? Self.validHash(first) : nil)
+                ?? parts.queryItems?.first { $0.name == "sha256" }?.value.flatMap(Self.validHash)
+            guard id != nil || hash != nil else { return nil }
+            self = .book(id: id, loc: parts.queryItems?.first { $0.name == "loc" }?.value,
+                         annotation: query("annotation"), sha256: hash)
         case "new":
             guard let template = query("template") else { return nil }
             self = .newPage(template: template, notebook: query("notebook"))
