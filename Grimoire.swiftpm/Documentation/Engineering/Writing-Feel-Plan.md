@@ -45,3 +45,26 @@ Follow [ADR 006](ADR/006.md). Land each step with its tests. Run the Linux domai
 On the same iPad and page, compare the installed baseline and candidate using the same zoom, pen width and paper. Write “minimum”, “illuminate” and a fast personal note, then add a diamond and an oval. Repeat beside the book and expanded. Check hairlines, corners, lag, palm contact, undo, eraser return and passage restoration. Use Smoothness check for dropped frames and lift processing over three runs of 30 strokes each. Investigate a repeatable regression before release. Lift processing does not measure Pencil-to-screen latency. Record device model and Pencil capabilities, and mark untested roll behavior pending. Keep writing samples on device.
 
 If the candidate fails, revert new stroke creation to the previous profile and filter. Keep decoding and rendering both versions. Never rewrite stored ink to roll back a preference.
+
+## Built-in pen review (KAN-85, 20 Dec 2026)
+
+Reference: the imported HH Parallel Pens. Their width barely moves with pressure (0–5.5%),
+there are no tapers or speed effects, and the nib follows the Pencil's lean (azimuth, −90°).
+Values below are from `PenFeel.radius`, `landing` and `taperEnd`; "width" is the share of the
+chosen size from the lightest to the firmest touch.
+
+| Pen | Width under pressure | Start | End | Verdict |
+|---|---|---|---|---|
+| Parallel | 100%, fixed | full | none | Steady, as the reference. Added Tilt (nib follows the lean) and a 1.25 screen-point hairline floor. |
+| Fineliner | 88–100% | full | none | Steady. No change. |
+| Ballpoint | 78–100% | full | fast flick | Steady enough for notes. No change. |
+| Pencil | 60–100%, wider tilted | full | fast flick | Shading is the point. No change. |
+| Fountain | 55–100%, +12% slow | soft in Natural | fast flick | Expressive by design. No change. |
+| Dip | 6–100% | soft in Natural | fast flick | Hairline to swell by design. No change. |
+| Sketch | 25–100% | 3 widths to land | fast flick | Expressive by design. No change. |
+| Inker | 35–100%, −10% fast | 2 widths to land | fast flick | Brush-pen feel. Owner to decide whether it should be steadier. |
+
+What changed: the Parallel pen's Tilt mode and visible hairlines (KAN-11). The steady pens
+were already within the reference's spirit; flattening the expressive ones would remove what
+they are for. Still open for the owner on the iPad: rate each pen against the HH brushes,
+decide Tilt vs Fixed as the Parallel default (KAN-19), and whether the Inker gets steadier.

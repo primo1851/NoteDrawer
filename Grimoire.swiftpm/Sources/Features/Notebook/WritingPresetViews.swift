@@ -125,7 +125,8 @@ struct WritingNibPicker: View {
     private var currentProfile: VectorBrushProfile {
         if let activePen {
             return PenFeel.profile(activePen, width: penWidth ?? 3, opacity: penOpacity, angle: settings.angle,
-                followsRoll: settings.followsRoll, relativeRoll: settings.relative, streaky: settings.streaky)
+                followsRoll: settings.followsRoll, relativeRoll: settings.relative, streaky: settings.streaky,
+                followsAzimuth: settings.direction)
         }
         return VectorBrushProfile(name: "Pen", size: penWidth ?? 3, opacity: penOpacity,
                                   pressureGamma: 1, response: 1, pressureEnabled: true)
@@ -417,7 +418,7 @@ struct WritingNibPicker: View {
         let width = activePen == .parallel ? (penWidth ?? fallback) : fallback
         let profile = PenFeel.profile(.parallel, width: width, opacity: penOpacity, angle: settings.angle,
                                       followsRoll: settings.followsRoll, relativeRoll: settings.relative,
-                                      streaky: settings.streaky)
+                                      streaky: settings.streaky, followsAzimuth: settings.direction)
         return VStack(spacing: 4) {
             HStack {
                 Text("Try the nib · \((width / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))) mm")
@@ -446,17 +447,20 @@ struct WritingNibPicker: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 170)
+                .disabled(settings.direction)
             }
             Picker("Nib rotation", selection: Binding<Int>(
-                get: { settings.followsRoll ? (settings.relative ? 1 : 2) : 0 },
-                set: { settings.relative = $0 == 1; settings.followsRoll = $0 != 0 }
+                get: { settings.direction ? 3 : settings.followsRoll ? (settings.relative ? 1 : 2) : 0 },
+                set: { settings.direction = $0 == 3; settings.relative = $0 == 1; settings.followsRoll = $0 == 1 || $0 == 2 }
             )) {
                 Text("Fixed").tag(0)
                 Text("Relative").tag(1)
                 Text("Follow").tag(2)
+                Text("Tilt").tag(3)
             }
             .pickerStyle(.segmented)
-            Text(!settings.followsRoll ? "The nib holds its angle. Try 40° for blackletter." :
+            Text(settings.direction ? "The nib turns with the way Apple Pencil leans, as a pen held in the hand does. Any Apple Pencil." :
+                 !settings.followsRoll ? "The nib holds its angle. Try 40° for blackletter." :
                  settings.relative ? "Start at the chosen angle on every stroke. Twist Apple Pencil Pro to turn the nib." :
                  "Apple Pencil Pro keeps its turn between strokes. Choose the pen again to reset.")
                 .font(.caption2).foregroundStyle(.secondary)

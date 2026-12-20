@@ -20,7 +20,7 @@ func visibleHairlineTest() {
     let far = PenFeel.visibleHairline(pen, diameter: 1, zoom: 0.05)
     precondition(far?.nib?.thickness == 1)
 
-    // Only Parallel pens with a fixed nib change; bad zooms change nothing.
+    // Only Parallel pens change, fixed or tilting; bad zooms change nothing.
     let fountain = PenFeel.profile(.fountain, width: diameter)
     precondition(PenFeel.visibleHairline(fountain, diameter: diameter, zoom: 1.4) == fountain)
     precondition(PenFeel.visibleHairline(nil, diameter: diameter, zoom: 1.4) == nil)
@@ -29,7 +29,7 @@ func visibleHairlineTest() {
     }
     var tilted = pen
     tilted.nib?.followsAzimuth = true
-    precondition(PenFeel.visibleHairline(tilted, diameter: diameter, zoom: 1.4) == tilted)
+    precondition(PenFeel.visibleHairline(tilted, diameter: diameter, zoom: 1.4)?.nib?.thickness == usual?.nib?.thickness)
 
     // The continuous mode's 0.5 mm floor still wins when it is wider.
     let continuous = PenFeel.continuousParallel(pen, diameter: diameter)

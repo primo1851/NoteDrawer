@@ -85,7 +85,8 @@ extension DomainWorkspace {
                     guard active == owner else { return }
                     parallelDraft = ParallelSettings(angle: parallelAngle, followsRoll: parallelFollowsRoll,
                         relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
-                        streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")).forPen(currentLayer?.vectorBrushProfile)
+                        streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"),
+                        direction: UserDefaults.standard.bool(forKey: ParallelSettings.directionKey)).forPen(currentLayer?.vectorBrushProfile)
                     showPenPresets = true
                 }
             }, dismiss: { showingQuickPen = false })

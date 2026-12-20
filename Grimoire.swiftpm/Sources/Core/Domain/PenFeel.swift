@@ -51,17 +51,25 @@ enum PenFeel {
 
     /// The profile a pen draws with. `width` is the nib's full width in points; `angle` is the
     /// pen angle in degrees for flat nibs; `followsRoll` turns the nib with the barrel of a
-    /// Pencil that reports roll.
+    /// Pencil that reports roll; `followsAzimuth` (Tilt) keeps the nib's edge square to the
+    /// direction the Pencil leans instead, as a held pen turns with the hand.
     static func profile(_ kind: PenKind, width: Double, opacity: Double = 1, angle: Double = blackletterAngle,
-                        followsRoll: Bool = false, relativeRoll: Bool = false, streaky: Bool = false) -> VectorBrushProfile {
+                        followsRoll: Bool = false, relativeRoll: Bool = false, streaky: Bool = false,
+                        followsAzimuth: Bool = false) -> VectorBrushProfile {
         var profile = VectorBrushProfile(name: kind.name, size: width, opacity: opacity, pressureGamma: 1, response: 1,
                                          pressureEnabled: kind != .parallel, curve: nil)
         profile.pen = kind
         if kind == .parallel {
             // Page y grows downward, so an edge rising to the right has a negative angle.
             var nib = VectorNib(angle: -angle * .pi / 180, followsAzimuth: false, thickness: 0.08)
-            nib.followsRoll = followsRoll ? true : nil
-            nib.relativeRoll = followsRoll && relativeRoll ? true : nil
+            nib.followsRoll = followsRoll && !followsAzimuth ? true : nil
+            nib.relativeRoll = followsRoll && relativeRoll && !followsAzimuth ? true : nil
+            if followsAzimuth {
+                // A right hand leans the Pencil down and to the right, so the edge rises to
+                // the right at about 45°: the HH Parallel brushes' Clean Tilt offset.
+                nib.angle = -.pi / 2
+                nib.followsAzimuth = true
+            }
             // A drying nib leaves fine gaps along the stroke.
             nib.streaks = streaky ? true : nil
             profile.nib = nib
@@ -87,7 +95,7 @@ enum PenFeel {
     /// written at (screen points per page point). Captured once per stroke, like
     /// `continuousParallel`; zoomed in, the nib's own hairline is already wide enough.
     static func visibleHairline(_ profile: VectorBrushProfile?, diameter: Double, zoom: Double) -> VectorBrushProfile? {
-        guard var pen = profile, pen.pen == .parallel, var nib = pen.nib, !nib.followsAzimuth,
+        guard var pen = profile, pen.pen == .parallel, var nib = pen.nib,
               diameter.isFinite, diameter > 0, zoom.isFinite, zoom > 0 else { return profile }
         let floor = minimumHairline / zoom / diameter
         guard nib.thickness < floor else { return profile }
@@ -541,9 +549,17 @@ struct ParallelSettings: Equatable {
     var followsRoll = false
     var relative = false
     var streaky = false
+    /// Tilt: the nib turns with the direction the Pencil leans. The angle is kept for the
+    /// other modes.
+    var direction = false
+
+    static let directionKey = "grimoire.parallel.azimuth"
 
     func forPen(_ profile: VectorBrushProfile?) -> Self {
         guard let profile, profile.pen == .parallel, let nib = profile.nib else { return self }
+        if nib.followsAzimuth {
+            return Self(angle: angle, followsRoll: false, relative: false, streaky: nib.streaks == true, direction: true)
+        }
         return Self(angle: (-nib.angle * 180 / .pi).rounded(), followsRoll: nib.followsRoll == true,
                     relative: nib.relativeRoll == true, streaky: nib.streaks == true)
     }

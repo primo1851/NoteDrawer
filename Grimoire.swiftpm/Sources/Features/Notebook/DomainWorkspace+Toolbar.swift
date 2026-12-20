@@ -225,7 +225,8 @@ extension DomainWorkspace {
                 parallelDraft = ParallelSettings(
                     angle: parallelAngle, followsRoll: parallelFollowsRoll,
                     relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
-                    streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")
+                    streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"),
+                    direction: UserDefaults.standard.bool(forKey: ParallelSettings.directionKey)
                 ).forPen(currentLayer?.vectorBrushProfile)
                 showPenPresets = true
             } else {
@@ -322,6 +323,7 @@ extension DomainWorkspace {
         parallelFollowsRoll = parallelDraft.followsRoll
         UserDefaults.standard.set(parallelDraft.relative, forKey: "grimoire.parallel.relative")
         UserDefaults.standard.set(parallelDraft.streaky, forKey: "grimoire.parallel.streaky")
+        UserDefaults.standard.set(parallelDraft.direction, forKey: ParallelSettings.directionKey)
     }
 
     func usePenFromPopover(width: Double? = nil) {
@@ -344,7 +346,8 @@ extension DomainWorkspace {
         BarrelSession.reset(in: readingPosition.surface?.window)
         useVectorProfile(PenFeel.profile(kind, width: width, opacity: 1, angle: parallelAngle,
                                          followsRoll: parallelFollowsRoll, relativeRoll: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
-                                         streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky")))
+                                         streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"),
+                                         followsAzimuth: UserDefaults.standard.bool(forKey: ParallelSettings.directionKey)))
         Haptics.selection()
         if kind == .parallel { matchGuidesToPen() }
     }
@@ -368,7 +371,8 @@ extension DomainWorkspace {
         BarrelSession.reset(in: readingPosition.surface?.window)
         let next = PenFeel.profile(.parallel, width: profile.size, opacity: profile.opacity, angle: parallelAngle,
                                    followsRoll: parallelFollowsRoll, relativeRoll: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
-                                   streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"))
+                                   streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"),
+                                   followsAzimuth: UserDefaults.standard.bool(forKey: ParallelSettings.directionKey))
         updateLayer(id) { $0.vectorBrushProfile = next }
     }
 
