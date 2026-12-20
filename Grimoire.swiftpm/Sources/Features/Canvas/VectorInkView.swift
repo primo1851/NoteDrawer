@@ -676,6 +676,14 @@ final class VectorInkView:UIView {
         holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;scripted=false;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
     // MARK: Verification scripts (KAN-99)
 
+    /// Puts `artwork` on the page, and saves it when `save` is set.
+    func replaceArtwork(_ replacement: VectorInkArtwork, save: Bool) {
+        guard !writing else { return }
+        artwork = replacement
+        rebuild()
+        if save, let data = encodedArtwork() { changed?(data) }
+    }
+
     private var player: CADisplayLink?
     private var script: PenScript?
     private var scriptStart: CFTimeInterval = 0

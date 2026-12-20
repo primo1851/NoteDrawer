@@ -10,6 +10,7 @@ final class PenVerification {
     static let folder = URL(fileURLWithPath: "/tmp/grimoire-ui", isDirectory: true)
     static let buttonID = "verification.run"
     static let reportID = "verification.report"
+    static let rewriteID = "verification.rewrite"
 
     private static weak var surface: DynamicSurface?
     private static var running: PenVerification?
@@ -24,6 +25,11 @@ final class PenVerification {
         button.accessibilityIdentifier = buttonID
         button.backgroundColor = .systemBackground
         button.layer.cornerRadius = 8
+        let rewrite = UIButton(type: .system, primaryAction: UIAction(title: "Rewrite this page") { _ in startRewrite() })
+        rewrite.tag = buttonTag + 2
+        rewrite.accessibilityIdentifier = rewriteID
+        rewrite.backgroundColor = .systemBackground
+        rewrite.layer.cornerRadius = 8
         let report = UILabel()
         report.tag = reportTag
         report.accessibilityIdentifier = reportID
@@ -31,7 +37,7 @@ final class PenVerification {
         report.font = .preferredFont(forTextStyle: .caption1)
         report.numberOfLines = 0
         report.backgroundColor = .systemBackground
-        for view in [button, report] as [UIView] {
+        for view in [button, rewrite, report] as [UIView] {
             view.translatesAutoresizingMaskIntoConstraints = false
             window.addSubview(view)
         }
@@ -41,6 +47,8 @@ final class PenVerification {
             report.trailingAnchor.constraint(equalTo: button.trailingAnchor),
             report.bottomAnchor.constraint(equalTo: button.topAnchor, constant: -4),
             report.widthAnchor.constraint(lessThanOrEqualToConstant: 320),
+            rewrite.trailingAnchor.constraint(equalTo: button.leadingAnchor, constant: -8),
+            rewrite.centerYAnchor.constraint(equalTo: button.centerYAnchor),
         ])
     }
     private static let buttonTag = 0x6B616E39
@@ -62,6 +70,54 @@ final class PenVerification {
             running = nil
         }
     }
+
+    /// Writes the page's own strokes again, at the writer's pace, through the Pencil path, and
+    /// compares the result with the saved page: what was written live should look as it was
+    /// saved. The page is put back as it was afterwards.
+    private static func startRewrite() {
+        guard running == nil, rewriting == nil, let surface, let window = surface.window else { return }
+        let label = window.viewWithTag(reportTag) as? UILabel
+        guard let ink = surface.writingInk, !ink.playingScript else {
+            label?.text = "FAIL: no ink layer on this page"
+            return
+        }
+        let original = ink.artwork
+        let strokes = original.strokes.filter { !$0.samples.isEmpty }
+        guard !strokes.isEmpty else { label?.text = "FAIL: the page has no strokes to rewrite"; return }
+        label?.text = "Rewriting \(strokes.count) strokes"
+        let check = PenVerification(ink: ink, window: window, script: .from(original))
+        rewriting = check
+        let before = check.capture("saved")
+        ink.replaceArtwork(VectorInkArtwork(), save: false)
+        check.baseline = check.capture("blank")
+        ink.play(check.script, prepare: { stroke in
+            guard let index = check.script.strokes.firstIndex(of: stroke), index < strokes.count else { return }
+            let source = strokes[index]
+            let rgba = source.rgba
+            ink.color = UIColor(red: rgba[0], green: rgba[1], blue: rgba[2], alpha: 1)
+            ink.opacity = rgba[3]
+            ink.erasing = false
+            ink.diameter = stroke.width
+            ink.brushProfile = source.brushProfile
+        }, lifted: { _ in }, finished: {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                let after = check.capture("rewritten")
+                let page = PenScript.Region(minX: 0, minY: 0, maxX: Double(ink.bounds.width), maxY: Double(ink.bounds.height))
+                let area = check.box(page)
+                let saved = check.added(before, area), live = check.added(after, area)
+                let ratio = saved > 0 ? Double(live) / Double(saved) : 0
+                let passed = saved > 0 && (0.85...1.15).contains(ratio)
+                let text = (passed ? "PASS" : "FAIL") + "\nrewrite: \(strokes.count) strokes, saved \(saved) px, rewritten \(live) px (\(Int((ratio * 100).rounded()))%)"
+                check.restore()
+                ink.replaceArtwork(original, save: true)
+                check.saveComparison(text, saved: before, rewritten: after, area: area)
+                label?.text = text
+                label?.accessibilityValue = text
+                rewriting = nil
+            }
+        })
+    }
+    private static var rewriting: PenVerification?
 
     // MARK: One run
 
@@ -197,6 +253,22 @@ final class PenVerification {
     }
 
     /// The report and a filmstrip of every lift, for CI to print.
+    private func saveComparison(_ text: String, saved: Frame?, rewritten: Frame?, area: InkCoverage.Box) {
+        try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        try? Data(text.utf8).write(to: Self.folder.appendingPathComponent("pen-rewrite.md"))
+        let frames = [saved, rewritten].compactMap { $0 }
+        let tile = CGSize(width: area.width / 2, height: area.height / 2)
+        let size = CGSize(width: tile.width * CGFloat(frames.count), height: tile.height)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            for (n, frame) in frames.enumerated() {
+                guard let crop = frame.image.cropping(to: CGRect(x: area.x, y: area.y, width: area.width, height: area.height)) else { continue }
+                UIImage(cgImage: crop).draw(in: CGRect(origin: CGPoint(x: CGFloat(n) * tile.width, y: 0), size: tile))
+            }
+        }
+        try? image.pngData()?.write(to: Self.folder.appendingPathComponent("pen-rewrite.png"))
+    }
+
     private func save(_ text: String, final: Frame?) {
         try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         try? Data(text.utf8).write(to: Self.folder.appendingPathComponent("pen-check.md"))
