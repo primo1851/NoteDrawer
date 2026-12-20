@@ -223,7 +223,7 @@ class WorkspaceTestCase: XCTestCase {
         "Companion pad": "Work",
         "Go to notebook or page": "Notebook", "Today's page": "Notebook", "Search notebooks": "Notebook",
         "Switch notebook": "Notebook", "Notebook panel": "Notebook", "View panel": "Notebook",
-        "Knowledge panel": "Notebook",
+        "Knowledge panel": "Notebook", "Export notebook": "Notebook", "Replay page": "Notebook",
     ]
 
     /// Opens More, then the group that holds `label`, and returns the item.
