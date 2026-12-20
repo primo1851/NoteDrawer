@@ -68,3 +68,18 @@ What changed: the Parallel pen's Tilt mode and visible hairlines (KAN-11). The s
 were already within the reference's spirit; flattening the expressive ones would remove what
 they are for. Still open for the owner on the iPad: rate each pen against the HH brushes,
 decide Tilt vs Fixed as the Parallel default (KAN-19), and whether the Inker gets steadier.
+
+## Stroke timing (KAN-79, 20 Dec 2026)
+
+Vector ink already saves each stroke as its timed centerline, not as an outline: every
+sample keeps position, width, pressure, altitude, azimuth, roll and the Pencil's own
+timestamp, and the outline is rebuilt from the samples whenever it is drawn. On lift the
+stroke is thinned (`PenFeel.simplify`), which drops in-between samples but never moves or
+re-times the ones it keeps, and the end taper changes widths only. So no format change is
+needed for replay (KAN-51) or audio sync (KAN-50), and old notebooks are untouched.
+
+Limits: timestamps count from when the iPad started, so they order strokes within a
+session but not across days; replay uses stroke order and each stroke's own duration.
+Thinning means old notes cannot be re-smoothed from the full raw input; keeping that would
+roughly triple the ink's size, which is not worth it today. `strokeTimingTest` guards all of
+this.
