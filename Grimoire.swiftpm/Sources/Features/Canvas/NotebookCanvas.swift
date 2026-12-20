@@ -41,6 +41,8 @@ struct NotebookCanvas: UIViewRepresentable {
     var palmGuard = true
     var fingerMovesPage = false
     var neighbors: (previous: DomainPage?, next: DomainPage?) = (nil, nil)
+    /// Continuous scrolling: where a stroke written past the foot of the page goes (KAN-21).
+    var pageBreak: (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)? = nil
     var onTurnPage: ((Int) -> Void)? = nil
     /// nil hides the ribbon (spreads, continuous pages and partner pages).
     var ribbon: RibbonView.Placement? = nil
@@ -94,6 +96,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.onEraseHighlights = onEraseHighlights
         view.onCircleSelect = onCircleSelect
         view.onPencilLift = onPencilLift
+        view.pageBreak = pageBreak
         view.onPencilHold = onPencilHold
         view.flatPencilGuides = flatPencilGuides
         view.airGestures = airGestures && onAirGesture != nil

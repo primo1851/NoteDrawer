@@ -69,6 +69,9 @@ final class VectorInkView:UIView {
     var previewReset=0
     var testSession: BarrelSession?
     private var keepLiveOutline = false
+    /// Continuous scrolling (KAN-21): the gap to the next page in this page's points, the next
+    /// page's points per point of this one, and where the part written onto it goes. Nil elsewhere.
+    var pageBreak: (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)?
     /// The pen's own pressure curve (KAN-80), read once as each stroke starts.
     private var strokeCurve: [BrushPressurePoint]?
     var erasing=false
@@ -550,6 +553,7 @@ final class VectorInkView:UIView {
         var modified = strokeStartArtwork.map { $0 != artwork } ?? false
         strokeStartArtwork = nil
         var wet: (stroke: VectorInkStroke, path: CGPath)?
+        var carried: [VectorInkStroke] = []
         // Replace the live path and insert the finished path in the same frame.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -571,11 +575,18 @@ final class VectorInkView:UIView {
                 stroke.samples = PenFeel.simplify(stroke.samples)
                 stroke.curveFit = true
             }
-            artwork.strokes.append(stroke)
             modified = true
-            noteLoop(stroke, lifted: touch.timestamp)
-            let layer = place(stroke)
-            if !Self.isPencil(stroke), let path = layer.path { wet = (stroke, path) }
+            if let pageBreak, let split = PageBreak.split(stroke, height: Double(bounds.height),
+                                                          gap: pageBreak.gap, scale: pageBreak.scale) {
+                // Written on past the foot of the page: keep this page's part, send on the rest.
+                for piece in split.here { artwork.strokes.append(piece); place(piece) }
+                carried = split.next
+            } else {
+                artwork.strokes.append(stroke)
+                noteLoop(stroke, lifted: touch.timestamp)
+                let layer = place(stroke)
+                if !Self.isPencil(stroke), let path = layer.path { wet = (stroke, path) }
+            }
         }
         clear()
         CATransaction.commit()
@@ -586,6 +597,8 @@ final class VectorInkView:UIView {
         if modified, let data = encodedArtwork() {
             changed?(data)
         }
+        // After this page is saved, so both parts are one undo step.
+        if !carried.isEmpty { pageBreak?.carry(carried) }
         // Settings › About › Smoothness check reports how long lifting the Pencil takes.
         let finished = CACurrentMediaTime()
         FrameMonitor.shared.notePenLift(total: (finished - liftStarted) * 1_000, saving: (finished - saveStarted) * 1_000)

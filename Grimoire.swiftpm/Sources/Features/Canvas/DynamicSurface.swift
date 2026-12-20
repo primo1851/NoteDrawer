@@ -783,6 +783,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if value { configureParentScroll() }
     }
     override func didMoveToWindow(){super.didMoveToWindow();if window == nil {curlLink?.invalidate();curlLink=nil};if window == nil {effectsTask?.cancel();latestHover=nil;squeezeHover=nil;if pencilContact {contactChanged(nil)}};if embedded {configureParentScroll()};if window != nil && effectsPage != nil {refreshEffectsPreview()};if window != nil && PenVerification.enabled {PenVerification.attach(self)}}
+    /// Continuous scrolling: strokes written past the foot of the page go on to the next (KAN-21).
+    var pageBreak: (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)?
     /// The ink view of the layer in use, for the simulator's pen check (KAN-99).
     var writingInk: VectorInkView? { transformID.flatMap { views[$0] as? VectorInkView } ?? views.values.compactMap { $0 as? VectorInkView }.first }
     private func configureParentScroll(){
@@ -1024,7 +1026,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 } else { metal.autoResizeDrawable=true }
             }
             if let box=v as? TextBoxView {box.style=l.textBox}
-            if let ink=v as? VectorInkView {ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile}
+            if let ink=v as? VectorInkView {ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
+                // Only the pen layer in use, unmoved, writes on across a page break (KAN-21).
+                ink.pageBreak = l.id == selected && (l.transform ?? LayerTransform()) == LayerTransform() ? pageBreak : nil}
             if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }
             if let paint=v as? PaintView{paint.brushSize=Float(l.id==selected ? liveSize : (l.brushSize ?? 24));paint.opacity=Float(liveOpacity)*0.8;paint.erasing=eraseInk}
             if let paint=v as? AdvancedPaintView{paint.setWideDisplay(wideGamut)

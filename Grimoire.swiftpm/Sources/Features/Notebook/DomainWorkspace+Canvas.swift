@@ -6,7 +6,31 @@ import UniformTypeIdentifiers
 
 // Canvas, split from DomainWorkspace.swift.
 extension DomainWorkspace {
-    func editableCanvas(_ entry: DomainPage, embedded: Bool, partner: Bool = false) -> some View {
+    /// Continuous scrolling (KAN-21): a stroke written past the foot of `entry`, shown `width`
+    /// points wide, goes on to the next page, or to a new page after the last. One undo removes both parts.
+    func pageBreak(after entry: DomainPage, width: CGFloat) -> (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)? {
+        guard width > 0, entry.width > 0, toolMode == .write, !transforming,
+              let index = model.document.pages.firstIndex(where: { $0.id == entry.id }) else { return nil }
+        let documentID = model.document.id
+        let following = model.document.pages.indices.contains(index + 1) ? model.document.pages[index + 1] : nil
+        let nextWidth = following?.width ?? model.document.newPage(following: entry, layers: []).page.width
+        let gap = PageBreak.screenGap * entry.width / Double(width)
+        return (gap, nextWidth / entry.width, { strokes in
+            guard model.document.id == documentID,
+                  let at = model.document.pages.firstIndex(where: { $0.id == entry.id }) else { return }
+            let pages = model.document.pages
+            if pages.indices.contains(at + 1) {
+                model.amend([.replacePage(PageBreak.receive(strokes, on: pages[at + 1]))])
+            } else {
+                // The page waiting after the last one: written on, it becomes a real page.
+                let created = model.document.newPage(following: pages[at], layers: writingLayersForNewPage())
+                if let nib = created.setupNib { writingLayers[created.page.id] = nib }
+                model.amend([.addPage(PageBreak.receive(strokes, on: created.page))])
+            }
+        })
+    }
+
+    func editableCanvas(_ entry: DomainPage, embedded: Bool, partner: Bool = false, displayWidth: CGFloat? = nil) -> some View {
         let layerID: UUID?
         if toolMode == .write && !transforming {
             layerID = partner ? WorkspaceToolMode.writingLayer(in: entry.layers, preferred: nil) : activeWritingLayer
@@ -107,6 +131,7 @@ extension DomainWorkspace {
             palmGuard: palmGuard,
             fingerMovesPage: single && fingerPages,
             neighbors: neighbors,
+            pageBreak: embedded && !partner ? displayWidth.flatMap { pageBreak(after: entry, width: $0) } : nil,
             onTurnPage: { offset in
                 guard model.document.id == documentID else { return }
                 turnPage(from: entry.id, by: offset)
@@ -175,18 +200,33 @@ extension DomainWorkspace {
     var continuousCanvas:some View {
         GeometryReader { proxy in
             let width=max(1,min(proxy.size.width-32,900))
-            ScrollView(.vertical){LazyVStack(spacing:16){
+            ScrollView(.vertical){LazyVStack(spacing:PageBreak.pageSpacing){
                 ForEach(model.document.pages){entry in
-                    VStack(spacing:4){
+                    VStack(spacing:PageBreak.nameSpacing){
                         if entry.id==page.id {
-                            editableCanvas(entry,embedded:true).frame(width:width,height:width*CGFloat(entry.height/entry.width))
+                            editableCanvas(entry,embedded:true,displayWidth:width).frame(width:width,height:width*CGFloat(entry.height/entry.width))
                         }else{
                             Button{selectPage(entry.id);scrollPage=entry.id}label:{PagePreview23(page:entry,maxWidth:width,maxDimension:1024).frame(width:width,height:width*CGFloat(entry.height/entry.width))}.buttonStyle(.plain).accessibilityLabel("Edit \(entry.name)")
                         }
-                        Text(entry.name).font(.caption2).foregroundStyle(entry.id==page.id ? ReleaseAppearance.accent : Color.secondary)
+                        // A fixed height: a stroke across the gap below lands where it was written (KAN-21).
+                        Text(entry.name).font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
+                            .frame(height:PageBreak.nameHeight)
+                            .foregroundStyle(entry.id==page.id ? ReleaseAppearance.accent : Color.secondary)
                     }.id(entry.id)
                 }
-                Button{newPage()}label:{Label("Add page",systemImage:"plus.rectangle.on.rectangle").padding(12)}.buttonStyle(.bordered)
+                // A blank page always waits after the last (KAN-21). It is not a page until it is
+                // used: tapped, or written onto from the page above.
+                if let last = model.document.pages.last {
+                    Button{newPage()}label:{
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(Color(uiColor: UIColor(red:0.96,green:0.94,blue:0.89,alpha:1)).opacity(0.55))
+                            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [6, 5])))
+                            .overlay(alignment: .top) {
+                                Label("New page", systemImage: "plus").font(.callout).foregroundStyle(.secondary).padding(.top, 24)
+                            }
+                            .frame(width:width,height:width*CGFloat(last.height/last.width))
+                    }.buttonStyle(.plain).accessibilityLabel("Add page")
+                }
             }.scrollTargetLayout().padding(.vertical,12).frame(maxWidth:.infinity)}
             .scrollPosition(id:$scrollPage,anchor:.center)
             .onAppear{scrollPage=page.id}
