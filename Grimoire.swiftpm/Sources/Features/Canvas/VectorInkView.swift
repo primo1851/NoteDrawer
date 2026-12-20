@@ -69,6 +69,8 @@ final class VectorInkView:UIView {
     var previewReset=0
     var testSession: BarrelSession?
     private var keepLiveOutline = false
+    /// The pen's own pressure curve (KAN-80), read once as each stroke starts.
+    private var strokeCurve: [BrushPressurePoint]?
     var erasing=false
     private var touch:UITouch?
     private var active:VectorInkStroke?
@@ -207,7 +209,7 @@ final class VectorInkView:UIView {
         let gamma = strokeGamma
         if let pen=brushProfile?.pen {
             // Real pens follow Settings › Pressure too, so a light hand still reaches a full swell.
-            let felt=Double(BrushSensors.globalPressure(Float(pressure),gamma:Float(gamma)))
+            let felt=PenPressure.felt(pressure,gamma:gamma,curve:strokeCurve)
             let velocity = speed * speedScale
             let flow = naturalFlow ? PenFeel.deposition(pen, pressure: felt, speed: velocity) : 1
             return PenFeel.radius(pen, diameter: diameter, pressure: felt, speed: velocity,
@@ -392,6 +394,9 @@ final class VectorInkView:UIView {
         stabilizer.natural = (brushProfile == nil || brushProfile?.pen != nil)
             && UserDefaults.standard.bool(forKey: "grimoire.ink.natural")
         speedScale = stabilizer.natural ? zoom : 1
+        stabilizer.zoom = zoom
+        stabilizer.pressureByDistance = UserDefaults.standard.bool(forKey: PenPressure.byDistanceKey)
+        strokeCurve = brushProfile?.pen.flatMap { PenPressure.curve(for: $0) }
         strokeGamma = UserDefaults.standard.object(forKey: "grimoire.pressureGamma") as? Double ?? 1
         naturalFlow = stabilizer.natural
         consumesDipInk = !erasing && brushProfile?.pen == .dip && testSession == nil && Self.dipRunsDry
@@ -752,7 +757,20 @@ final class VectorInkView:UIView {
         if scripted { clear() }
     }
 
-    static func draw(_ a:VectorInkArtwork,in c:CGContext){for s in a.strokes{c.setFillColor(s.ink);c.addPath(s.outline);c.fillPath()}}
+    /// Draws finished ink for exports, thumbnails and replay. Pencil strokes show through the
+    /// same graphite grain as on screen (KAN-80), anchored to the page, so crossing strokes share it.
+    static func draw(_ a:VectorInkArtwork,in c:CGContext){
+        for s in a.strokes {
+            c.addPath(s.outline)
+            guard isPencil(s), s.rgba.count >= 4 else { c.setFillColor(s.ink); c.fillPath(); continue }
+            c.saveGState()
+            c.clip()
+            c.setAlpha(CGFloat(s.rgba[3]))
+            c.setFillColor(PencilGrain.color(s.rgba))
+            c.fill(c.boundingBoxOfClipPath)
+            c.restoreGState()
+        }
+    }
 }
 
 // Studio's vector mode uses the same live vector renderer as the notebook.

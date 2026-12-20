@@ -340,7 +340,15 @@ struct InkStabilizer {
     private var heading: LassoPoint?
     private var directionOrigin: LassoPoint?
     var natural = false
-    private var zoom = 1.0
+    /// Screen points per page point, for the distance pressure is smoothed over.
+    var zoom = 1.0
+    /// Smooths pressure by distance moved (KAN-80): jitter while the nib creeps is calmed, and
+    /// a real swell shows as soon as the nib travels. Held still, pressure still settles, slowly.
+    var pressureByDistance = false
+    /// Screen points over which pressure mostly catches up when smoothing by distance.
+    static let pressureSpan = 2.0
+    /// How long pressure takes to settle with the nib held still, smoothing by distance.
+    static let stillPressureSettle = 0.06
     private var preserveCorners = false
     private var respondsToPressure = false
 
@@ -406,7 +414,12 @@ struct InkStabilizer {
         let change = abs(rawPressure - pp)
         let response = natural ? min(1, max(0, (change - 0.06) / 0.35)) : 0
         let settle = Self.pressureSettle - 0.016 * response
-        let np = pp + dt / (settle + dt) * (rawPressure - pp)
+        var weight = dt / (settle + dt)
+        if pressureByDistance {
+            let moved = hypot(nx - px, ny - py) * zoom
+            weight = max(-expm1(-moved / Self.pressureSpan), dt / (Self.stillPressureSettle + dt))
+        }
+        let np = pp + weight * (rawPressure - pp)
         x = nx; y = ny; pressure = np; time = t
         return (nx, ny, np)
     }

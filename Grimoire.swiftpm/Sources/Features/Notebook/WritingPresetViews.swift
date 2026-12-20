@@ -120,7 +120,15 @@ struct WritingNibPicker: View {
     @AppStorage("grimoire.ink.speedGain") private var speedGain = 1.0
 
     @AppStorage("grimoire.ink.natural") private var natural = false
+    @AppStorage(PenPressure.byDistanceKey) private var pressureByDistance = false
     @State private var calibrating = false
+    /// Redraws the pen's curve after it is saved; curves live in UserDefaults per pen.
+    @State private var curveRevision = 0
+
+    private func curveBinding(_ pen: PenKind) -> Binding<[BrushPressurePoint]?> {
+        Binding(get: { _ = curveRevision; return PenPressure.curve(for: pen) },
+                set: { PenPressure.save($0, for: pen); curveRevision += 1; testReset += 1 })
+    }
 
     private var currentProfile: VectorBrushProfile {
         if let activePen {
@@ -223,6 +231,16 @@ struct WritingNibPicker: View {
                             }
                         }
                     }
+                if let pen = activePen {
+                    DisclosureGroup("Pressure curve · " + pen.name) {
+                        PressureCurveEditor(points: curveBinding(pen), title: "Pressure curve for " + pen.name)
+                        Text("Bends this pen's response on top of Pressure above. Each pen keeps its own.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Toggle("Smooth pressure by distance", isOn: $pressureByDistance)
+                Text("Calms pressure jitter while the nib creeps; a swell shows as soon as it moves.")
+                    .font(.caption).foregroundStyle(.secondary)
                 let kind = activePen ?? .fountain
                 let profile = currentProfile
                 HStack {
