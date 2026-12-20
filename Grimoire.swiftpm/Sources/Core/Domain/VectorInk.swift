@@ -171,6 +171,9 @@ struct VectorInkArtwork: Codable, Equatable {
                 for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps), rotating: stroke.brushProfile?.nib?.sweepVersion == 2))}
             }
             if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return []}
+            // A piece shorter than the eraser is a sliver of what was erased, not writing:
+            // kept, it would draw as a lone nib print, a thin dash for the Parallel pen.
+            runs=runs.filter{ points in zip(points,points.dropFirst()).reduce(0.0){$0+hypot($1.1.x-$1.0.x,$1.1.y-$1.0.y)}>=radius }
             return runs.enumerated().flatMap{ index,points in
                 // Cap the payload of unusually large imported strokes.
                 stride(from:0,to:points.count,by:199999).map{ start in

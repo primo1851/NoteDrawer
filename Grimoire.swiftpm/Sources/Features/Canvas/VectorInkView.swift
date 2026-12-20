@@ -559,16 +559,15 @@ final class VectorInkView:UIView {
     /// Fresh ink looks a little darker and fuller, as wet ink does, then settles as it dries.
     private func settle(_ stroke: VectorInkStroke, path: CGPath) {
         guard UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true,
+              !UIAccessibility.isReduceMotionEnabled,
               stroke.rgba.count >= 4, stroke.rgba[3] > 0.6 else { return }
         let ink = stroke.rgba.map { CGFloat($0) }
         let darker = UIColor(red: ink[0] * 0.72, green: ink[1] * 0.72, blue: ink[2] * 0.72, alpha: 1).cgColor
         let wet = CAShapeLayer()
         wet.frame = bounds
         wet.path = path
+        // Fill only: an outline would sit past the stroke's edge and read as a dark halo.
         wet.fillColor = darker
-        wet.strokeColor = darker
-        wet.lineWidth = 0.7
-        wet.lineJoin = .round
         wet.opacity = 0
         let fade = CAKeyframeAnimation(keyPath: "opacity")
         let steps = 8
