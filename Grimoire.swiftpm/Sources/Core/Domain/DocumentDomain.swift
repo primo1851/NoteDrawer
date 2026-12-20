@@ -49,6 +49,7 @@ struct DomainDocument: Codable, Equatable {
             guard page.paperAsset == nil, (page.paperBackground?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
             guard PageProperties.valid(page.properties), page.indexQuery?.valid != false else { throw DomainError.invalid }
             guard page.pdfAssetID == nil, ids.insert(page.id).inserted, page.width.isFinite, page.height.isFinite, page.width > 0, page.height > 0, page.printDPI == nil || page.rasterPixels != nil else { throw DomainError.invalid }
+            guard TapAreas.valid(page.tapAreas, pageWidth: page.width, pageHeight: page.height) else { throw DomainError.invalid }
             try Self.validateLayers(page.layers, ids: &ids)
         }
     }
@@ -93,6 +94,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil
     var objectLinks: [NotebookObjectLink]? = nil
+    /// Rectangles that go to a page, open a website or tick; nil when there are none.
+    var tapAreas: [PageTapArea]? = nil
     var pdfBackground: Data? = nil
     // Internal package reference, hydrated before exposing a document.
     var pdfAssetID: UUID? = nil
