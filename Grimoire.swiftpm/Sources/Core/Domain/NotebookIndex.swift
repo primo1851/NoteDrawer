@@ -5,6 +5,40 @@ struct RecognitionRecord: Codable, Equatable {
     var text: String
     var language: String
     var updated = Date()
+    /// The recognizer's other readings of each line (KAN-113), searched but ranked below `text`.
+    /// Nil on records made before alternatives were kept, and after the text was corrected by hand.
+    var alternatives: [String]? = nil
+    /// Where each line was found on the page, so a search result opens at the line (KAN-112).
+    var lines: [RecognizedLine]? = nil
+
+    static let maxAlternatives = 2000
+    /// The words the page's own text does not already hold, from every alternative reading.
+    var alternativeText: String {
+        guard let alternatives, !alternatives.isEmpty else { return "" }
+        let known = Set(SearchFold.words(text))
+        var seen = Set<String>()
+        var out: [String] = []
+        for line in alternatives {
+            for word in SearchFold.words(line) where !known.contains(word) && seen.insert(word).inserted { out.append(word) }
+        }
+        return out.joined(separator: " ")
+    }
+}
+
+/// One line of recognized handwriting: its first reading and its box in page points
+/// (origin top left).
+struct RecognizedLine: Codable, Equatable {
+    var text: String
+    var x: Double, y: Double, width: Double, height: Double
+
+    /// The line holding the first word the query matches, if any.
+    static func first(_ lines: [RecognizedLine], matching query: SearchQuery) -> RecognizedLine? {
+        let wanted = query.markedWords
+        guard !wanted.isEmpty else { return nil }
+        return lines.first { line in
+            SearchFold.words(line.text).contains { word in wanted.contains { SearchText.match($0, word) != .none } }
+        }
+    }
 }
 
 extension DomainPage {

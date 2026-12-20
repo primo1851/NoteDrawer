@@ -5605,6 +5605,10 @@ penScriptTest()
 penPressureTest()
 pageBreakTest()
 deepLinkTest()
+forgivingSearchTest()
+try unifiedSearchTest()
+try themesTest()
+try themeGraphTest()
 
 do {
     precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))

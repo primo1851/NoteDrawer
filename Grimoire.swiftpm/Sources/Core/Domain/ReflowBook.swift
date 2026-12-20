@@ -211,6 +211,8 @@ struct BookAnnotation: Codable, Equatable, Identifiable {
     /// The reader's own note on the passage, as Markdown.
     var note: String? = nil
     var modified: Date? = nil
+    /// Themes given to this highlight (KAN-114).
+    var themes: [String]? = nil
 
     static let maxNote = 20_000
 }
@@ -307,6 +309,8 @@ struct BookState: Codable, Equatable {
     /// Marks whose words could not be found after the book was read again. They are kept,
     /// never attached to lookalike text, and listed as Unanchored until removed.
     var orphans: [BookAnnotation]? = nil
+    /// Themes given to the whole book (KAN-114).
+    var themes: [String]? = nil
 }
 
 struct ReflowBook: Codable, Equatable, Identifiable {
