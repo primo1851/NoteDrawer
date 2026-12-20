@@ -5343,17 +5343,21 @@ func penFeelTest() {
     // The plain pen keeps an even line: light writing is still at least 45% of its width.
     precondition(PenFeel.plainRadius(diameter: 4, pressure: 0, gamma: 1) == 0.9)
     precondition(PenFeel.plainRadius(diameter: 4, pressure: 1, gamma: 1) == 2)
-    // The new pens: ballpoint nearly even, sketch pen very pressure-sensitive, inker in between.
+    // The new pens: ballpoint nearly even, sketch pen very pressure-sensitive, the inker steady (KAN-97).
     func spread(_ kind: PenKind) -> Double {
         PenFeel.radius(kind, diameter: 4, pressure: 1, speed: 100) / PenFeel.radius(kind, diameter: 4, pressure: 0.1, speed: 100)
     }
-    precondition(spread(.ballpoint) < 1.3 && spread(.sketch) > 3 && spread(.inker) > 1.8 && spread(.inker) < spread(.sketch))
-    // Sketch pen and inker taper in as they land; the others start at full width.
+    precondition(spread(.ballpoint) < 1.3 && spread(.sketch) > 3 && spread(.inker) > spread(.ballpoint) && spread(.inker) < 1.5)
+    // KAN-97: the inker keeps its width when fast.
+    precondition(PenFeel.radius(.inker, diameter: 4, pressure: 0.6, speed: 900) == PenFeel.radius(.inker, diameter: 4, pressure: 0.6, speed: 50))
+    // The sketch pen tapers in as it lands; the others, the inker too, start at full width.
     precondition(PenFeel.landingFactor(.sketch, diameter: 2, travelled: 0) == 0.2)
     precondition(PenFeel.landingFactor(.sketch, diameter: 2, travelled: 6) == 1)
-    precondition(PenFeel.landingFactor(.inker, diameter: 2, travelled: 2) > 0.2 && PenFeel.landingFactor(.inker, diameter: 2, travelled: 2) < 1)
+    precondition(PenFeel.landingFactor(.inker, diameter: 2, travelled: 0) == 1)
     precondition(PenFeel.landingFactor(.ballpoint, diameter: 2, travelled: 0) == 1 && PenFeel.landingFactor(nil, diameter: 2, travelled: 0) == 1)
-    precondition(PenFeel.taperEnd(line(speed: 800), kind: .inker).last!.radius < 1)
+    // The steady inker still tapers a quick flick, lighter than the dip pen's hairline.
+    let inkerEnd = PenFeel.taperEnd(line(speed: 800), kind: .inker).last!.radius
+    precondition(inkerEnd < 1.5 && inkerEnd > PenFeel.taperEnd(line(speed: 800), kind: .dip).last!.radius)
     precondition(PenKind.allCases.allSatisfy { PenFeel.pooling($0, dwell: 0) == 1 })
     // A streaky parallel nib inks five bands with gaps between them, and only the streaky one does.
     let streaky = PenFeel.profile(.parallel, width: 10, streaky: true).nib!

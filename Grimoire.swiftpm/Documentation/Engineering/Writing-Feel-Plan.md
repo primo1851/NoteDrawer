@@ -62,12 +62,12 @@ chosen size from the lightest to the firmest touch.
 | Fountain | 55–100%, +12% slow | soft in Natural | fast flick | Expressive by design. No change. |
 | Dip | 6–100% | soft in Natural | fast flick | Hairline to swell by design. No change. |
 | Sketch | 25–100% | 3 widths to land | fast flick | Expressive by design. No change. |
-| Inker | 35–100%, −10% fast | 2 widths to land | fast flick | Brush-pen feel. Owner to decide whether it should be steadier. |
+| Inker | 70–100% | none | fast flick, light | Made steady to match the HH reference (KAN-97). Saved strokes keep their shapes. |
 
 What changed: the Parallel pen's Tilt mode and visible hairlines (KAN-11). The steady pens
 were already within the reference's spirit; flattening the expressive ones would remove what
 they are for. Still open for the owner on the iPad: rate each pen against the HH brushes,
-decide Tilt vs Fixed as the Parallel default (KAN-19), and whether the Inker gets steadier.
+decide Tilt vs Fixed as the Parallel default (KAN-19).
 
 ## Stroke timing (KAN-79, 20 Dec 2026)
 

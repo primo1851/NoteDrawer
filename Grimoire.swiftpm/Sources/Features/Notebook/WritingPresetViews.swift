@@ -120,7 +120,6 @@ struct WritingNibPicker: View {
     @AppStorage("grimoire.ink.speedGain") private var speedGain = 1.0
 
     @AppStorage("grimoire.ink.natural") private var natural = false
-    @AppStorage(PenPressure.byDistanceKey) private var pressureByDistance = false
     @State private var calibrating = false
     /// Redraws the pen's curve after it is saved; curves live in UserDefaults per pen.
     @State private var curveRevision = 0
@@ -238,8 +237,10 @@ struct WritingNibPicker: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                Toggle("Smooth pressure by distance", isOn: $pressureByDistance)
-                Text("Calms pressure jitter while the nib creeps; a swell shows as soon as it moves.")
+                Toggle("Smooth pressure by distance", isOn: Binding(
+                    get: { _ = curveRevision; return PenPressure.smoothsByDistance(natural: natural) },
+                    set: { UserDefaults.standard.set($0, forKey: PenPressure.byDistanceKey); curveRevision += 1; testReset += 1 }))
+                Text("Calms pressure jitter while the nib creeps; a swell shows as soon as it moves. On with Natural strokes unless you change it.")
                     .font(.caption).foregroundStyle(.secondary)
                 let kind = activePen ?? .fountain
                 let profile = currentProfile

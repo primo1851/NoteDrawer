@@ -395,7 +395,7 @@ final class VectorInkView:UIView {
             && UserDefaults.standard.bool(forKey: "grimoire.ink.natural")
         speedScale = stabilizer.natural ? zoom : 1
         stabilizer.zoom = zoom
-        stabilizer.pressureByDistance = UserDefaults.standard.bool(forKey: PenPressure.byDistanceKey)
+        stabilizer.pressureByDistance = PenPressure.smoothsByDistance(natural: UserDefaults.standard.bool(forKey: "grimoire.ink.natural"))
         strokeCurve = brushProfile?.pen.flatMap { PenPressure.curve(for: $0) }
         strokeGamma = UserDefaults.standard.object(forKey: "grimoire.pressureGamma") as? Double ?? 1
         naturalFlow = stabilizer.natural

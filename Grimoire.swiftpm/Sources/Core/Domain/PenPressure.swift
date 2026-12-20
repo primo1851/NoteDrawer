@@ -36,6 +36,11 @@ enum PenPressure {
         return Double(BrushPressure.evaluate(general, curve))
     }
 
-    /// Settings › Drawing: smooth pressure by how far the nib moved rather than by time.
+    /// Pen and brushes: smooth pressure by how far the nib moved rather than by time.
     static let byDistanceKey = "grimoire.ink.pressureByDistance"
+
+    /// Whether pressure is smoothed by distance: on with Natural strokes, unless the writer chose.
+    static func smoothsByDistance(natural: Bool, in defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: byDistanceKey) as? Bool ?? natural
+    }
 }

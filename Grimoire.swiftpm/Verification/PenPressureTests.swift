@@ -49,5 +49,13 @@ func penPressureTest() {
     // Off by default: the time filter is untouched.
     precondition(abs(step(moving: 0, byDistance: false) - step(moving: 6, byDistance: false)) < 1e-9,
                  "by time, distance must not matter")
+    // The default follows Natural strokes; the writer's own choice wins either way.
+    defaults.removeObject(forKey: PenPressure.byDistanceKey)
+    precondition(PenPressure.smoothsByDistance(natural: true, in: defaults))
+    precondition(!PenPressure.smoothsByDistance(natural: false, in: defaults))
+    defaults.set(false, forKey: PenPressure.byDistanceKey)
+    precondition(!PenPressure.smoothsByDistance(natural: true, in: defaults))
+    defaults.set(true, forKey: PenPressure.byDistanceKey)
+    precondition(PenPressure.smoothsByDistance(natural: false, in: defaults))
     print("PASS: each pen keeps its own pressure curve, and pressure can be smoothed by distance")
 }

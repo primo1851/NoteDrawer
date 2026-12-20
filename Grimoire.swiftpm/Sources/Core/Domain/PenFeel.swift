@@ -130,7 +130,8 @@ enum PenFeel {
         case .sketch:
             return max(0.05, half * (0.25 + 0.75 * pow(p, 1.2)))
         case .inker:
-            return max(0.05, half * (0.35 + 0.65 * pow(p, 0.9)) * (1 - 0.1 * fast))
+            // Steady, like the HH Parallel reference (KAN-97): pressure moves it only from 70%.
+            return max(0.05, half * (0.7 + 0.3 * pow(p, 0.9)))
         }
     }
 
@@ -153,7 +154,6 @@ enum PenFeel {
     static func landing(_ kind: PenKind?, diameter: Double) -> Double {
         switch kind {
         case .sketch?: return diameter * 3
-        case .inker?: return diameter * 2
         default: return 0
         }
     }
@@ -272,7 +272,7 @@ enum PenFeel {
         // A swell earlier in a long word should not lengthen the final hairline.
         let base = soft ? samples.suffix(12).map(\.radius).max() ?? last.radius
                         : samples.map(\.radius).max() ?? last.radius
-        let tapering = kind == .dip || kind == .sketch || kind == .inker
+        let tapering = kind == .dip || kind == .sketch
         let reach = base * (tapering ? 6 : 4) * strength
         guard reach > 0 else { return samples }
         var result = samples
