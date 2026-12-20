@@ -192,6 +192,7 @@ enum HelpGuide {
             Item(name: "Recover a separate copy", place: "A notebook's card", how: "When a notebook will not open, recovers its last good save as a copy."),
             Item(name: "Before reinstalling", place: "Back up first", how: "Deleting the app deletes its notebooks."),
             Item(name: "A PDF book is missing pictures", place: "Reader › More › Read the PDF again…", how: ""),
+            Item(name: "A two-column PDF reads out of order", place: "Reader › More › Read the PDF again…", how: "Books imported before columns were recognized are read again column by column."),
             Item(name: "Report a problem", place: "Settings › About", how: "In TestFlight, take a screenshot and choose Share Beta Feedback. Copy diagnostic summary adds details without titles or content."),
         ]),
     ]

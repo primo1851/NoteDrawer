@@ -873,6 +873,81 @@ struct PDFTextLine: Equatable {
     var pageHeight: Double
     /// The pictures standing in for the line's U+FFFC characters, in order (E16).
     var images: [String] = []
+    /// Which column of its page the line is in, from the left; 0 on a one-column page (KAN-73).
+    var column = 0
+}
+
+/// Reading order for pages set in columns, after k2pdfopt: find a gutter (a vertical gap that
+/// text does not cross, in the middle of the page, with text on both sides at the same
+/// heights), then read each band column by column. Lines running across the gutter, such as
+/// a full-width heading, end one band and start the next (KAN-73).
+enum PDFColumns {
+    static func ordered(_ lines: [PDFTextLine]) -> [PDFTextLine] {
+        var pages: [Int: [PDFTextLine]] = [:]
+        var order: [Int] = []
+        for line in lines {
+            if pages[line.page] == nil { order.append(line.page) }
+            pages[line.page, default: []].append(line)
+        }
+        return order.flatMap { page(pages[$0]!) }
+    }
+
+    /// The x of the gutter on a page, or nil when it is set in one column.
+    static func gutter(_ lines: [PDFTextLine]) -> Double? {
+        guard lines.count >= 8, let width = lines.first?.pageWidth, width > 0 else { return nil }
+        let bins = 200
+        var cover = [Int](repeating: 0, count: bins)
+        for l in lines {
+            let a = max(0, min(bins - 1, Int(l.x / width * Double(bins))))
+            let b = max(0, min(bins - 1, Int((l.x + l.width) / width * Double(bins))))
+            if a <= b { for i in a...b { cover[i] += 1 } }
+        }
+        // The least-crossed stretch of the middle of the page; a few full-width lines may cross it.
+        let lo = bins * 3 / 10, hi = bins * 7 / 10
+        let least = cover[lo...hi].min() ?? 0
+        guard least <= max(2, lines.count / 6) else { return nil }
+        var best: (start: Int, length: Int)?
+        var i = lo
+        while i <= hi {
+            guard cover[i] == least else { i += 1; continue }
+            var j = i
+            while j + 1 <= hi && cover[j + 1] == least { j += 1 }
+            if (j - i + 1) > (best?.length ?? 0) { best = (i, j - i + 1) }
+            i = j + 1
+        }
+        guard let run = best else { return nil }
+        let g = (Double(run.start) + Double(run.length) / 2) / Double(bins) * width
+        let left = lines.filter { $0.x + $0.width <= g }, right = lines.filter { $0.x >= g }
+        guard left.count >= 3, right.count >= 3 else { return nil }
+        // Text columns run up to the gutter; short cells of a table or form stop well before it.
+        let ends = left.map { $0.x + $0.width }.sorted()
+        guard ends[ends.count / 2] >= Double(run.start) / Double(bins) * width - width * 0.08 else { return nil }
+        // Both sides must hold text at the same heights, or it is a single column beside a margin note.
+        let top = max(left.map(\.y).min()!, right.map(\.y).min()!)
+        let bottom = min(left.map(\.y).max()!, right.map(\.y).max()!)
+        let span = (lines.map(\.y).max()! - lines.map(\.y).min()!)
+        guard span > 0, (bottom - top) / span >= 0.3 else { return nil }
+        return g
+    }
+
+    static func page(_ lines: [PDFTextLine]) -> [PDFTextLine] {
+        let byY = lines.sorted { ($0.y, $0.x) < ($1.y, $1.x) }
+        guard let g = gutter(lines) else { return lines }
+        var result: [PDFTextLine] = []
+        var left: [PDFTextLine] = [], right: [PDFTextLine] = []
+        func flush() {
+            result += left.map { var l = $0; l.column = 0; return l }
+            result += right.map { var l = $0; l.column = 1; return l }
+            left = []; right = []
+        }
+        for line in byY {
+            if line.x + line.width <= g { left.append(line) }
+            else if line.x >= g { right.append(line) }
+            else { flush(); result.append(line) }   // across the gutter: a band ends here
+        }
+        flush()
+        return result
+    }
 }
 
 /// A picture on a PDF page, in points from the page's top-left, saved in the book's images
@@ -934,6 +1009,7 @@ enum PDFReflow {
                 && [$0.x, $0.y, $0.width, $0.size, $0.pageWidth, $0.pageHeight].allSatisfy { $0.isFinite && abs($0) < 1e9 }
         }
         guard !lines.isEmpty else { return [] }
+        lines = PDFColumns.ordered(lines)
         let pageCount = Set(lines.map(\.page)).count
         var figures = keptFigures(pictures, lines: lines)
 
@@ -1044,13 +1120,16 @@ enum PDFReflow {
             if gap > 0 && gap < body * 3 { gaps.append(gap) }
         }
         let lineGap = gaps.isEmpty ? body * 1.3 : gaps.sorted()[gaps.count / 2]
-        var left: [Int: Double] = [:], measure: [Int: Double] = [:]
-        for page in Set(lines.map(\.page)) {
-            let bodyLines = lines.filter { $0.page == page && abs($0.size - body) < 0.6 }
+        // Measured per column, so a second column's lines do not all read as indented (KAN-73).
+        struct Column: Hashable { let page: Int; let column: Int }
+        func column(_ l: PDFTextLine) -> Column { Column(page: l.page, column: l.column) }
+        var left: [Column: Double] = [:], measure: [Column: Double] = [:]
+        for key in Set(lines.map(column)) {
+            let bodyLines = lines.filter { column($0) == key && abs($0.size - body) < 0.6 }
             let xs = bodyLines.map(\.x).sorted()
-            left[page] = xs.isEmpty ? 0 : xs[xs.count / 4]
+            left[key] = xs.isEmpty ? 0 : xs[xs.count / 4]
             let widths = bodyLines.map(\.width).sorted()
-            measure[page] = widths.isEmpty ? 0 : widths[widths.count * 3 / 4]
+            measure[key] = widths.isEmpty ? 0 : widths[widths.count * 3 / 4]
         }
 
         var blocks: [BookBlock] = []
@@ -1087,14 +1166,14 @@ enum PDFReflow {
                 let wasHeading = c.kind == .heading
                 if heading != wasHeading { startsNew = true }
                 else if heading { startsNew = line.page != p.page || line.y - p.y > line.size * 2 || level(line) != (c.level ?? 1) }
-                else if line.page == p.page {
+                else if column(line) == column(p) {
                     let gap = line.y - p.y
-                    let indented = line.x - (left[line.page] ?? 0) > body * 0.9
-                    let shortBefore = p.width < (measure[p.page] ?? 0) * 0.8 && endsSentence(p.text)
+                    let indented = line.x - (left[column(line)] ?? 0) > body * 0.9
+                    let shortBefore = p.width < (measure[column(p)] ?? 0) * 0.8 && endsSentence(p.text)
                     startsNew = gap > lineGap * 1.6 || gap < 0 || indented || shortBefore
                 } else {
-                    // A paragraph carries over the page break unless it had ended.
-                    startsNew = endsSentence(p.text) && (p.width < (measure[p.page] ?? 0) * 0.8 || line.x - (left[line.page] ?? 0) > body * 0.9)
+                    // A paragraph carries over the page or column break unless it had ended.
+                    startsNew = endsSentence(p.text) && (p.width < (measure[column(p)] ?? 0) * 0.8 || line.x - (left[column(line)] ?? 0) > body * 0.9)
                 }
             }
             if startsNew {

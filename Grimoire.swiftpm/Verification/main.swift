@@ -5589,6 +5589,7 @@ storageUsageTest()
 brokenFilesTest()
 importFuzzTest()
 reanchorReasonsTest()
+pdfColumnsTest()
 
 do {
     precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))
