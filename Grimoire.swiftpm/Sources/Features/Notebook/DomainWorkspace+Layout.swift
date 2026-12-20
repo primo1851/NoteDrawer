@@ -536,11 +536,14 @@ extension DomainWorkspace {
                 .keyboardShortcut(",", modifiers: .command)
             Button(focus ? "Show toolbar" : "Page only") { focus.toggle() }
                 .keyboardShortcut("f", modifiers: [.command, .control])
-            // Escape brings the toolbar back; it listens only in Page only, so text fields,
-            // sheets and the command palette keep their own Escape.
-            Button("Show toolbar") { focus = false }
-                .keyboardShortcut(.escape, modifiers: [])
-                .disabled(!focus)
+            // Escape brings the toolbar back; it exists only in Page only, so text fields,
+            // sheets and the command palette keep their own Escape. Added and removed rather
+            // than disabled, and named apart from ⌃⌘F's "Show toolbar" (KAN-91): a disabled
+            // Escape that shared its title with another shortcut never fired.
+            if focus {
+                Button("Leave Page only") { focus = false }
+                    .keyboardShortcut(.escape, modifiers: [])
+            }
         }
         .frame(width: 0, height: 0)
         .opacity(0)
