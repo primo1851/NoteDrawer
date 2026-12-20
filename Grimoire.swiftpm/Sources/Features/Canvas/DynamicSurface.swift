@@ -782,7 +782,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         if embedded != value {embedded=value;viewportPan.isEnabled = !value;reset()}
         if value { configureParentScroll() }
     }
-    override func didMoveToWindow(){super.didMoveToWindow();if window == nil {curlLink?.invalidate();curlLink=nil};if window == nil {effectsTask?.cancel();latestHover=nil;squeezeHover=nil;if pencilContact {contactChanged(nil)}};if embedded {configureParentScroll()};if window != nil && effectsPage != nil {refreshEffectsPreview()}}
+    override func didMoveToWindow(){super.didMoveToWindow();if window == nil {curlLink?.invalidate();curlLink=nil};if window == nil {effectsTask?.cancel();latestHover=nil;squeezeHover=nil;if pencilContact {contactChanged(nil)}};if embedded {configureParentScroll()};if window != nil && effectsPage != nil {refreshEffectsPreview()};if window != nil && PenVerification.enabled {PenVerification.attach(self)}}
+    /// The ink view of the layer in use, for the simulator's pen check (KAN-99).
+    var writingInk: VectorInkView? { transformID.flatMap { views[$0] as? VectorInkView } ?? views.values.compactMap { $0 as? VectorInkView }.first }
     private func configureParentScroll(){
         var ancestor=superview
         while let view=ancestor {

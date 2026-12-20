@@ -159,6 +159,9 @@ jobs:
           touch "$RUNNER_TEMP/tests-start"
           only=()
           for t in $ONLY_TESTS; do only+=("-only-testing:$t"); done
+          # A screen recording of the whole run, to watch the pen check and the tests (KAN-99).
+          xcrun simctl io "$SIMULATOR_UDID" recordVideo --codec=h264 --force "$RUNNER_TEMP/simulator.mp4" &
+          echo $! > "$RUNNER_TEMP/record.pid"
           xcodebuild test "${only[@]}" \
             -project Grimoire.xcodeproj \
             -scheme Grimoire \
@@ -168,6 +171,14 @@ jobs:
             | tee "$RUNNER_TEMP/xcodebuild-test.log" \
             | grep -E 'error:|Test Case|Executed|TEST (SUCCEEDED|FAILED)|\*\* |XCTAssert|expected failure' || true
           grep -q 'TEST SUCCEEDED' "$RUNNER_TEMP/xcodebuild-test.log"
+      - name: Stop the screen recording
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/record.pid" ]; then
+            kill -INT "$(cat "$RUNNER_TEMP/record.pid")" 2>/dev/null || true
+            sleep 5
+            ls -la "$RUNNER_TEMP/simulator.mp4" 2>/dev/null || true
+          fi
       - name: Summarize compiler warnings
         if: always()
         run: scripts/ci/summarize-warnings.sh "$RUNNER_TEMP/xcodebuild-test.log" "Simulator build (Debug)"
@@ -194,6 +205,10 @@ jobs:
           if [ -f "$out/results.md" ]; then
             cat "$out/results.md" >> "$GITHUB_STEP_SUMMARY"
             echo "== RESULTS =="; cat "$out/results.md"; echo "== END RESULTS =="
+          fi
+          if [ -f "$out/pen-check.md" ]; then
+            echo "== PEN CHECK =="; cat "$out/pen-check.md"; echo "== END PEN CHECK =="
+            { echo '#### Pen check'; echo '```'; cat "$out/pen-check.md"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
           # Failed assertions, readable without opening the result bundle.
           grep -E "error: -\[|XCTAssert|failed \(" "$RUNNER_TEMP/xcodebuild-test.log" | sort -u > "$out/failures.txt" || true
@@ -231,6 +246,7 @@ jobs:
           path: |
             ${{ runner.temp }}/evidence
             ${{ runner.temp }}/xcodebuild-test.log
+            ${{ runner.temp }}/simulator.mp4
           if-no-files-found: ignore
 
   testflight:

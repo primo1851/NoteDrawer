@@ -117,6 +117,29 @@ final class VectorInkView:UIView {
         return nil
     }
 
+    /// One Pencil reading. Real touches and verification scripts (KAN-99) both arrive as these,
+    /// so a script writes through exactly the code a Pencil does.
+    struct PenInput {
+        var location: CGPoint
+        /// 0 to 1.
+        var force: Double
+        var altitude: Double
+        var azimuth: Double
+        var roll: Double?
+        var timestamp: TimeInterval
+        /// Readings the Pencil will correct shortly, and the key it will correct them under.
+        var pending: UITouch.Properties = []
+        var updateIndex: NSNumber?
+    }
+    private func input(_ t: UITouch) -> PenInput {
+        PenInput(location: t.preciseLocation(in: self), force: force(t), altitude: Double(t.altitudeAngle),
+                 azimuth: Double(t.azimuthAngle(in: self)), roll: rollReading(t), timestamp: t.timestamp,
+                 pending: t.estimatedPropertiesExpectingUpdates, updateIndex: t.estimationUpdateIndex)
+    }
+    /// A stroke is under way: from a real Pencil, or from a verification script.
+    private var scripted = false
+    private var writing: Bool { touch != nil || scripted }
+
     private func publishRotation() {
         barrel?.contactTurn = rotation.turn
         if active?.brushProfile?.nib?.relativeRoll != true { barrel?.origin = rotation.origin }
@@ -193,16 +216,16 @@ final class VectorInkView:UIView {
         return brushProfile?.radius(diameter:diameter,pressure:pressure,globalGamma:gamma) ?? PenFeel.plainRadius(diameter:diameter,pressure:pressure,gamma:gamma)
     }
     /// A sample from a touch, smoothed by `filter`; predicted touches use a copy so the real filter is untouched.
-    private func sample(_ t:UITouch,filter:inout InkStabilizer,rotation:inout NibRoll,smooth:Bool=true)->(VectorInkSample,Double) {
-        let p=t.preciseLocation(in:self)
-        var x=Double(p.x),y=Double(p.y),pressure=force(t)
+    private func sample(_ t:PenInput,filter:inout InkStabilizer,rotation:inout NibRoll,smooth:Bool=true)->(VectorInkSample,Double) {
+        let p=t.location
+        var x=Double(p.x),y=Double(p.y),pressure=t.force
         if smooth {let out=filter.filter(x:x,y:y,pressure:pressure,time:t.timestamp);x=out.x;y=out.y;pressure=out.pressure}
         let speed=filter.speed
-        var roll = rollReading(t)
+        var roll = t.roll
         if active?.brushProfile?.nib?.followsRoll == true {
-            roll = rotation.resolve(roll, altitude: Double(t.altitudeAngle), at: t.timestamp)
+            roll = rotation.resolve(roll, altitude: t.altitude, at: t.timestamp)
         }
-        let s=VectorInkSample(x:x,y:y,radius:width(pressure:pressure,speed:speed,altitude:Double(t.altitudeAngle)),pressure:max(0,min(1,pressure)),altitude:Double(t.altitudeAngle),azimuth:Double(t.azimuthAngle(in:self)),time:t.timestamp,roll:roll)
+        let s=VectorInkSample(x:x,y:y,radius:width(pressure:pressure,speed:speed,altitude:t.altitude),pressure:max(0,min(1,pressure)),altitude:t.altitude,azimuth:t.azimuth,time:t.timestamp,roll:roll)
         return (s,speed)
     }
     /// The outline between two samples, added to `path`.
@@ -216,8 +239,8 @@ final class VectorInkView:UIView {
         }
         path.move(to:CGPoint(x:s.x+s.radius,y:s.y));path.addArc(center:CGPoint(x:s.x,y:s.y),radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);path.closeSubpath()
     }
-    private func append(_ t:UITouch,smooth:Bool=true){
-        if erasing {let p=t.preciseLocation(in:self);erasePath.append(LassoPoint(x:Double(p.x),y:Double(p.y)));eraseLive();return}
+    private func append(_ t:PenInput,smooth:Bool=true){
+        if erasing {let p=t.location;erasePath.append(LassoPoint(x:Double(p.x),y:Double(p.y)));eraseLive();return}
         guard active != nil else{return}
         let before = rotation
         let (sampled,speed)=sample(t,filter:&stabilizer,rotation:&rotation,smooth:smooth)
@@ -251,11 +274,11 @@ final class VectorInkView:UIView {
         s.radius=PenFeel.steadyRadius(s.radius*PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travelled,natural:stabilizer.natural),after:previous,at:s.x,s.y)
         active?.samples.append(s);speeds.append(speed);travels.append(travelled)
         if barrel != nil {
-            rollHistory.append((before, rollReading(t)))
+            rollHistory.append((before, t.roll))
             publishRotation()
         }
-        let pending = t.estimatedPropertiesExpectingUpdates
-        if pending.contains(.force) || (barrel != nil && !pending.isEmpty), let key = t.estimationUpdateIndex {
+        let pending = t.pending
+        if pending.contains(.force) || (barrel != nil && !pending.isEmpty), let key = t.updateIndex {
             estimates[key] = speeds.count - 1
         }
         addFragment(previous,s,to:activePath)
@@ -317,7 +340,7 @@ final class VectorInkView:UIView {
         for s in artwork.strokes where !kept.contains(s.id) { place(s) }
         CATransaction.commit()
     }
-    private func refreshPreview(predictions:[UITouch]=[]){
+    private func refreshPreview(predictions:[PenInput]=[]){
         guard let a=active else{return}
         let ahead=CGMutablePath()
         if !predictions.isEmpty {
@@ -344,8 +367,12 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
-        guard artworkValid,touch==nil,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
-        touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
+        guard artworkValid,!writing,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
+        touch=t
+        beginStroke(input(t))
+    }
+    private func beginStroke(_ t:PenInput){
+        erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
         watchForLoopHold(t)
         let zoom = screenZoom
         strokeZoom = zoom
@@ -396,20 +423,23 @@ final class VectorInkView:UIView {
     }
     override func touchesMoved(_ touches:Set<UITouch>,with event:UIEvent?){
         guard let t=touch,touches.contains(t) else{return}
+        moveStroke((event?.coalescedTouches(for:t) ?? [t]).map(input), last: input(t),
+                   predicted: (event?.predictedTouches(for:t) ?? []).map(input))
+    }
+    private func moveStroke(_ readings:[PenInput], last t:PenInput, predicted:[PenInput]){
         let started = !erasing && testSession == nil && FrameMonitor.shared.recording ? CACurrentMediaTime() : nil
-        for s in event?.coalescedTouches(for:t) ?? [t]{append(s)}
-        refreshPreview(predictions:erasing || straightSource != nil || !predictsStroke ? []:(event?.predictedTouches(for:t) ?? []))
-        watchForHold(t)
+        for s in readings{append(s)}
+        refreshPreview(predictions:erasing || straightSource != nil || !predictsStroke ? []:predicted)
+        watchForHold(t.location)
         if let hold = loopHold {
-            let p = t.preciseLocation(in: self)
+            let p = t.location
             if !CircleSelect.resting(from: hold.start, to: LassoPoint(x: Double(p.x), y: Double(p.y))) { endLoopHold() }
         }
         if let started { FrameMonitor.shared.noteMove(since: started) }
     }
     /// Restarts the hold timer whenever the nib moves beyond a small resting circle.
-    private func watchForHold(_ t:UITouch){
+    private func watchForHold(_ p:CGPoint){
         guard detectsHold, !erasing, active != nil, straightSource == nil else{return}
-        let p=t.preciseLocation(in:self)
         if let rest=restingAt, hypot(p.x-rest.x,p.y-rest.y)<=InkStraightener.restRadius {return}
         restingAt=p
         if let timer = holdTimer, timer.isValid {
@@ -423,7 +453,7 @@ final class VectorInkView:UIView {
         holdTimer=timer
     }
     private func straightenIfLine(){
-        guard touch != nil, straightSource == nil, let samples=active?.samples, InkStraightener.isLine(samples) else{return}
+        guard writing, straightSource == nil, let samples=active?.samples, InkStraightener.isLine(samples) else{return}
         straightSource=samples
         active?.samples=InkStraightener.line(samples)
         speeds=Array(repeating:0,count:active?.samples.count ?? 0)
@@ -500,8 +530,11 @@ final class VectorInkView:UIView {
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch, touches.contains(touch) else { return }
+        endStroke((event?.coalescedTouches(for: touch) ?? [touch]).map(input), last: input(touch))
+    }
+    private func endStroke(_ readings: [PenInput], last touch: PenInput) {
         let liftStarted = CACurrentMediaTime()
-        for sample in event?.coalescedTouches(for: touch) ?? [touch] {
+        for sample in readings {
             append(sample)
         }
         // The line ends where the nib left the paper, not where the smoothing had reached.
@@ -595,10 +628,10 @@ final class VectorInkView:UIView {
         loopCandidate = CircleSelect.Candidate(strokeID: stroke.id, region: region, lifted: lifted)
     }
     /// A press inside a fresh loop shows it dashed; held still for half a second, it selects.
-    private func watchForLoopHold(_ t: UITouch) {
+    private func watchForLoopHold(_ t: PenInput) {
         guard let candidate = loopCandidate else { return }
         loopCandidate = nil
-        let p = t.preciseLocation(in: self)
+        let p = t.location
         let point = LassoPoint(x: Double(p.x), y: Double(p.y))
         guard !erasing, candidate.accepts(point, at: t.timestamp) else { return }
         let outline = CGMutablePath()
@@ -620,7 +653,7 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     private func selectWithLoop() {
-        guard let hold = loopHold, touch != nil else { endLoopHold(); return }
+        guard let hold = loopHold, writing else { endLoopHold(); return }
         // The press is not ink: drop it, and take the loop off the page at once.
         CATransaction.begin(); CATransaction.setDisableActions(true)
         clear()
@@ -640,7 +673,77 @@ final class VectorInkView:UIView {
         barrel = nil
         rotation = NibRoll()
         rollHistory.removeAll()
-        holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
+        holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;scripted=false;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
+    // MARK: Verification scripts (KAN-99)
+
+    private var player: CADisplayLink?
+    private var script: PenScript?
+    private var scriptStart: CFTimeInterval = 0
+    private var scriptStroke = 0, scriptPoint = 0
+    private var scriptPrepare: ((PenScript.Stroke) -> Void)?
+    private var scriptLifted: ((Int) -> Void)?
+    private var scriptFinished: (() -> Void)?
+    var playingScript: Bool { player != nil }
+
+    /// Writes `script` through the real Pencil path, at the script's own pace. `prepare` sets the
+    /// pen for each stroke; `lifted` runs right after each stroke lifts, with its index.
+    func play(_ script: PenScript, prepare: @escaping (PenScript.Stroke) -> Void,
+              lifted: @escaping (Int) -> Void, finished: @escaping () -> Void) {
+        guard player == nil, !writing else { return }
+        self.script = script
+        scriptStroke = 0; scriptPoint = 0
+        scriptPrepare = prepare; scriptLifted = lifted; scriptFinished = finished
+        scriptStart = CACurrentMediaTime()
+        let link = CADisplayLink(target: self, selector: #selector(advanceScript))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        player = link
+    }
+
+    private func reading(_ p: PenScript.Point) -> PenInput {
+        PenInput(location: CGPoint(x: p.x, y: p.y), force: p.pressure, altitude: p.altitude,
+                 azimuth: p.azimuth, roll: nil, timestamp: scriptStart + p.time)
+    }
+
+    @objc private func advanceScript() {
+        guard let script else { stopScript(); return }
+        let now = CACurrentMediaTime() - scriptStart
+        while scriptStroke < script.strokes.count {
+            let stroke = script.strokes[scriptStroke]
+            if stroke.points.count < 2 { scriptStroke += 1; scriptPoint = 0; continue }
+            if scriptPoint == 0 {
+                guard stroke.points[0].time <= now, !writing else { return }
+                scriptPrepare?(stroke)
+                scripted = true
+                beginStroke(reading(stroke.points[0]))
+                scriptPoint = 1
+            }
+            // Everything due by now arrives as one frame's coalesced readings, as UIKit sends them.
+            var due: [PenInput] = []
+            while scriptPoint < stroke.points.count - 1, stroke.points[scriptPoint].time <= now {
+                due.append(reading(stroke.points[scriptPoint])); scriptPoint += 1
+            }
+            if let last = due.last, scripted { moveStroke(due, last: last, predicted: []) }
+            let end = stroke.points[stroke.points.count - 1]
+            guard end.time <= now else { return }
+            if scripted { endStroke([], last: reading(end)) }
+            scripted = false
+            let index = scriptStroke
+            scriptStroke += 1; scriptPoint = 0
+            scriptLifted?(index)
+            return
+        }
+        let done = scriptFinished
+        stopScript()
+        done?()
+    }
+
+    private func stopScript() {
+        player?.invalidate(); player = nil
+        script = nil; scriptPrepare = nil; scriptLifted = nil; scriptFinished = nil
+        if scripted { clear() }
+    }
+
     static func draw(_ a:VectorInkArtwork,in c:CGContext){for s in a.strokes{c.setFillColor(s.ink);c.addPath(s.outline);c.fillPath()}}
 }
 
