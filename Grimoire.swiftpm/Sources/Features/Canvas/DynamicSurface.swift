@@ -258,6 +258,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     /// Erasing also lifts highlighter marks from every highlighter layer on the page:
     /// page id, eraser path in page points, eraser radius.
     var onEraseHighlights: ((UUID, [LassoPoint], Double) -> Void)?
+    /// Circle and hold to select (KAN-22): page, layer, the loop's stroke and its selection.
+    var onCircleSelect: ((UUID, UUID, UUID, LassoRegion) -> Void)?
     /// Page id and the page-space height where Apple Pencil lifted, for endless pages.
     var onPencilLift: ((UUID, Double) -> Void)? {
         didSet {
@@ -992,7 +994,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             if let existing=views[l.id]{v=existing}else{
                 switch l.kind {
                 case .raster: if let definition=l.brushDefinition, let brush=try? NativeBrush.decode(definition) { let paint=AdvancedPaintView(); paint.configure(brush); paint.legacyBrush=brush; paint.isOpaque=false; paint.backgroundColor = .clear; paint.clearColor = MTLClearColorMake(0,0,0,0); if let c=l.inkRGBA,c.count==4 { paint.inkColor=SIMD4<Float>(c[0],c[1],c[2],c[3]) }; paint.legacyColor=paint.inkColor; paint.changed={ [weak self,weak paint] in if let paint=paint,let data=try? JSONEncoder().encode(paint.artwork()){self?.emit(l.id,data)} }; v=paint } else { let paint=PaintView();paint.textured=true;paint.changed={ [weak self,weak paint] in if let paint=paint,let data=try? JSONEncoder().encode(paint.dabs){self?.emit(l.id,data)} };v=paint }
-                case .vectorInk: let vectorInk=VectorInkView(frame:paper.bounds);vectorInk.changed={[weak self] data in self?.emit(l.id,data)};v=vectorInk
+                case .vectorInk: let vectorInk=VectorInkView(frame:paper.bounds);vectorInk.changed={[weak self] data in self?.emit(l.id,data)};vectorInk.circleSelected={[weak self] stroke,region in guard let self,let page=self.pageID else{return};self.onCircleSelect?(page,l.id,stroke,region)};vectorInk.allowsCircleSelect={[weak self] in self?.onCircleSelect != nil};v=vectorInk
                 case .ink: let ink=PKCanvasView();ink.backgroundColor = .clear;ink.isOpaque=false;ink.isScrollEnabled=false;ink.overrideUserInterfaceStyle = .light;ink.drawingPolicy = .pencilOnly;ink.tool=PKInkingTool(.pen,color:.black,width:5);ink.delegate=self;v=ink
                 case .vector: let vector=VectorView(frame:paper.bounds);vector.changed={ [weak self,weak vector] in if let vector=vector,let data=try? JSONEncoder().encode(vector.centerPoint){self?.emit(l.id,data)} };v=vector
                 case .text: v=TextBoxView(frame:paper.bounds)

@@ -245,6 +245,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.ink.drying") var inkDrying = true
     @AppStorage("grimoire.dip.runsDry") var dipRunsDry = true
     @AppStorage("grimoire.ink.holdToStraighten") var holdToStraighten = true
+    @AppStorage(CircleSelect.settingKey) var circleSelect = true
     @AppStorage("grimoire.sound.writing") var writingSounds = false
     @AppStorage("grimoire.haptics") var hapticsEnabled = true
     @AppStorage("grimoire.responsiveStrokeTracking") var limitStrokeLag=true
@@ -523,6 +524,22 @@ struct DomainWorkspace: View {
     @State var lassoCount=0
     @State var lassoMessage="Draw a closed loop with Apple Pencil."
     func clearLasso(){vectorWidthScale=1;pixelSource=nil;lassoRegion=nil;lassoOriginal=nil;lassoTransform=LassoTransform();lassoCount=0;lassoMessage="Draw a closed loop with Apple Pencil."}
+    /// Circle and hold to select (KAN-22): the loop leaves the page in its own undo step, and
+    /// the lasso opens with what it encloses. Done or another tool returns to the pen as before.
+    func circleSelect(page pid: UUID, layer lid: UUID, stroke: UUID, region: LassoRegion) {
+        guard pid == page.id, lid == currentLayer?.id, !transforming, !eraseInk, !smudgeInk,
+              var updated = model.document.pages.first(where: { $0.id == pid }),
+              let layer = LayerTree.find(updated.layers, lid), layer.kind == .vectorInk, layer.assetID == nil,
+              var artwork = try? VectorInkArtwork.decode(layer.payload), artwork.strokes.contains(where: { $0.id == stroke }) else { return }
+        let last = artwork.strokes.last?.id == stroke
+        artwork.strokes.removeAll { $0.id == stroke }
+        guard let data = try? JSONEncoder().encode(artwork), LayerTree.edit(&updated.layers, lid, { $0.payload = data }) else { return }
+        // The loop was the last thing written: undoing the selection's removal would only bring
+        // back a loop that was never meant as ink, so the loop's step is amended instead.
+        if last { model.amend([.replacePage(updated)]) } else { model.execute([.replacePage(updated)]) }
+        toggleSelection(lasso: true)
+        captureLasso(region)
+    }
     func captureLasso(_ region:LassoRegion?){
         clearLasso();guard let region=region,let layer=currentLayer,LayerTree.isVisible(page.layers,layer.id) else{lassoMessage="Select a visible layer and draw a closed loop.";return}
         guard layer.assetID == nil else {

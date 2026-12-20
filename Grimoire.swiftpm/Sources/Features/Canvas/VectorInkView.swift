@@ -47,6 +47,22 @@ enum PencilGrain {
 final class VectorInkView:UIView {
     var artwork=VectorInkArtwork()
     var changed:((Data)->Void)?
+    /// Circle and hold to select (KAN-22): the loop's stroke and the selection it makes. The
+    /// workspace removes the stroke in the loop's own undo step and opens the lasso with it.
+    var circleSelected:((UUID, LassoRegion)->Void)?
+    /// Whether anything takes the selection here; a book's margin canvas, for one, does not.
+    var allowsCircleSelect:(()->Bool)?
+    private var loopCandidate: CircleSelect.Candidate?
+    private var loopHold: (candidate: CircleSelect.Candidate, start: LassoPoint, timer: Timer)?
+    private lazy var loopHint: CAShapeLayer = {
+        let hint = CAShapeLayer()
+        hint.fillColor = UIColor.tintColor.withAlphaComponent(0.06).cgColor
+        hint.strokeColor = UIColor.tintColor.cgColor
+        hint.lineWidth = 1.5
+        hint.lineDashPattern = [6, 4]
+        self.layer.addSublayer(hint)
+        return hint
+    }()
     var diameter:Double=3, opacity:Double=1
     var color=UIColor.black
     var brushProfile:VectorBrushProfile?
@@ -330,6 +346,7 @@ final class VectorInkView:UIView {
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
         guard artworkValid,touch==nil,!Self.pencilMovesPage,let t=touches.first(where:{$0.type == .pencil}) else{return}
         touch=t;erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
+        watchForLoopHold(t)
         let zoom = screenZoom
         strokeZoom = zoom
         predictsStroke = UserDefaults.standard.object(forKey: "grimoire.predictivePreview") as? Bool ?? true
@@ -382,6 +399,10 @@ final class VectorInkView:UIView {
         for s in event?.coalescedTouches(for:t) ?? [t]{append(s)}
         refreshPreview(predictions:erasing || straightSource != nil || !predictsStroke ? []:(event?.predictedTouches(for:t) ?? []))
         watchForHold(t)
+        if let hold = loopHold {
+            let p = t.preciseLocation(in: self)
+            if !CircleSelect.resting(from: hold.start, to: LassoPoint(x: Double(p.x), y: Double(p.y))) { endLoopHold() }
+        }
         if let started { FrameMonitor.shared.noteMove(since: started) }
     }
     /// Restarts the hold timer whenever the nib moves beyond a small resting circle.
@@ -513,6 +534,7 @@ final class VectorInkView:UIView {
             }
             artwork.strokes.append(stroke)
             modified = true
+            noteLoop(stroke, lifted: touch.timestamp)
             let layer = place(stroke)
             if !Self.isPencil(stroke), let path = layer.path { wet = (stroke, path) }
         }
@@ -559,7 +581,56 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){if let start=strokeStartArtwork,start != artwork{artwork=start;rebuild()};strokeStartArtwork=nil;clear()}}
+    /// A finished stroke that could be a loop waits briefly for the press that selects with it.
+    private func noteLoop(_ stroke: VectorInkStroke, lifted: TimeInterval) {
+        loopCandidate = nil
+        guard circleSelected != nil, allowsCircleSelect?() == true, testSession == nil, straightSource == nil, CircleSelect.enabled else { return }
+        let points = stroke.samples.map { LassoPoint(x: $0.x, y: $0.y) }
+        guard CircleSelect.isLoop(points, pen: stroke.brushProfile?.pen), let region = CircleSelect.region(points) else { return }
+        loopCandidate = CircleSelect.Candidate(strokeID: stroke.id, region: region, lifted: lifted)
+    }
+    /// A press inside a fresh loop shows it dashed; held still for half a second, it selects.
+    private func watchForLoopHold(_ t: UITouch) {
+        guard let candidate = loopCandidate else { return }
+        loopCandidate = nil
+        let p = t.preciseLocation(in: self)
+        let point = LassoPoint(x: Double(p.x), y: Double(p.y))
+        guard !erasing, candidate.accepts(point, at: t.timestamp) else { return }
+        let outline = CGMutablePath()
+        outline.addLines(between: candidate.region.points.map { CGPoint(x: $0.x, y: $0.y) })
+        outline.closeSubpath()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        loopHint.frame = bounds; loopHint.path = outline; loopHint.isHidden = false
+        CATransaction.commit()
+        let timer = Timer(timeInterval: CircleSelect.hold, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.selectWithLoop() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        loopHold = (candidate, point, timer)
+    }
+    private func endLoopHold() {
+        loopHold?.timer.invalidate(); loopHold = nil
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        loopHint.path = nil; loopHint.isHidden = true
+        CATransaction.commit()
+    }
+    private func selectWithLoop() {
+        guard let hold = loopHold, touch != nil else { endLoopHold(); return }
+        // The press is not ink: drop it, and take the loop off the page at once.
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        clear()
+        CATransaction.commit()
+        artwork.strokes.removeAll { $0.id == hold.candidate.strokeID }
+        rebuild()
+        if #available(iOS 17.5, *) {
+            UICanvasFeedbackGenerator(view: self).alignmentOccurred(at: CGPoint(x: hold.start.x, y: hold.start.y))
+        } else {
+            UISelectionFeedbackGenerator().selectionChanged()
+        }
+        circleSelected?(hold.candidate.strokeID, hold.candidate.region)
+    }
     private func clear(){
+        endLoopHold()
         barrel?.contactTurn = nil
         barrel = nil
         rotation = NibRoll()

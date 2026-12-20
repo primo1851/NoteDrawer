@@ -131,6 +131,10 @@ extension DomainWorkspace {
                 guard model.document.id == documentID else { return }
                 eraseHighlights(on: pid, path: path, radius: radius)
             },
+            onCircleSelect: single && !focus ? { pid, lid, stroke, region in
+                guard model.document.id == documentID else { return }
+                circleSelect(page: pid, layer: lid, stroke: stroke, region: region)
+            } : nil,
             onPencilLift: { pid, y in
                 if eraseInk { eraserLifted(); return }
                 guard model.document.id == documentID,

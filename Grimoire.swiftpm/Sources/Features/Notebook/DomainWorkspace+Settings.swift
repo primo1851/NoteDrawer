@@ -218,10 +218,11 @@ extension DomainWorkspace {
                     ForEach(["Colors", "Brushes", "Eraser", "Undo", "Quick actions"], id: \.self) { Text($0) }
                 }
                 Toggle("Pencil cursor (hover and contact)", isOn: $hoverOutline)
+                Toggle("Circle and hold to select", isOn: $circleSelect)
             } header: {
                 Text("Apple Pencil")
             } footer: {
-                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip.")
+                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip. Circle and hold: draw a large closed loop with the pen, lift, then hold the Pencil inside it to select what it encloses. Not with the broad nib.")
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Picker("Menu for", selection: $editingPencilContext) {

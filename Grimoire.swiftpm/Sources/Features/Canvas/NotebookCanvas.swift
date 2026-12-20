@@ -54,6 +54,7 @@ struct NotebookCanvas: UIViewRepresentable {
     var riffle: [DomainPage] = []
     var onRiffle: ((Int) -> Void)? = nil
     var onEraseHighlights: ((UUID, [LassoPoint], Double) -> Void)? = nil
+    var onCircleSelect: ((UUID, UUID, UUID, LassoRegion) -> Void)? = nil
     var onPencilLift: ((UUID, Double) -> Void)? = nil
     var onPencilHold: ((PencilHoldGesture) -> Void)? = nil
     /// Command mode: the next Pencil stroke is a symbol, given as fractions of the page.
@@ -91,6 +92,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.liveMasks = liveMasks
         view.shapedEraser = shapedEraser
         view.onEraseHighlights = onEraseHighlights
+        view.onCircleSelect = onCircleSelect
         view.onPencilLift = onPencilLift
         view.onPencilHold = onPencilHold
         view.flatPencilGuides = flatPencilGuides
