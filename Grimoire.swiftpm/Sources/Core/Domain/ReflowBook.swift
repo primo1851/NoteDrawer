@@ -54,6 +54,112 @@ struct BookChapter: Codable, Equatable {
     var blocks: [BookBlock]
 }
 
+/// One printed page number from an EPUB's page list and where that page begins (KAN-72).
+struct BookPageLabel: Codable, Equatable {
+    static let maxLabels = 100_000
+    static let maxLength = 24
+    var label: String
+    var position: BookPosition
+
+    /// Labels kept in reading order, empty or overlong ones dropped, one per place.
+    static func cleaned(_ labels: [BookPageLabel]) -> [BookPageLabel] {
+        var out: [BookPageLabel] = []
+        for var l in labels.prefix(maxLabels) {
+            l.label = l.label.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !l.label.isEmpty, l.label.count <= maxLength else { continue }
+            // Out-of-order entries would make the number go backwards while reading on.
+            if let last = out.last, l.position < last.position { continue }
+            if let last = out.last, l.position == last.position { out[out.count - 1] = l; continue }
+            out.append(l)
+        }
+        return out
+    }
+
+    /// `<nav epub:type="page-list">`'s links and their text, in order.
+    static func navPageList(_ html: String) -> [(label: String, href: String)] {
+        var out: [(label: String, href: String)] = []
+        var navDepth = 0, inList = false, listDepth = 0
+        var href: String?, label = ""
+        for token in HTMLScanner.tokens(html) {
+            switch token {
+            case let .start(name, attributes, selfClosing):
+                if name == "nav" && !selfClosing {
+                    navDepth += 1
+                    if !inList, ((attributes["type"] ?? "") + " " + (attributes["role"] ?? "")).lowercased().contains("page-list") || (attributes["role"] ?? "") == "doc-pagelist" {
+                        inList = true; listDepth = navDepth
+                    }
+                } else if inList, name == "a", let h = attributes["href"] { href = h; label = "" }
+            case let .text(t): if href != nil { label += t }
+            case let .end(name):
+                if name == "a", let h = href { out.append((label.trimmingCharacters(in: .whitespacesAndNewlines), h)); href = nil }
+                if name == "nav" { if inList && navDepth == listDepth { inList = false }; navDepth -= 1 }
+            }
+        }
+        return out
+    }
+
+    /// The NCX's `<pageList>`: each `<pageTarget>`'s label text and content source.
+    static func ncxPageList(_ xml: String) -> [(label: String, href: String)] {
+        var out: [(label: String, href: String)] = []
+        var inTarget = false, inText = false
+        var src: String?, label = ""
+        for token in HTMLScanner.tokens(xml) {
+            switch token {
+            case let .start(name, attributes, selfClosing):
+                if name == "pagetarget" && !selfClosing { inTarget = true; src = nil; label = "" }
+                else if inTarget && name == "text" && !selfClosing { inText = true }
+                else if inTarget && name == "content" { src = attributes["src"] }
+            case let .text(t): if inText { label += t }
+            case let .end(name):
+                if name == "text" { inText = false }
+                if name == "pagetarget" {
+                    if let src { out.append((label.trimmingCharacters(in: .whitespacesAndNewlines), src)) }
+                    inTarget = false
+                }
+            }
+        }
+        return out
+    }
+}
+
+extension ReflowBook {
+    /// The printed page that holds a place: the last page that starts at or before it.
+    func printedPage(at p: BookPosition) -> String? {
+        guard let list = pageList, let first = list.first, first.position <= p else { return nil }
+        var low = 0, high = list.count - 1
+        while low < high {
+            let mid = (low + high + 1) / 2
+            if list[mid].position <= p { low = mid } else { high = mid - 1 }
+        }
+        return list[low].label
+    }
+
+    /// Where a printed page starts, by its label, ignoring case.
+    func printedPageStart(_ label: String) -> BookPosition? {
+        let wanted = label.trimmingCharacters(in: .whitespaces).lowercased()
+        return pageList?.first { $0.label.lowercased() == wanted }?.position
+    }
+}
+
+/// Page numbers that do not move when the type, size or margins change (KAN-72): one location
+/// per 1,500 characters of text, as KOReader counts its synthetic pages.
+extension BookProgress {
+    static let charactersPerLocation = 1500
+
+    func location(at p: BookPosition, in book: ReflowBook) -> Int {
+        characters(at: p, in: book) / Self.charactersPerLocation + 1
+    }
+
+    var locations: Int { max(1, (total + Self.charactersPerLocation - 1) / Self.charactersPerLocation) }
+
+    /// Where a location, from 1, starts.
+    func position(ofLocation n: Int, in book: ReflowBook) -> BookPosition {
+        let wanted = (min(max(1, n), locations) - 1) * Self.charactersPerLocation
+        guard total > 0 else { return BookPosition(chapter: 0, block: 0, offset: 0) }
+        return position(atFraction: (Double(wanted) + 0.5) / Double(total), in: book)
+    }
+}
+
 /// A place in the text: chapter, block and character offset within the block's text.
 struct BookPosition: Codable, Equatable, Hashable, Comparable {
     var chapter: Int
@@ -210,9 +316,12 @@ struct ReflowBook: Codable, Equatable, Identifiable {
     var author: String? = nil
     var source: Source
     var chapters: [BookChapter]
+    /// The printed book's page numbers, from an EPUB's page list, in reading order (KAN-72).
+    var pageList: [BookPageLabel]? = nil
 
     var valid: Bool {
         version == 1 && !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && title.count <= 300
+            && (pageList?.count ?? 0) <= BookPageLabel.maxLabels && (pageList ?? []).allSatisfy { !$0.label.isEmpty && $0.label.count <= BookPageLabel.maxLength }
             && !chapters.isEmpty && chapters.reduce(0) { $0 + $1.blocks.count } <= Self.maxBlocks
             && chapters.allSatisfy { $0.blocks.allSatisfy { ($0.level ?? 1) >= 1 && ($0.level ?? 1) <= 3 } }
     }
@@ -464,6 +573,9 @@ struct HTMLBlockBuilder {
     private(set) var blocks: [BookBlock] = []
     /// Element ids to the block they start in (E13), for links and notes.
     private(set) var anchors: [String: Int] = [:]
+    /// How far into its block an id inside a paragraph sits, such as a page break marker (KAN-72).
+    private(set) var anchorOffsets: [String: Int] = [:]
+    private var pendingOffsets: [String: Int] = [:]
     private var runs: [BookRun] = []
     private var kind = BookBlock.Kind.paragraph
     private var level: Int?
@@ -522,7 +634,10 @@ struct HTMLBlockBuilder {
                 // A new block ends the one before, so an id on it marks the new one.
                 if (Self.blockTags.contains(name) || name == "hr") && !inRow { flush() }
                 for key in ["id", "name"] where key == "id" || name == "a" {
-                    if let id = attributes[key], !id.isEmpty, pendingAnchors.count < 50 { pendingAnchors.append(id) }
+                    if let id = attributes[key], !id.isEmpty, pendingAnchors.count < 50 {
+                        pendingAnchors.append(id)
+                        if !runs.isEmpty { pendingOffsets[id] = runs.reduce(0) { $0 + $1.text.count } }
+                    }
                 }
                 if !selfClosing && !Self.voidTags.contains(name) {
                     var element = Open(name: name)
@@ -657,11 +772,14 @@ struct HTMLBlockBuilder {
         }
     }
 
-    private mutating func appendBlock(_ block: BookBlock) {
+    private mutating func appendBlock(_ block: BookBlock, trimmed: Int = 0) {
         var block = block
         if open.contains(where: { $0.note }) { block.note = true }
-        for id in pendingAnchors where anchors[id] == nil { anchors[id] = blocks.count }
-        pendingAnchors = []
+        for id in pendingAnchors where anchors[id] == nil {
+            anchors[id] = blocks.count
+            if let offset = pendingOffsets[id] { anchorOffsets[id] = min(block.text.count, max(0, offset - trimmed)) }
+        }
+        pendingAnchors = []; pendingOffsets = [:]
         blocks.append(block)
     }
 
@@ -678,10 +796,13 @@ struct HTMLBlockBuilder {
         defer { runs = []; kind = .paragraph; level = nil; item = nil }
         // Trim the block's outer whitespace, keeping line breaks and cell tabs inside.
         let rowKind = kind == .tableRow
-        while let first = runs.first, first.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !(rowKind && first.text == "\t") { runs.removeFirst() }
+        var leading = 0
+        while let first = runs.first, first.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !(rowKind && first.text == "\t") { leading += first.text.count; runs.removeFirst() }
         while let last = runs.last, last.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !(rowKind && last.text == "\t") { runs.removeLast() }
-        guard !runs.isEmpty else { return }
+        guard !runs.isEmpty else { pendingOffsets = [:]; return }
+        let firstLength = runs[0].text.count
         runs[0].text = String(runs[0].text.drop { $0 == " " || $0 == "\u{00A0}" })
+        let trimmed = leading + firstLength - runs[0].text.count
         runs[runs.count - 1].text = String(runs[runs.count - 1].text.reversed().drop { $0 == " " || $0 == "\n" }.reversed())
         let blockKind: BookBlock.Kind
         if kind == .heading { blockKind = .heading }
@@ -691,14 +812,14 @@ struct HTMLBlockBuilder {
         var block = BookBlock(kind: blockKind, runs: runs)
         block.level = kind == .heading ? (level ?? 1) : item?.level
         block.marker = blockKind == .listItem ? item?.marker : nil
-        appendBlock(block)
+        appendBlock(block, trimmed: trimmed)
     }
 
     mutating func finish() -> [BookBlock] {
         flush()
         // Ids after the last block point at its end.
         if !blocks.isEmpty { for id in pendingAnchors where anchors[id] == nil { anchors[id] = blocks.count - 1 } }
-        pendingAnchors = []
+        pendingAnchors = []; pendingOffsets = [:]
         return blocks
     }
 }
@@ -752,6 +873,7 @@ enum EPUBImport {
         let base = (opfPath as NSString).deletingLastPathComponent
 
         var manifest: [String: (href: String, type: String)] = [:]
+        var navPath: String?, ncxPath: String?
         var manifestOrder: [String] = []
         var spine: [String] = []
         var title: String?, author: String?
@@ -763,6 +885,8 @@ enum EPUBImport {
                 if name == "item", let id = attributes["id"], let href = attributes["href"] {
                     if manifest[id] == nil { manifestOrder.append(id) }
                     manifest[id] = (resolve(href, against: base), attributes["media-type"] ?? "")
+                    if (attributes["properties"] ?? "").split(separator: " ").contains("nav") { navPath = manifest[id]?.href }
+                    if attributes["media-type"] == "application/x-dtbncx+xml" { ncxPath = manifest[id]?.href }
                 } else if name == "itemref", let id = attributes["idref"] {
                     spine.append(id)
                 } else if (name == "title" && title == nil) || (name == "creator" && author == nil), !selfClosing {
@@ -794,6 +918,8 @@ enum EPUBImport {
         var chapters: [BookChapter] = []
         // Where each file and element id ended up, for links and notes (E13).
         var places: [String: BookPosition] = [:]
+        // Ids inside a paragraph, to the character: page break markers usually are (KAN-72).
+        var pageBreaks: [String: BookPosition] = [:]
         for id in spine {
             guard let item = manifest[id], item.type.contains("html") || item.href.hasSuffix("html") || item.href.hasSuffix("htm"),
                   let html = try text(item.href) else { continue }
@@ -823,7 +949,10 @@ enum EPUBImport {
             let heading = blocks.first { $0.kind == .heading }?.text
             let index = chapters.count
             places[file] = BookPosition(chapter: index, block: 0, offset: 0)
-            for (anchor, block) in builder.anchors { places[file + "#" + anchor] = BookPosition(chapter: index, block: block, offset: 0) }
+            for (anchor, block) in builder.anchors {
+                places[file + "#" + anchor] = BookPosition(chapter: index, block: block, offset: 0)
+                if let offset = builder.anchorOffsets[anchor] { pageBreaks[file + "#" + anchor] = BookPosition(chapter: index, block: block, offset: offset) }
+            }
             chapters.append(BookChapter(title: String((heading ?? "Part \(chapters.count + 1)").prefix(200)), blocks: blocks))
         }
         guard !chapters.isEmpty else { throw Failure.empty }
@@ -839,8 +968,26 @@ enum EPUBImport {
                 }
             }
         }
-        let book = ReflowBook(title: String((title ?? fallback).prefix(300)), author: author.map { String($0.prefix(200)) }, source: .epub, chapters: chapters)
+        var book = ReflowBook(title: String((title ?? fallback).prefix(300)), author: author.map { String($0.prefix(200)) }, source: .epub, chapters: chapters)
         guard book.valid else { throw Failure.empty }
+        // The printed page numbers, from the navigation document or else the NCX (KAN-72).
+        var pages: [(label: String, href: String)] = []
+        var listFolder = ""
+        if let navPath, let nav = try? text(navPath) {
+            pages = BookPageLabel.navPageList(nav); listFolder = (navPath as NSString).deletingLastPathComponent
+        }
+        if pages.isEmpty, let ncxPath, let ncx = try? text(ncxPath) {
+            pages = BookPageLabel.ncxPageList(ncx); listFolder = (ncxPath as NSString).deletingLastPathComponent
+        }
+        let labels = pages.compactMap { page -> BookPageLabel? in
+            let path = resolve(page.href, against: listFolder)
+            let fragment = page.href.firstIndex(of: "#").map { String(page.href[page.href.index(after: $0)...]) }
+            let key = fragment.map { path + "#" + ($0.removingPercentEncoding ?? $0) } ?? path
+            guard let position = pageBreaks[key] ?? places[key] ?? places[path] else { return nil }
+            return BookPageLabel(label: page.label, position: book.clamped(position) ?? position)
+        }
+        let list = BookPageLabel.cleaned(labels)
+        if !list.isEmpty { book.pageList = list }
         return (book, images)
     }
 

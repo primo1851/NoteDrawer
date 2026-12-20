@@ -754,14 +754,26 @@ struct BookReaderView: View {
     }
 
     private var pageText: String {
-        if let bookPage { return "page \(bookPage.number) of \(bookPage.count)" }
-        return "page \(pageNumber) of \(pageCount) in chapter"
+        let screen: String
+        if let bookPage { screen = "page \(bookPage.number) of \(bookPage.count)" }
+        else { screen = "page \(pageNumber) of \(pageCount) in chapter" }
+        return [screen, stablePlace].compactMap { $0 }.joined(separator: " · ")
     }
+
+    /// A number that stays put when the type or page size changes (KAN-72): the printed
+    /// book's page where the EPUB lists them, else a location every 1,500 characters.
+    private var stablePlace: String? {
+        guard let book, let progressIndex, !showsOriginal else { return nil }
+        if let printed = book.printedPage(at: place) { return "printed page \(printed)" }
+        return "location \(progressIndex.location(at: place, in: book))"
+    }
+
+    private var percentText: String { [percent, stablePlace].compactMap { $0 }.joined(separator: " · ") }
 
     /// Where you are and how long the chapter has left; the rest is in the scrubber and
     /// VoiceOver (E17: two facts, not four).
     private var progressLine: String {
-        let place = paged ? pageText : percent
+        let place = paged ? pageText : percentText
         return place.prefix(1).uppercased() + place.dropFirst() + "  ·  \(chapterTimeLeft) left in chapter"
     }
 
@@ -826,6 +838,8 @@ struct BookReaderView: View {
             let p = progressIndex.position(atFraction: chosen, in: book)
             if book.chapters.indices.contains(p.chapter) { title = book.chapters[p.chapter].title }
             if paged, let pageMap { placeText = "page \(pageMap.page(of: p)) · " + placeText }
+            if let printed = book.printedPage(at: p) { placeText += " · printed page \(printed)" }
+            else { placeText += " · location \(progressIndex.location(at: p, in: book))" }
         }
         return VStack(spacing: 2) {
             Text(title).font(.callout.weight(.semibold)).lineLimit(1)
@@ -840,7 +854,7 @@ struct BookReaderView: View {
     /// With the controls hidden: a thin line of progress and the time left.
     private var quietProgress: some View {
         VStack(spacing: 4) {
-            Text(paged ? "\(chapterTimeLeft) left in chapter · \(pageText)" : "\(chapterTimeLeft) left in chapter · \(percent)")
+            Text(paged ? "\(chapterTimeLeft) left in chapter · \(pageText)" : "\(chapterTimeLeft) left in chapter · \(percentText)")
                 .font(.caption2.monospacedDigit())
                 .foregroundStyle(Color(uiColor: themeColors.secondary))
                 .lineLimit(1)
