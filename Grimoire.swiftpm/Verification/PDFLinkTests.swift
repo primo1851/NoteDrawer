@@ -36,5 +36,13 @@ func pdfRectConversionTest() {
         PDFFoundLink(rect: link, target: .checkbox(on: false), name: "   "),
     ]], cropBoxes: [crop], rotations: [0], pageIDs: [UUID()], forTemplate: false)
     precondition(labelled[0][0].label?.count == 200 && labelled[0][1].label == nil)
+    let bad = PDFLinks.resolve([[
+        PDFFoundLink(rect: PDFRect(x: .nan, y: 10, width: 5, height: 5), target: .checkbox(on: false), name: nil),
+        PDFFoundLink(rect: PDFRect(x: 10, y: 10, width: 0, height: 5), target: .checkbox(on: false), name: nil),
+        PDFFoundLink(rect: PDFRect(x: 5000, y: 10, width: 5, height: 5), target: .checkbox(on: false), name: nil),
+        PDFFoundLink(rect: link, target: .page(99), name: nil),
+        PDFFoundLink(rect: link, target: .checkbox(on: false), name: nil),
+    ]], cropBoxes: [crop], rotations: [0], pageIDs: [UUID()], forTemplate: false)
+    precondition(bad[0].count == 1, "hostile rectangles and targets dropped")
     print("PASS: PDF link rectangles in every rotation, and links resolved for notebooks and templates")
 }

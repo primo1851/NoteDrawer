@@ -58,10 +58,18 @@ enum PDFLinks {
                 }
                 let rect = pageRect(link.rect, cropBox: cropBoxes[index], rotation: rotations[index])
                 var label = link.name.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                if let text = label, text.count > TapAreas.maxLabel { label = String(text.prefix(TapAreas.maxLabel)) }
+                if let text = label, text.count > TapAreas.maxLabel {
+                    label = String(text.prefix(TapAreas.maxLabel)).trimmingCharacters(in: .whitespacesAndNewlines)
+                }
                 if label?.isEmpty == true { label = nil }
-                areas.append(PageTapArea(x: rect.x, y: rect.y, width: rect.width, height: rect.height,
-                                         action: action, label: label))
+                let area = PageTapArea(x: rect.x, y: rect.y, width: rect.width, height: rect.height,
+                                       action: action, label: label)
+                let sideways = ((rotations[index] % 360) + 360) % 360 % 180 == 90
+                let box = cropBoxes[index]
+                let pageWidth = sideways ? box.height : box.width
+                let pageHeight = sideways ? box.width : box.height
+                guard TapAreas.valid([area], pageWidth: pageWidth, pageHeight: pageHeight) else { continue }
+                areas.append(area)
             }
             return areas
         }
