@@ -36,6 +36,7 @@ polish matters.
 - The iPad app on an Apple silicon Mac: a Mac has no Pencil, so writing and drawing there need the pointer to act as a pen (owner decision, 15 December 2026).
 - Text recognition for scanned PDFs, so they can be reflowed too.
 - Audio recording tied to the page; time-lapse replay and video export; presenting mode.
+- Better search and a theme graph on the home page (KAN-111, planned 20 December 2026): one forgiving search over pages, books, highlights and correspondences; themes with suggestions; the theme graph in the Library. Built in source; device acceptance pending. See ADR/010.md.
 
 ## Ideas to decide on
 
