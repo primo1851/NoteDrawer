@@ -79,6 +79,23 @@ enum PenFeel {
         return pen
     }
 
+    /// The narrowest a Parallel hairline draws, in screen points. Thinner lines blur to a faint
+    /// grey on the glass, which reads as a missing stroke start rather than fine ink.
+    static let minimumHairline = 1.25
+
+    /// Widens a fixed Parallel nib's hairline to `minimumHairline` at the zoom the stroke is
+    /// written at (screen points per page point). Captured once per stroke, like
+    /// `continuousParallel`; zoomed in, the nib's own hairline is already wide enough.
+    static func visibleHairline(_ profile: VectorBrushProfile?, diameter: Double, zoom: Double) -> VectorBrushProfile? {
+        guard var pen = profile, pen.pen == .parallel, var nib = pen.nib, !nib.followsAzimuth,
+              diameter.isFinite, diameter > 0, zoom.isFinite, zoom > 0 else { return profile }
+        let floor = minimumHairline / zoom / diameter
+        guard nib.thickness < floor else { return profile }
+        nib.thickness = min(1, floor)
+        pen.nib = nib
+        return pen
+    }
+
     /// Half the line's width for one sample. `speed` is in points per second; `altitude` is the
     /// Pencil's angle to the glass in radians (π/2 upright).
     static func radius(_ kind: PenKind, diameter: Double, pressure: Double, speed: Double,

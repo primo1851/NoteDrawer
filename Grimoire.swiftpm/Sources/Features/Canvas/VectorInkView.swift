@@ -385,7 +385,8 @@ final class VectorInkView:UIView {
                 alpha*=PenFeel.dipOpacity(load:Self.dipInk)
             }
             let continuous = UserDefaults.standard.bool(forKey: "grimoire.parallel.continuous")
-            let profile = continuous ? PenFeel.continuousParallel(brushProfile, diameter: diameter) : brushProfile
+            let chosen = continuous ? PenFeel.continuousParallel(brushProfile, diameter: diameter) : brushProfile
+            let profile = PenFeel.visibleHairline(chosen, diameter: diameter, zoom: zoom)
             keepLiveOutline = profile?.nib?.sweepVersion != nil || (corners && profile?.pen == .parallel)
             active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:profile)
             CATransaction.begin();CATransaction.setDisableActions(true);live.opacity=Float(active?.rgba[3] ?? 1);CATransaction.commit()
@@ -574,8 +575,13 @@ final class VectorInkView:UIView {
         fade.values = (0...steps).map { InkDrying.wetness(after: InkDrying.duration * Double($0) / Double(steps)) * 0.6 }
         fade.keyTimes = (0...steps).map { NSNumber(value: Double($0) / Double(steps)) }
         fade.duration = InkDrying.duration
+        // Adding or removing a sublayer otherwise cross-fades `committed`, so the stroke placed
+        // a moment ago fades in from nothing and flashes pale as the Pencil lifts.
         CATransaction.begin()
-        CATransaction.setCompletionBlock { wet.removeFromSuperlayer() }
+        CATransaction.setDisableActions(true)
+        CATransaction.setCompletionBlock {
+            CATransaction.begin();CATransaction.setDisableActions(true);wet.removeFromSuperlayer();CATransaction.commit()
+        }
         committed.addSublayer(wet)
         wet.add(fade, forKey: "drying")
         CATransaction.commit()
