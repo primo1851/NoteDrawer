@@ -32,6 +32,19 @@ final class ScreenTourTests: WorkspaceTestCase {
     }
 
     /// Back on the page with the toolbar, relaunching when a screen would not close.
+    /// A Settings category: a row in the sidebar on a wide sheet, else an entry in the
+    /// "Settings category" menu at the top (KAN-93: Help moved into Settings).
+    private func settingsCategory(_ name: String) -> XCUIElement? {
+        let row = onScreenButton(name)
+        if row.waitForExistence(timeout: 2) { return row }
+        let picker = app.buttons["Settings category"]
+        guard picker.waitForExistence(timeout: 2) else { return nil }
+        tapCenter(picker)
+        settle(0.8)
+        let entry = onScreenButton(name)
+        return entry.waitForExistence(timeout: 3) ? entry : nil
+    }
+
     private func backToPage(_ arguments: [String], orientation: UIDeviceOrientation) {
         for _ in 0..<3 where !onBarePage { closeScreen() }
         if !onBarePage {
@@ -61,7 +74,15 @@ final class ScreenTourTests: WorkspaceTestCase {
         backToPage(arguments, orientation: orientation)
 
         for name in moreScreens {
-            let item = moreItem(name)
+            var item = moreItem(name)
+            // A screen still closing can swallow the tap on More, so every other item went
+            // missing (KAN-93): close what is left, wait, and try once more.
+            if !item.exists {
+                record("  - \(tag): \(name) not found at first; trying again")
+                backToPage(arguments, orientation: orientation)
+                settle(1.5)
+                item = moreItem(name)
+            }
             guard item.exists else {
                 record("  - \(tag): \(name) not found in More")
                 missing.append(name)
@@ -86,8 +107,7 @@ final class ScreenTourTests: WorkspaceTestCase {
             settle(1.5)
             capture("1701-\(tag)-settings")
             opened.append("Settings")
-            let help = onScreenButton("Help")
-            if help.exists {
+            if let help = settingsCategory("Help") {
                 tapCenter(help)
                 settle(1)
                 capture("1701-\(tag)-help")
