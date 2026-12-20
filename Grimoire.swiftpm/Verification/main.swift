@@ -5607,6 +5607,7 @@ pageBreakTest()
 deepLinkTest()
 tapAreaModelTest()
 pdfRectConversionTest()
+templatePDFTest()
 
 do {
     precondition(PDFGeometry.usable(CGRect(x: -50, y: 0, width: 595, height: 842)))
