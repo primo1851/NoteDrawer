@@ -2,6 +2,18 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 1.1 · What to Test (in progress)
+
+Added to as each part of 1.1 is built.
+
+```text
+AUTOMATIC BACKUPS
+- Settings › Storage › Automatic backups: turn it on and choose a folder in iCloud Drive. The first copy is made at once. After that, Grimoire makes one each day or week, shortly after you open it.
+- Choose how many copies to keep. Older ones are removed when a new one is in place. Check that nothing else in the folder changes.
+- Backups now include your page templates, sigils and correspondence tables. Older backups don't have them, so make a new one.
+- Copies are made only while Grimoire is open, and each holds the whole library. With a large one, choose Every week.
+```
+
 ## 1.0 · What to Test (draft)
 
 For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,820 of the 4,000 characters.

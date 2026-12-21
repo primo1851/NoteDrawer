@@ -41,6 +41,10 @@ Each release has one theme. Jira labels say which release a ticket is in.
 KAN-141 to KAN-146 are built in source, with iPad acceptance pending. An inkwell to dip the Pencil
 in was considered and left out.
 
+1.1 progress: automatic backups (KAN-59) are built in source ([ADR 013](ADR/013.md)), with iPad
+acceptance pending. The single export archive from the same ticket is still to do. Backups also gained
+page templates, sigils, correspondence tables and book identities, which they had left out.
+
 ## Phase 1 · Finish 1.0
 
 | # | Epic | What it delivers | Why now |

@@ -87,6 +87,8 @@ struct DomainWorkspace: View {
     @State var objectFocus: CanvasObjectFocus?
     @State var backupFolder:URL?
     @State var backupSheet=false
+    /// What the backup being saved leaves out because it can't be read.
+    @State var backupLeftOut: [String] = []
     @State var paperPhoto:PhotosPickerItem?
     @State var notebookPaperPhoto: PhotosPickerItem?
     @State var importingPaperFile = false
@@ -815,10 +817,11 @@ struct DomainWorkspace: View {
                 // A Shortcut or widget that launched the app (E14); Siri learns the notebook names.
                 handlePendingRoute()
                 GrimoireShortcuts.updateAppShortcutParameters()
+                checkAutomaticBackup()
             }
             .onOpenURL { url in openRouteURL(url) }
             .onReceive(AppRouter.shared.$pending) { route in if route != nil { handlePendingRoute() } }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute() } }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute(); checkAutomaticBackup() } }
             .onChange(of: inkColor) { _, _ in storeInk() }
             .onChange(of: eraseInk) { _, on in
                 if !on { eraserPinned = false }

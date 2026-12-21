@@ -552,6 +552,33 @@ final class FeaturePassTests: WorkspaceTestCase {
         XCTAssertTrue(shows("Clear version history"), "Storage offers to clear version history")
     }
 
+    /// Automatic backups are off until a folder is chosen, and the screen says when copies are made (KAN-59).
+    func test2212_AutomaticBackupSettings() throws {
+        launch()
+        openLibraryScreen()
+        settle(1.5)
+        let settings = sidebarItem("Settings", space: nil)
+        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Sidebar has Settings")
+        tapCenter(settings)
+        settle(1.5)
+        var storage = onScreenButton("Storage")
+        if !storage.exists {
+            tapCenter(onScreenButton("Settings category"))
+            settle(0.6)
+            storage = onScreenButton("Storage")
+        }
+        tapCenter(storage)
+        settle(1)
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Automatic backups'")).firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 4), "Settings › Storage has Automatic backups")
+        tapCenter(link)
+        let toggle = app.switches["Back up automatically"].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 4), "Automatic backups has its switch")
+        XCTAssertEqual(toggle.value as? String, "0", "Automatic backups start off")
+        XCTAssertFalse(app.buttons["Back up now"].exists, "There is no folder to back up to yet")
+        capture("2212-automatic-backups")
+    }
+
     func test2207_LibraryNewAndSettings() throws {
         record("### Feature pass · Library and Settings")
         launch()

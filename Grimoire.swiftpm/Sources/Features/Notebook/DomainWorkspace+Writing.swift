@@ -662,7 +662,11 @@ extension DomainWorkspace {
             model.storageWarning=warning
         }
         let folder=FileManager.default.temporaryDirectory.appendingPathComponent("Grimoire-Backup-\(UUID().uuidString)",isDirectory:true)
-        do {try PortableBackup.make(at:folder,notebooks:model.root,archives:BrushArchiveStore.standard.folder,brushes:NativeBrush.folder,preferences:UserDefaults.standard);backupFolder=folder;backupSheet=true}catch{try? FileManager.default.removeItem(at:folder);model.status=StorageGuard.failed("Backup",error);statusAlert=true}
+        do {backupLeftOut=try PortableBackup.make(at:folder,notebooks:model.root,archives:BrushArchiveStore.standard.folder,brushes:NativeBrush.folder,preferences:UserDefaults.standard).leftOut;backupFolder=folder;backupSheet=true}catch{try? FileManager.default.removeItem(at:folder);model.status=StorageGuard.failed("Backup",error);statusAlert=true}
+    }
+    /// Makes the copy due in the automatic backup folder, a little after Grimoire opens (KAN-59).
+    func checkAutomaticBackup() {
+        AutomaticBackups.shared.runWhenDue { showToast($0, symbol: "externaldrive.badge.exclamationmark") }
     }
     func exportSelection() {
         guard let request = pendingExport else { return }

@@ -157,6 +157,25 @@ and pass, or the linked bug.
 | Read a drawing with no words | It isn't counted again | Pending |
 | Start a long read and close Search | Reading stops. Pages already read stay read, and writing is smooth | Pending |
 
+### Automatic backups (KAN-59)
+
+Use a library with a book, a template, a sigil and a correspondence table of your own.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Settings › Storage › Automatic backups: turn it on, then cancel the folder picker | It stays off | Pending |
+| Turn it on and choose a folder in iCloud Drive | A copy starts at once. When it ends, the screen says Last copy made today, with its size. Files shows one Grimoire Backup folder with today's date | Pending |
+| Write on a page, then tap Back up now twice. Copies kept is 2 | Two copies are left, the newest ones. Your own files in the folder are untouched | Pending |
+| Open Grimoire the next day and write straight away | A new copy appears within a few minutes. Writing stays smooth and no message shows | Pending |
+| Press Home while a copy is being made, then come back | The copy finishes, or the screen says the last one didn't finish. No partial copy shows in Files | Pending |
+| Choose a folder on a USB drive, unplug it, then tap Back up now | The screen says the folder can't be reached. The older copies are still listed. Plug it in and try again: it works | Pending |
+| Rename the chosen folder in Files, then tap Back up now | The copy goes into the renamed folder | Pending |
+| Choose the Grimoire folder in On My iPad | It is refused, with the reason | Pending |
+| Turn it off, wait a day and open Grimoire | No new copy. The folder and copies are still there when you turn it on again | Pending |
+| On a second iPad, or after reinstalling, import a copy from iCloud Drive | If files are still in iCloud, it says so and restores nothing. Once they are downloaded, notebooks, the book and its highlights, the template, sigil and table all come back | Pending |
+| Import the same copy again | Nothing is doubled or replaced | Pending |
+| Go 14 days without a copy, with automatic backups failing or off | Home shows its backup line again | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

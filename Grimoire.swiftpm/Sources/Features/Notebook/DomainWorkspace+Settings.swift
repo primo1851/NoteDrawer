@@ -327,7 +327,10 @@ extension DomainWorkspace {
         }.listRowBackground(ReleaseAppearance.panel)
     }
 
-    var storageSettings: some View {
+    @ViewBuilder var storageSettings: some View {
+        ManuscriptSection("Backups", footer: "To save a single copy by hand, use the Notebook menu › Backup and restore.") {
+            AutomaticBackupLink { model.save() }
+        }
         Section {
             Text(model.status).foregroundStyle(ReleaseAppearance.inkMuted)
             LabeledContent("Free on this iPad", value: model.availableCapacity.map(StorageGuard.size) ?? "Unknown")
@@ -344,7 +347,7 @@ extension DomainWorkspace {
         } header: {
             Text("On this iPad").rubricHeading()
         } footer: {
-            Text("Portable backup and export are available in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.").manuscriptNote()
+            Text("Export is in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.").manuscriptNote()
         }.listRowBackground(ReleaseAppearance.panel)
     }
 

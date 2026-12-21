@@ -471,7 +471,12 @@ extension DomainWorkspace {
                     BackupExportPicker(url: folder, onSaved: {
                         lastBackup = Date().timeIntervalSince1970
                         Haptics.success()
-                        showToast("Backup saved", symbol: "externaldrive.badge.checkmark")
+                        if backupLeftOut.isEmpty {
+                            showToast("Backup saved", symbol: "externaldrive.badge.checkmark")
+                        } else {
+                            showToast("Backup saved without \(backupLeftOut.joined(separator: ", ")), which can't be read.",
+                                      symbol: "externaldrive.badge.exclamationmark")
+                        }
                     }, onFinished: { backupSheet = false })
                 }
             }
@@ -1045,11 +1050,20 @@ extension DomainWorkspace {
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
                 guard model.save() else { return }
+                let waiting = PortableBackup.notDownloaded(url)
+                guard waiting == 0 else {
+                    // Restoring now would pass over the files that are still in iCloud (KAN-59).
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                    model.status = "Nothing was restored yet: \(waiting) of this backup's files are still in iCloud. In Files, touch and hold the backup folder and choose Download Now, then import it again."
+                    statusAlert = true
+                    return
+                }
                 model.status = try PortableBackup.restore(
                     from: url, notebooks: model.root, archives: BrushArchiveStore.standard.folder,
                     brushes: NativeBrush.folder, preferences: UserDefaults.standard, conflict: backupConflict
                 )
                 DeskStore.shared.reload()
+                Correspondences.current = CorrespondenceLibrary(notebooks: model.root).load()
                 model.refresh()
                 model.synchronizeAssets()
             } else {

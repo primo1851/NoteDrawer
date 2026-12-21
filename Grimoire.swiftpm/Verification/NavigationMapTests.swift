@@ -51,7 +51,7 @@ func navigationMapTest() throws {
         precondition(NavigationMap.closesShell(id), id)
     }
     for id in ["notebook.calendar", "work.focus-timer", "app.settings", "notebook.search", "shell.home",
-               "notebook.library", "library.themes", "app.palette",
+               "notebook.library", "library.themes", "library.autobackup", "app.palette",
                "shell.next-space", "shell.spaces"] {
         precondition(!NavigationMap.closesShell(id), id)
     }
