@@ -145,15 +145,31 @@ extension ReleaseAppearance {
         static let control: CGFloat = 8
         static let panel: CGFloat = 12
         static let inset: CGFloat = 16
+        /// Between sections of a screen.
+        static let section: CGFloat = 24
+        /// A screen's edge on iPad.
+        static let margin: CGFloat = 40
     }
 
     /// Four roundings for the whole app (E17): small pieces such as swatches and thumbnails,
-    /// controls and rows, cards and panels, and large floating surfaces and sheets.
+    /// controls and rows, cards and panels, and large floating surfaces and sheets. Sharp, like a
+    /// bound book (KAN-128).
     enum Radius {
-        static let small: CGFloat = 6
-        static let control: CGFloat = 10
-        static let card: CGFloat = 14
-        static let sheet: CGFloat = 20
+        static let small: CGFloat = 2
+        static let control: CGFloat = 4
+        static let card: CGFloat = 4
+        static let sheet: CGFloat = 12
+    }
+
+    /// Durations for the whole app (KAN-128), ease-in-out, no springs. Always play them through
+    /// `Animation.calm(_:reduceMotion:)`, so Reduce Motion makes the change instant.
+    enum Motion {
+        /// Presses and toggles.
+        static let quick = Animation.easeInOut(duration: 0.15)
+        /// Sheets and panels.
+        static let standard = Animation.easeInOut(duration: 0.25)
+        /// A screen appearing, such as the home page.
+        static let gentle = Animation.easeInOut(duration: 0.4)
     }
 
     static let touchTarget: CGFloat = 44
@@ -173,7 +189,7 @@ struct ReleaseToolLabel: View {
     var body: some View {
         HStack(spacing: ReleaseAppearance.Spacing.small) {
             Image(systemName: symbol)
-                .font(.system(size: ReleaseAppearance.iconSize, weight: .medium))
+                .font(.system(size: ReleaseAppearance.iconSize, weight: .regular))
             if let title, !textSize.isAccessibilitySize {
                 Text(title).font(.subheadline.weight(.semibold)).fixedSize()
             }
