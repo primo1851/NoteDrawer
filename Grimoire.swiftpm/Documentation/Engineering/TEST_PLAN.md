@@ -93,6 +93,9 @@ and pass, or the linked bug.
 
 | Check | Expected | Build and result |
 |---|---|---|
+| Install over a library with notebooks that have no space, then open Home | What's new shows first if it is due. Then Sort your notebooks lists each notebook without a space | Pending |
+| Choose Work for one notebook, put the rest in Reading, then Save | Each notebook shows under its space in the Library. Reopening the app doesn't ask again | Pending |
+| In Sort your notebooks, choose a few and tap Not now | No notebook changes. Space › Edit spaces › Sort notebooks lists them all again | Pending |
 | Space › Edit spaces: rename Reading and change its symbol | The new name and symbol show in the sidebar, Library, search and themes. Every notebook stays in its space | Pending |
 | Add a space, move a notebook into it, then remove the space | The notebook stays in the Library without a space. The sidebar shows All | Pending |
 | Add a space again under the removed one's name | The notebook is back in it | Pending |
@@ -102,6 +105,24 @@ and pass, or the linked bug.
 | Search in one space for a word used only in another, then choose All Library | Nothing at first, then the result with its space named | Pending |
 | Open a Work notebook while Reading is chosen and search for a word on its page | The page is found | Pending |
 | Restore a portable backup with an added space into a library with its own | Both spaces are there. Names on this iPad are unchanged | Pending |
+
+### Finding pages and staying safe
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Open Home in a library backed up more than 14 days ago, or never | A line says so, with Back up now. It is one line in landscape and stacks at the largest text | Pending |
+| Tap Back up now on Home and save the folder. Repeat and cancel | After saving, the line is gone from Home and the Library. After canceling, it stays | Pending |
+| Open Calendar with pages made today in three notebooks | Today counts all three. The open notebook is listed first, then the others under their titles | Pending |
+| Tap a page of a notebook that isn't open | That notebook opens at the page | Pending |
+| Open the day a long PDF was imported | Eight pages, then Show all | Pending |
+| New page for this day | The page is in the open notebook, as the line under the button says | Pending |
+| Search a library with handwriting that was never read | Under Handwriting, the number of unread pages and Read them now. Typed, blank and hidden pages aren't counted | Pending |
+| Tap Read them now, then Stop. Tap it again | The count falls by the pages read. The second run does only the rest | Pending |
+| Search for a word on a page just read, in a notebook that isn't open | The page is found without reopening Search | Pending |
+| Write on a page that was read, then search | The page counts as unread again, until it is read | Pending |
+| Turn on Read new handwriting as I write, write a line and wait a few seconds | The page is found by its words. Handwriting recognition shows the same setting on | Pending |
+| Read a drawing with no words | It isn't counted again | Pending |
+| Start a long read and close Search | Reading stops. Pages already read stay read, and writing is smooth | Pending |
 
 ### Desks and loose sheets (KAN-134)
 

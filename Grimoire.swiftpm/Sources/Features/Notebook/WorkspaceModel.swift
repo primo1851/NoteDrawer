@@ -441,28 +441,53 @@ import UniformTypeIdentifiers
         let key = "grimoire.gallery.spaces"
         let defaults = UserDefaults.standard
         defaults.set(LibrarySpace.assigning(defaults.string(forKey: key) ?? "{}", id: id, to: space), forKey: key)
-        let name = space?.key
+        keepSpace(space?.key, in: id)
+    }
+
+    /// Files several notebooks at once (Sort your notebooks). Their spaces are set on this iPad
+    /// first, then each notebook keeps its own inside it. Every notebook is read and saved in one
+    /// step, so writing in another window can't fall between the two; the screen draws in between.
+    /// Returns how many could not keep it.
+    func assignSpaces(_ choices: [UUID: LibrarySpace]) async -> Int {
+        let key = "grimoire.gallery.spaces"
+        let defaults = UserDefaults.standard
+        defaults.set(LibrarySpace.assigning(defaults.string(forKey: key) ?? "{}", to: choices), forKey: key)
+        var failed = 0
+        for (id, space) in choices where books.contains(id) {
+            await Task.yield()
+            if !keepSpace(space.key, in: id) { failed += 1 }
+        }
+        return failed
+    }
+
+    /// Stores a space inside a notebook, open or not. False, with `status` saying why, when it
+    /// could not be saved.
+    @discardableResult private func keepSpace(_ name: String?, in id: UUID) -> Bool {
         if id == document.id {
             if document.space != name { execute([.setSpace(name)]) }
-            return
+            return true
         }
         if let other = ownership.owner(of: id, besides: self) {
             if other.document.space != name { other.execute([.setSpace(name)]) }
-            return
+            return true
         }
         do {
             if var cached = sessions[id] {
-                guard cached.document.space != name else { return }
+                guard cached.document.space != name else { return true }
                 try cached.execute([.setSpace(name)])
                 try package(id).save(cached.document)
                 sessions[id] = cached
             } else {
                 var stored = try DomainHistory(document: package(id).load())
-                guard stored.document.space != name else { return }
+                guard stored.document.space != name else { return true }
                 try stored.execute([.setSpace(name)])
                 try package(id).save(stored.document)
             }
-        } catch { status = "The space could not be saved in the notebook. \(error.localizedDescription)" }
+            return true
+        } catch {
+            status = "The space could not be saved in the notebook. \(error.localizedDescription)"
+            return false
+        }
     }
 
     /// Replaces a page of any notebook (E12): the open one in an undo step, one edited in another
@@ -516,6 +541,23 @@ import UniformTypeIdentifiers
         let read = await Task.detached(priority: .userInitiated) { () -> [UUID: DomainDocument] in
             var result: [UUID: DomainDocument] = [:]
             for (id, package) in packages { result[id] = try? package.load() }
+            return result
+        }.value
+        return ids.compactMap { open[$0] ?? read[$0] }
+    }
+
+    /// Every notebook's title, space and page dates, without its artwork: those open as they are
+    /// now, the rest read from disk away from the main thread. One that can't be read is left out.
+    func notebookSummaries() async -> [NotebookSummary] {
+        let ids = books
+        var open: [UUID: NotebookSummary] = [:]
+        for id in ids {
+            if let doc = openDocument(id) ?? ownership.owner(of: id, besides: self)?.document { open[id] = NotebookSummary(doc) }
+        }
+        let packages = ids.filter { open[$0] == nil }.map { ($0, package($0)) }
+        let read = await Task.detached(priority: .userInitiated) { () -> [UUID: NotebookSummary] in
+            var result: [UUID: NotebookSummary] = [:]
+            for (id, package) in packages { result[id] = try? package.summary() }
             return result
         }.value
         return ids.compactMap { open[$0] ?? read[$0] }

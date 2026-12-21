@@ -27,6 +27,8 @@ extension MatchHighlight {
     /// The notebook on screen when Search opened. Kept, so opening a result elsewhere does
     /// not rebuild the sheet while it closes.
     @State private var openNotebook: UUID?
+    /// Kept here, above the scope, so a change of scope does not stop it.
+    @StateObject private var reader = HandwritingReader()
 
     init(model: WorkspaceModel, initialQuery: String = "", openNotebook: UUID? = nil,
          onSelect: @escaping (SearchResult) -> Bool) {
@@ -42,9 +44,10 @@ extension MatchHighlight {
         let scope = allLibrary ? LibraryScope.all : local
         ScopedSearch(model: model, scope: scope, activeSpace: local.space,
                      spaces: LibrarySpace.decode(spaceData, in: list), spaceList: list, allLibrary: $allLibrary,
-                     query: $query, onSelect: onSelect)
+                     query: $query, reader: reader, onSelect: onSelect)
             .id(scope)
             .onChange(of: spaceName) { allLibrary = false }
+            .onDisappear { reader.stop() }
     }
 }
 
@@ -56,8 +59,13 @@ extension MatchHighlight {
     let spaceList: SpaceList
     @Binding var allLibrary: Bool
     @Binding var query: String
+    @ObservedObject var reader: HandwritingReader
     let onSelect: (SearchResult) -> Bool
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("grimoire.ocr.automatic") private var automatic = false
+    @AppStorage("grimoire.ocr.language") private var language = "English + Portuguese"
+    /// Pages in this scope with handwriting that search cannot see yet.
+    @State private var unread: [PageAddress] = []
     @State private var loading = true
     @State private var index = SearchIndex([])
     @State private var groups: [SearchGroup] = []
@@ -71,7 +79,8 @@ extension MatchHighlight {
     @AppStorage private var recentJSON: String
 
     init(model: WorkspaceModel, scope: LibraryScope, activeSpace: LibrarySpace?, spaces: [UUID: LibrarySpace],
-         spaceList: SpaceList, allLibrary: Binding<Bool>, query: Binding<String>, onSelect: @escaping (SearchResult) -> Bool) {
+         spaceList: SpaceList, allLibrary: Binding<Bool>, query: Binding<String>, reader: HandwritingReader,
+         onSelect: @escaping (SearchResult) -> Bool) {
         self.model = model
         self.scope = scope
         self.activeSpace = activeSpace
@@ -79,6 +88,7 @@ extension MatchHighlight {
         self.spaceList = spaceList
         self._allLibrary = allLibrary
         self._query = query
+        self.reader = reader
         self.onSelect = onSelect
         let key = "grimoire.search.recent" + (scope.space.map { "." + $0.key } ?? "")
         _recentJSON = AppStorage(wrappedValue: "[]", key)
@@ -159,8 +169,10 @@ extension MatchHighlight {
                 }
                 if loading { ProgressView("Building search index…") }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
-                if !loading && parsed.isEmpty { startState }
                 if !loading && !parsed.isEmpty { resultsList }
+                // Above the start hints, and below the results of a search.
+                if !loading { handwritingSection }
+                if !loading && parsed.isEmpty { startState }
             }
             .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search pages, books, highlights")
@@ -168,6 +180,11 @@ extension MatchHighlight {
             .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .task { await rebuild() }
+            .onChange(of: reader.runs) { _, _ in
+                // The words just read join the search; the count waits for the new index.
+                unread = []
+                Task { await rebuild() }
+            }
             .onChange(of: query) { _, _ in refresh() }
             .onChange(of: filters) { _, _ in refresh() }
             .onChange(of: dates) { _, _ in refresh() }
@@ -189,6 +206,7 @@ extension MatchHighlight {
                         Label(kind.title, systemImage: symbol(kind)).font(.subheadline)
                             .padding(.horizontal, 10).frame(minHeight: 32)
                             .background(on ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
+                            .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(on ? .isSelected : [])
@@ -216,6 +234,7 @@ extension MatchHighlight {
                 }
                 if !filters.isDefault || dates != .any {
                     Button("Clear filters") { filters = SearchFilters(); dates = .any }.font(.subheadline)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
                 }
             }
         }
@@ -225,6 +244,37 @@ extension MatchHighlight {
         HStack(spacing: 4) { Text(text).lineLimit(1); Image(systemName: "chevron.down").font(.caption2) }
             .font(.subheadline).padding(.horizontal, 10).frame(minHeight: 32)
             .background(active ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
+            .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
+    }
+
+    // MARK: Handwriting
+
+    /// Says how much handwriting search cannot see, and reads it. Hidden when there is none.
+    @ViewBuilder private var handwritingSection: some View {
+        if reader.progress != nil || !unread.isEmpty || !reader.outcome.isEmpty {
+            Section {
+                if let progress = reader.progress {
+                    ProgressView(value: Double(progress.done), total: Double(progress.total)) {
+                        Text("Reading page \(progress.done + 1) of \(progress.total)…")
+                    }
+                    Button("Stop") { reader.stop() }.frame(minHeight: ReleaseAppearance.touchTarget)
+                } else {
+                    if !reader.outcome.isEmpty { Text(reader.outcome) }
+                    if let text = UnreadHandwriting.text(unread.count) {
+                        Text(text)
+                        Button(unread.count == 1 ? "Read it now" : "Read them now", systemImage: "text.viewfinder") {
+                            reader.start(unread, model: model, language: language)
+                        }
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
+                    }
+                }
+                Toggle("Read new handwriting as I write", isOn: $automatic)
+            } header: {
+                Text("Handwriting")
+            } footer: {
+                Text("Reading happens on this iPad. You can stop at any time and keep the pages already read.")
+            }
+        }
     }
 
     // MARK: Results
@@ -234,7 +284,7 @@ extension MatchHighlight {
             ContentUnavailableView {
                 Label("Nothing found", systemImage: "magnifyingglass")
             } description: {
-                Text(filters.isDefault && dates == .any ? "Try fewer words, or recognize handwriting on more pages." : "Try clearing the filters.")
+                Text(filters.isDefault && dates == .any ? unread.isEmpty ? "Try fewer words." : "Try fewer words, or read the rest of your handwriting below." : "Try clearing the filters.")
             } actions: {
                 if !filters.isDefault || dates != .any { Button("Clear filters") { filters = SearchFilters(); dates = .any }.grimoirePrimaryButton() }
                 Button("Clear search") { query = "" }
@@ -335,13 +385,14 @@ extension MatchHighlight {
     private func rebuild() async {
         let scope = self.scope
         let root = model.root, current = model.document, ids = model.books.filter { $0 != current.id }
-        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int, [UUID: Set<UUID>]) in
+        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int, [UUID: Set<UUID>], [PageAddress]) in
             let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids, scope: scope) { $0.handwritingFingerprint }
-            return (SearchIndex(corpus.items), corpus.unreadable, corpus.readers)
+            return (SearchIndex(corpus.items), corpus.unreadable, corpus.readers, corpus.unread)
         }.value
         guard !Task.isCancelled else { return }
         index = built.0
         readers = built.2
+        unread = built.3
         loading = false
         message = built.1 == 0 ? "" : "\(built.1) notebooks or books could not be read."
         refresh()

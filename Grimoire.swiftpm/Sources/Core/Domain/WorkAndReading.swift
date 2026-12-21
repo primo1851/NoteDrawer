@@ -97,17 +97,9 @@ enum ActionItems {
 
 // MARK: - Weekly review
 
-struct WeeklyReviewPage: Equatable, Identifiable {
-    var address: PageAddress
-    var notebookTitle: String
-    var name: String
-    var created: Date
-    var id: String { address.id }
-}
-
 struct WeeklyReview: Equatable {
     var week: DateInterval
-    var pages: [WeeklyReviewPage]
+    var pages: [DatedPage]
     var openActions: [ActionItem]
     var doneActions: Int
     /// The seven days with their moon and any sabbat.
@@ -122,15 +114,11 @@ enum WeeklyReviewBuilder {
 
     /// The week's pages from every notebook, the actions still open everywhere, and the moons.
     static func review(week: DateInterval, documents: [DomainDocument], hemisphere: Hemisphere, calendar: Calendar) -> WeeklyReview {
-        var pages: [WeeklyReviewPage] = []
+        var pages: [DatedPage] = []
         var open: [ActionItem] = []
         var done = 0
         for document in documents {
-            for page in document.pages {
-                guard let created = page.created, created >= week.start, created < week.end else { continue }
-                pages.append(WeeklyReviewPage(address: PageAddress(notebookID: document.id, pageID: page.id),
-                                              notebookTitle: document.title, name: page.name, created: created))
-            }
+            pages += DatedPage.all(in: document).filter { $0.created >= week.start && $0.created < week.end }
             for item in ActionItems.items(in: document) {
                 if !item.done { open.append(item) } else if let created = item.pageCreated, week.contains(created) { done += 1 }
             }
@@ -179,7 +167,7 @@ enum WeeklyReviewBuilder {
         lines.append("## Pages")
         if review.pages.isEmpty { lines.append("- No pages made this week") }
         for p in review.pages {
-            lines.append("- **\(clean(p.name))** — \(clean(p.notebookTitle)) · \(day.string(from: p.created))")
+            lines.append("- **\(clean(p.title))** — \(clean(p.notebookTitle)) · \(day.string(from: p.created))")
         }
         lines.append("")
         lines.append("## Open actions")

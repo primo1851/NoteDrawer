@@ -78,20 +78,24 @@ struct NotebookSummary: Equatable {
     /// The book a reading notebook is kept beside (E10).
     var bookID: UUID? = nil
     var selectedPageNumber: Int? = nil
+    /// The pages with the day each was made, for the calendar.
+    var dated: [DatedPage] = []
 
     init(id: UUID, revision: Int, title: String, pageCount: Int, tags: [String], hasCustomCover: Bool,
-         space: String? = nil, bookID: UUID? = nil, selectedPageNumber: Int? = nil) {
+         space: String? = nil, bookID: UUID? = nil, selectedPageNumber: Int? = nil, dated: [DatedPage] = []) {
         self.id = id; self.revision = revision; self.title = title; self.pageCount = pageCount
         self.tags = Array(Set(tags)).sorted(); self.hasCustomCover = hasCustomCover; self.space = space
         self.bookID = bookID
         self.selectedPageNumber = selectedPageNumber
+        self.dated = dated
     }
 
     init(_ document: DomainDocument) {
         self.init(id: document.id, revision: document.revision, title: document.title,
                   pageCount: document.pages.count, tags: document.pages.flatMap { $0.tags ?? [] },
                   hasCustomCover: document.coverImage != nil, space: document.space, bookID: document.bookID,
-                  selectedPageNumber: document.pages.firstIndex(where: { $0.id == document.selectedPageID }).map { $0 + 1 })
+                  selectedPageNumber: document.pages.firstIndex(where: { $0.id == document.selectedPageID }).map { $0 + 1 },
+                  dated: DatedPage.all(in: document))
     }
 }
 

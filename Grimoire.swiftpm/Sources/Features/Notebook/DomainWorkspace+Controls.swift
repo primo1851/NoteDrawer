@@ -193,6 +193,7 @@ extension DomainWorkspace {
                       },
                       openSearch: { runPaletteCommand("notebook.search") },
                       onTheme: { name in themesFocus = name; showingThemes = true })
+            .modifier(SortingOffer(model: model, welcomed: welcomeSeen, waiting: showingWhatsNew))
     }
     func duplicateFromLibrary(_ id: UUID) {
         guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }

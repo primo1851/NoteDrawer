@@ -423,7 +423,7 @@ final class VectorInkView:UIView {
             let chosen = continuous ? PenFeel.continuousParallel(brushProfile, diameter: diameter) : brushProfile
             let profile = PenFeel.visibleHairline(chosen, diameter: diameter, zoom: zoom)
             keepLiveOutline = profile?.nib?.sweepVersion != nil || (corners && profile?.pen == .parallel)
-            active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:profile)
+            active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:profile,written:VectorInkStroke.stamp())
             CATransaction.begin();CATransaction.setDisableActions(true);live.opacity=Float(active?.rgba[3] ?? 1);CATransaction.commit()
             showGrain(brushProfile?.pen == .pencil ? active?.rgba : nil)
         }

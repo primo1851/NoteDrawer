@@ -254,7 +254,7 @@ extension DomainWorkspace {
                     var x = 0.0
                     var commands: [DomainCommand] = []
                     do {
-                        let stroke = VectorInkStroke(samples: samples, rgba: rgba)
+                        let stroke = VectorInkStroke(samples: samples, rgba: rgba, written: VectorInkStroke.stamp())
                         guard stroke.valid else { return }
                         for entry in pair {
                             guard var target = model.document.pages.first(where: { $0.id == entry.id }),
@@ -401,7 +401,8 @@ extension DomainWorkspace {
                     settingPrecisionAnchor = false
                     return
                 }
-                let strokes = guidedPaths(samples).map { VectorInkStroke(samples: $0, rgba: rgba) }.filter(\.valid)
+                let written = VectorInkStroke.stamp()
+                let strokes = guidedPaths(samples).map { VectorInkStroke(samples: $0, rgba: rgba, written: written) }.filter(\.valid)
                 guard !strokes.isEmpty else { return }
                 if let first = strokes[0].samples.first, let last = strokes[0].samples.last {
                     let dx = last.x - first.x, dy = last.y - first.y

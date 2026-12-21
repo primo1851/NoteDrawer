@@ -7,7 +7,7 @@ Keep the original until the restored pages, links and books have been checked.
 | Format | Import | Export | What survives and what changes |
 | --- | --- | --- | --- |
 | Portable backup folder | Restore from Files | Library backup | Current notebooks, saved recognition, readable books and reading state, fonts, brushes, assets and supported preferences. Existing preference keys take precedence on restore. Revision history stays on the original device. |
-| Editable notebook JSON | Grimoire and supported legacy exports | One notebook | Includes hidden layers, ink, page settings, cover image and source IDs. Linked books and local preferences travel separately. |
+| Editable notebook JSON | Grimoire and supported legacy exports | One notebook | Includes hidden layers, ink and the date each stroke was written, page settings, cover image and source IDs. Linked books and local preferences travel separately. |
 | PDF | Read a book or make annotation pages | Full notebook or page range | Existing PDF content is a background when annotating. Export renders pages with paper. Original layers and Grimoire links lose editability. |
 | EPUB | Read, reflow, select and cite | None | Passage links refer to the imported book. Reflow can change typography and page boundaries. |
 | PNG | Image insertion | Page, transparent artwork or 16-bit output | One image. Transparent output excludes paper, PDF backgrounds and attachments. Higher output depth cannot recover missing detail. |

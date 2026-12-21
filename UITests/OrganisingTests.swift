@@ -113,6 +113,59 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertEqual(onScreenButton("Space").value as? String, "All", "Removing the chosen space should show All")
     }
 
+    /// Home asks for a backup once there is something to lose, and the calendar lists a page made today.
+    func testHomeBackupLineAndCalendarPages() {
+        launch(orientation: .landscapeLeft)
+        addPage.tap()
+        settle()
+        tapWhenReady(back)
+        settle()
+        tapWhenReady(sidebarItem("Home"))
+        // No test finishes a backup, so this library has never had one.
+        XCTAssertTrue(app.buttons["Back up now"].waitForExistence(timeout: 10), "Home does not offer a backup")
+        XCTAssertTrue(app.staticTexts["Not backed up yet"].exists, "Home does not say there is no backup")
+        capture("home-backup")
+
+        tapWhenReady(sidebarItem("Calendar"))
+        let calendar = app.navigationBars["Moon calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 10), "The calendar did not open")
+        // "Page 2, Untitled notebook": the page and the notebook it is in.
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ', '")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Today does not list the page just made")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Goes in the open notebook'")).firstMatch.exists)
+        capture("calendar-notebooks")
+        tapWhenReady(calendar.buttons["Done"])
+    }
+
+    /// Sort your notebooks shows by itself on Home, and Not now leaves every notebook alone (KAN-122).
+    func testSortNotebooksOffer() {
+        // Starts in the notebook: the sheet would cover what launch() looks for on Home.
+        launch(arguments: ["-grimoire.gallery.sortOffered", "NO"])
+        tapWhenReady(onScreenButton("Back"))
+        let bar = app.navigationBars["Sort your notebooks"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 15), "Notebooks without a space were not offered for sorting")
+        settle()
+        capture("sort-notebooks")
+        XCTAssertFalse(bar.buttons["Save"].isEnabled, "There is nothing to save before a choice")
+        tapWhenReady(app.buttons["Put the rest in…"])
+        tapWhenReady(menuItem("Reading"))
+        settle()
+        XCTAssertTrue(bar.buttons["Save"].isEnabled, "Put the rest in should fill in every notebook")
+        XCTAssertFalse(app.buttons["Put the rest in…"].isEnabled, "No notebook should be left to choose for")
+        capture("sort-notebooks-chosen")
+        tapWhenReady(bar.buttons["Not now"])
+        settle(1)
+        XCTAssertFalse(bar.exists, "Not now did not close the sheet")
+        // Nothing was saved, so Edit spaces still lists them.
+        _ = sidebarItem("Library")
+        tapCenter(onScreenButton("Space"))
+        settle()
+        tapWhenReady(onScreenButton("Edit spaces…"))
+        XCTAssertTrue(app.navigationBars["Spaces"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sort notebooks…"].waitForExistence(timeout: 10), "Not now changed the notebooks")
+        tapWhenReady(app.navigationBars["Spaces"].buttons["Done"])
+    }
+
     func test1901_CaptureAndComeBack() throws {
         record("### E19 · Capture and come back")
         launch()

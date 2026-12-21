@@ -78,8 +78,23 @@ stroke is thinned (`PenFeel.simplify`), which drops in-between samples but never
 re-times the ones it keeps, and the end taper changes widths only. So no format change is
 needed for replay (KAN-51) or audio sync (KAN-50), and old notebooks are untouched.
 
-Limits: timestamps count from when the iPad started, so they order strokes within a
-session but not across days; replay uses stroke order and each stroke's own duration.
+Limits: the Pencil's timestamps count from when the iPad started, so they order strokes within
+a session but not across days; replay uses stroke order and each stroke's own duration.
 Thinning means old notes cannot be re-smoothed from the full raw input; keeping that would
 roughly triple the ink's size, which is not worth it today. `strokeTimingTest` guards all of
 this.
+
+### The day each stroke was written (21 Dec 2026)
+
+A stroke also saves `written`, the date and time it was begun, to the second. Living ink (1.1)
+needs it: iron gall darkens over the days after it is written, and only a saved date can say how
+old a stroke is. It is saved now so that ink written before 1.1 can age too.
+
+- The date is optional and the format's version is unchanged. Ink from before it has none, and
+  counts as long dry. An older build opens dated ink normally; if it then saves that layer, the
+  dates in the layer are lost and nothing else changes.
+- Erasing, moving, copying, splitting at the gutter or the foot of a page, and editing a stroke
+  as a curve all keep the original date. New curves, figures and guided lines get their own.
+- Nothing shows the date yet. It adds about 20 bytes to a stroke that takes several thousand.
+- Pencil (PencilKit) ink has its own date from Apple, and raster paint has none.
+`strokeWrittenDateTest` guards all of this.

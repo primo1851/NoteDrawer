@@ -44,7 +44,9 @@ class WorkspaceTestCase: XCTestCase {
         let atHome = arguments.firstIndex(of: "-grimoire.shell.startsAtHome")
             .map { $0 + 1 < arguments.count && arguments[$0 + 1] == "YES" } ?? false
         let home = arguments.contains("-grimoire.shell.startsAtHome") ? [] : ["-grimoire.shell.startsAtHome", "NO"]
-        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + session + home + arguments
+        // Sort your notebooks (KAN-122) appears once over Home; tests that need it pass "-grimoire.gallery.sortOffered NO".
+        let sorting = arguments.contains("-grimoire.gallery.sortOffered") ? [] : ["-grimoire.gallery.sortOffered", "YES"]
+        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + session + sorting + home + arguments
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")

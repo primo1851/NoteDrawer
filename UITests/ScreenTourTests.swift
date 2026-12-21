@@ -234,6 +234,12 @@ final class ScreenTourTests: WorkspaceTestCase {
         tapCenter(onScreenButton("Space"))
         settle()
         if open(tag, "Spaces", from: onScreenButton("Edit spaces…"), showing: app.navigationBars["Spaces"]) {
+            // Listed only while a notebook has no space.
+            if app.buttons["Sort notebooks…"].waitForExistence(timeout: 5),
+               open(tag, "Sort your notebooks", from: onScreenButton("Sort notebooks…"),
+                    showing: app.navigationBars["Sort your notebooks"]) {
+                closeSheet("Sort your notebooks", "Not now")
+            }
             closeSheet("Spaces", "Done")
         }
         record("- 1704 newer screens \(tag): verified \(opened.count) screens. Missing: \(missing.isEmpty ? "none" : missing.joined(separator: ", "))")

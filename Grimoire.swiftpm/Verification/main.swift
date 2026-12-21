@@ -4346,9 +4346,12 @@ func moonCalendarTest() {
     precondition(south.first { $0.sabbat == .samhain }?.day == utc(2026, 4, 30, 0, 0))
     precondition(south.first { $0.sabbat == .yule }?.day == utc(2026, 6, 21, 0, 0))
     // A month: every day, the full moon on its day, the sabbat and the pages made that day.
-    let page = UUID()
+    func made(_ when: Date) -> DatedPage {
+        DatedPage(address: PageAddress(notebookID: UUID(), pageID: UUID()), notebookTitle: "Diary", name: "Page", number: 1, created: when)
+    }
+    let page = made(utc(2024, 2, 24, 9, 0))
     let month = MoonCalendar.month(containing: utc(2024, 2, 10, 0, 0), hemisphere: .northern, calendar: calendar,
-                                   pages: [(page, utc(2024, 2, 24, 9, 0)), (UUID(), utc(2024, 3, 1, 9, 0))])
+                                   pages: [page, made(utc(2024, 3, 1, 9, 0))])
     precondition(month.count == 29)
     let fullDay = month.first { $0.principal == .full }
     precondition(fullDay?.day == utc(2024, 2, 24, 0, 0) && fullDay?.pages == [page] && fullDay!.illumination > 0.98)
@@ -5607,6 +5610,10 @@ visibleHairlineTest()
 eraseRemnantTest()
 parallelDirectionTest()
 strokeTimingTest()
+strokeWrittenDateTest()
+homeBackupTest()
+calendarNotebooksTest()
+unreadHandwritingTest()
 inkReplayTest()
 penScriptTest()
 penPressureTest()
@@ -5629,6 +5636,7 @@ verifyLocalConnections()
 try collectionSearchTest()
 try spaceListTest()
 notebookStartTest()
+notebookSortingTest()
 drawingPaletteLayoutTest()
 try personalDeskTest()
 try sheetTransferTest()

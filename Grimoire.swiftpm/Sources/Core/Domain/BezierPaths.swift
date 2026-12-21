@@ -490,7 +490,10 @@ extension DomainPage {
                 guard layer.id == layerID, Self.editable(layer) else { return l }
                 var ink = try VectorInkArtwork.decode(layer.payload)
                 guard let index = ink.strokes.firstIndex(where: { $0.id == stroke.id }) else { return l }
-                ink.strokes[index] = stroke
+                var replacement = stroke
+                // A new shape for old writing: it keeps the day it was written.
+                replacement.written = stroke.written ?? ink.strokes[index].written
+                ink.strokes[index] = replacement
                 l.payload = try JSONEncoder().encode(ink)
                 found = true
                 return l

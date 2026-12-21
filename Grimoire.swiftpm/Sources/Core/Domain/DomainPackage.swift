@@ -177,9 +177,9 @@ struct DomainPackage {
         guard pointer.schemaVersion == 2 else { throw DomainError.invalid }
         return pointer
     }
-    private struct PageTags: Decodable { var tags: [String]? }
+    private struct PageFacts: Decodable { var tags: [String]?; var name: String?; var created: Date? }
 
-    /// Title, page count, tags and cover state, reading page files only for their tags.
+    /// Title, page count, tags, dates and cover state, reading page files without their artwork.
     func summary() throws -> NotebookSummary {
         let pointer = try currentPointer()
         let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision)
@@ -194,14 +194,21 @@ struct DomainPackage {
         let summary: NotebookSummary
         if let entry = index(pointer.revision) {
             guard entry.metadata.id == pointer.id, entry.metadata.revision == pointer.revision else { throw DomainError.invalid }
-            let tags = try entry.pageReferences.flatMap { ref in
-                try JSONDecoder().decode(PageTags.self, from: Data(contentsOf: pageURL(ref.file))).tags ?? []
+            let pages = try entry.pageReferences.map { ref in
+                try JSONDecoder().decode(PageFacts.self, from: Data(contentsOf: pageURL(ref.file)))
+            }
+            let dated = zip(entry.pageReferences, pages).enumerated().compactMap { index, item in
+                item.1.created.map {
+                    DatedPage(address: PageAddress(notebookID: pointer.id, pageID: item.0.id), notebookTitle: entry.metadata.title,
+                              name: item.1.name ?? "Page", number: index + 1, created: $0)
+                }
             }
             summary = NotebookSummary(id: pointer.id, revision: pointer.revision, title: entry.metadata.title,
-                                      pageCount: entry.pageReferences.count, tags: tags,
+                                      pageCount: entry.pageReferences.count, tags: pages.flatMap { $0.tags ?? [] },
                                       hasCustomCover: entry.metadata.coverAssetID != nil || entry.metadata.coverImage != nil,
                                       space: entry.metadata.space, bookID: entry.metadata.bookID,
-                                      selectedPageNumber: entry.pageReferences.firstIndex(where: { $0.id == entry.metadata.selectedPageID }).map { $0 + 1 })
+                                      selectedPageNumber: entry.pageReferences.firstIndex(where: { $0.id == entry.metadata.selectedPageID }).map { $0 + 1 },
+                                      dated: dated)
         } else {
             summary = NotebookSummary(try load())
         }
