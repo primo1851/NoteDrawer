@@ -88,3 +88,23 @@ Local Linux domain harness exited successfully with 263 PASS lines, including al
 36 cover combinations, preservation of unrelated cover settings and rejection of
 damaged data. Swift parsing, polish lint and whitespace checks passed. The native
 iPad build, UI tests, simulator and physical device checks remain pending.
+
+## Feature branch implementation and decisions
+
+- Notebook creation previews the cover and inside paper, with format, orientation,
+  pen, collection and folder options. See the [compatibility audit](../../personal-notebook-compatibility.md)
+  for transfer limits, fixture evidence and remaining independent reader checks.
+- Each desk starts bounded and can switch to infinite. Pinning creates a reference
+  to the original page. Removing it leaves the source in place. A new loose sheet
+  belongs to a one-page notebook in the Library. Side by side shows previews.
+  Focus opens the original for editing. Desk undo covers the last layout change
+  in the current session. It never deletes a newly created sheet.
+- The palette offers contextual adjustments and Layers. The modeled area check
+  covers both Air orientations. Measure the live canvas with Pencil on device.
+  Check spread fallback, citation round trips and passage restoration after reflow.
+- Collection search and suggestions follow the selected space. All Library
+  expands the search. The local map shows up to four neighbors with a complete
+  list below, including available passage and drawing destinations.
+- Still pending Apple SDK compilation, native UI execution, physical iPad checks,
+  external PDF and PNG comparison, and device backup and relaunch acceptance.
+  Layered PSD follows the first release formats. Keep main unchanged.
