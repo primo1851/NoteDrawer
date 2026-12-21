@@ -30,6 +30,12 @@ enum SheetTransfer {
         return found == page
     }
 
+    /// Whether undoing a move loses nothing: the page is still in the notebook as it arrived. Links
+    /// it has to itself may already lead back to the sheet.
+    static func canReturn(_ page: DomainPage, from new: PageAddress, to old: PageAddress, in document: DomainDocument) -> Bool {
+        arrived(page, in: document) || arrived(relinked(page, from: new, to: old) ?? page, in: document)
+    }
+
     /// The pages of a notebook whose links to `old` now lead to `new`; empty when it has none.
     static func relinked(_ document: DomainDocument, from old: PageAddress, to new: PageAddress) -> [DomainPage] {
         document.pages.compactMap { relinked($0, from: old, to: new) }

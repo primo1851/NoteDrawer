@@ -12,11 +12,30 @@ polish matters.
 
 ## Personal notebook direction · 21 December 2026
 
-The [implementation plan](../../../docs/superpowers/plans/2026-12-21-personal-notebook.md)
-tracks the proposed sequence across Library, file compatibility, desks, removable pages,
-drawing, reading and connections. The first local change covers shelf sizing and notebook
-appearance ([ADR 011](ADR/011.md)). Device verification is pending. Remaining phases are
-proposals and have not been added to the Jira release scope.
+Epic [KAN-133](https://primodevtest.atlassian.net/browse/KAN-133), in 1.0. The
+[implementation plan](../../../docs/superpowers/plans/2026-12-21-personal-notebook.md) has the
+sequence and decisions. Built in source, with iPad acceptance pending:
+
+- KAN-134: desks, and loose sheets that can be duplicated or moved to a notebook.
+- KAN-135: cover designer, notebook setup and each collection's starting cover, paper and pen
+  ([ADR 011](ADR/011.md)).
+- KAN-136: export preview and Markdown export.
+- KAN-137: two pages side by side in the reader, and the map of a page's connections.
+- KAN-122: spaces that can be renamed, added and removed ([ADR 012](ADR/012.md)).
+
+The checks are in [TEST_PLAN.md](TEST_PLAN.md), under Personal notebook acceptance.
+
+### Moved to 1.1 · owner decision, 21 December 2026
+
+These eleven stories wait until 1.0 is accepted on the iPad:
+
+- Grimoire craft (KAN-107): symbol tools (KAN-108), automatic page stamps (KAN-109) and sky
+  events (KAN-110).
+- Compile a Book of Shadows (KAN-116): choosing pages (KAN-117), cover, contents and index
+  (KAN-118), book preview (KAN-119) and print-ready PDF (KAN-120).
+- Work and reading: meeting notes (KAN-123), people and projects (KAN-124), book summaries
+  (KAN-125) and handwriting as typed text (KAN-126). Their epic, KAN-121, stays in 1.0 for
+  spaces.
 
 ## Phase 1 · Finish 1.0
 
@@ -44,7 +63,9 @@ proposals and have not been added to the Jira release scope.
 - The iPad app on an Apple silicon Mac: a Mac has no Pencil, so writing and drawing there need the pointer to act as a pen (owner decision, 15 December 2026).
 - Text recognition for scanned PDFs, so they can be reflowed too.
 - Audio recording tied to the page; time-lapse replay and video export; presenting mode.
-- Better search and a theme graph on the home page (KAN-111, planned 20 December 2026): one forgiving search over pages, books, highlights and correspondences; themes with suggestions; the theme graph in the Library. Built in source; device acceptance pending. See ADR/010.md.
+- Grimoire craft (KAN-107), Compile a Book of Shadows (KAN-116) and the work and reading stories KAN-123 to KAN-126, all labeled 1.1.
+
+Better search and the theme graph (KAN-111) were planned for after 1.0 and are now part of it. They are built in source, with device acceptance pending. See [ADR 010](ADR/010.md).
 
 ## Ideas to decide on
 

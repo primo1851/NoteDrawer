@@ -302,6 +302,8 @@ import UniformTypeIdentifiers
     struct SheetMove {
         let from: PageAddress
         let to: PageAddress
+        /// The page as it arrived, to tell whether it has been written on since.
+        let page: DomainPage
         /// Why the loose sheet is still in the Library, when it could not go to Recently Deleted.
         var kept: String?
     }
@@ -342,9 +344,9 @@ import UniformTypeIdentifiers
             return nil
         }
         let new = PageAddress(notebookID: target, pageID: page.id)
-        let linked = await relink(from: address, to: new)
+        let linked = await relink(from: address, to: new, except: sheet)
         DeskStore.shared.relocate(address, to: new)
-        var move = SheetMove(from: address, to: new)
+        var move = SheetMove(from: address, to: new, page: page)
         if !linked {
             move.kept = "Some links could not be updated, so the original sheet is still in the Library."
         } else if snapshot(sheet)?.pages != source.pages {
@@ -356,8 +358,18 @@ import UniformTypeIdentifiers
         return move
     }
 
-    /// Puts a moved sheet back: the sheet first, then desks and links, and the moved page last.
+    /// Puts a moved sheet back: the sheet first, then desks and links, and the moved page last. A
+    /// page written on since the move stays where it is, because the old sheet lacks that writing.
     @discardableResult func undoMove(_ move: SheetMove) async -> Bool {
+        let target = move.to.notebookID
+        func canReturn() -> Bool {
+            guard let current = (ownership.owner(of: target, besides: self) ?? self).snapshot(target) else { return false }
+            return SheetTransfer.canReturn(move.page, from: move.to, to: move.from, in: current)
+        }
+        guard canReturn() else {
+            status = "The page has changed since it was moved, so it stays in \(title(target))."
+            return false
+        }
         if !books.contains(move.from.notebookID) { restoreTrashedNotebook(move.from.notebookID) }
         guard books.contains(move.from.notebookID) else { return false }
         guard await relink(from: move.to, to: move.from) else {
@@ -365,15 +377,19 @@ import UniformTypeIdentifiers
             return false
         }
         DeskStore.shared.relocate(move.to, to: move.from)
-        return apply([.removePages([move.to.pageID])], in: move.to.notebookID)
+        guard canReturn() else {
+            status = "The page changed while it was moving back, so it is in both places."
+            return false
+        }
+        return apply([.removePages([move.to.pageID])], in: target)
     }
 
-    /// Points links in every notebook that has any at a page's new place. False when one could
-    /// not be saved.
-    private func relink(from old: PageAddress, to new: PageAddress) async -> Bool {
+    /// Points links in every notebook that has any at a page's new place, leaving out a sheet
+    /// about to be put away. False when one could not be saved.
+    private func relink(from old: PageAddress, to new: PageAddress, except sheet: UUID? = nil) async -> Bool {
         var linking = Set<UUID>()
         var closed: [(UUID, DomainPackage)] = []
-        for id in books where id != old.notebookID {
+        for id in books where id != sheet {
             if let doc = ownership.owner(of: id, besides: self)?.document ?? openDocument(id) {
                 if !SheetTransfer.relinked(doc, from: old, to: new).isEmpty { linking.insert(id) }
             } else { closed.append((id, package(id))) }

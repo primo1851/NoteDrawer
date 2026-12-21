@@ -19,6 +19,14 @@ controls, misplaced panels and missing selection cues. A missing destination sho
 the test and include the accessibility hierarchy. Verify the six flows below on hardware
 even when the simulator tests pass.
 
+The 1704 tests (KAN-29) cover the newer screens: the reader and its text settings, page
+templates, the index page editor, export and its preview, New notebook, the cover designer,
+Desks, the moon calendar, a correspondence table and Spaces. Each has eight variants: light
+and dark, portrait and landscape, at the default text size and at Accessibility XXXL. At the
+largest size they also run Apple's accessibility audit and list clipped text and small
+targets in `results.md`. Those lines don't fail the test. Fix each one or file it as a bug.
+Widgets are not in the tour. Check them by hand on the Home Screen in light and dark.
+
 ### VoiceOver and Split View (KAN-30)
 
 Turn on VoiceOver. Navigate by swiping between elements and double-tapping to activate.
@@ -72,3 +80,69 @@ bugs under KAN-15 and retest fixes. No row below certifies a device result.
 | KAN-39 | Notebook and page export paths, range and format choices, PDF annotation and export | External viewer results, filenames and measured print dimensions for identical files | Pending |
 | KAN-40 | Search from Home and notebook, result navigation, writing during indexing, links, graph and asset browser | English, Portuguese and bilingual recognition samples | Pending |
 | KAN-41 | Work sidebar, Inbox return, Now, routines, reminders, timer, stop notes, Calm, locked layout and Companion pad with Pencil alone | Reminder delivery timing on the same OS | Pending |
+
+## Personal notebook acceptance (KAN-133)
+
+Use the same TestFlight build and test library as above. Add a notebook in each of Work,
+Reading and Grimoire, one notebook with no space, and a page holding paint, ink, text, a
+linked quote and a hidden group. Run each check in portrait and landscape, then once in a
+narrow Split View and once at the largest text size. Replace Pending with the build number
+and pass, or the linked bug.
+
+### Spaces and collections (KAN-122, KAN-135)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Space › Edit spaces: rename Reading and change its symbol | The new name and symbol show in the sidebar, Library, search and themes. Every notebook stays in its space | Pending |
+| Add a space, move a notebook into it, then remove the space | The notebook stays in the Library without a space. The sidebar shows All | Pending |
+| Add a space again under the removed one's name | The notebook is back in it | Pending |
+| Press ⇧⌘S several times, then reopen the app | It goes through All and every space in order. The app reopens in the last one | Pending |
+| Start a notebook from Work, then change its collection to Grimoire | Cover, paper and pen follow the collection | Pending |
+| Choose a paper by hand, then change the collection | The chosen paper stays. The cover and pen still follow | Pending |
+| Search in one space for a word used only in another, then choose All Library | Nothing at first, then the result with its space named | Pending |
+| Open a Work notebook while Reading is chosen and search for a word on its page | The page is found | Pending |
+| Restore a portable backup with an added space into a library with its own | Both spaces are there. Names on this iPad are unchanged | Pending |
+
+### Desks and loose sheets (KAN-134)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Pin pages from three notebooks, arrange them, then close and reopen the app | The same pages, places and sizes | Pending |
+| Turn Infinite desk on and off, zoom, pan and tilt a page | Pages stay reachable. Reset view brings them back | Pending |
+| Write on a new loose sheet and choose Duplicate sheet | A second sheet with the same ink. Editing one leaves the other alone | Pending |
+| Move a sheet that another page links to | It is the last page of that notebook, with its ink. The desk and the link both open it there. The empty sheet is in Recently Deleted | Pending |
+| Undo that move from the message | The sheet is back, the page is gone from the notebook, and the link opens the sheet | Pending |
+| Write on the moved page in a second window, then tap Undo | The page stays in the notebook with the writing, and a message says why | Pending |
+| Move a sheet with almost no free storage | Either the move finishes, or the sheet is still there and a message says why | Pending |
+| Force-quit during a move | At least one complete copy of the page after reopening | Pending |
+| Do all of the above with VoiceOver | Each action is in Page options and is spoken | Pending |
+
+### Covers and the Library shelf (KAN-135)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Change color, material and binding, then Cancel | The old cover stays | Pending |
+| Save a cover and reopen the app | It shows in the Library, Home, Continue and the opening animation | Pending |
+| Design a cover for a notebook with an image or first-page cover | The preview matches what the Library shows after Save | Pending |
+| Switch between the three shelf sizes with and without folders, using long titles | No clipped titles or overlapping covers | Pending |
+
+### Export preview (KAN-136)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Open every format offered for the mixed page | Page, layer count, size and warning match the page. Formats that can't work are not listed | Pending |
+| Export PDF for all pages and for a range | The right pages, with paper, in a separate reader | Pending |
+| Export the transparent PNG | Clean edges on dark and light backgrounds in another app | Pending |
+| Export Markdown, unzip it and follow the passage link | Text and picture are present, and the link opens the passage | Pending |
+| Export Editable notebook and import it on a clean library | Hidden layers, ink and links are kept | Pending |
+
+### Two-page reading and connections (KAN-137)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Read in landscape with Automatic, One page and Two pages | Two pages only when they fit. Tapping and swiping turn the whole spread | Pending |
+| Rotate and change text size in the middle of a chapter | The same passage is on screen, and page numbers agree | Pending |
+| Highlight across the gap between the two pages | One highlight, in the right place after reopening | Pending |
+| Raise the text size to the largest | The reader goes back to one page | Pending |
+| Send a quote to a notebook, open it, then return | Both ways land on the passage and the note | Pending |
+| Open Links and backlinks on a page with more than four connections | Four on the map and all of them in the list | Pending |

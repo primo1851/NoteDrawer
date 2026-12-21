@@ -59,6 +59,19 @@ func sheetTransferTest() throws {
     precondition(relinked[0].objectLinks?.first?.objectID == object.objectID && relinked[0].layers == notes.pages[0].layers)
     precondition(SheetTransfer.relinked(journal, from: old, to: new).isEmpty)
 
+    // Undo: links in the notebook the page moved to lead back as well, and the page can leave
+    // only while nothing has been added to it.
+    var linking = saved
+    linking.pages[0].links = [new]
+    let back = SheetTransfer.relinked(linking, from: new, to: old)
+    precondition(Set(back.map(\.id)) == [linking.pages[0].id, page.id] && back.allSatisfy { $0.links == [old] })
+    precondition(SheetTransfer.canReturn(page, from: new, to: old, in: linking))
+    linking.pages = linking.pages.map { held in back.first { $0.id == held.id } ?? held }
+    precondition(SheetTransfer.canReturn(page, from: new, to: old, in: linking), "its own link leading back is not a change")
+    linking.pages[1].layers.append(DomainPage(name: "Added").layers[0])
+    precondition(!SheetTransfer.canReturn(page, from: new, to: old, in: linking), "undo would lose what was added")
+    precondition(!SheetTransfer.canReturn(page, from: new, to: old, in: before), "the page is not there")
+
     // Every desk follows, in place, and none shows the page twice.
     var desks = PersonalDesks()
     desks.current.pin(PageAddress(notebookID: UUID(), pageID: UUID()))
