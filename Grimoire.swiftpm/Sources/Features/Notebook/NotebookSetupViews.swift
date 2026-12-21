@@ -185,13 +185,13 @@ struct CreateNotebookSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: NotebookCreation
     @State private var folder = ""
-    @State private var paper: NotebookPaperStyle = .blank
-    @State private var spacing: Double?
+    /// Cover design, paper and pen: the collection's suggestions until something else is chosen.
+    @State private var look: NotebookStart
+    /// An illustrated cover, used in place of a design.
     @State private var cover: IllustratedCover?
-    @State private var jacket: NotebookJacket?
     @State private var designing = false
-    @State private var pen: PenKind?
     @State private var creationError: String?
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
     let folders: [String]
     let onCreate: (NotebookCreation, String, IllustratedCover?, NotebookJacket?) -> String?
 
@@ -200,10 +200,16 @@ struct CreateNotebookSheet: View {
         self.folders = folders
         self.onCreate = onCreate
         _draft = State(initialValue: NotebookCreation(space: initialSpace))
+        _look = State(initialValue: SpaceList.load().start(initialSpace))
     }
 
+    private var spaceList: SpaceList { SpaceList(stored: spaceListData) }
+    private var paper: NotebookPaperStyle { NotebookPaperStyle(stored: look.paper.style) }
+    private var spacing: Double? { look.paper.spacing }
+    private var jacket: NotebookJacket? { cover == nil ? look.jacket : nil }
+
     private var chosenPen: VectorBrushProfile? {
-        guard let pen else { return nil }
+        guard let pen = look.penKind else { return nil }
         let width = WritingNibPicker.realPens.first { $0.kind == pen }?.width ?? 2.4 * PenFeel.pointsPerMillimetre
         return PenFeel.profile(pen, width: width)
     }
@@ -251,7 +257,7 @@ struct CreateNotebookSheet: View {
             coverPicker
             Button {
                 cover = nil
-                jacket = nil
+                look.cover = nil
             } label: {
                 HStack {
                     Text("Use first page as cover")
@@ -272,13 +278,13 @@ struct CreateNotebookSheet: View {
                 Text("Portrait").tag(false)
                 Text("Landscape").tag(true)
             }
-            Picker("Default pen", selection: $pen) {
+            Picker("Default pen", selection: $look.penChoice) {
                 Text("Standard").tag(PenKind?.none)
                 ForEach(PenKind.allCases) { kind in Text(kind.name).tag(Optional(kind)) }
             }
-            PaperStylePicker(selection: $paper, spacing: spacing ?? 32)
+            PaperStylePicker(selection: $look.paperStyle, spacing: spacing ?? 32)
             if paper != .blank {
-                Picker("Line spacing", selection: $spacing) {
+                Picker("Line spacing", selection: $look.paperSpacing) {
                     ForEach(PaperSpacingChoice.allCases) { choice in
                         Text(choice.rawValue + " · " + choice.millimetres)
                             .tag(choice == .standard ? nil : Optional(choice.points))
@@ -291,17 +297,26 @@ struct CreateNotebookSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Notebook details") {
+                Section {
                     TextField("Notebook name", text: $draft.name)
                     Picker("Collection", selection: $draft.space) {
                         Text("None").tag(LibrarySpace?.none)
-                        ForEach(LibrarySpace.allCases) { space in
-                            Label(space.rawValue, systemImage: space.symbol).tag(Optional(space))
+                        ForEach(spaceList.spaces) { space in
+                            Label(spaceList.name(space), systemImage: spaceList.symbol(space)).tag(Optional(space))
                         }
+                    }
+                    .onChange(of: draft.space) { old, new in
+                        look.follow(from: spaceList.start(old), to: spaceList.start(new))
                     }
                     Picker("Folder", selection: $folder) {
                         Text("Unfiled").tag("")
                         ForEach(folders, id: \.self) { Text($0).tag($0) }
+                    }
+                } header: {
+                    Text("Notebook details")
+                } footer: {
+                    if let space = draft.space, spaceList.start(space) != NotebookStart() {
+                        Text("\(spaceList.name(space)) suggests a cover, paper and pen. You can change them below.")
                     }
                 }.listRowBackground(ReleaseAppearance.panel)
                 coverOptions
@@ -325,7 +340,7 @@ struct CreateNotebookSheet: View {
             }
             .sheet(isPresented: $designing) {
                 NotebookCoverDesigner(title: draft.title, initial: jacket ?? NotebookJacket()) { design in
-                    jacket = design
+                    look.cover = design.style
                     cover = nil
                     return true
                 }
@@ -343,7 +358,7 @@ struct CreateNotebookSheet: View {
     private var coverPicker: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 10)], spacing: 10) {
             ForEach(IllustratedCover.allCases) { item in
-                Button { cover = item; jacket = nil } label: {
+                Button { cover = item } label: {
                     VStack(spacing: 5) {
                         IllustratedCoverPreview(cover: item).frame(height: 76)
                         Text(item.title).font(.subheadline)

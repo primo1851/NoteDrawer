@@ -163,7 +163,7 @@ extension DomainWorkspace {
         }
     }
 
-    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openNotebookFromGallery,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil,onNewIn:{ space in openNotebookSetup(); newNotebookSpace = space },onQuickStart:{ space in quickStart(space) },onBookHit:{ notebook, link in openBookHit(notebook, link) },onStudy: keepBookOnSwitch ? nil : resumeStudy,onTheme:{ name in themesFocus = name; showingThemes = true },embeddedSpace: .some(LibrarySpace(rawValue: shellSpaceName)))}
+    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openNotebookFromGallery,onNew:{openNotebookSetup()},onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil,onNewIn:{ space in openNotebookSetup(in: space) },onQuickStart:{ space in quickStart(space) },onBookHit:{ notebook, link in openBookHit(notebook, link) },onStudy: keepBookOnSwitch ? nil : resumeStudy,onTheme:{ name in themesFocus = name; showingThemes = true },embeddedSpace: .some(spaceList.space(shellSpaceName)))}
 
     /// Home and the Library with the sidebar (KAN-129).
     var shell: some View {
@@ -184,7 +184,7 @@ extension DomainWorkspace {
                               if continuous { scrollPage = address.pageID }
                           }
                       },
-                      newNotebook: { space in openNotebookSetup(); newNotebookSpace = space },
+                      newNotebook: { space in openNotebookSetup(in: space) },
                       resumeStudy: { id in
                           // A book kept open across notebooks stays open: just switch notebooks.
                           if keepBookOnSwitch { openNotebookFromGallery(id); return }

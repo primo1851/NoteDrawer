@@ -45,10 +45,12 @@ import UIKit
         return PassageSearch(query: query, books: Set(ids))
     }
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
-    private var spaces: [UUID: LibrarySpace] { LibrarySpace.decode(spaceData) }
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
+    private var spaceList: SpaceList { SpaceList(stored: spaceListData) }
+    private var spaces: [UUID: LibrarySpace] { LibrarySpace.decode(spaceData, in: spaceList) }
     /// The space the Library is showing, if any.
     private var currentSpace: LibrarySpace? {
-        filter.hasPrefix("Space: ") ? LibrarySpace(rawValue: String(filter.dropFirst(7))) : nil
+        filter.hasPrefix("Space: ") ? spaceList.space(String(filter.dropFirst(7))) : nil
     }
     @AppStorage(BackupReminder.storageKey) private var lastBackup = 0.0
     @AppStorage("grimoire.gallery.favorites") private var favoriteStorage=""
@@ -132,7 +134,7 @@ import UIKit
         case "Unfiled": return folder.isEmpty
         case "Recent": return recentIDs.contains(entry.id.uuidString)
         default:
-            if name.hasPrefix("Space: ") { return spaces[entry.id]?.rawValue == String(name.dropFirst(7)) }
+            if name.hasPrefix("Space: ") { return spaces[entry.id]?.key == String(name.dropFirst(7)) }
             if name.hasPrefix("Tag: ") { return entry.tags.contains(String(name.dropFirst(5))) }
             if name.hasPrefix("Folder: ") { return InterfaceLibrary.contains(folder: String(name.dropFirst(8)), path: folder) }
             return false
@@ -220,8 +222,7 @@ import UIKit
         }
     }
     private var filterTitle: String {
-        filter.replacingOccurrences(of: "Folder: ", with: "").replacingOccurrences(of: "Tag: ", with: "")
-            .replacingOccurrences(of: "Space: ", with: "")
+        filterLabel(filter).replacingOccurrences(of: "Tag: ", with: "")
     }
 
     /// The shelf's name, how many notebooks it holds and today's moon, in one quiet line.
@@ -285,13 +286,14 @@ import UIKit
     /// Everything that adds to the Library in one place (E17): a blank notebook, the
     /// one-tap starts for each space, and Import.
     private func newMenu(expanded: Bool) -> some View {
-        let shown = currentSpace.map { [$0] } ?? LibrarySpace.allCases
+        // Only the original spaces have a one-tap start.
+        let shown = (currentSpace.map { [$0] } ?? LibrarySpace.original).filter(LibrarySpace.original.contains)
         return Menu {
             Button("Blank notebook", systemImage: "book.closed") { newNotebook() }
-            if let onQuickStart {
+            if let onQuickStart, !shown.isEmpty {
                 Section("Start from") {
                     ForEach(shown) { space in
-                        Button(Self.quickStartTitle(space), systemImage: space.symbol) { onQuickStart(space) }
+                        Button(Self.quickStartTitle(space), systemImage: spaceList.symbol(space)) { onQuickStart(space) }
                     }
                 }
             }
@@ -418,7 +420,7 @@ import UIKit
 
     /// The filter that shows the shell's space.
     private var embeddedFilter: String {
-        (embeddedSpace ?? nil).map { "Space: " + $0.rawValue } ?? "All notebooks"
+        (embeddedSpace ?? nil).map { "Space: " + $0.key } ?? "All notebooks"
     }
 
     private func followShellSpace() {
@@ -427,25 +429,28 @@ import UIKit
 
     private var filterNames: [String] {
         var names: [String] = ["All notebooks"]
-        names += LibrarySpace.allCases.map { "Space: " + $0.rawValue }
+        names += spaceList.spaces.map { "Space: " + $0.key }
         names += ["Pinned", "Recent", "Open notebooks", "Unfiled", "Recently Deleted"]
         names += folderNames.map { "Folder: " + $0 }
         names += tags.map { "Tag: " + $0 }
         return names
     }
-    private static func filterLabel(_ name: String) -> String {
-        name.replacingOccurrences(of: "Folder: ", with: "").replacingOccurrences(of: "Space: ", with: "")
+    /// What a filter is called: a space by its current name, a folder by its path.
+    private func filterLabel(_ name: String) -> String {
+        guard name.hasPrefix("Space: ") else { return name.replacingOccurrences(of: "Folder: ", with: "") }
+        let key = String(name.dropFirst(7))
+        return spaceList.space(key).map(spaceList.name) ?? key
     }
     @ViewBuilder var filterChoices: some View {
-        ForEach(filterNames, id: \.self) { name in Text(Self.filterLabel(name)).tag(name) }
+        ForEach(filterNames, id: \.self) { name in Text(filterLabel(name)).tag(name) }
     }
     var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
         if !embedded {
             filterRow("All notebooks","books.vertical")
             sidebarHeading("Spaces").padding(.top, 10)
-            ForEach(LibrarySpace.allCases) { space in filterRow("Space: " + space.rawValue, space.symbol) }
+            ForEach(spaceList.spaces) { space in filterRow("Space: " + space.key, spaceList.symbol(space)) }
         } else {
-            filterRow(embeddedFilter, currentSpace?.symbol ?? "books.vertical")
+            filterRow(embeddedFilter, currentSpace.map(spaceList.symbol) ?? "books.vertical")
         }
         sidebarHeading("Collections").padding(.top, 10)
         filterRow("Pinned","pin");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
@@ -466,7 +471,7 @@ import UIKit
             HStack(spacing: 8) {
                 Image(systemName: icon).frame(width: 22)
                     .foregroundStyle(selected ? ReleaseAppearance.accent : Color.secondary)
-                Text(name.replacingOccurrences(of:"Tag: ",with:"").replacingOccurrences(of:"Space: ",with:"")).lineLimit(1)
+                Text(filterLabel(name).replacingOccurrences(of:"Tag: ",with:"")).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 0 {
                     Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
@@ -479,7 +484,7 @@ import UIKit
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name.replacingOccurrences(of:"Tag: ",with:"Tag ").replacingOccurrences(of:"Space: ",with:""))
+        .accessibilityLabel(filterLabel(name).replacingOccurrences(of:"Tag: ",with:"Tag "))
         .accessibilityValue(count == 1 ? "1 notebook" : "\(count) notebooks")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
@@ -526,7 +531,7 @@ import UIKit
     /// Pages, the space and, for a book, how far through it: one quiet line under the name.
     private func notebookDetails(_ entry: GalleryEntry, centered: Bool) -> some View {
         var parts: [String] = [entry.count == 1 ? "1 page" : "\(entry.count) pages"]
-        if let space = spaces[entry.id] { parts.append(space.rawValue) }
+        if let space = spaces[entry.id] { parts.append(spaceList.name(space)) }
         return VStack(alignment: centered ? .center : .leading, spacing: 4) {
             Text(parts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             if let progress = entry.progress { readingProgress(progress, lastRead: entry.lastRead) }
@@ -590,8 +595,8 @@ import UIKit
                 model.assignSpace(entry.id, to: space)
             })) {
                 Text("None").tag(LibrarySpace?.none)
-                ForEach(LibrarySpace.allCases) { space in
-                    Label(space.rawValue, systemImage: space.symbol).tag(Optional(space))
+                ForEach(spaceList.spaces) { space in
+                    Label(spaceList.name(space), systemImage: spaceList.symbol(space)).tag(Optional(space))
                 }
             } label: { Label("Space", systemImage: "square.stack") }
             .pickerStyle(.menu)
@@ -868,7 +873,7 @@ import UIKit
         let space = spaces[entry.id]
         return Button { onOpen(entry.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: space?.symbol ?? "book.closed")
+                Image(systemName: space.map(spaceList.symbol) ?? "book.closed")
                     .font(.title3).foregroundStyle(ReleaseAppearance.accent)
                     .frame(width: 40, height: 48)
                     .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
@@ -906,7 +911,7 @@ import UIKit
         switch space {
         case .work: return "Daily log"
         case .reading: return "Read a book"
-        case .grimoire: return "Moon journal"
+        default: return "Moon journal"
         }
     }
 
@@ -983,7 +988,7 @@ import UIKit
         // A notebook restored from a backup or export brings its space with it.
         var stored: [UUID: String] = [:]
         for id in ids { if let space = (open[id] ?? read[id])?.space { stored[id] = space } }
-        let adopted = LibrarySpace.adopting(spaceData, from: stored)
+        let adopted = LibrarySpace.adopting(spaceData, from: stored, in: spaceList)
         if adopted != spaceData { spaceData = adopted }
         let books = BookLibrary(notebooks: model.root)
         let bookIDs = ids.compactMap { (open[$0] ?? read[$0])?.bookID }

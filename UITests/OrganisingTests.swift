@@ -15,6 +15,104 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertTrue(pages.waitForExistence(timeout: 8))
     }
 
+    /// A loose sheet copied, moved into a notebook and brought back.
+    func testLooseSheetDuplicateMoveAndUndo() {
+        launch()
+        // The sheet moves into the notebook that is open now.
+        let destination = (onScreenButton("Notebook menu").value as? String) ?? ""
+        XCTAssertFalse(destination.isEmpty, "The notebook menu does not say which notebook is open")
+        tapWhenReady(sidebarItem("Desks"))
+        // A desk of its own, so the sheet is the only page on it.
+        tapWhenReady(app.buttons["Switch desk"])
+        tapWhenReady(menuItem("New desk"))
+        let name = app.alerts.textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5), "New desk did not ask for a name")
+        name.tap()
+        name.typeText("Loose sheet test")
+        tapWhenReady(app.alerts.buttons.matching(NSPredicate(format: "label != %@", "Cancel")).firstMatch)
+        tapWhenReady(app.buttons["Switch desk"])
+        tapWhenReady(menuItem("New loose sheet"))
+        XCTAssertTrue(waitOnScreen("Pages", timeout: 10), "The new sheet did not open")
+
+        let options = app.buttons.matching(identifier: "Page options")
+        tapWhenReady(sidebarItem("Desks"))
+        XCTAssertTrue(options.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(options.count, 1, "The desk should hold only the new sheet")
+        settle(1) // The desk reads the notebook before it knows the page is a loose sheet.
+        tapWhenReady(options.firstMatch)
+        tapWhenReady(menuItem("Duplicate sheet"))
+        settle(1)
+        XCTAssertEqual(options.count, 2, "The copy should be pinned beside the sheet")
+
+        tapWhenReady(options.firstMatch)
+        tapWhenReady(menuItem("Move to notebook…"))
+        XCTAssertTrue(app.navigationBars["Move sheet to"].waitForExistence(timeout: 5))
+        capture("loose-sheet-move")
+        tapWhenReady(app.buttons[destination].firstMatch)
+        // The notebook under the shell has an Undo too; the message's is the one that can be tapped.
+        func undoInMessage() -> XCUIElement? {
+            app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.first { $0.exists && $0.isHittable }
+        }
+        let end = Date().addingTimeInterval(10)
+        while undoInMessage() == nil && Date() < end { settle(0.3) }
+        guard let undo = undoInMessage() else { return XCTFail("The move did not offer Undo") }
+        capture("loose-sheet-moved")
+        XCTAssertEqual(options.count, 2, "The desk should follow the moved page")
+        tapWhenReady(undo)
+        settle(2)
+        capture("loose-sheet-undone")
+        XCTAssertEqual(options.count, 2, "Undo should put the sheet back on the desk")
+        XCTAssertEqual(app.alerts.count, 0, "Moving or undoing reported a problem")
+
+        // Leave the other tests the desk they expect.
+        tapWhenReady(app.buttons["Switch desk"])
+        tapWhenReady(menuItem("Remove desk"))
+        tapWhenReady(app.buttons.matching(identifier: "Remove desk").allElementsBoundByIndex.last ?? app.buttons["Remove desk"])
+    }
+
+    /// A space added, renamed, chosen and removed again (KAN-122).
+    func testAddRenameAndRemoveSpace() {
+        launch(arguments: ["-grimoire.shell.startsAtHome", "YES"])
+        func openSpaces() {
+            tapCenter(onScreenButton("Space"))
+            settle()
+            tapWhenReady(onScreenButton("Edit spaces…"))
+            XCTAssertTrue(app.navigationBars["Spaces"].waitForExistence(timeout: 5), "Edit spaces did not open")
+        }
+        _ = sidebarItem("Library")
+        openSpaces()
+        tapWhenReady(app.buttons["New space"])
+        let field = app.textFields["Space name"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Garden")
+        capture("space-new")
+        tapWhenReady(app.navigationBars["New space"].buttons["Create"])
+        tapWhenReady(app.buttons["Garden"])
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(" notes")
+        tapWhenReady(app.navigationBars["Edit space"].buttons["Save"])
+        XCTAssertTrue(app.buttons["Garden notes"].waitForExistence(timeout: 5), "The new name is not in the list")
+        tapWhenReady(app.navigationBars["Spaces"].buttons["Done"])
+        settle()
+        _ = sidebarItem("Library", space: "Garden notes")
+        XCTAssertEqual(onScreenButton("Space").value as? String, "Garden notes", "The added space cannot be chosen")
+        capture("space-chosen")
+
+        openSpaces()
+        tapWhenReady(app.buttons["Garden notes"].firstMatch)
+        let remove = app.buttons["Remove space"]
+        for _ in 0..<4 where !(remove.firstMatch.exists && remove.firstMatch.isHittable) { app.swipeUp(); settle(0.4) }
+        tapWhenReady(remove.firstMatch)
+        settle()
+        tapWhenReady(app.buttons.matching(identifier: "Remove space").allElementsBoundByIndex.last ?? remove)
+        XCTAssertFalse(app.buttons["Garden notes"].waitForExistence(timeout: 2), "The space was not removed")
+        tapWhenReady(app.navigationBars["Spaces"].buttons["Done"])
+        settle()
+        XCTAssertEqual(onScreenButton("Space").value as? String, "All", "Removing the chosen space should show All")
+    }
+
     func test1901_CaptureAndComeBack() throws {
         record("### E19 · Capture and come back")
         launch()

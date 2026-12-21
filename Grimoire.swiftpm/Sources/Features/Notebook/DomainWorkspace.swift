@@ -93,7 +93,13 @@ struct DomainWorkspace: View {
     @State var coverPhoto: PhotosPickerItem?
     @State var paperName = ""
     @State var paperPresets: [ReusableAsset] = []
-    @State var creatingNotebook = false
+    /// New notebook, with the space it was started from. Carried by the sheet's item, so the
+    /// form always opens with this space rather than one captured earlier.
+    struct NotebookSetup: Identifiable {
+        let id = UUID()
+        let space: LibrarySpace?
+    }
+    @State var notebookSetup: NotebookSetup?
     @State var choosingPaper = false
     @State var paperMessage = ""
     @State var referencePhoto:PhotosPickerItem?
@@ -110,6 +116,9 @@ struct DomainWorkspace: View {
     /// Where Back goes: the place the notebook was opened from.
     @State var returnPlace: ShellPlace = .home
     @AppStorage("grimoire.shell.space") var shellSpaceName = ""
+    @AppStorage(SpaceList.storageKey) var spaceListData = ""
+    var spaceList: SpaceList { SpaceList(stored: spaceListData) }
+    @State var editingSpaces = false
     /// Whether the shell covers the notebook; what the Library flag meant before KAN-129.
     var library: Bool {
         get { shellPlace != nil }
@@ -466,7 +475,6 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.book.folders") var folderData=""
     /// Work, Reading or Grimoire label per notebook (E7), kept beside the notebooks like folders.
     @AppStorage("grimoire.gallery.spaces") var spaceData = "{}"
-    @State var newNotebookSpace: LibrarySpace?
     @State var folderName=""
     var folders:[String:String]{(try? JSONDecoder().decode([String:String].self,from:Data(folderData.utf8))) ?? [:]}
     func assignFolder(_ id:UUID){var f=folders;f[id.uuidString]=InterfaceLibrary.folderPath(folderName);if let d=try? JSONEncoder().encode(f){folderData=String(decoding:d,as:UTF8.self)}}

@@ -18,7 +18,7 @@ struct NotebookCreation {
         var book = DomainDocument()
         book.title = title
         book.coverImage = cover
-        book.space = space?.rawValue
+        book.space = space?.key
         book.newPageFormat = format
         var first = DomainPage()
         first.created = created

@@ -20,7 +20,9 @@ Keep the original until the restored pages, links and books have been checked.
 A duplicate inherits the source notebook's cover preference under its own ID.
 Cover styles and desk layouts are library preferences. They restore to a clean
 library via portable backup. A restore into a populated library does not merge
-individual desk or cover entries inside an existing preference. A reference
+individual desk or cover entries inside an existing preference. Spaces are the
+exception: a restore adds the ones this iPad doesn't have and leaves its own names
+and suggestions as they are. A reference
 continues to target its original notebook and page IDs, including after a
 conflict is resolved by making a separate copy.
 

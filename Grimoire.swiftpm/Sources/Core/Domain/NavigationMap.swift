@@ -35,6 +35,8 @@ enum NavigationPlacement: Equatable {
     case shellPlace
     /// A sidebar row shown under its space, and under All.
     case spacePlace(LibrarySpace)
+    /// The sidebar's space picker.
+    case spacePicker
     /// The rows at the foot of the sidebar.
     case shellFooter
     /// The Library's header: New, Themes, Back up.
@@ -50,7 +52,7 @@ enum NavigationPlacement: Equatable {
 
     var root: NavigationRoot {
         switch self {
-        case .shellPlace, .spacePlace, .shellFooter, .libraryHeader, .settings: return .home
+        case .shellPlace, .spacePlace, .spacePicker, .shellFooter, .libraryHeader, .settings: return .home
         case .notebookMenu, .pageMenu, .pagesMenu: return .notebook
         }
     }
@@ -58,7 +60,7 @@ enum NavigationPlacement: Equatable {
     var taps: Int {
         switch self {
         case .shellPlace, .spacePlace, .shellFooter: return 1
-        case .libraryHeader, .settings, .notebookMenu, .pageMenu, .pagesMenu: return 2
+        case .spacePicker, .libraryHeader, .settings, .notebookMenu, .pageMenu, .pagesMenu: return 2
         }
     }
 }
@@ -92,6 +94,8 @@ enum NavigationMap {
             ("Now", "checklist.checked", "work.now"),
             ("Capture", "square.and.pencil", "work.capture"),
             ("Focus timer", "timer", "work.focus-timer"),
+        ]) + group(.spacePicker, [
+            ("Edit spaces", "pencil", "shell.spaces"),
         ]) + group(.shellFooter, [
             ("Return to notebook", "book", "shell.notebook"),
             ("Settings", "gearshape", "app.settings"),
@@ -146,7 +150,7 @@ enum NavigationMap {
     /// The sidebar's rows for a space: the shared places, then the space's own (every space's
     /// for All).
     static func sidebar(for space: LibrarySpace?) -> [NavigationDestination] {
-        let spaces = space.map { [$0] } ?? LibrarySpace.allCases
+        let spaces = space.map { [$0] } ?? LibrarySpace.original
         return destinations.filter { $0.placement == .shellPlace }
             + spaces.flatMap { space in destinations.filter { $0.placement == .spacePlace(space) } }
     }
@@ -154,7 +158,8 @@ enum NavigationMap {
     /// Whether running a palette command from Home or the Library should first close the shell:
     /// everything but the shell's own places, which open over it.
     static func closesShell(_ paletteID: String) -> Bool {
-        if paletteExempt.contains(paletteID) { return false }
+        // Every shell command acts on the shell itself, switching spaces included.
+        if paletteExempt.contains(paletteID) || paletteID.hasPrefix("shell.") { return false }
         return !destinations.contains { $0.paletteID == paletteID && $0.placement.root == .home }
     }
 
@@ -167,12 +172,13 @@ enum NavigationMap {
     static var notebookMenu: [NavigationDestination] { destinations.filter { $0.placement == .notebookMenu } }
 
     /// Where a destination lives, in the words help uses ("Page menu › Tools › Layers").
-    static func path(_ name: String) -> String? {
+    static func path(_ name: String, spaces: SpaceList = SpaceList()) -> String? {
         guard let found = destinations.first(where: { $0.name == name }) else { return nil }
         let prefix: String
         switch found.placement {
         case .shellPlace, .shellFooter: prefix = "Sidebar"
-        case .spacePlace(let space): prefix = "Sidebar › " + space.rawValue
+        case .spacePlace(let space): prefix = "Sidebar › " + spaces.name(space)
+        case .spacePicker: prefix = "Sidebar › Space"
         case .libraryHeader: prefix = "Library"
         case .settings: prefix = "Settings"
         case .notebookMenu: prefix = "Notebook title"
@@ -206,7 +212,8 @@ struct KeyCommand: Equatable {
     let menu: KeyCommandMenu
 }
 
-/// The workspace's key commands: the keys the hidden shortcut buttons had (KAN-92), and ⌘K.
+/// The workspace's key commands: the keys the hidden shortcut buttons had (KAN-92), ⌘K, and
+/// the space switch (KAN-122).
 enum KeyCommandMap {
     /// Whether a key works while Home or the Library covers the notebook: keys that change the
     /// page or its ink wait for the notebook.
@@ -231,6 +238,7 @@ enum KeyCommandMap {
         KeyCommand(id: "app.palette-k", title: "Command palette", key: "k", modifiers: [.command], menu: .view),
         KeyCommand(id: "notebook.export", title: "Export notebook", key: "e", modifiers: [.command], menu: .notebook),
         KeyCommand(id: "notebook.library", title: "Library", key: "l", modifiers: [.command, .shift], menu: .go),
+        KeyCommand(id: "shell.next-space", title: "Next space", key: "s", modifiers: [.command, .shift], menu: .go),
         KeyCommand(id: "app.settings", title: "Settings", key: ",", modifiers: [.command], menu: .view),
         KeyCommand(id: "page.only", title: "Page only", key: "f", modifiers: [.command, .control], menu: .view),
         KeyCommand(id: "page.show-toolbar", title: "Show toolbar", key: "escape", modifiers: [], menu: .view),

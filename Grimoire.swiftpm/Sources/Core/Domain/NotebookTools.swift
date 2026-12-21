@@ -221,6 +221,16 @@ enum PortableBackup {
                 guard let values=try PropertyListSerialization.propertyList(from:data,options:[],format:nil) as? [String:Any] else{throw DomainError.invalid}
                 // Add missing settings; do not overwrite settings on a working installation.
                 for (key,value) in values where preferenceKey(key) && preferences.object(forKey:key)==nil {preferences.set(value,forKey:key)}
+                // Spaces are one list under one key, so add the ones only the backup has (KAN-122).
+                if let stored=values[SpaceList.storageKey] as? String {
+                    let incoming=SpaceList(stored:stored)
+                    var current=SpaceList.load(from:preferences)
+                    if !incoming.damaged && !current.damaged {
+                        let before=current
+                        current.merge(incoming)
+                        if current != before {try current.save(in:preferences)}
+                    }
+                }
             }catch{failed+=1}
         }
         return "Backup restored: \(imported) imported or reused, \(skipped) existing items skipped, \(failed) failed."

@@ -21,19 +21,27 @@ extension MatchHighlight {
     let onSelect: (SearchResult) -> Bool
     @AppStorage("grimoire.shell.space") private var spaceName = ""
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
     @State private var allLibrary = false
     @State private var query: String
+    /// The notebook on screen when Search opened. Kept, so opening a result elsewhere does
+    /// not rebuild the sheet while it closes.
+    @State private var openNotebook: UUID?
 
-    init(model: WorkspaceModel, initialQuery: String = "", onSelect: @escaping (SearchResult) -> Bool) {
+    init(model: WorkspaceModel, initialQuery: String = "", openNotebook: UUID? = nil,
+         onSelect: @escaping (SearchResult) -> Bool) {
         self.model = model
         self.onSelect = onSelect
+        _openNotebook = State(initialValue: openNotebook)
         _query = State(initialValue: initialQuery)
     }
 
     var body: some View {
-        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        let list = SpaceList(stored: spaceListData)
+        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData, list: list).including(openNotebook)
         let scope = allLibrary ? LibraryScope.all : local
-        ScopedSearch(model: model, scope: scope, activeSpace: local.space, allLibrary: $allLibrary,
+        ScopedSearch(model: model, scope: scope, activeSpace: local.space,
+                     spaces: LibrarySpace.decode(spaceData, in: list), spaceList: list, allLibrary: $allLibrary,
                      query: $query, onSelect: onSelect)
             .id(scope)
             .onChange(of: spaceName) { allLibrary = false }
@@ -44,6 +52,8 @@ extension MatchHighlight {
     @ObservedObject var model: WorkspaceModel
     let scope: LibraryScope
     let activeSpace: LibrarySpace?
+    let spaces: [UUID: LibrarySpace]
+    let spaceList: SpaceList
     @Binding var allLibrary: Bool
     @Binding var query: String
     let onSelect: (SearchResult) -> Bool
@@ -52,21 +62,25 @@ extension MatchHighlight {
     @State private var index = SearchIndex([])
     @State private var groups: [SearchGroup] = []
     @State private var resultCount = 0
+    /// The notebooks reading each book, to say which space a passage belongs to.
+    @State private var readers: [UUID: Set<UUID>] = [:]
     @State private var message = ""
     @State private var filters = SearchFilters()
     @State private var dates = DateChoice.any
     @State private var previews: [String: DomainPage] = [:]
     @AppStorage private var recentJSON: String
 
-    init(model: WorkspaceModel, scope: LibraryScope, activeSpace: LibrarySpace?, allLibrary: Binding<Bool>,
-         query: Binding<String>, onSelect: @escaping (SearchResult) -> Bool) {
+    init(model: WorkspaceModel, scope: LibraryScope, activeSpace: LibrarySpace?, spaces: [UUID: LibrarySpace],
+         spaceList: SpaceList, allLibrary: Binding<Bool>, query: Binding<String>, onSelect: @escaping (SearchResult) -> Bool) {
         self.model = model
         self.scope = scope
         self.activeSpace = activeSpace
+        self.spaces = spaces
+        self.spaceList = spaceList
         self._allLibrary = allLibrary
         self._query = query
         self.onSelect = onSelect
-        let key = "grimoire.search.recent" + (scope.space.map { "." + $0.rawValue } ?? "")
+        let key = "grimoire.search.recent" + (scope.space.map { "." + $0.key } ?? "")
         _recentJSON = AppStorage(wrappedValue: "[]", key)
     }
 
@@ -135,7 +149,7 @@ extension MatchHighlight {
                 Section {
                     if let activeSpace {
                         Picker("Search scope", selection: $allLibrary) {
-                            Text(activeSpace.rawValue).tag(false)
+                            Text(spaceList.name(activeSpace)).tag(false)
                             Text("All Library").tag(true)
                         }
                         .pickerStyle(.segmented)
@@ -242,6 +256,13 @@ extension MatchHighlight {
         }
     }
 
+    /// Where a result is from, with its space when the whole library is searched (KAN-122).
+    private func origin(_ item: SearchItem) -> String {
+        guard scope.space == nil,
+              let space = UnifiedCorpus.origin(item, readers: readers, spaces: spaces, list: spaceList) else { return item.subtitle }
+        return item.subtitle + " · " + space
+    }
+
     private func resultRow(_ hit: SearchResult) -> some View {
         Button {
             remember(query)
@@ -251,7 +272,7 @@ extension MatchHighlight {
                 thumbnail(hit)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(MatchHighlight.query(hit.item.title, parsed)).font(.body.weight(.medium)).lineLimit(2)
-                    Text(hit.item.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(origin(hit.item)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     if !hit.snippet.isEmpty && hit.snippet != hit.item.title {
                         Text(MatchHighlight.query(hit.snippet, parsed)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
                     }
@@ -314,12 +335,13 @@ extension MatchHighlight {
     private func rebuild() async {
         let scope = self.scope
         let root = model.root, current = model.document, ids = model.books.filter { $0 != current.id }
-        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int) in
+        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int, [UUID: Set<UUID>]) in
             let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids, scope: scope) { $0.handwritingFingerprint }
-            return (SearchIndex(corpus.items), corpus.unreadable)
+            return (SearchIndex(corpus.items), corpus.unreadable, corpus.readers)
         }.value
         guard !Task.isCancelled else { return }
         index = built.0
+        readers = built.2
         loading = false
         message = built.1 == 0 ? "" : "\(built.1) notebooks or books could not be read."
         refresh()

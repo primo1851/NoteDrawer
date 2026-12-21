@@ -16,6 +16,8 @@ import SwiftUI
     let onTheme: (String?) -> Void
 
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
+    private var spaceList: SpaceList { SpaceList(stored: spaceListData) }
     /// The Library's pinned notebooks; the key predates the name Pinned.
     @AppStorage("grimoire.gallery.favorites") private var pinnedStorage = ""
     @Environment(\.dynamicTypeSize) private var textSize
@@ -31,7 +33,7 @@ import SwiftUI
 
     var body: some View {
         let shown = ShellHome.recent(recent: recentIDs, available: model.books,
-                                     spaces: LibrarySpace.decode(spaceData), in: space)
+                                     spaces: LibrarySpace.decode(spaceData, in: spaceList), in: space)
         let pinned = HomePinned.ids(stored: pinnedStorage, recent: recentIDs, available: model.books)
         let ids = uniqued([shown.continuing].compactMap { $0 } + shown.others + pinned)
         GeometryReader { proxy in
@@ -86,7 +88,7 @@ import SwiftUI
 
     @ViewBuilder private func header(wide: Bool) -> some View {
         let title = VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
-            Text("Grimoire · \(space?.rawValue ?? "Home")").manuscriptText(.rubric)
+            Text("Grimoire · \(space.map(spaceList.name) ?? "Home")").manuscriptText(.rubric)
                 .foregroundStyle(ReleaseAppearance.inkMuted).textCase(nil)
             ManuscriptDropCapHeading(SkyToday.heading(now, calendar: .current))
         }
@@ -145,7 +147,7 @@ import SwiftUI
                 }
             case .none:
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
-                    Text(space.map { "No notebooks in \($0.rawValue) yet." } ?? "No notebooks yet.")
+                    Text(space.map { "No notebooks in \(spaceList.name($0)) yet." } ?? "No notebooks yet.")
                         .manuscriptText(.body).foregroundStyle(ReleaseAppearance.inkMuted)
                     Button("New notebook", action: onNew).grimoirePrimaryButton()
                 }

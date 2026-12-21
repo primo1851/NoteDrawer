@@ -24,7 +24,7 @@ extension DomainWorkspace {
                     }
                 }
             }
-            Button("New notebook", systemImage: "plus", action: openNotebookSetup)
+            Button("New notebook", systemImage: "plus") { openNotebookSetup() }
             if model.tabs.ids.count > 1 {
                 Button("Close current tab", systemImage: "xmark") { closePanels(); model.close(model.document.id) }
             }

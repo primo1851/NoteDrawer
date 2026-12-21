@@ -22,10 +22,20 @@ extension DomainWorkspace {
     /// Back from the notebook: to the place it was opened from.
     func leaveNotebook() { openShell(returnPlace) }
 
-    func openNotebookSetup() {
-        newNotebookSpace = nil
+    /// Goes from All through every space and back (⇧⌘S). The shell shows the change; a notebook
+    /// on screen stays, so a notice says which space is chosen.
+    func switchToNextSpace() {
+        let list = spaceList
+        let next = list.next(after: list.space(shellSpaceName))
+        shellSpaceName = next?.key ?? ""
+        let name = next.map(list.name) ?? "All"
+        if shellPlace == nil { showToast("Space: \(name)", symbol: next.map(list.symbol) ?? "square.stack") }
+        UIAccessibility.post(notification: .announcement, argument: "Space: \(name)")
+    }
+
+    func openNotebookSetup(in space: LibrarySpace? = nil) {
         closePanels()
-        creatingNotebook = true
+        notebookSetup = NotebookSetup(space: space)
     }
 
     func createNotebook(_ draft: NotebookCreation, folder: String, cover: IllustratedCover?,
@@ -33,17 +43,17 @@ extension DomainWorkspace {
         let coverData = cover?.data()
         if cover != nil, coverData == nil { return "The selected cover could not be loaded." }
         let book = draft.document(cover: coverData)
-        // Validate the local preference before inserting. A failed save must leave no
-        // orphaned preference, and a damaged preference must never be overwritten.
+        // Prepare the local preference before inserting. A failed save must leave no orphaned
+        // preference. A damaged one is never overwritten, and never stops a new notebook:
+        // the notebook takes its default cover instead.
         let defaults = UserDefaults.standard
         var styles: String?
         if cover == nil {
             let key = NotebookJacket.storageKey
             let stored = defaults.object(forKey: key) ?? "{}"
-            guard let raw = stored as? String,
-                  let updated = try? NotebookJacket.replacing(book.id, with: jacket?.style ?? "First page", in: raw)
-            else { return "Cover preferences could not be read. Choose an illustrated cover to continue." }
-            styles = updated
+            styles = (stored as? String).flatMap {
+                try? NotebookJacket.replacing(book.id, with: jacket?.style ?? "First page", in: $0)
+            }
         }
         guard model.createNotebook(book) else { return model.status }
         if let styles { defaults.set(styles, forKey: NotebookJacket.storageKey) }
@@ -53,8 +63,10 @@ extension DomainWorkspace {
             assignFolder(book.id)
         }
         if let space = draft.space { model.assignSpace(book.id, to: space) }
-        newNotebookSpace = nil
         library = false
+        if jacket != nil && cover == nil && styles == nil {
+            showToast("Notebook created. Its cover design couldn’t be saved.", symbol: "exclamationmark.triangle")
+        }
         return nil
     }
 

@@ -30,8 +30,9 @@ func collectionSearchTest() throws {
         try package.recognitionStore.save(RecognitionRecord(fingerprint: "f", text: "Jasmine", language: "English"), page: doc.pages[0].id)
     }
     let labels = LibrarySpace.encode([work.id: .work, reading.id: .reading])
-    let local = LibraryScope(spaceName: "Work", spaceData: labels)
-    let other = LibraryScope(spaceName: "Reading", spaceData: labels)
+    let list = SpaceList()
+    let local = LibraryScope(spaceName: "Work", spaceData: labels, list: list)
+    let other = LibraryScope(spaceName: "Reading", spaceData: labels, list: list)
     func results(_ scope: LibraryScope) -> [SearchItem] {
         let built = UnifiedCorpus.build(notebooks: root, current: reading, others: [work.id], scope: scope) { _ in "f" }
         precondition(built.unreadable == 0)
@@ -40,6 +41,25 @@ func collectionSearchTest() throws {
     precondition(results(local).map(\.notebookID) == [work.id])
     precondition(Set(results(other).map(\.kind)) == [.page, .book, .highlight])
     precondition(Set(results(.all).map(\.kind)) == Set(SearchKind.allCases))
+    // Results from the whole library say which space they are from; a book follows its readers.
+    let corpus = UnifiedCorpus.build(notebooks: root, current: reading, others: [work.id]) { _ in "f" }
+    precondition(corpus.readers == [book.id: [reading.id]])
+    var renamedList = list
+    renamedList.rename(.work, to: "Studio")
+    let origins = corpus.items.map { item in
+        (item.kind, UnifiedCorpus.origin(item, readers: corpus.readers,
+                                         spaces: LibrarySpace.decode(labels, in: renamedList), list: renamedList))
+    }
+    precondition(Set(origins.filter { $0.0 == .page }.map(\.1)) == ["Studio", "Reading"])
+    precondition(origins.filter { $0.0 == .book || $0.0 == .highlight }.allSatisfy { $0.1 == "Reading" })
+    precondition(origins.filter { $0.0 == .correspondence }.allSatisfy { $0.1 == nil })
+    // Searching from an open notebook always covers it and its book, whatever space was last chosen.
+    let withOpen = local.including(reading.id)
+    precondition(withOpen.space == .work && withOpen.includes(work.id) && withOpen.includes(reading.id))
+    precondition(Set(results(withOpen).map(\.notebookID)).isSuperset(of: [work.id, reading.id]))
+    precondition(Set(results(withOpen).map(\.kind)) == [.page, .book, .highlight])
+    precondition(!local.includes(reading.id) && local.including(nil) == local)
+    precondition(LibraryScope.all.including(reading.id) == .all)
     var registry = ThemeRegistry()
     func scan(_ scope: LibraryScope) -> ThemeLibrary.Scan {
         ThemeLibrary.scan(notebooks: root, current: reading, others: [work.id], registry: registry,
@@ -58,8 +78,12 @@ func collectionSearchTest() throws {
     registry = ThemeStore(notebooks: root).load()
     precondition(local.registry(from: registry).isDismissed("jasmine") && !other.registry(from: registry).isDismissed("jasmine"))
     precondition(suggestions(.all) == ["jasmine"])
+    // A suggestion dismissed for the whole library stays dismissed in every space.
+    var everywhere = registry
+    everywhere.dismiss("Jasmine")
+    precondition([local, other, .all].allSatisfy { $0.registry(from: everywhere).isDismissed("jasmine") })
     let moved = LibrarySpace.assigning(labels, id: reading.id, to: .work)
-    let combined = LibraryScope(spaceName: "Work", spaceData: moved)
+    let combined = LibraryScope(spaceName: "Work", spaceData: moved, list: list)
     precondition(results(combined).contains { $0.target == .page(target, layer: nil) })
     precondition(suggestions(combined).isEmpty)
     let saved = try DomainPackage(root: root.appendingPathComponent(work.id.uuidString + ".grimoire")).load()

@@ -193,9 +193,9 @@ extension DomainWorkspace {
             }
             .sheet(isPresented: $overview) { overviewPanel }
             .sheet(isPresented: $choosingNotebook) { sendPagesSheet }
-            .sheet(isPresented: $creatingNotebook) {
+            .sheet(item: $notebookSetup) { setup in
                 CreateNotebookSheet(folders: InterfaceLibrary.folderTree(Array(folders.values)),
-                                    initialSpace: newNotebookSpace, onCreate: createNotebook)
+                                    initialSpace: setup.space, onCreate: createNotebook)
                     .grimoireHoverHost()
             }
             .sheet(isPresented: $choosingImport, onDismiss: finishImportSelection) {
@@ -378,7 +378,8 @@ extension DomainWorkspace {
                 afterSearch = nil
                 action?()
             }) {
-                GlobalSearch28(model: model, initialQuery: searchSeed) { hit in
+                GlobalSearch28(model: model, initialQuery: searchSeed,
+                               openNotebook: library ? nil : model.document.id) { hit in
                     let opened = openSearchResult(hit)
                     if opened { closeShell() }
                     return opened
@@ -390,7 +391,8 @@ extension DomainWorkspace {
                 afterSearch = nil
                 action?()
             }) {
-                ThemesSheet(model: model, focus: themesFocus) { ref in openThemeItem(ref) }
+                ThemesSheet(model: model, focus: $themesFocus,
+                            openNotebook: library ? nil : model.document.id) { ref in openThemeItem(ref) }
             }
             .sheet(isPresented: $connected, onDismiss: revealLinkedObject) {
                 ConnectionsPanel(model: model, pageID: page.id, openPage: followPage, onOpenObject: followObject,
@@ -523,6 +525,7 @@ extension DomainWorkspace {
         case "app.palette", "app.palette-k": closePanels(); commandPaletteOpen = true
         case "notebook.export": closePanels(); choosingExport = true
         case "notebook.library": openLibrary()
+        case "shell.next-space": switchToNextSpace()
         case "app.settings": closePanels(); settingsOpen = true
         case "page.only": focus.toggle()
         case "page.show-toolbar": focus = false
@@ -574,6 +577,7 @@ extension DomainWorkspace {
             }
         }
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
+        .sheet(isPresented: $editingSpaces) { SpacesSheet(chosen: $shellSpaceName) }
         .sheet(isPresented: $showingTour) { FeatureTourView() }
         .sheet(isPresented: $showingCalendar) {
             MoonCalendarView(document: model.document, templates: templateLibrary.load(),

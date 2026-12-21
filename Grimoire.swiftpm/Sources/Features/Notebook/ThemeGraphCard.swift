@@ -9,9 +9,10 @@ import SwiftUI
     let onTheme: (String?) -> Void
     @AppStorage("grimoire.shell.space") private var spaceName = ""
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
 
     var body: some View {
-        let scope = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        let scope = LibraryScope(spaceName: spaceName, spaceData: spaceData, list: SpaceList(stored: spaceListData))
         ScopedThemeGraph(model: model, onTheme: onTheme, scope: scope).id(scope)
     }
 }

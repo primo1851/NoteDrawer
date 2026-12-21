@@ -58,5 +58,16 @@ func personalDeskTest() throws {
         _ = try PersonalDesks.read(Data("{}".utf8))
         preconditionFailure("Do not overwrite a damaged desk")
     } catch {}
+    // Resetting an unreadable layout keeps its bytes, so nothing is lost for good.
+    let suite = "desk-reset-\(UUID())"
+    guard let defaults = UserDefaults(suiteName: suite) else { throw DomainError.invalid }
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let unreadable = Data("{\"version\":9}".utf8)
+    defaults.set(unreadable, forKey: PersonalDesks.storageKey)
+    PersonalDesks.setAside(in: defaults)
+    precondition(defaults.object(forKey: PersonalDesks.storageKey) == nil)
+    precondition(defaults.data(forKey: PersonalDesks.setAsideKey) == unreadable)
+    PersonalDesks.setAside(in: defaults)
+    precondition(defaults.data(forKey: PersonalDesks.setAsideKey) == unreadable)
     print("PASS: desk identity, independent layouts, bounds, switching and recovery")
 }

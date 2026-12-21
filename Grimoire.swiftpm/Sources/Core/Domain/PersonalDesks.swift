@@ -10,6 +10,16 @@ struct PersonalDesks: Codable, Equatable {
         set { desks[selected] = newValue }
     }
 
+    static let storageKey = "grimoire.personalDesks.v1"
+    static let setAsideKey = "grimoire.personalDesks.setAside"
+
+    /// Makes room for a fresh desk after a layout could not be read, keeping the unreadable copy.
+    static func setAside(in defaults: UserDefaults) {
+        guard let stored = defaults.object(forKey: storageKey) else { return }
+        defaults.set(stored, forKey: setAsideKey)
+        defaults.removeObject(forKey: storageKey)
+    }
+
     static func read(_ data: Data) throws -> Self {
         let state = try JSONDecoder().decode(Self.self, from: data)
         guard state.version == 1, state.desks.indices.contains(state.selected),
@@ -31,6 +41,12 @@ struct PersonalDesks: Codable, Equatable {
         guard !name.isEmpty else { return }
         desks.append(PersonalDesk(name: name, infinite: infinite))
         selected = desks.count - 1
+    }
+
+    /// Points every desk at a page's new place, keeping its position. A desk that already shows
+    /// the new place drops the old reference.
+    mutating func relocate(_ old: PageAddress, to new: PageAddress) {
+        for index in desks.indices { desks[index].relocate(old, to: new) }
     }
 
     mutating func removeCurrent() {
@@ -79,6 +95,13 @@ struct PersonalDesk: Identifiable, Codable, Equatable {
         let center = CGPoint(x: index % 2 == 0 ? 0.27 : 0.73, y: index < 2 ? 0.38 : 0.65)
         items.append(Item(id: address, center: center))
         reveal(address)
+    }
+
+    mutating func relocate(_ old: PageAddress, to new: PageAddress) {
+        guard old != new, let index = items.firstIndex(where: { $0.id == old }) else { return }
+        let item = items[index]
+        if items.contains(where: { $0.id == new }) { items.remove(at: index) }
+        else { items[index] = Item(id: new, center: item.center, size: item.size, angle: item.angle) }
     }
 
     mutating func reveal(_ address: PageAddress) {

@@ -299,6 +299,118 @@ import UniformTypeIdentifiers
             return nil
         }
     }
+    struct SheetMove {
+        let from: PageAddress
+        let to: PageAddress
+        /// The page as it arrived, to tell whether it has been written on since.
+        let page: DomainPage
+        /// Why the loose sheet is still in the Library, when it could not go to Recently Deleted.
+        var kept: String?
+    }
+
+    /// Moves a loose sheet's page to the end of another notebook (SheetTransfer). The page is read
+    /// back from storage before anything lets go of the sheet. Then links and desks follow it, and
+    /// the sheet goes to Recently Deleted, where it can still be restored. nil means nothing
+    /// moved; `status` says why.
+    func moveSheet(_ address: PageAddress, to target: UUID) async -> SheetMove? {
+        let sheet = address.notebookID
+        guard sheet != target, books.contains(target) else { status = "That notebook is not in the Library."; return nil }
+        guard !ownership.isEditedElsewhere(sheet, by: self) else {
+            status = "This sheet is open in another window. Close it there, then move it."
+            return nil
+        }
+        guard save() else { return nil }
+        writer.waitUntilIdle()
+        let editor = ownership.owner(of: target, besides: self) ?? self
+        guard let source = snapshot(sheet), SheetTransfer.isLoose(pages: source.pages.count, bookID: source.bookID),
+              let destination = editor.snapshot(target),
+              let page = SheetTransfer.arriving(address, from: source, in: destination) else {
+            status = "The sheet or the notebook could not be read. The sheet was not moved."
+            return nil
+        }
+        guard editor.apply([.addPage(page)], in: target), editor.save() else {
+            status = editor.status
+            return nil
+        }
+        editor.writer.waitUntilIdle()
+        let written = package(target)
+        PackageCache.shared.forget(written.root)
+        let arrived = await Task.detached(priority: .userInitiated) { () -> Bool in
+            guard let saved = try? written.load() else { return false }
+            return SheetTransfer.arrived(page, in: saved)
+        }.value
+        guard arrived else {
+            status = "The page could not be checked in \(title(target)). The sheet was not removed."
+            return nil
+        }
+        let new = PageAddress(notebookID: target, pageID: page.id)
+        let linked = await relink(from: address, to: new, except: sheet)
+        DeskStore.shared.relocate(address, to: new)
+        var move = SheetMove(from: address, to: new, page: page)
+        if !linked {
+            move.kept = "Some links could not be updated, so the original sheet is still in the Library."
+        } else if snapshot(sheet)?.pages != source.pages {
+            move.kept = "The sheet changed while it was moving, so the original is still in the Library."
+        } else {
+            trashNotebook(sheet)
+            if books.contains(sheet) { move.kept = "The original sheet is still in the Library." }
+        }
+        return move
+    }
+
+    /// Puts a moved sheet back: the sheet first, then desks and links, and the moved page last. A
+    /// page written on since the move stays where it is, because the old sheet lacks that writing.
+    @discardableResult func undoMove(_ move: SheetMove) async -> Bool {
+        let target = move.to.notebookID
+        func canReturn() -> Bool {
+            guard let current = (ownership.owner(of: target, besides: self) ?? self).snapshot(target) else { return false }
+            return SheetTransfer.canReturn(move.page, from: move.to, to: move.from, in: current)
+        }
+        guard canReturn() else {
+            status = "The page has changed since it was moved, so it stays in \(title(target))."
+            return false
+        }
+        if !books.contains(move.from.notebookID) { restoreTrashedNotebook(move.from.notebookID) }
+        guard books.contains(move.from.notebookID) else { return false }
+        guard await relink(from: move.to, to: move.from) else {
+            status = "Some links could not be updated, so the page is in both places."
+            return false
+        }
+        DeskStore.shared.relocate(move.to, to: move.from)
+        guard canReturn() else {
+            status = "The page changed while it was moving back, so it is in both places."
+            return false
+        }
+        return apply([.removePages([move.to.pageID])], in: target)
+    }
+
+    /// Points links in every notebook that has any at a page's new place, leaving out a sheet
+    /// about to be put away. False when one could not be saved.
+    private func relink(from old: PageAddress, to new: PageAddress, except sheet: UUID? = nil) async -> Bool {
+        var linking = Set<UUID>()
+        var closed: [(UUID, DomainPackage)] = []
+        for id in books where id != sheet {
+            if let doc = ownership.owner(of: id, besides: self)?.document ?? openDocument(id) {
+                if !SheetTransfer.relinked(doc, from: old, to: new).isEmpty { linking.insert(id) }
+            } else { closed.append((id, package(id))) }
+        }
+        let packages = closed
+        let found = await Task.detached(priority: .userInitiated) { () -> [UUID] in
+            var out: [UUID] = []
+            for (id, package) in packages {
+                let pages = (try? package.knowledgePages()) ?? []
+                if pages.contains(where: { $0.connections.contains(old) }) { out.append(id) }
+            }
+            return out
+        }.value
+        linking.formUnion(found)
+        guard !linking.isEmpty else { return true }
+        let result = await changePagesEverywhere(in: linking) { document in
+            SheetTransfer.relinked(document, from: old, to: new)
+        }
+        return result.failed == 0
+    }
+
     /// Renames any notebook in the Library, open or not, keeping its saved revisions.
     @discardableResult func renameNotebook(_ id: UUID, to proposed: String) -> Bool {
         guard let current = snapshot(id) else { return false }
@@ -329,7 +441,7 @@ import UniformTypeIdentifiers
         let key = "grimoire.gallery.spaces"
         let defaults = UserDefaults.standard
         defaults.set(LibrarySpace.assigning(defaults.string(forKey: key) ?? "{}", id: id, to: space), forKey: key)
-        let name = space?.rawValue
+        let name = space?.key
         if id == document.id {
             if document.space != name { execute([.setSpace(name)]) }
             return

@@ -26,6 +26,7 @@ func navigationMapTest() throws {
     precondition(NavigationMap.path("Layers") == "Page menu › Tools › Layers")
     precondition(NavigationMap.path("Now") == "Sidebar › Work › Now")
     precondition(NavigationMap.path("Export notebook") == "Notebook title › Export notebook")
+    precondition(NavigationMap.path("Edit spaces") == "Sidebar › Space › Edit spaces")
     precondition(NavigationMap.path("Calendar") == "Sidebar › Calendar")
     precondition(ShellPlace.atLaunch(startsAtHome: true) == .home && ShellPlace.atLaunch(startsAtHome: false) == nil)
     // Home: Continue first, then up to six; an empty space gives nothing.
@@ -34,9 +35,9 @@ func navigationMapTest() throws {
     precondition(home.continuing == ids[0] && home.others == Array(ids[1...6]))
     let empty = ShellHome.recent(recent: ids.map(\.uuidString), available: ids, spaces: [:], in: .reading)
     precondition(empty.continuing == nil && empty.others.isEmpty)
-    // Key commands: the 18 existing keys kept, ⌘K added, no combination used twice.
+    // Key commands: the 18 existing keys kept, ⌘K and the space switch added, no combination used twice.
     let keys = KeyCommandMap.commands
-    precondition(keys.count == 19)
+    precondition(keys.count == 20)
     precondition(Set(keys.map { "\($0.key)|\($0.modifiers.map { "\($0)" }.sorted())" }).count == keys.count)
     precondition(keys.filter { $0.title == "Command palette" }.map(\.key).sorted() == ["k", "p"])
     // The launch switch reads a launch argument's "NO" as off (review fix 1).
@@ -50,14 +51,15 @@ func navigationMapTest() throws {
         precondition(NavigationMap.closesShell(id), id)
     }
     for id in ["notebook.calendar", "work.focus-timer", "app.settings", "notebook.search", "shell.home",
-               "notebook.library", "library.themes", "app.palette"] {
+               "notebook.library", "library.themes", "app.palette",
+               "shell.next-space", "shell.spaces"] {
         precondition(!NavigationMap.closesShell(id), id)
     }
     // Keys that change the page do nothing while the shell covers it.
     for id in ["page.next", "page.previous", "page.add", "page.today", "edit.undo", "edit.paste", "page.only"] {
         precondition(!KeyCommandMap.worksInShell(id), id)
     }
-    for id in ["app.palette", "app.palette-k", "notebook.goto", "notebook.search", "app.settings", "notebook.library"] {
+    for id in ["app.palette", "app.palette-k", "notebook.goto", "notebook.search", "app.settings", "notebook.library", "shell.next-space"] {
         precondition(KeyCommandMap.worksInShell(id), id)
     }
     print("PASS: navigation map: two taps, every former More item placed, spaces, Home and key commands")

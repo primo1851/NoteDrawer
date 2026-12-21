@@ -23,17 +23,29 @@ enum NaturalLemmas {
 /// merging, and suggestions to accept, rename, merge or dismiss.
 @MainActor struct ThemesSheet: View {
     @ObservedObject var model: WorkspaceModel
-    var focus: String? = nil
+    /// The theme to open at. Cleared once shown, so changing scope later stays on the list.
+    @Binding var focus: String?
     let open: (ThemeRef) -> Void
+    /// The notebook on screen when the sheet opened; its themes are always listed.
+    @State private var openNotebook: UUID?
     @AppStorage("grimoire.shell.space") private var spaceName = ""
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
     @State private var allLibrary = false
 
+    init(model: WorkspaceModel, focus: Binding<String?>, openNotebook: UUID?, open: @escaping (ThemeRef) -> Void) {
+        self.model = model
+        _focus = focus
+        self.open = open
+        _openNotebook = State(initialValue: openNotebook)
+    }
+
     var body: some View {
-        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        let list = SpaceList(stored: spaceListData)
+        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData, list: list).including(openNotebook)
         let scope = allLibrary ? LibraryScope.all : local
-        ScopedThemes(model: model, focus: allLibrary ? nil : focus, open: open,
-                     scope: scope, activeSpace: local.space, allLibrary: $allLibrary)
+        ScopedThemes(model: model, focus: $focus, open: open,
+                     scope: scope, activeSpace: local.space, spaceName: local.space.map(list.name) ?? "", allLibrary: $allLibrary)
             .id(scope)
             .onChange(of: spaceName) { allLibrary = false }
     }
@@ -41,10 +53,11 @@ enum NaturalLemmas {
 
 @MainActor private struct ScopedThemes: View {
     @ObservedObject var model: WorkspaceModel
-    let focus: String?
+    @Binding var focus: String?
     let open: (ThemeRef) -> Void
     let scope: LibraryScope
     let activeSpace: LibrarySpace?
+    let spaceName: String
     @Binding var allLibrary: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Route] = []
@@ -62,10 +75,10 @@ enum NaturalLemmas {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if let activeSpace {
+                if activeSpace != nil {
                     Section {
                         Picker("Theme scope", selection: $allLibrary) {
-                            Text(activeSpace.rawValue).tag(false)
+                            Text(spaceName).tag(false)
                             Text("All Library").tag(true)
                         }
                         .pickerStyle(.segmented)
@@ -290,7 +303,16 @@ enum NaturalLemmas {
         guard !Task.isCancelled else { return }
         themes = ThemeCatalog.themes(quick.items)
         if scan == nil { scan = quick }
-        if let focusing, path.isEmpty { path = [.theme(ThemeName.key(registry.resolve(focusing)))] }
+        if let focusing, path.isEmpty {
+            let key = ThemeName.key(registry.resolve(focusing))
+            // A theme used only in other spaces: show it there rather than calling it missing.
+            if scope.space != nil && !themes.contains(where: { $0.key == key }) {
+                allLibrary = true
+                return
+            }
+            path = [.theme(key)]
+            focus = nil
+        }
         let existing = Set(themes.map(\.key))
         let full = await Task.detached(priority: .utility) { () -> (ThemeLibrary.Scan, [ThemeSuggestion]) in
             let scan = ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: true, scope: scope) { $0.handwritingFingerprint }
