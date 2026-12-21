@@ -17,17 +17,17 @@ shrinking the page. Use real document thumbnails and preserve user artwork.
 
 ### 1. Personal Library (first increment)
 
-- [ ] Add tested cover preference parsing and a reversible, per-ID update in
+- [x] Add tested cover preference parsing and a reversible, per-ID update in
   Core/Domain/NotebookAppearance.swift. Keep the gallery's existing JSON dictionary,
   first-page option, legacy styles, custom images and deterministic defaults. Invalid
   stored data must survive an attempted save. No notebook file changes.
-- [ ] Add a cover preview sheet to ReleaseGallery's Notebook actions. Choose material,
+- [x] Add a cover preview sheet to ReleaseGallery's Notebook actions. Choose material,
   color and binding independently. Preview locally, Cancel discards, Save changes only
   that notebook. Render the choice in the grid, list, Continue, Home and opening view.
-- [ ] Offer three shelf densities via View and sort. Use available content width after
+- [x] Offer three shelf densities via View and sort. Use available content width after
   navigation and folders. Keep the list accessible at large text sizes. Reuse the space
   and folder controls. Avoid adding a third navigation strip.
-- [ ] Add UI coverage for preview, Cancel and reopening a saved design. Verify Swift
+- [x] Add UI coverage for preview, Cancel and reopening a saved design. Verify Swift
   syntax, domain harness, polish lint and whitespace. Leave native verification pending.
 
 ### 2. File compatibility and notebook creation
@@ -81,3 +81,10 @@ Use one TestFlight build for the final iPad checklist in TEST_PLAN.md, including
 feel, portrait and landscape, Split View, accessibility, performance, backups and migration.
 Record evidence per build before closing Jira work. Reconcile the backlog with what is
 actually in main before scheduling the next increment.
+
+## First increment verification
+
+Local Linux domain harness exited successfully with 263 PASS lines, including all
+36 cover combinations, preservation of unrelated cover settings and rejection of
+damaged data. Swift parsing, polish lint and whitespace checks passed. The native
+iPad build, UI tests, simulator and physical device checks remain pending.

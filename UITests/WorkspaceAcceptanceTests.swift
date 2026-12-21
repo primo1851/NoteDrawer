@@ -273,6 +273,55 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertLessThan(reopened, 0.02, "Returning to fit was not remembered")
     }
 
+    /// Exercise a disposable copy, leaving the original notebook and its cover untouched.
+    func testLibraryCoverPreviewAndPersistence() throws {
+        launch(orientation: .landscapeLeft)
+        openLibraryScreen()
+        let first = app.buttons.matching(identifier: "Notebook actions").firstMatch
+        guard first.waitForExistence(timeout: 5), let name = first.value as? String else {
+            return XCTFail("Expected a notebook on the shelf")
+        }
+        var copy: XCUIElement {
+            app.buttons.matching(NSPredicate(format: "label == 'Notebook actions' AND value == %@", name + " copy")).firstMatch
+        }
+        guard !copy.exists else { throw XCTSkip("A copy with this title already exists") }
+        first.tap()
+        tapWhenReady(app.buttons["Duplicate"])
+        guard copy.waitForExistence(timeout: 6) else { return XCTFail("No duplicate on shelf") }
+
+        func design() {
+            copy.tap()
+            tapWhenReady(app.buttons["Design cover"])
+            XCTAssertTrue(app.navigationBars["Design cover"].waitForExistence(timeout: 5))
+        }
+        func finish(_ action: String) {
+            tapWhenReady(app.navigationBars["Design cover"].buttons[action])
+            settle()
+        }
+
+        design()
+        tapWhenReady(app.buttons["Spiral"])
+        XCTAssertTrue(app.buttons["Spiral"].isSelected)
+        finish("Cancel")
+        design()
+        XCTAssertTrue(app.buttons["Sewn"].isSelected, "Cancel changed the stored binding")
+        tapWhenReady(app.buttons["Lagoon"])
+        tapWhenReady(app.buttons["Kraft"])
+        tapWhenReady(app.buttons["Spiral"])
+        capture("library-cover-preview")
+        finish("Save")
+        relaunch(orientation: .portrait)
+        openLibraryScreen()
+        design()
+        for choice in ["Lagoon", "Kraft", "Spiral"] {
+            XCTAssertTrue(app.buttons[choice].isSelected, "Lost \(choice) across relaunch")
+        }
+        finish("Cancel")
+        copy.tap()
+        tapWhenReady(app.buttons["Move to Recently Deleted"])
+        XCTAssertTrue(waitOnScreen("Undo", timeout: 5))
+    }
+
     func test601_LibraryRenamesAndDuplicates() throws {
         launch()
         openLibraryScreen()

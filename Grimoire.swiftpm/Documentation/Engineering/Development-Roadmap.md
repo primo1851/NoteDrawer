@@ -10,6 +10,14 @@ review, support pages or privacy policy. Interface comes before polish, because 
 it starts with makes every later epic safer, and daily use of the new interface will show which
 polish matters.
 
+## Personal notebook direction · 21 December 2026
+
+The [implementation plan](../../../docs/superpowers/plans/2026-12-21-personal-notebook.md)
+tracks the proposed sequence across Library, file compatibility, desks, removable pages,
+drawing, reading and connections. The first local change covers shelf sizing and notebook
+appearance ([ADR 011](ADR/011.md)). Device verification is pending. Remaining phases are
+proposals and have not been added to the Jira release scope.
+
 ## Phase 1 · Finish 1.0
 
 | # | Epic | What it delivers | Why now |

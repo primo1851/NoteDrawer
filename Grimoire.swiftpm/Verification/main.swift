@@ -5614,6 +5614,7 @@ try manuscriptTypeTest()
 try navigationMapTest()
 try skyTodayTest()
 try homeSummaryTest()
+try notebookAppearanceTest()
 try readerThemeContrastTest()
 
 do {
