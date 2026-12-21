@@ -36,10 +36,10 @@ extension DomainWorkspace {
                     Text(model.document.title)
                         .lineLimit(1)
                         .truncationMode(.tail)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.down").font(.grimoireSymbol(.caption2, weight: .semibold)).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.primary)
+                .manuscriptText(.subheadline).fontWeight(.semibold)
+                .foregroundStyle(ReleaseAppearance.ink)
                 .frame(minWidth: 100, idealWidth: 205, maxWidth: 320, alignment: .leading)
                 .frame(minHeight: ReleaseAppearance.touchTarget)
                 .contentShape(Rectangle())
@@ -57,21 +57,21 @@ extension DomainWorkspace {
             tool("arrow.uturn.backward","Undo"){model.undo()}.disabled(!model.history.canUndo)
             tool("arrow.uturn.forward","Redo"){model.redo()}.disabled(!model.history.canRedo)
             Divider().frame(height:22)
-            Image(systemName:"lineweight").font(.caption).accessibilityHidden(true)
+            Image(systemName:"lineweight").font(.grimoireSymbol(.caption)).accessibilityHidden(true)
             Slider(value:sizeFraction,in:0...1,onEditingChanged: commitToolSize).grimoireTip("Brush size")
-            Text("\(Int((controlRange.fraction(toolSize)*100).rounded()))%").font(.caption2.monospacedDigit()).frame(width:32)
-            Image(systemName:"drop.halffull").font(.caption).accessibilityHidden(true)
+            Text("\(Int((controlRange.fraction(toolSize)*100).rounded()))%").manuscriptText(.caption).monospacedDigit().frame(width:32)
+            Image(systemName:"drop.halffull").font(.grimoireSymbol(.caption)).accessibilityHidden(true)
             Slider(value:toolOpacityBinding,in:0.01...1).grimoireTip("Brush opacity")
-            Text("\(Int(toolOpacity*100))%").font(.caption2.monospacedDigit()).frame(width:32)
+            Text("\(Int(toolOpacity*100))%").manuscriptText(.caption).monospacedDigit().frame(width:32)
             Menu{Button("Drawing layer"){add(.raster)};Button("Vector ink"){add(.vectorInk)};Button("PencilKit handwriting"){add(.ink)};Button("Image"){add(.image);layers=true;layerDetails=true};Button("Text"){add(.text)};Button("Geometry"){add(.geometry);layers=true;layerDetails=true}}label:{Image(systemName:"plus.circle").frame(width:32,height:36)}.grimoireTip("Insert")
-        }.padding(.horizontal,8).frame(height:44).background(ReleaseAppearance.chrome)
+        }.padding(.horizontal,ReleaseAppearance.Spacing.control).frame(height:44).background(ReleaseAppearance.chrome)
     }
     var currentLayer:DomainLayer? { LayerTree.find(page.layers,active) }
     func tool(_ symbol:String,_ title:String,active:Bool=false,action:@escaping ()->Void)->some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+            Image(systemName: symbol).font(.grimoireSymbol(size: 19, weight: .medium))
                 .frame(width: 44, height: 44)
-                .foregroundStyle(active ? ReleaseAppearance.accent : Color.primary)
+                .foregroundStyle(active ? ReleaseAppearance.accent : ReleaseAppearance.ink)
                 .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).grimoireTip(title).accessibilityAddTraits(active ? .isSelected : [])
@@ -101,7 +101,7 @@ extension DomainWorkspace {
     }
     func actionRow(_ title:String,_ symbol:String,action:@escaping ()->Void)->some View {
         Button{closePanels();action()}label:{
-            Label(title,systemImage:symbol).font(.subheadline)
+            Label(title,systemImage:symbol).manuscriptText(.subheadline)
                 .frame(maxWidth:.infinity,minHeight:40,alignment:.leading)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).grimoireTip(title)
@@ -114,7 +114,7 @@ extension DomainWorkspace {
         let active = currentLayout == layout
         return Button { closePanels(); applyNotebookLayout(layout) } label: {
             HStack {
-                Label(title, systemImage: symbol).font(.subheadline)
+                Label(title, systemImage: symbol).manuscriptText(.subheadline)
                 Spacer(minLength: 4)
                 if active { Image(systemName: "checkmark").foregroundStyle(ReleaseAppearance.accent).accessibilityHidden(true) }
             }
@@ -126,14 +126,14 @@ extension DomainWorkspace {
         .grimoireTip(title)
     }
     func actionHeading(_ title:String)->some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.top,6)
+        Text(title).manuscriptText(.caption).fontWeight(.semibold).foregroundStyle(ReleaseAppearance.inkMuted).padding(.top,ReleaseAppearance.Spacing.small)
     }
     func actionsPanel(_ section:WorkspaceActionsSection)->some View {
         VStack(alignment:.leading,spacing:8){
-            HStack{Text(section.rawValue).font(.headline);Spacer();Button{closePanels()}label:{Image(systemName:"xmark").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).grimoireTip("Close actions")}
+            HStack{Text(section.rawValue).manuscriptText(.headline);Spacer();Button{closePanels()}label:{Image(systemName:"xmark").frame(width:44,height:44).contentShape(Rectangle())}.buttonStyle(.plain).grimoireTip("Close actions")}
             HStack(spacing:4){ForEach(WorkspaceActionsSection.allCases){tab in
                 Button{actionsSection=tab;backupActionsExpanded=false}label:{
-                    VStack(spacing:4){Image(systemName:tab.symbol).font(.system(size:17));Text(tab.rawValue).font(.caption2.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)}
+                    VStack(spacing:4){Image(systemName:tab.symbol).font(.grimoireSymbol(size: 17));Text(tab.rawValue).manuscriptText(.caption).fontWeight(.medium).lineLimit(1).minimumScaleFactor(0.8)}
                         .frame(maxWidth:.infinity,minHeight:48).background(section == tab ? ReleaseAppearance.selection : ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
                 }.buttonStyle(.plain).accessibilityAddTraits(section == tab ? .isSelected : []).grimoireTip(tab.rawValue)
             }}
@@ -155,7 +155,7 @@ extension DomainWorkspace {
                         DisclosureGroup(isExpanded:$backupActionsExpanded){
                             actionRow("Export portable backup","externaldrive.badge.plus"){makeBackup()}
                             actionRow("Import portable backup", "externaldrive.badge.checkmark") { openImportChooser() }
-                        }label:{Label("Backup and restore",systemImage:"externaldrive").font(.subheadline).frame(minHeight:40)}
+                        }label:{Label("Backup and restore",systemImage:"externaldrive").manuscriptText(.subheadline).frame(minHeight:40)}
                         actionRow("Settings","gearshape"){settingsOpen=true}
                     case .view:
                         actionHeading("Page layout")
@@ -178,9 +178,9 @@ extension DomainWorkspace {
                         actionRow("Connections and tags","point.3.connected.trianglepath.dotted"){connectionsCategory="Links";connected=true}
                         actionRow("Reusable assets","square.stack"){assetsOpen=true}
                 }
-                }.padding(.horizontal,2)
+                }.padding(.horizontal,ReleaseAppearance.Spacing.small)
             }.scrollBounceBehavior(.basedOnSize)
-        }.padding(12)
+        }.padding(ReleaseAppearance.Spacing.panel)
     }
     func toggleLayers() {
         let next = !layers
@@ -479,7 +479,7 @@ extension DomainWorkspace {
             sizeDraft = preset.width
             opacityDraft = preset.opacity
         }
-        inkColor = Color(red: preset.color[0], green: preset.color[1], blue: preset.color[2])
+        inkColor = Color(red: preset.color[0], green: preset.color[1], blue: preset.color[2]) // content color
         activeWritingPresetID = preset.id
     }
 
@@ -594,8 +594,8 @@ extension DomainWorkspace {
             if highlighting { endHighlighter() } else { startHighlighter() }
         } label: {
             ZStack(alignment: .bottomTrailing) {
-                Image(systemName: "highlighter").font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(highlighting ? ReleaseAppearance.accent : Color.primary)
+                Image(systemName: "highlighter").font(.grimoireSymbol(size: 19, weight: .medium))
+                    .foregroundStyle(highlighting ? ReleaseAppearance.accent : ReleaseAppearance.ink)
                 Capsule().fill(swatchColor(hex: highlighterHex))
                     .frame(width: 14, height: 5)
                     .overlay(Capsule().strokeBorder(.black.opacity(0.25), lineWidth: 0.5))
@@ -671,7 +671,7 @@ extension DomainWorkspace {
                 .fill(inkColor)
                 .overlay { Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1) }
                 .frame(width: 22, height: 22)
-                .padding(3)
+                .padding(ReleaseAppearance.Spacing.small)
                 .overlay { Circle().strokeBorder(ReleaseAppearance.accent, lineWidth: 2) }
                 .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                 .contentShape(Rectangle())
@@ -703,7 +703,7 @@ extension DomainWorkspace {
                 .accessibilityLabel("Recent ink #\(hex)")
             }
         }
-        .padding(.horizontal, 2)
+        .padding(.horizontal, ReleaseAppearance.Spacing.small)
         .background(ReleaseAppearance.tile.opacity(0.7), in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius + 2))
     }
 
@@ -760,7 +760,7 @@ extension DomainWorkspace {
                 } else if canReflowNotebook {
                     tool("text.book.closed", "Read reflowed") { reflowNotebook() }
                 }
-                workspacePagesMenu.padding(.trailing, 4)
+                workspacePagesMenu.padding(.trailing, ReleaseAppearance.Spacing.small)
                 notesPageButton
                 addPageTool(labeled: false)
                 // Calm mode (E19): Search and Export wait in the notebook title menu and the command palette.
@@ -808,12 +808,12 @@ extension DomainWorkspace {
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "square.grid.2x2").font(.system(size: 13, weight: .medium))
+                Image(systemName: "square.grid.2x2").font(.grimoireSymbol(size: 13, weight: .medium))
                 Text("\(pageIndex + 1) / \(model.document.pages.count)")
-                    .font(.subheadline.monospacedDigit().weight(.medium))
+                    .manuscriptText(.subheadline).monospacedDigit().fontWeight(.medium)
             }
-            .foregroundStyle(Color.primary)
-            .padding(.horizontal, 12)
+            .foregroundStyle(ReleaseAppearance.ink)
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel)
             .frame(height: 32)
             .background(ReleaseAppearance.tile, in: Capsule())
             .frame(minWidth: 44, minHeight: 44)

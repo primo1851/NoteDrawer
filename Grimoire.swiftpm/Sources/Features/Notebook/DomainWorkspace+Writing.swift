@@ -65,7 +65,7 @@ extension DomainWorkspace {
                 .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
                 .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
                 .padding(pinned ? 0 : 8)
-            }.background(Color(uiColor:ReleaseAppearance.desk))
+            }.background(ReleaseAppearance.deskColor)
         }
     }
 
@@ -102,7 +102,7 @@ extension DomainWorkspace {
                 writingZoomSettings
                 writingRegionButtons
             }
-        }.padding(.horizontal, 8)
+        }.padding(.horizontal, ReleaseAppearance.Spacing.control)
     }
 
     var writingZoomSettings: some View {
@@ -153,7 +153,7 @@ extension DomainWorkspace {
         let pair = Array(model.document.pages.dropFirst(start).prefix(2))
         return VStack(spacing: 8) {
             HStack {
-                Button { turnSpread(-1) } label: { Image(systemName: "chevron.left").padding(8) }
+                Button { turnSpread(-1) } label: { Image(systemName: "chevron.left").padding(ReleaseAppearance.Spacing.control) }
                     .accessibilityLabel("Previous spread")
                     .disabled(start == 0)
                 Spacer(minLength: 4)
@@ -166,7 +166,7 @@ extension DomainWorkspace {
                         turnSpread(x < 0 ? 1 : -1)
                     })
                 Spacer(minLength: 4)
-                Button { turnSpread(1) } label: { Image(systemName: "chevron.right").padding(8) }
+                Button { turnSpread(1) } label: { Image(systemName: "chevron.right").padding(ReleaseAppearance.Spacing.control) }
                     .accessibilityLabel("Next spread")
                     .disabled(start + 2 >= model.document.pages.count)
             }
@@ -184,7 +184,7 @@ extension DomainWorkspace {
                     .transition(spreadTransition)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-        }.padding(.horizontal, 8).font(.caption)
+        }.padding(.horizontal, ReleaseAppearance.Spacing.control).manuscriptText(.caption)
     }
 
     @ViewBuilder func spreadInkControls(available: Bool) -> some View {
@@ -234,8 +234,8 @@ extension DomainWorkspace {
                                 Button {
                                     selectPage(entry.id)
                                 } label: {
-                                    Image(systemName: "pencil").padding(8).background(.regularMaterial, in: Circle())
-                                }.accessibilityLabel("Select \(entry.name)").padding(8)
+                                    Image(systemName: "pencil").padding(ReleaseAppearance.Spacing.control).background(.regularMaterial, in: Circle())
+                                }.accessibilityLabel("Select \(entry.name)").padding(ReleaseAppearance.Spacing.control)
                             }
                         }
                 }
@@ -306,7 +306,7 @@ extension DomainWorkspace {
             ViewThatFits(in: .horizontal) {
                 HStack { precisionControls }.fixedSize(horizontal: true, vertical: false)
                 VStack { precisionControls }
-            }.font(.caption).padding(.horizontal, 8)
+            }.manuscriptText(.caption).padding(.horizontal, ReleaseAppearance.Spacing.control)
             if precisionTool == .pen { penControls }
             if precisionTool == .grid || (precisionTool == .pen && precisionSnap) { gridControls }
             if [.ruler, .protractor, .symmetry, .isometric, .grid].contains(precisionTool) {
@@ -314,9 +314,9 @@ extension DomainWorkspace {
                     Text("Axis \(precisionAngle, specifier: "%.0f")°").monospacedDigit()
                     Slider(value: $precisionAngle, in: -180...180, step: 1)
                         .accessibilityLabel("Guide angle")
-                }.font(.caption).padding(.horizontal, 12)
+                }.manuscriptText(.caption).padding(.horizontal, ReleaseAppearance.Spacing.panel)
             }
-            if settingPrecisionAnchor { Text("Tap the page with Apple Pencil to move the guide origin.").font(.caption) }
+            if settingPrecisionAnchor { Text("Tap the page with Apple Pencil to move the guide origin.").manuscriptText(.caption) }
             GeometryReader { proxy in
                 let scale = max(0.001, min(Double(proxy.size.width - 16) / page.width,
                                            Double(proxy.size.height - 16) / page.height))
@@ -439,7 +439,7 @@ extension DomainWorkspace {
                     Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite }, set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
                         .disabled(page.pdfBackground != nil)
                     Text("Writing near the foot of an endless page adds room below, about half a page at a time.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     Button("Add space below", systemImage: "arrow.down.to.line") { extendPage(page.id) }
                         .disabled(page.pdfBackground != nil)
                     ForEach(model.document.pages.filter(\.hasBookmark)){p in Button(p.name,systemImage:"bookmark.fill"){selectPage(p.id);notebookTools=false}}
@@ -470,13 +470,13 @@ extension DomainWorkspace {
                     Button("Custom paper from Files…", systemImage: "folder") { importingPaperFile = true }
                     PhotosPicker(selection:$paperPhoto,matching:.images){Label("Custom paper for this page only…",systemImage:"photo")}
                     Text("A scanned or photographed sheet, such as a paper texture, stretched to fit. The image appears in exports.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     if page.paperBackground != nil {Button("Remove custom paper from this page",role:.destructive){edit{$0.paperBackground=nil}}}
                     if model.document.pagesWithPaper > 1 {
                         Button("Remove custom paper from every page", role: .destructive) { model.execute([.setNotebookPaper(nil)]) }
                     }
                     paperTemplateControls
-                    Text("Choose how new pages get their paper in Page settings under New pages.").font(.caption)
+                    Text("Choose how new pages get their paper in Page settings under New pages.").manuscriptText(.caption)
                 }
                 Section("Reference and tracing") {
                     PhotosPicker(selection:$referencePhoto,matching:.images){Label("Import tracing reference",systemImage:"photo.on.rectangle")}
@@ -489,7 +489,7 @@ extension DomainWorkspace {
                         Slider(value:Binding(get:{page.tracingOpacity},set:{v in edit{$0.referenceOpacity=v}}),in:0...1).accessibilityLabel(Text("Overlay opacity"))
                         Button("Remove reference",role:.destructive){edit{$0.referenceImage=nil}}
                     }
-                    Text("The non-interactive tracing overlay appears above artwork but is excluded from PNG, PDF and SVG exports.").font(.caption)
+                    Text("The non-interactive tracing overlay appears above artwork but is excluded from PNG, PDF and SVG exports.").manuscriptText(.caption)
                 }
                 Section("Precision geometry") {
                     Button("Open interactive precision tools", systemImage: "ruler") {
@@ -509,14 +509,14 @@ extension DomainWorkspace {
                     Slider(value:$precisionAngle,in:-180...180,step:1).accessibilityLabel(Text("Angle"))
                     Button("Insert measured line (ruler)"){insertPrecision(circle:false)}
                     Button("Insert measured circle (compass)"){insertPrecision(circle:true)}
-                    Text("The angle sets the line direction. Inserted geometry is editable and exportable as SVG.").font(.caption)
+                    Text("The angle sets the line direction. Inserted geometry is editable and exportable as SVG.").manuscriptText(.caption)
                 }
                 Section("Stencil export") {
                     Text("Threshold: \(Int(stencilThreshold)) / 255")
                     Slider(value:$stencilThreshold,in:1...255,step:1).accessibilityLabel(Text("Threshold"))
                     Toggle("Invert black and white",isOn:$stencilInvert)
                     Button("Export stencil PNG"){if let data=ProofExport.stencil(page,threshold:UInt8(stencilThreshold),invert:stencilInvert){exportType = .png;exportName=ExportNaming.filename(title:model.document.title,scope:.page(pageIndex+1,variant:"stencil"));export=ExportFile(data:data);notebookTools=false;exporting=true}else{model.status="Stencil export failed";statusAlert=true}}
-                    Text("A monochrome 300 DPI template when the page uses 300 DPI. No automatic bridges or STL generation.").font(.caption)
+                    Text("A monochrome 300 DPI template when the page uses 300 DPI. No automatic bridges or STL generation.").manuscriptText(.caption)
                 }
             }.scrollContentBackground(.hidden).grimoireSheetSurface().navigationTitle("Notebook tools").toolbar{Button("Done"){notebookTools=false}}
         }.onChange(of:paperPhoto){_,item in loadNotebookImage(item,reference:false)}
@@ -546,7 +546,7 @@ extension DomainWorkspace {
                 }
             }
         }
-        if !paperMessage.isEmpty { Text(paperMessage).font(.caption) }
+        if !paperMessage.isEmpty { Text(paperMessage).manuscriptText(.caption) }
     }
 
     func savePaperPreset() {
@@ -591,7 +591,7 @@ extension DomainWorkspace {
                         size: Binding(get: { CGSize(width: referenceWidth, height: referenceHeight) },
                                       set: { referenceWidth = $0.width; referenceHeight = $0.height }),
                         onPick: { color in
-                            inkColor = Color(uiColor: color)
+                            inkColor = Color(uiColor: color) // content color
                             rememberColor()
                         },
                         onClose: { floatingReference = false })

@@ -10,9 +10,9 @@ struct WritingPresetRow: View {
         HStack(spacing: ReleaseAppearance.Spacing.control) {
             swatch.frame(width: 68, height: 40).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
-                Text(preset.name).font(.subheadline.weight(selected ? .semibold : .regular))
+                Text(preset.name).manuscriptText(.subheadline).fontWeight(selected ? .semibold : .regular)
                 Text("\(preset.width.formatted(.number.precision(.fractionLength(0...1)))) pt")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: ReleaseAppearance.Spacing.small)
@@ -33,7 +33,7 @@ struct WritingPresetRow: View {
         if let id = preset.brushID {
             BrushSwatch(source: .saved(id), width: preset.width, opacity: preset.opacity,
                         color: SIMD4(Float(preset.color[0]), Float(preset.color[1]), Float(preset.color[2]), 1),
-                        placeholder: Image(systemName: "paintbrush.pointed").foregroundStyle(.secondary))
+                        placeholder: Image(systemName: "paintbrush.pointed").foregroundStyle(ReleaseAppearance.inkMuted))
         } else {
             WritingPenSwatch(preset: preset)
                 .background(ReleaseAppearance.paper, in: RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius))
@@ -70,7 +70,7 @@ private struct WritingPenSwatch: View {
         } else {
             let stroke = VectorInkStroke(samples: samples, rgba: preset.color + [preset.opacity], curveFit: true)
             Canvas { context, _ in
-                context.fill(Path(stroke.outline), with: .color(Color(cgColor: stroke.ink)))
+                context.fill(Path(stroke.outline), with: .color(Color(cgColor: stroke.ink))) // content color
             }
         }
     }
@@ -99,7 +99,7 @@ struct WritingNibPicker: View {
     var selectRecent: (NativeBrush) -> Void = { _ in }
     /// The plain pen's width when the pen (no preset or brush) is in use; nil otherwise.
     var penWidth: Double? = nil
-    var inkColor: Color = Color(red: 0.12, green: 0.09, blue: 0.18)
+    var inkColor: Color = Color(red: 0.12, green: 0.09, blue: 0.18) // content color
     var penOpacity: Double = 1
     var openLibrary: ((WorkspaceToolMode) -> Void)? = nil
     /// The real pen in use and its width, if one is.
@@ -143,17 +143,17 @@ struct WritingNibPicker: View {
         if activePen != nil || penWidth != nil {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(currentProfile.name).font(.subheadline.weight(.semibold))
+                    Text(currentProfile.name).manuscriptText(.subheadline).fontWeight(.semibold)
                     Spacer()
                     let parallel = activePen == .parallel
                     let value = parallel ? currentProfile.size / PenFeel.pointsPerMillimetre : currentProfile.size
                     Text(value.formatted(.number.precision(.fractionLength(0...2))) + (parallel ? " mm" : " pt"))
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
                 }
                 WritingStrokePreview(profile: currentProfile, ink: inkColor)
             }
             .padding(.horizontal, ReleaseAppearance.Spacing.panel)
-            .padding(.vertical, 10)
+            .padding(.vertical, ReleaseAppearance.Spacing.control)
             Divider()
         }
     }
@@ -181,13 +181,13 @@ struct WritingNibPicker: View {
                 }
             }.pickerStyle(.segmented)
             Text("Applies to every pen.")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             Toggle("Natural strokes", isOn: $natural)
             if natural {
                 Text(activePen == .parallel
                      ? "Turn on Preserve corners to follow small turns. The flat edge stays square."
                      : "Slow, firm strokes lay down more ink with fountain and dip pens. Quick lifts taper on fountain, dip, sketch and inking pens.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             LabeledContent("Steadiness") {
                 Slider(value: $steadiness, in: 0...1, step: 0.05) { Text("Steadiness") }
@@ -198,7 +198,7 @@ struct WritingNibPicker: View {
                     .accessibilityValue(speedGain.formatted(.percent))
             }
             Text("Higher values reduce smoothing during fast strokes.")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             Toggle("Preserve corners", isOn: $keepCorners)
             Picker("Pressure", selection: $pressureGamma) {
                 ForEach(PressureCalibration.choices, id: \.gamma) { choice in
@@ -234,14 +234,14 @@ struct WritingNibPicker: View {
                     DisclosureGroup("Pressure curve · " + pen.name) {
                         PressureCurveEditor(points: curveBinding(pen), title: "Pressure curve for " + pen.name)
                         Text("Bends this pen's response on top of Pressure above. Each pen keeps its own.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     }
                 }
                 Toggle("Smooth pressure by distance", isOn: Binding(
                     get: { _ = curveRevision; return PenPressure.smoothsByDistance(natural: natural) },
                     set: { UserDefaults.standard.set($0, forKey: PenPressure.byDistanceKey); curveRevision += 1; testReset += 1 }))
                 Text("Calms pressure jitter while the nib creeps; a swell shows as soon as it moves. On with Natural strokes unless you change it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                 let kind = activePen ?? .fountain
                 let profile = currentProfile
                 HStack {
@@ -251,14 +251,14 @@ struct WritingNibPicker: View {
                 }
                 VectorBrushTestSurface(profile: profile, reset: testReset, inkColor: UIColor(inkColor))
                     .frame(height: 112)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet))
                     .accessibilityLabel("Practice Pencil response")
             } else {
                 Text("The Parallel pen keeps a constant width as pressure changes.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
-        .font(.subheadline)
+        .manuscriptText(.subheadline)
     }
 
     static let nibs: [(name: String, width: Double)] = [("Fine", 1.5), ("Medium", 3), ("Broad", 6)]
@@ -266,7 +266,7 @@ struct WritingNibPicker: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Pen and brushes").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("Pen and brushes").manuscriptText(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
                 if !presets.isEmpty {
                     Menu {
@@ -294,7 +294,7 @@ struct WritingNibPicker: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                     DisclosureGroup("Pencil response · " + responseProfile.rawValue) {
-                        responseControls.padding(.top, 6)
+                        responseControls.padding(.top, ReleaseAppearance.Spacing.small)
                     }
                     if activePen == .parallel { parallelSection }
                     sectionTitle("Pen")
@@ -318,11 +318,11 @@ struct WritingNibPicker: View {
                                                 placeholder: Image(systemName: "paintbrush.pointed"))
                                         .frame(width: 78, height: 34)
                                         .accessibilityHidden(true)
-                                    Text(brush.name).font(.subheadline).multilineTextAlignment(.leading)
+                                    Text(brush.name).manuscriptText(.subheadline).multilineTextAlignment(.leading)
                                     Spacer(minLength: 0)
                                 }
                                 .frame(minHeight: ReleaseAppearance.touchTarget)
-                                .padding(.horizontal, 8)
+                                .padding(.horizontal, ReleaseAppearance.Spacing.control)
                                 .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                                 .contentShape(Rectangle())
                             }.buttonStyle(.plain)
@@ -351,7 +351,7 @@ struct WritingNibPicker: View {
                 }.buttonStyle(.plain)
                 if openLibrary == nil { Spacer(minLength: 0) }
             }
-            .font(.subheadline)
+            .manuscriptText(.subheadline)
             .foregroundStyle(ReleaseAppearance.accent)
             .padding(.horizontal, ReleaseAppearance.Spacing.panel)
         }
@@ -382,7 +382,7 @@ struct WritingNibPicker: View {
                 PenStrokeSample(kind: kind, width: width, angle: settings.angle)
                     .fill(inkColor)
                     .frame(width: 52, height: 18)
-                Text(kind.name).font(.caption.weight(selected ? .semibold : .regular))
+                Text(kind.name).manuscriptText(.caption).fontWeight(selected ? .semibold : .regular)
                     .lineLimit(2).multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity, minHeight: 64)
@@ -403,7 +403,7 @@ struct WritingNibPicker: View {
                 PenStrokeSample(kind: .parallel, width: min(width, 14), angle: settings.angle)
                     .fill(inkColor)
                     .frame(width: 44, height: 22)
-                Text(label).font(.caption.monospacedDigit().weight(selected ? .semibold : .regular))
+                Text(label).manuscriptText(.caption).monospacedDigit().fontWeight(selected ? .semibold : .regular)
             }
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(chipBackground(selected))
@@ -420,7 +420,7 @@ struct WritingNibPicker: View {
             Spacer()
             if let openGuides {
                 Button(action: openGuides) {
-                    Label("Guides", systemImage: "ruler").font(.subheadline)
+                    Label("Guides", systemImage: "ruler").manuscriptText(.subheadline)
                         .frame(minHeight: 44)
                 }
                 .accessibilityLabel("Calligraphy guides")
@@ -441,23 +441,23 @@ struct WritingNibPicker: View {
         return VStack(spacing: 4) {
             HStack {
                 Text("Try the nib · \((width / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))) mm")
-                    .font(.subheadline)
+                    .manuscriptText(.subheadline)
                 Spacer()
                 Button("Clear") { testReset += 1 }.frame(minHeight: 44)
             }
             VectorBrushTestSurface(profile: profile, reset: testReset, inkColor: UIColor(inkColor))
                 .frame(height: 128)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet))
                 .accessibilityLabel("Parallel pen practice area")
             Text("Practice strokes disappear when you close the pen menu.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
         }
     }
 
     private var parallelSettings: some View {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
             HStack {
-                Text("Nib angle").font(.subheadline)
+                Text("Nib angle").manuscriptText(.subheadline)
                 Spacer(minLength: 8)
                 Picker("Nib angle", selection: $settings.angle) {
                     Text("30°").tag(30.0)
@@ -482,13 +482,13 @@ struct WritingNibPicker: View {
                  !settings.followsRoll ? "The nib holds its angle. Try 40° for blackletter." :
                  settings.relative ? "Start at the chosen angle on every stroke. Twist Apple Pencil Pro to turn the nib." :
                  "Apple Pencil Pro keeps its turn between strokes. Choose the pen again to reset.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             Toggle("Continuous hairlines", isOn: $continuousNib)
-                .font(.subheadline)
+                .manuscriptText(.subheadline)
             Text("Applies to every pen. Connects thin strokes even as you turn the nib. Older builds cannot display a layer after you write on it with this option. Try it on a new page.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             Toggle("Dry, streaky ink", isOn: $settings.streaky)
-                .font(.subheadline)
+                .manuscriptText(.subheadline)
             Divider()
             parallelTest
         }
@@ -496,7 +496,7 @@ struct WritingNibPicker: View {
     }
 
     private func sectionTitle(_ title: String) -> some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Text(title).manuscriptText(.caption).fontWeight(.semibold).foregroundStyle(ReleaseAppearance.inkMuted)
             .accessibilityAddTraits(.isHeader)
             .padding(.top, ReleaseAppearance.Spacing.small)
     }
@@ -510,9 +510,9 @@ struct WritingNibPicker: View {
                     .fill(inkColor)
                     .frame(width: 44, height: CGFloat(width))
                     .frame(height: 12)
-                Text(name).font(.caption.weight(selected ? .semibold : .regular))
+                Text(name).manuscriptText(.caption).fontWeight(selected ? .semibold : .regular)
                 Text("\(width.formatted(.number.precision(.fractionLength(0...1)))) pt")
-                    .font(.caption2).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             .frame(maxWidth: .infinity, minHeight: 72)
             .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile,
@@ -680,8 +680,8 @@ struct WritingNibPicker_Previews: PreviewProvider {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
             ReleaseToolbarLayout {
                 HStack(spacing: ReleaseAppearance.Spacing.small) {
-                    Text("Write").font(.subheadline.weight(.semibold)).padding(.horizontal, 6)
-                    Text("Draw").font(.subheadline).padding(.horizontal, 6)
+                    Text("Write").manuscriptText(.subheadline).fontWeight(.semibold).padding(.horizontal, ReleaseAppearance.Spacing.small)
+                    Text("Draw").manuscriptText(.subheadline).padding(.horizontal, ReleaseAppearance.Spacing.small)
                 }
                 .frame(minHeight: ReleaseAppearance.touchTarget)
                 HStack(spacing: ReleaseAppearance.Spacing.small) {

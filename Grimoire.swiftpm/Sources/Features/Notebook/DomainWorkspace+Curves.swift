@@ -80,7 +80,7 @@ extension DomainWorkspace {
 
     /// The Pen's surface over a page in precision mode.
     func penLayer(_ entry: DomainPage, scale: Double, grid: PrecisionGrid?, editing: PenEditing?) -> some View {
-        BezierPenView(path: $penPath, selection: $penSelection, scale: scale, color: Color(uiColor: guidedColor),
+        BezierPenView(path: $penPath, selection: $penSelection, scale: scale, color: Color(uiColor: guidedColor), // content color
                       lineWidth: (editing?.radius ?? guidedRadius) * 2,
                       snap: { grid?.snap($0) ?? $0 },
                       finishClosed: { penPageID = entry.id; commitPen() },
@@ -134,10 +134,10 @@ extension DomainWorkspace {
             }
             Text(penEditing != nil ? "Drag points and handles; tap the curve to add a point. Double-tap a point for smooth or corner."
                  : "Tap to place points, drag to pull out handles. Tap the first point to close. Double-tap a point for smooth or corner.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(ReleaseAppearance.inkMuted)
         }
-        .font(.caption)
-        .padding(.horizontal, 12)
+        .manuscriptText(.caption)
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel)
     }
 
     /// The grid becomes the page's paper (E10), so it shows outside precision mode and in prints
@@ -192,7 +192,7 @@ extension DomainWorkspace {
             Button("Use as paper") { useGridAsPaper() }
                 .grimoireTip("Draw this grid on the page itself, so it prints and exports")
         }
-        .font(.caption)
-        .padding(.horizontal, 12)
+        .manuscriptText(.caption)
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel)
     }
 }

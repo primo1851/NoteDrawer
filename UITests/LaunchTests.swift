@@ -51,6 +51,14 @@ final class LaunchTests: XCTestCase {
         for name in ["Library", "Calendar", "Search", "Settings", "Return to notebook"] {
             XCTAssertTrue(app.buttons[name].exists, "\(name) is missing from the sidebar")
         }
+        // Home itself (KAN-130): today's sky, search, Continue or the empty line, Recent, Pinned.
+        XCTAssertTrue(app.otherElements["Today's sky"].waitForExistence(timeout: 10)
+                      || app.staticTexts["Today's sky"].exists, "Home has no Today's sky")
+        XCTAssertTrue(app.buttons["Search notebooks, books, pages"].exists, "Home has no search field")
+        XCTAssertTrue(app.buttons["See all"].exists || app.staticTexts["No notebooks yet."].exists,
+                      "Home has neither Recent's See all nor the empty line")
+        XCTAssertTrue(app.staticTexts["Pinned"].exists, "Home has no Pinned list")
+        capture(app, named: "4-home")
         choose(app, space: "Grimoire")
         XCTAssertTrue(app.buttons["Correspondences"].waitForExistence(timeout: 5), "Grimoire adds Correspondences")
         XCTAssertFalse(app.buttons["Actions"].exists, "Work's rows stay out of the Grimoire space")
@@ -79,6 +87,26 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Show sidebar"].exists && !app.buttons["Library"].exists,
                       "A tap beside the sidebar did not close it")
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// Home at the largest text size (KAN-130): one column, and each part reachable by scrolling.
+    func testHomeAtLargestText() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO",
+                               "-grimoire.session.open", "NO", "-grimoire.shell.startsAtHome", "YES",
+                               "-grimoire.shell.space", "",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
+        app.launch()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 30), "The app did not open on Home")
+        let sky = app.otherElements["Today's sky"].exists ? app.otherElements["Today's sky"] : app.staticTexts["Today's sky"]
+        XCTAssertTrue(sky.waitForExistence(timeout: 10) && sky.isHittable, "Today's sky is not on screen first")
+        let next = app.staticTexts["Continue"].exists ? app.staticTexts["Continue"] : app.staticTexts["No notebooks yet."]
+        for _ in 0..<6 where !(next.exists && next.isHittable) { app.swipeUp() }
+        XCTAssertTrue(next.exists && next.isHittable, "Continue cannot be reached at the largest text size")
+        let pinned = app.staticTexts["Pinned"]
+        for _ in 0..<10 where !(pinned.exists && pinned.isHittable) { app.swipeUp() }
+        XCTAssertTrue(pinned.exists && pinned.isHittable, "Pinned cannot be reached at the largest text size")
+        capture(app, named: "4-home-largest-text")
     }
 
     private func choose(_ app: XCUIApplication, space: String) {

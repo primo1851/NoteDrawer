@@ -108,7 +108,15 @@ PY
 
 check_tokens() {
     # Screens that use only design tokens; each redesign story appends its screens.
-    local token_files=(Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift)
+    local token_files=(Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift Features/Shell/SkyCard.swift
+        DesignSystem/GrimoireControls.swift
+        Features/Notebook/DomainWorkspace+Toolbar.swift Features/Notebook/DomainWorkspace+ToolIsland.swift
+        Features/Notebook/WritingQuickControls.swift Features/Notebook/DomainWorkspace+Controls.swift
+        Features/Notebook/DomainWorkspace+Pencil.swift Features/Notebook/DomainWorkspace+HoverPreview.swift
+        Features/Notebook/WritingPresetViews.swift Features/Notebook/DomainWorkspace+Colors.swift
+        Features/Notebook/DomainWorkspace+Writing.swift Features/Notebook/DomainWorkspace+Brushes.swift
+        Features/Notebook/DomainWorkspace+Curves.swift Features/BrushStudio/BrushLibrary.swift
+        Features/BrushStudio/Workspace.swift Features/BrushStudio/StudioControls.swift Features/BrushStudio/BrushSwatch.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys
@@ -126,8 +134,14 @@ for name in files:
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.lstrip().startswith("//"):
             continue
+        # A color that shows the owner's content (ink, paper, swatches, the reader page) is not
+        # chrome: a trailing "// content color" marker lets it keep its value (KAN-131).
+        content = "// content color" in line
+        checked = line.replace("Color.clear", "")
         for rule, label in rules:
-            if rule.search(line):
+            if content and label == "literal color":
+                continue
+            if rule.search(checked):
                 print(f"{str(path).replace(root, '')}:{number}: {label} (use a ReleaseAppearance token)")
 PY
 )
@@ -135,8 +149,8 @@ PY
 }
 
 check_navigation() {
-    # Every palette id the navigation map names is a PaletteCommand, and no help text still
-    # points into the old More submenus (KAN-129).
+    # Every palette id the navigation map names is a PaletteCommand, no help text still points
+    # into the old More submenus (KAN-129), and notebook Favorites are called Pinned (KAN-130).
     local out
     out=$(python3 -I - "$sources" "$root" <<'PY'
 import pathlib, re, sys
@@ -153,6 +167,13 @@ for path in sources.rglob("*.swift"):
     for number, line in enumerate(text.splitlines(), 1):
         if pattern.search(line):
             old.append(f"{str(path).replace(root, '')}:{number}: old More path (use the navigation map's path)")
+# Notebook Favorites are Pinned, as on Home (KAN-130); the brush library keeps its Favorites.
+pinned = re.compile(r'Add to Favorites|Remove from Favorites|"Favorites"|Favorites in the|plus Favorites')
+for name in ("Features/Notebook/ReleaseGallery.swift", "Features/Notebook/HelpGuide.swift", "Core/Domain/FeatureTour.swift"):
+    path = sources / name
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if pinned.search(line):
+            old.append(f"{str(path).replace(root, '')}:{number}: notebook Favorites is now Pinned")
 for pid in sorted(set(wanted) - defined - exempt):
     print(f"{str(mapfile).replace(root, '')}: palette id '{pid}' has no PaletteCommand")
 print("\n".join(old)) if old else None

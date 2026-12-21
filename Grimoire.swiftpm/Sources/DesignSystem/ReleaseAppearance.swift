@@ -100,17 +100,6 @@ struct GrimoirePrimaryButtonStyle: ButtonStyle {
     }
 }
 
-struct ReleasePanelTitle: View {
-    let title: String
-    let symbol: String
-
-    var body: some View {
-        Label(title, systemImage: symbol)
-            .font(.system(.title3, design: .serif, weight: .semibold))
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
 struct IllustratedCoverPreview: View {
     let cover: IllustratedCover
     @State private var image: UIImage?
@@ -155,6 +144,18 @@ struct ReleaseLayerThumbnail: View {
     }
 }
 
+extension Font {
+    /// An SF Symbol at a fixed point size (KAN-131): icons keep their sizes in token-only screens.
+    static func grimoireSymbol(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .system(size: size, weight: weight)
+    }
+
+    /// An SF Symbol that scales with Dynamic Type like the text style it sits beside.
+    static func grimoireSymbol(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+        .system(style, weight: weight)
+    }
+}
+
 extension ReleaseAppearance {
     enum Spacing {
         static let small: CGFloat = 4
@@ -192,42 +193,6 @@ extension ReleaseAppearance {
     static let iconSize: CGFloat = 19
     static let controlRadius: CGFloat = Radius.control
     static let panelRadius: CGFloat = Radius.card
-}
-
-/// Shared by toolbar buttons and menu labels. The outline also distinguishes selection by shape.
-struct ReleaseToolLabel: View {
-    let symbol: String
-    var title: String? = nil
-    var selected = false
-    var emphasized = false
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        HStack(spacing: ReleaseAppearance.Spacing.small) {
-            Image(systemName: symbol)
-                .font(.system(size: ReleaseAppearance.iconSize, weight: .regular))
-            if let title, !textSize.isAccessibilitySize {
-                Text(title).font(.subheadline.weight(.semibold)).fixedSize()
-            }
-        }
-        .padding(.horizontal, title != nil && !textSize.isAccessibilitySize ? ReleaseAppearance.Spacing.control : 0)
-        .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
-        .foregroundStyle(selected || emphasized ? ReleaseAppearance.accent : Color.primary)
-        .background {
-            if selected || emphasized {
-                RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
-                    .fill(ReleaseAppearance.selection)
-            }
-        }
-        .overlay {
-            if selected {
-                RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
-                    .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
-                    .allowsHitTesting(false)
-            }
-        }
-        .contentShape(Rectangle())
-    }
 }
 
 /// Reflows groups without swapping out the controls or their presentation anchors.

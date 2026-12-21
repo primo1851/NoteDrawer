@@ -1,0 +1,107 @@
+import SwiftUI
+
+// Shared controls of the illuminated-manuscript look (KAN-131), in tokens only: the toolbar's
+// tool label, panel titles, the outlined button, the swatch ring and the panel surface.
+
+/// Shared by toolbar buttons and menu labels. The outline also distinguishes selection by shape.
+struct ReleaseToolLabel: View {
+    let symbol: String
+    var title: String? = nil
+    var selected = false
+    var emphasized = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
+            Image(systemName: symbol)
+                .font(.grimoireSymbol(size: ReleaseAppearance.iconSize))
+            if let title, !textSize.isAccessibilitySize {
+                Text(title).manuscriptText(.subheadline).fontWeight(.semibold).fixedSize()
+            }
+        }
+        .padding(.horizontal, title != nil && !textSize.isAccessibilitySize ? ReleaseAppearance.Spacing.control : 0)
+        .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
+        .foregroundStyle(selected || emphasized ? ReleaseAppearance.accent : ReleaseAppearance.ink)
+        .background {
+            if selected || emphasized {
+                RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+                    .fill(ReleaseAppearance.selection)
+            }
+        }
+        .overlay {
+            if selected {
+                RoundedRectangle(cornerRadius: ReleaseAppearance.controlRadius)
+                    .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
+        .contentShape(Rectangle())
+    }
+}
+
+/// A panel's title: the name in the display face, its symbol in gilt.
+struct ReleasePanelTitle: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        Label {
+            Text(title).manuscriptText(.title2).foregroundStyle(ReleaseAppearance.ink)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(ReleaseAppearance.gilt)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// The outlined button for a screen's other actions, beside `grimoirePrimaryButton()`.
+struct GrimoireSecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .manuscriptText(.headline)
+            .foregroundStyle(ReleaseAppearance.accent)
+            .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
+            .background(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).fill(ReleaseAppearance.panel))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
+                .strokeBorder(ReleaseAppearance.controlBorder, lineWidth: 1))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The ring every color swatch wears: a hairline always, and when selected an accent ring with a
+/// check mark, so selection never rests on color alone. The swatch's own fill is content.
+struct GrimoireSwatchRing: View {
+    let selected: Bool
+
+    var body: some View {
+        ZStack {
+            Circle().strokeBorder(ReleaseAppearance.border, lineWidth: 1)
+            if selected {
+                Circle().strokeBorder(ReleaseAppearance.accent, lineWidth: 2)
+                Image(systemName: "checkmark")
+                    .font(.grimoireSymbol(size: 11, weight: .bold))
+                    .foregroundStyle(ReleaseAppearance.onPrimary)
+                    .padding(ReleaseAppearance.Spacing.small)
+                    .background(Circle().fill(ReleaseAppearance.accent))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+extension View {
+    func grimoireSecondaryButton() -> some View { buttonStyle(GrimoireSecondaryButtonStyle()) }
+
+    /// A panel or popover body: the panel fill, a hairline and card corners.
+    func grimoirePanelSurface() -> some View {
+        let shape = RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
+        return background(shape.fill(ReleaseAppearance.panel))
+            .overlay(shape.strokeBorder(ReleaseAppearance.border, lineWidth: 1).allowsHitTesting(false))
+    }
+}

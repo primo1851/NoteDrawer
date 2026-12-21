@@ -112,13 +112,13 @@ struct HoverPreviewView: View {
     let card: HoverPreviewCard
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(card.title, systemImage: card.symbol).font(.subheadline.weight(.semibold)).lineLimit(2)
-            if !card.subtitle.isEmpty { Text(card.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
-            if !card.body.isEmpty { Text(card.body).font(.system(.callout, design: .serif)).lineLimit(9) }
-            ForEach(card.lines, id: \.self) { Text($0).font(.caption).lineLimit(2) }
-            Text(card.hint).font(.caption2).foregroundStyle(.secondary)
+            Label(card.title, systemImage: card.symbol).manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(2)
+            if !card.subtitle.isEmpty { Text(card.subtitle).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted).lineLimit(2) }
+            if !card.body.isEmpty { Text(card.body).manuscriptText(.callout).lineLimit(9) }
+            ForEach(card.lines, id: \.self) { Text($0).manuscriptText(.caption).lineLimit(2) }
+            Text(card.hint).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
         }
-        .padding(12)
+        .padding(ReleaseAppearance.Spacing.panel)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
         .shadow(color: .black.opacity(0.16), radius: 12, y: 4)

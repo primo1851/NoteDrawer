@@ -145,7 +145,7 @@ struct BrushLibraryView: View {
             rememberName(name, key: key)
         } label: {
             Image(systemName: starred ? "star.fill" : "star").frame(width: 44, height: 44)
-                .foregroundStyle(starred ? ReleaseAppearance.accent : Color.secondary)
+                .foregroundStyle(starred ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
         }.buttonStyle(.borderless).grimoireTip(starred ? "Remove favorite" : "Favorite brush")
     }
 
@@ -154,7 +154,7 @@ struct BrushLibraryView: View {
             if let data = brush.sourcePreview, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
-                Image(systemName: "paintbrush.pointed").foregroundStyle(.secondary)
+                Image(systemName: "paintbrush.pointed").foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }.frame(maxWidth: .infinity).frame(height: 40)
             .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
@@ -167,7 +167,7 @@ struct BrushLibraryView: View {
             Button(action: use) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack {
-                        Text(name).font(.subheadline.weight(.medium)).lineLimit(3)
+                        Text(name).manuscriptText(.subheadline).fontWeight(.medium).lineLimit(3)
                         Spacer(minLength: 0)
                         if isSelected {
                             Image(systemName: "checkmark").foregroundStyle(ReleaseAppearance.accent)
@@ -182,7 +182,7 @@ struct BrushLibraryView: View {
                 Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44)
             }.buttonStyle(.borderless).grimoireTip("Edit brush", detail: name)
         }
-        .padding(8)
+        .padding(ReleaseAppearance.Spacing.control)
         .background(isSelected ? ReleaseAppearance.selection : ReleaseAppearance.panel,
                     in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .overlay {
@@ -380,12 +380,12 @@ struct BrushLibraryView: View {
                 Label(collectionTitle, systemImage: "folder")
                     .lineLimit(2)
                 Spacer(minLength: 6)
-                Image(systemName: "chevron.up.chevron.down").font(.caption)
+                Image(systemName: "chevron.up.chevron.down").font(.grimoireSymbol(.caption))
             }.frame(minHeight: 44).contentShape(Rectangle())
         }
         .grimoireTip("Brush collections")
         .accessibilityValue(collectionTitle)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel)
     }
 
     private func collectionButton(_ title: String, symbol: String, active: Bool, count: Int? = nil,
@@ -393,25 +393,25 @@ struct BrushLibraryView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: symbol)
-                    .foregroundStyle(active ? ReleaseAppearance.accent : Color.secondary)
+                    .foregroundStyle(active ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                     .frame(width: 22)
                     .accessibilityHidden(true)
-                Text(title).font(.subheadline).lineLimit(3)
+                Text(title).manuscriptText(.subheadline).lineLimit(3)
                 Spacer(minLength: 4)
                 if let count {
-                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(count)").manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 8).contentShape(Rectangle())
+            .padding(.horizontal, ReleaseAppearance.Spacing.control).contentShape(Rectangle())
             .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
 
     private func sidebarHeading(_ title: String) -> some View {
-        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Text(title).manuscriptText(.caption).fontWeight(.semibold).foregroundStyle(ReleaseAppearance.inkMuted)
             .textCase(.uppercase)
-            .padding(.horizontal, 8).padding(.top, 10).padding(.bottom, 2)
+            .padding(.horizontal, ReleaseAppearance.Spacing.control).padding(.top, ReleaseAppearance.Spacing.control).padding(.bottom, ReleaseAppearance.Spacing.small)
             .accessibilityAddTraits(.isHeader)
     }
 
@@ -433,9 +433,9 @@ struct BrushLibraryView: View {
                         showCollection(url)
                     }.disabled(busy)
                 }
-                Divider().padding(.vertical, 6)
+                Divider().padding(.vertical, ReleaseAppearance.Spacing.small)
                 collectionButton("New brush", symbol: "plus", active: false, action: createBrush)
-            }.padding(8)
+            }.padding(ReleaseAppearance.Spacing.control)
         }.frame(width: 184).background(ReleaseAppearance.shelf)
     }
 
@@ -481,8 +481,8 @@ struct BrushLibraryView: View {
 
         return List {
             writingPresetRows
-            if !error.isEmpty { Text(error).foregroundStyle(.red).font(.subheadline) }
-            if !importMessage.isEmpty { Text(importMessage).font(.subheadline).foregroundStyle(.secondary) }
+            if !error.isEmpty { Text(error).foregroundStyle(.red).manuscriptText(.subheadline) }
+            if !importMessage.isEmpty { Text(importMessage).manuscriptText(.subheadline).foregroundStyle(ReleaseAppearance.inkMuted) }
             if busy { ProgressView("Reading brush archive…") }
             if !busy && count == 0 {
                 if !searchTerm.isEmpty {
@@ -516,7 +516,7 @@ struct BrushLibraryView: View {
                     ForEach(kritaBrushes) { nativeRow($0, key: kritaKey($0)) }
                     if !krita.skipped.isEmpty {
                         DisclosureGroup("\(krita.skipped.count) unsupported presets") {
-                            ForEach(krita.skipped, id: \.self) { Text($0).font(.caption) }
+                            ForEach(krita.skipped, id: \.self) { Text($0).manuscriptText(.caption) }
                         }
                     }
                 }
@@ -533,8 +533,8 @@ struct BrushLibraryView: View {
                             HStack {
                                 Button { openArchive(url, requestedKey: key) } label: {
                                     VStack(alignment: .leading) {
-                                        Text(knownNames[key] ?? "Saved brush").font(.subheadline)
-                                        Text(collectionName(url)).font(.caption).foregroundStyle(.secondary)
+                                        Text(knownNames[key] ?? "Saved brush").manuscriptText(.subheadline)
+                                        Text(collectionName(url)).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                                     }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
                                 }.buttonStyle(.plain).disabled(busy)
                                 favoriteButton(key, name: knownNames[key] ?? "Saved brush")
@@ -560,8 +560,8 @@ struct BrushLibraryView: View {
                 Image(systemName: "pencil.line").foregroundStyle(ReleaseAppearance.accent)
                     .frame(width: 28).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Vector pen").font(.subheadline.weight(.medium))
-                    Text("Editable strokes").font(.caption).foregroundStyle(.secondary)
+                    Text("Vector pen").manuscriptText(.subheadline).fontWeight(.medium)
+                    Text("Editable strokes").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
                 Spacer(minLength: 0)
                 if isSelected {
@@ -572,7 +572,7 @@ struct BrushLibraryView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .padding(8)
+        .padding(ReleaseAppearance.Spacing.control)
         .background(isSelected ? ReleaseAppearance.selection : ReleaseAppearance.panel,
                     in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .overlay {
@@ -596,30 +596,30 @@ struct BrushLibraryView: View {
                 }.disabled(busy).grimoireTip("Import brushes")
                 Button(action: close) { Image(systemName: "xmark").frame(width: 44, height: 44) }
                     .grimoireTip("Close brush library")
-            }.padding(.leading, 12)
+            }.padding(.leading, ReleaseAppearance.Spacing.panel)
             if let currentName = activeBrushName ?? activeKey.flatMap({ knownNames[$0] }) {
                 HStack(spacing: 8) {
                     Image(systemName: "paintbrush.pointed.fill").foregroundStyle(ReleaseAppearance.accent)
-                    Text("Using").foregroundStyle(.secondary)
+                    Text("Using").foregroundStyle(ReleaseAppearance.inkMuted)
                     Text(currentName).fontWeight(.medium).lineLimit(1)
                     Spacer(minLength: 0)
-                }.font(.subheadline)
-                    .padding(.horizontal, 10).frame(minHeight: 36)
+                }.manuscriptText(.subheadline)
+                    .padding(.horizontal, ReleaseAppearance.Spacing.control).frame(minHeight: 36)
                     .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                     .accessibilityElement(children: .ignore)
-                    .padding(.horizontal, 12)
+                    .padding(.horizontal, ReleaseAppearance.Spacing.panel)
                     .accessibilityLabel("Selected brush").accessibilityValue(currentName)
             }
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "magnifyingglass").foregroundStyle(ReleaseAppearance.inkMuted).accessibilityHidden(true)
                 TextField("Search brushes", text: $search).textFieldStyle(.plain).autocorrectionDisabled()
                 if !search.isEmpty {
                     Button { search = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(ReleaseAppearance.inkMuted).frame(width: 44, height: 44)
                     }.buttonStyle(.plain).grimoireTip("Clear search")
                 }
-            }.frame(minHeight: 44).padding(.leading, 8)
-                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)).padding(.horizontal, 12)
+            }.frame(minHeight: 44).padding(.leading, ReleaseAppearance.Spacing.control)
+                .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)).padding(.horizontal, ReleaseAppearance.Spacing.panel)
             GeometryReader { geometry in
                 if geometry.size.width >= 510 && !dynamicTypeSize.isAccessibilitySize {
                     HStack(spacing: 0) {
@@ -690,9 +690,9 @@ struct Inspector:View {
     var body:some View {
         List {
             Section("Textures and preview") { ForEach(["QuickLook/Thumbnail.png","Shape.png","Grain.png"],id:\.self) { file in
-                VStack(alignment:.leading) { Text(file).font(.headline); if let image=images[file] { Image(uiImage:image).resizable().scaledToFit().frame(maxHeight:220).background(file == "QuickLook/Thumbnail.png" ? Color.gray : Color.clear); Text("\(Int(image.size.width)) × \(Int(image.size.height))") } else { Text("Not embedded or unavailable").foregroundStyle(.secondary) } }
+                VStack(alignment:.leading) { Text(file).manuscriptText(.headline); if let image=images[file] { Image(uiImage:image).resizable().scaledToFit().frame(maxHeight:220).background(file == "QuickLook/Thumbnail.png" ? Color.gray : Color.clear); Text("\(Int(image.size.width)) × \(Int(image.size.height))") } else { Text("Not embedded or unavailable").foregroundStyle(ReleaseAppearance.inkMuted) } } // content color
             } }
-            Section("Raw archive properties") { ForEach(brush.properties.keys.sorted(),id:\.self) { key in VStack(alignment:.leading) { Text(key).font(.caption).foregroundStyle(.secondary); Text(brush.properties[key] ?? "").font(.system(.body,design:.monospaced)).textSelection(.enabled) } } }
+            Section("Raw archive properties") { ForEach(brush.properties.keys.sorted(),id:\.self) { key in VStack(alignment:.leading) { Text(key).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted); Text(brush.properties[key] ?? "").font(.system(.body,design:.monospaced)).textSelection(.enabled) } } }
         }.navigationTitle(brush.name).task { var loaded:[String:UIImage]=[:]; for file in ["QuickLook/Thumbnail.png","Shape.png","Grain.png"] { if let bytes=try? zip.read(brush.id+file), let image=UIImage(data:bytes) { loaded[file]=image } }; images=loaded }
     }
 }
