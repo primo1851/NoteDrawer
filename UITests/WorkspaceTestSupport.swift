@@ -297,7 +297,7 @@ class WorkspaceTestCase: XCTestCase {
     /// An item in an open menu, scrolled into view: a long menu leaves the items below its
     /// fold out of the accessibility tree until they are scrolled to.
     func menuItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
-        // Found again each time: the first answer may be a zero-size shortcut button.
+        // Found again each time: a menu can rebuild its rows while it opens.
         func find() -> XCUIElement { startingWith ? button(startingWith: label) : onScreenButton(label) }
         var item = find()
         let window = app.windows.firstMatch

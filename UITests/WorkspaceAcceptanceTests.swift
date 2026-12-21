@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 /// Simulator checks for the unified workspace stories.
 ///
@@ -390,6 +391,34 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         }
         capture("129-notebook-menu")
         dismissTransientUI()
+    }
+
+    // MARK: KAN-129 · Key commands (KAN-92)
+
+    /// Shortcuts are real key commands: no zero-size buttons left in the accessibility tree,
+    /// ⌘K and ⌘P open the palette, and ⌘V in a text field pastes into the field, not the page.
+    func testShortcutsAreRealKeyCommands() throws {
+        launch()
+        for name in ["Command palette", "Export", "Today's page", "Undo"] {
+            let hidden = app.buttons.matching(identifier: name).allElementsBoundByIndex
+                .filter { $0.exists && $0.frame.width == 0 && $0.frame.height == 0 }
+            XCTAssertTrue(hidden.isEmpty, "A hidden \(name) shortcut button is still in the accessibility tree")
+        }
+        let field = app.textFields["Type a command"]
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘K did not open the command palette")
+        UIPasteboard.general.string = "moon"
+        field.tap()
+        app.typeKey("v", modifierFlags: .command)
+        settle()
+        XCTAssertEqual(field.value as? String, "moon", "⌘V did not paste into the palette's field")
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        settle()
+        XCTAssertFalse(field.exists, "Escape did not close the palette")
+        app.typeKey("p", modifierFlags: .command)
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘P did not open the command palette")
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        settle()
     }
 
     // MARK: GRI-603 · Layout

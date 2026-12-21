@@ -501,63 +501,43 @@ extension DomainWorkspace {
 
     /// Hardware keyboard shortcuts (GRI-1104). They are listed when ⌘ is held. No single-letter
     /// keys, so typing in a field never triggers them; undo and redo pause while a panel is open.
-    var workspaceKeyboardShortcuts: some View {
-        // One hidden container: hiding each button in a Group left them in the accessibility
-        // tree as invisible duplicates of the toolbar's buttons.
-        ZStack {
-            Button("Undo") { model.undo() }
-                .keyboardShortcut("z", modifiers: .command)
-                .disabled(!model.history.canUndo || hasWorkspacePanel)
-            Button("Redo") { model.redo() }
-                .keyboardShortcut("z", modifiers: [.command, .shift])
-                .disabled(!model.history.canRedo || hasWorkspacePanel)
-            Button("Previous page") { navigate(-1) }
-                .keyboardShortcut("[", modifiers: .command)
-                .disabled(pageIndex == 0)
-            Button("Next page") { navigate(1) }
-                .keyboardShortcut("]", modifiers: .command)
-                .disabled(pageIndex + 1 >= model.document.pages.count)
-            Button("Add page") { newPage() }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-            Button("Copy") { copySelection() }
-                .keyboardShortcut("c", modifiers: .command)
-                .disabled(hasWorkspacePanel && !transforming)
-            Button("Cut") { copySelection(cut: true) }
-                .keyboardShortcut("x", modifiers: .command)
-                .disabled(hasWorkspacePanel && !transforming)
-            Button("Paste") { pasteClip() }
-                .keyboardShortcut("v", modifiers: .command)
-                .disabled(hasWorkspacePanel && !transforming)
-            Button("Duplicate selection") { duplicateSelection() }
-                .keyboardShortcut("d", modifiers: .command)
-                .disabled(!canEditSelection)
-            Button("Search notebooks") { closePanels(); searchSeed = ""; searching = true }
-                .keyboardShortcut("f", modifiers: .command)
-            Button("Go to notebook or page") { closePanels(); switching = true }
-                .keyboardShortcut("o", modifiers: .command)
-            Button("Command palette") { closePanels(); commandPaletteOpen = true }
-                .keyboardShortcut("p", modifiers: .command)
-            Button("Today's page") { openTodayPage() }
-                .keyboardShortcut("t", modifiers: [.command, .shift])
-            Button("Export") { closePanels(); choosingExport = true }
-                .keyboardShortcut("e", modifiers: .command)
-            Button("Library") { openLibrary() }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-            Button("Settings") { closePanels(); settingsOpen = true }
-                .keyboardShortcut(",", modifiers: .command)
-            Button(focus ? "Show toolbar" : "Page only") { focus.toggle() }
-                .keyboardShortcut("f", modifiers: [.command, .control])
-            // Escape brings the toolbar back; it listens only in Page only, so text fields,
-            // sheets and the command palette keep their own Escape.
-            Button("Show toolbar") { focus = false }
-                .keyboardShortcut(.escape, modifiers: [])
-                .disabled(!focus)
+    /// What each key command does here (KAN-129): the actions and conditions the hidden
+    /// shortcut buttons had (KAN-92), now run from the scene's menus (WorkspaceCommands.swift).
+    func runKeyCommand(_ id: String) {
+        switch id {
+        case "edit.undo": model.undo()
+        case "edit.redo": model.redo()
+        case "edit.copy": copySelection()
+        case "edit.cut": copySelection(cut: true)
+        case "edit.paste": pasteClip()
+        case "edit.duplicate": duplicateSelection()
+        case "page.previous": navigate(-1)
+        case "page.next": navigate(1)
+        case "page.add": newPage()
+        case "page.today": openTodayPage()
+        case "notebook.goto": closePanels(); switching = true
+        case "notebook.search": closePanels(); searchSeed = ""; searching = true
+        case "app.palette", "app.palette-k": closePanels(); commandPaletteOpen = true
+        case "notebook.export": closePanels(); choosingExport = true
+        case "notebook.library": openLibrary()
+        case "app.settings": closePanels(); settingsOpen = true
+        case "page.only": focus.toggle()
+        case "page.show-toolbar": focus = false
+        default: break
         }
-        .frame(width: 0, height: 0)
-        .opacity(0)
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityHidden(true)
+    }
+
+    func keyCommandEnabled(_ id: String) -> Bool {
+        switch id {
+        case "edit.undo": return model.history.canUndo && !hasWorkspacePanel
+        case "edit.redo": return model.history.canRedo && !hasWorkspacePanel
+        case "edit.copy", "edit.cut", "edit.paste": return !(hasWorkspacePanel && !transforming)
+        case "edit.duplicate": return canEditSelection
+        case "page.previous": return pageIndex > 0
+        case "page.next": return pageIndex + 1 < model.document.pages.count
+        case "page.show-toolbar": return focus
+        default: return true
+        }
     }
 
     var workspaceLayout: some View {
@@ -570,7 +550,7 @@ extension DomainWorkspace {
                 }
                 .grimoireToast($toast)
         }
-        .background(AnyView(workspaceKeyboardShortcuts))
+        .focusedSceneValue(\.workspaceCommands, WorkspaceCommandActions(run: runKeyCommand, isEnabled: keyCommandEnabled))
         .onChange(of: page.id) { _, _ in endHighlighter() }
         .onChange(of: referenceWindowPhoto) { _, item in openReferenceWindow(item) }
         .onChange(of: clipPhoto) { _, item in addClip(item) }
