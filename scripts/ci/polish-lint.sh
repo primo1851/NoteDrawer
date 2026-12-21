@@ -5,12 +5,14 @@
 #   locales  every DateFormatter or NumberFormatter in Core/Domain sets its locale, so files
 #            mean the same on an iPad in any language (Linux Foundation ignores LANG, so CI
 #            cannot run the harness in other locales)
+#   tokens   screens converted to the design system (KAN-128) use only its tokens: no literal
+#            colors, system fonts, padding or corner numbers (token_files lists the screens)
 # Prints path:line for each violation and exits 1 if there are any.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/Grimoire.swiftpm/Sources"
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales)
+[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales tokens)
 failed=0
 
 check_sliders() {
@@ -103,11 +105,40 @@ PY
     if [ -n "$out" ]; then echo "$out"; failed=1; fi
 }
 
+check_tokens() {
+    # Screens that use only design tokens; each redesign story appends its screens.
+    local token_files=(Features/Notebook/ThemesSheet.swift)
+    local out
+    out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
+import pathlib, re, sys
+sources, root, files = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/") + "/", sys.argv[3:]
+rules = [
+    (re.compile(r"\bColor\s*[.(]"), "literal color"),
+    (re.compile(r"\.foregroundStyle\(\s*\.(secondary|primary|tertiary)\b"), "system text color"),
+    (re.compile(r"\.font\(\s*\.(largeTitle|title|title2|title3|headline|subheadline|body|callout|footnote|caption|caption2)\b"), "system text style"),
+    (re.compile(r"\.system\(\s*size:|design:\s*\.serif"), "system font"),
+    (re.compile(r"\.padding\(\s*(\.\w+\s*,\s*)?\d"), "literal padding"),
+    (re.compile(r"cornerRadius:\s*\d"), "literal corner radius"),
+]
+for name in files:
+    path = sources / name
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if line.lstrip().startswith("//"):
+            continue
+        for rule, label in rules:
+            if rule.search(line):
+                print(f"{str(path).replace(root, '')}:{number}: {label} (use a ReleaseAppearance token)")
+PY
+)
+    if [ -n "$out" ]; then echo "$out"; failed=1; fi
+}
+
 for check in "${checks[@]}"; do
     case "$check" in
         sliders) check_sliders ;;
         spelling) check_spelling ;;
         locales) check_locales ;;
+        tokens) check_tokens ;;
         *) echo "polish-lint: unknown check '$check'" >&2; exit 2 ;;
     esac
 done

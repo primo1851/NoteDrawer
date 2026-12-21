@@ -42,38 +42,45 @@ enum NaturalLemmas {
         NavigationStack(path: $path) {
             List {
                 if scan == nil { ProgressView("Gathering themes…") }
-                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+                if !message.isEmpty { Text(message).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted) }
                 Section {
                     NavigationLink(value: Route.suggestions) {
                         HStack {
                             Label("Suggested themes", systemImage: "sparkles")
                             Spacer()
-                            if let suggestions { Text("\(suggestions.count)").foregroundStyle(.secondary) } else { ProgressView() }
+                            if let suggestions { Text("\(suggestions.count)").foregroundStyle(ReleaseAppearance.inkMuted) } else { ProgressView() }
                         }
                     }
                 } footer: {
                     Text("Words that keep coming up across your pages, highlights and books. Nothing is tagged until you accept it.")
+                        .manuscriptText(.footnote).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 if scan != nil && themes.isEmpty {
                     Section {
                         Text("A theme gathers everything about one subject, such as Moon, Mercury or protection. Add a tag on a page's card, write #theme by hand and recognize the page, give a book or a highlight a theme while reading, or accept a suggested theme.")
-                            .font(.callout).foregroundStyle(.secondary)
+                            .manuscriptText(.callout).foregroundStyle(ReleaseAppearance.inkMuted)
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 } else if !themes.isEmpty {
-                    Section("Themes") {
+                    Section {
                         ForEach(themes) { theme in
                             NavigationLink(value: Route.theme(theme.key)) {
                                 HStack {
                                     Text("#" + theme.name)
                                     Spacer()
-                                    Text("\(theme.count)").foregroundStyle(.secondary).monospacedDigit()
+                                    Text("\(theme.count)").foregroundStyle(ReleaseAppearance.inkMuted).monospacedDigit()
                                 }
                             }
                             .accessibilityLabel("\(theme.name), \(theme.count) \(theme.count == 1 ? "item" : "items")")
                         }
+                    } header: {
+                        Text("Themes").manuscriptText(.rubric).foregroundStyle(ReleaseAppearance.accent).textCase(nil)
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
             .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("Themes").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
@@ -110,8 +117,10 @@ enum NaturalLemmas {
                     Button { open(item.ref) } label: { itemRow(item.ref, title: item.title, subtitle: item.subtitle, date: item.date,
                                                                handwritten: Themes.contains(item.handwritten, theme.name)) }
                         .buttonStyle(.plain)
+                        .listRowBackground(ReleaseAppearance.panel)
                 }
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
             .scrollContentBackground(.hidden).grimoireSheetSurface()
             .navigationTitle("#" + theme.name)
             .toolbar {
@@ -131,19 +140,20 @@ enum NaturalLemmas {
     }
 
     private func itemRow(_ ref: ThemeRef, title: String, subtitle: String, date: Date?, handwritten: Bool = false) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol(ref)).foregroundStyle(ReleaseAppearance.accent).frame(width: 28).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: ReleaseAppearance.Spacing.panel) {
+            Image(systemName: symbol(ref)).foregroundStyle(ReleaseAppearance.accent)
+                .frame(width: ReleaseAppearance.iconSize + ReleaseAppearance.Spacing.control).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                 Text(title.isEmpty ? "Untitled" : title).lineLimit(2)
-                HStack(spacing: 6) {
+                HStack(spacing: ReleaseAppearance.Spacing.control) {
                     Text(subtitle)
                     if let date { Text(date, style: .date) }
                     if handwritten { Label("written by hand", systemImage: "pencil.and.scribble").labelStyle(.titleAndIcon) }
-                }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }.manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .frame(minHeight: 44).contentShape(Rectangle())
+        .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
@@ -162,7 +172,7 @@ enum NaturalLemmas {
             if let suggestions {
                 if suggestions.isEmpty {
                     Text("No suggestions yet. They appear once a word comes up on three or more different pages or books, including at least one of your own pages or highlights.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .manuscriptText(.callout).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
                 ForEach(suggestions) { s in
                     Section {
@@ -172,16 +182,16 @@ enum NaturalLemmas {
                                 Button { open(ref) } label: { itemRow(ref, title: info?.title ?? "", subtitle: info?.subtitle ?? "", date: nil) }
                                     .buttonStyle(.plain)
                             }
-                            if s.items.count > 50 { Text("and \(s.items.count - 50) more").font(.caption).foregroundStyle(.secondary) }
+                            if s.items.count > 50 { Text("and \(s.items.count - 50) more").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted) }
                         } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("#" + s.name).font(.headline)
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                Text("#" + s.name).manuscriptText(.headline)
                                 Text("In \(s.sources) different pages and books" + (s.boosted ? " · in your correspondences" : ""))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                             }
                         }
                         HStack {
-                            Button("Accept") { accept(s, as: s.name) }.buttonStyle(.borderedProminent)
+                            Button("Accept") { accept(s, as: s.name) }.grimoirePrimaryButton()
                             Button("Rename…") { draft = s.name; acceptingAs = s }.buttonStyle(.bordered)
                             if !themes.isEmpty {
                                 Menu("Merge into") {
@@ -193,11 +203,13 @@ enum NaturalLemmas {
                         }
                         .controlSize(.small)
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
             } else {
                 ProgressView("Looking for words that keep coming up…")
             }
         }
+        .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
         .scrollContentBackground(.hidden).grimoireSheetSurface()
         .navigationTitle("Suggested themes")
     }
