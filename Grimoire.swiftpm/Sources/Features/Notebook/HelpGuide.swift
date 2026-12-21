@@ -53,7 +53,7 @@ enum HelpGuide {
             Item(name: "Restore", place: "Library › Recently Deleted", how: "Brings a deleted notebook back."),
             Item(name: "New", place: "Library, the purple + New button", how: "Blank notebook (in the space you are viewing, with its cover, paper and pen), Daily log, Read a book, Moon journal, or Import."),
             Item(name: "Import", place: "Library › + New › Import…", how: "Editable notebook, Book to read (EPUB or PDF), PDF pages to write on, SVG paths, or a Portable backup."),
-            Item(name: "Export notebook", place: "Top bar, share icon (⌘E)", how: "PDF of the notebook or a page range, PNG of the page (also transparent or 16-bit), SVG, or an editable notebook."),
+            Item(name: "Export notebook", place: "Top bar, share icon (⌘E)", how: "PDF of the notebook or a page range, PNG of the page (also transparent or 16-bit), SVG, Markdown with artwork, or an editable notebook. Each shows the page and what the format leaves out before you export."),
         ]),
         Topic(title: "Writing and drawing", symbol: "pencil.tip", intro: "Writing and drawing are Apple Pencil only; fingers move, zoom and select.", items: [
             Item(name: "Pen or brush", place: "Tool island, tap the pen while it is in use", how: "Tap the pin for saved favorites. The active Parallel pen opens with its settings first. Guides opens the same editor as Page settings. Brush Library and Manage presets are at the bottom."),

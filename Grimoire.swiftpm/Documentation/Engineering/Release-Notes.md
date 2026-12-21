@@ -2,6 +2,53 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 1.0 · What to Test (draft)
+
+For the next build, the first with Sort your notebooks. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,133 of the 4,000 characters.
+
+```text
+Before you update, make a portable backup and save it outside the iPad. Grimoire has no sync, so a backup is the only other copy.
+
+HOME AND SPACES
+- Grimoire opens on Home: Continue, Recent, Pinned and today's sky. The sidebar has Desks, Library, Calendar and Search.
+- The first time Home opens, Sort your notebooks lists the notebooks without a space. Choose a space for one or two, put the rest in another and tap Save. Check that each shows under its space. Not now changes nothing. Space › Edit spaces opens the list again.
+- In Edit spaces, rename a space, change its symbol and add one. With a keyboard, ⇧⌘S goes to the next space.
+- Start a notebook from a space. Its cover, paper and pen follow the collection until you choose your own.
+
+SEARCH AND THEMES
+- Search for words in typed pages, handwriting, books and highlights. Try a missing accent and a small typo. A result should open the right page or passage. Compare one space with All Library.
+- From the Themes card on Home, open the full list. Accept, rename and dismiss a suggestion.
+
+DESKS AND LOOSE SHEETS
+- Pin pages from different notebooks with Pages › Pin to desk. Arrange them, try Infinite desk, then reopen the app.
+- On a desk, make a loose sheet and write on it. Duplicate it, move it to a notebook, then tap Undo in the message. No writing should be lost.
+
+COVERS AND EXPORT
+- In a notebook's menu, open Design cover and change the color, material and binding. Try each Cover size with long titles.
+- Export now shows the page, its layers and size, and what the format leaves out. Export a PDF page range, a transparent PNG and Markdown with artwork, and open each in another app.
+
+READING AND WRITING
+- In a book held in landscape, open AA and compare Automatic, One page and Two pages. Rotate or change the text size in the middle of a chapter. The same passage should stay on screen.
+- Highlight across both pages. Quote a passage into your notes and return to the book.
+- Change a pen's width and opacity in Pen adjustments. Marks already on the page must stay the same.
+- Settings › Storage › What takes space lists sizes. Grimoire warns when under 200 MB is free.
+
+PLEASE REPORT
+- With a keyboard, choose Page only and press Escape. Does the toolbar come back? ⌃⌘F should always bring it back.
+- With VoiceOver, expand the notes over a book. Can you still reach the hidden book's controls?
+- Anything cut off or overlapping with the largest text, in Split View, or in the light or dark look.
+
+KNOWN LIMITS
+- iPad only, with no sync.
+- An editable notebook export leaves out its cover design, desks, books and version history. A portable backup keeps cover designs, desks and spaces.
+- Only an editable notebook keeps layers. Layered PSD export is not included.
+- Work, Reading and Grimoire can be renamed but not removed.
+- Undo of a sheet move stops if you have written on the page since. The page stays in the notebook.
+- Handwriting can be searched only after it is recognized, in English or Portuguese.
+- Two pages appear side by side only when the text size and margins leave room.
+- Symbol tools and automatic page stamps are planned for 1.1.
+```
+
 ## Low storage warnings · device test candidate
 
 Fill the iPad until less than 200 MB is free. Write a few strokes: a toast says the iPad is almost full, at most every ten minutes. Settings › Storage shows the free space and the same warning. Import a large PDF or EPUB and make a portable backup: each warns first, and stops before writing when there is not enough room. If a save fails because the disk is full, the message says so and the last saved version is kept.
