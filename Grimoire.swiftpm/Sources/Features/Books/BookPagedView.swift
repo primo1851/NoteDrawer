@@ -34,7 +34,7 @@ enum BookMarkMenu {
 }
 
 /// The reflowed text laid out page by page and turned sideways, like a printed book (E8).
-/// Two pages sit side by side when the reader is wide and in landscape, or when asked for.
+/// Facing pages require a landscape pane with room for both columns.
 struct BookPagedView: UIViewRepresentable {
     let layout: BookTextLayout
     let key: String
@@ -57,8 +57,6 @@ struct BookPagedView: UIViewRepresentable {
     var onTap: () -> Void = {}
     /// A page was turned.
     var onReading: () -> Void = {}
-    /// The size pages are cut for.
-    var onPageSize: (CGSize) -> Void = { _ in }
     /// Running heads and page numbers, in the old-volume look (E16).
     var furniture: PagedBookView.Furniture? = nil
     /// How far through the book, for the edges of the page stack; nil hides them.
@@ -80,7 +78,6 @@ struct BookPagedView: UIViewRepresentable {
         view.onLink = onLink
         view.onTap = onTap
         view.onReading = onReading
-        view.onPageSize = onPageSize
         view.onVisible = onVisible
         view.dragSource.quote = quoteForDrag
         view.tapForward = tapForward
@@ -89,9 +86,7 @@ struct BookPagedView: UIViewRepresentable {
         view.tintColor = BookTheme.tint
         let newTarget = target.map { $0.token != view.targetToken } ?? false
         view.setText(layout.string, key: key, chapter: layout.chapter,
-                     measure: PagedBookView.Measure(margin: CGFloat(typography.margin), lineLength: typography.lineLength,
-                                                    size: typography.size, columns: typography.columns),
-                     keepsPlace: !newTarget)
+                     measure: typography, keepsPlace: !newTarget)
         if let target, newTarget {
             view.targetToken = target.token
             view.show(location: target.location, length: target.length)
@@ -102,21 +97,11 @@ struct BookPagedView: UIViewRepresentable {
 }
 
 final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelegate {
-    /// What sets the page size: margins, line length, type size and columns.
-    struct Measure: Equatable {
-        var margin: CGFloat = 48
-        var lineLength: Double?
-        var size = 19.0
-        var columns: Int?
-    }
-
     var hasMark: (NSRange) -> Bool = { _ in false }
     var isQuoted: (NSRange) -> Bool = { _ in false }
     var onMark: (NSRange, BookMarkAction) -> Void = { _, _ in }
     var onScroll: (Int) -> Void = { _ in }
     var onPage: (Int, Int) -> Void = { _, _ in }
-    /// The size pages are cut for, so the whole book can be counted at the same size.
-    var onPageSize: (CGSize) -> Void = { _ in }
     var onPastEnd: (Int) -> Void = { _ in }
     var onLink: (BookReaderLink) -> Void = { _ in }
     var onTap: () -> Void = {}
@@ -139,7 +124,7 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
     private var pages: [UITextView] = []
     private var key = ""
     private var chapter = -1
-    private var measure = Measure()
+    private var measure = BookTypography()
     private var builtSize = CGSize.zero
     private var columns = 1
     private var pending: (location: Int, length: Int)?
@@ -220,9 +205,10 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         swipeBack.isEnabled = !slides
     }
 
-    func setText(_ newText: NSAttributedString, key newKey: String, chapter newChapter: Int, measure newMeasure: Measure, keepsPlace: Bool) {
+    func setText(_ newText: NSAttributedString, key newKey: String, chapter newChapter: Int, measure newMeasure: BookTypography, keepsPlace: Bool) {
         guard newKey != key || newMeasure != measure else { return }
         let place = keepsPlace && newChapter == chapter ? (anchor ?? currentLocation) : nil
+        pending = nil
         text = newText
         key = newKey
         chapter = newChapter
@@ -324,15 +310,13 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         var textSize: CGSize
     }
 
-    static func geometry(bounds: CGSize, measure: Measure) -> Geometry {
-        let automatic = bounds.width > bounds.height && bounds.width >= 900 ? 2 : 1
-        let columns = measure.columns.map { $0 == 2 && bounds.width < 600 ? 1 : max(1, min(2, $0)) } ?? automatic
-        let pageWidth = bounds.width / CGFloat(columns)
-        let base = columns == 2 ? min(measure.margin, 72) : measure.margin
-        let side = CGFloat(BookTypesetting.margin(width: Double(pageWidth), size: measure.size, characters: measure.lineLength, margin: Double(base)))
+    static func geometry(bounds: CGSize, measure: BookTypography) -> Geometry {
+        let spread = ReaderSpread(width: Double(bounds.width), height: Double(bounds.height), typography: measure)
+        let pageWidth = CGFloat(spread.pageWidth)
+        let side = CGFloat(spread.side)
         let inset = UIEdgeInsets(top: 64, left: side, bottom: 76, right: side)
         let size = CGSize(width: max(60, pageWidth - inset.left - inset.right), height: max(60, bounds.height - inset.top - inset.bottom))
-        return Geometry(columns: columns, pageWidth: pageWidth, inset: inset, textSize: size)
+        return Geometry(columns: spread.columns, pageWidth: pageWidth, inset: inset, textSize: size)
     }
 
     /// Cuts text into pages of one size. The reader and the whole-book page count both use this,
@@ -368,12 +352,11 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
 
     /// Lays the chapter into page-sized text containers that share one layout.
     private func rebuild(at location: Int) {
+        pastEnd = nil
         pages.forEach { $0.removeFromSuperview() }
         pages = []
         guard bounds.width > 80, bounds.height > 80 else { builtSize = .zero; return }
         builtSize = bounds.size
-        let size = bounds.size
-        DispatchQueue.main.async { [weak self] in self?.onPageSize(size) }
         let shape = Self.geometry(bounds: bounds.size, measure: measure)
         columns = shape.columns
         let cut = Self.paginate(text, size: shape.textSize)
@@ -455,11 +438,12 @@ final class PagedBookView: UIView, UITextViewDelegate, UIGestureRecognizerDelega
         let page = currentPage, count = pages.count
         let location = currentLocation
         if moved, let location { anchor = location }
-        let reported = key
+        let reported = key, destination = targetToken, size = builtSize
         let visible = visibleRange(from: page)
         DispatchQueue.main.async { [weak self] in
-            // A report from text that has since been replaced says nothing about the new text.
-            guard let self, self.key == reported else { return }
+            // A queued turn must not overwrite a later citation jump, even within one chapter.
+            guard let self, self.key == reported, self.targetToken == destination,
+                  self.builtSize == size, self.currentPage == page else { return }
             self.onPage(page + 1, max(1, count))
             if moved, let location { self.onScroll(location) }
             if let visible { self.onVisible(visible) }

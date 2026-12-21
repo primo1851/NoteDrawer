@@ -18,10 +18,36 @@ extension MatchHighlight {
 /// accents, case and typos, with phrases and exclusions (KAN-113).
 @MainActor struct GlobalSearch28: View {
     @ObservedObject var model: WorkspaceModel
-    var initialQuery: String = ""
+    let onSelect: (SearchResult) -> Bool
+    @AppStorage("grimoire.shell.space") private var spaceName = ""
+    @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @State private var allLibrary = false
+    @State private var query: String
+
+    init(model: WorkspaceModel, initialQuery: String = "", onSelect: @escaping (SearchResult) -> Bool) {
+        self.model = model
+        self.onSelect = onSelect
+        _query = State(initialValue: initialQuery)
+    }
+
+    var body: some View {
+        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        let scope = allLibrary ? LibraryScope.all : local
+        ScopedSearch(model: model, scope: scope, activeSpace: local.space, allLibrary: $allLibrary,
+                     query: $query, onSelect: onSelect)
+            .id(scope)
+            .onChange(of: spaceName) { allLibrary = false }
+    }
+}
+
+@MainActor private struct ScopedSearch: View {
+    @ObservedObject var model: WorkspaceModel
+    let scope: LibraryScope
+    let activeSpace: LibrarySpace?
+    @Binding var allLibrary: Bool
+    @Binding var query: String
     let onSelect: (SearchResult) -> Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var query = ""
     @State private var loading = true
     @State private var index = SearchIndex([])
     @State private var groups: [SearchGroup] = []
@@ -30,7 +56,19 @@ extension MatchHighlight {
     @State private var filters = SearchFilters()
     @State private var dates = DateChoice.any
     @State private var previews: [String: DomainPage] = [:]
-    @AppStorage("grimoire.search.recent") private var recentJSON = "[]"
+    @AppStorage private var recentJSON: String
+
+    init(model: WorkspaceModel, scope: LibraryScope, activeSpace: LibrarySpace?, allLibrary: Binding<Bool>,
+         query: Binding<String>, onSelect: @escaping (SearchResult) -> Bool) {
+        self.model = model
+        self.scope = scope
+        self.activeSpace = activeSpace
+        self._allLibrary = allLibrary
+        self._query = query
+        self.onSelect = onSelect
+        let key = "grimoire.search.recent" + (scope.space.map { "." + $0.rawValue } ?? "")
+        _recentJSON = AppStorage(wrappedValue: "[]", key)
+    }
 
     enum DateChoice: String, CaseIterable, Identifiable {
         case any = "Any time", week = "Past week", month = "Past month", year = "Past year"
@@ -94,7 +132,17 @@ extension MatchHighlight {
     var body: some View {
         NavigationStack {
             List {
-                Section { filterBar }
+                Section {
+                    if let activeSpace {
+                        Picker("Search scope", selection: $allLibrary) {
+                            Text(activeSpace.rawValue).tag(false)
+                            Text("All Library").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
+                    }
+                    filterBar
+                }
                 if loading { ProgressView("Building search index…") }
                 if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
                 if !loading && parsed.isEmpty { startState }
@@ -105,10 +153,7 @@ extension MatchHighlight {
             .onSubmit(of: .search) { remember(query) }
             .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
-            .task {
-                if query.isEmpty { query = initialQuery }
-                await rebuild()
-            }
+            .task { await rebuild() }
             .onChange(of: query) { _, _ in refresh() }
             .onChange(of: filters) { _, _ in refresh() }
             .onChange(of: dates) { _, _ in refresh() }
@@ -121,10 +166,11 @@ extension MatchHighlight {
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(SearchKind.allCases) { kind in
+                ForEach(SearchKind.allCases.filter { $0 != .correspondence || scope.includesCorrespondences }) { kind in
                     let on = filters.kinds.contains(kind)
                     Button {
-                        if on && filters.kinds.count > 1 { filters.kinds.remove(kind) } else { filters.kinds.insert(kind) }
+                        let visibleKinds = filters.kinds.filter { $0 != .correspondence || scope.includesCorrespondences }
+                        if on && visibleKinds.count > 1 { filters.kinds.remove(kind) } else { filters.kinds.insert(kind) }
                     } label: {
                         Label(kind.title, systemImage: symbol(kind)).font(.subheadline)
                             .padding(.horizontal, 10).frame(minHeight: 32)
@@ -136,7 +182,9 @@ extension MatchHighlight {
                 Divider().frame(height: 24)
                 Menu {
                     Button("Any notebook") { filters.notebookID = nil }
-                    Button("This notebook") { filters.notebookID = model.document.id }
+                    if scope.includes(model.document.id) {
+                        Button("This notebook") { filters.notebookID = model.document.id }
+                    }
                     ForEach(notebooks) { choice in Button(choice.title) { filters.notebookID = choice.id } }
                 } label: { filterLabel(filters.notebookID.flatMap { id in notebooks.first { $0.id == id }?.title } ?? "Notebook", active: filters.notebookID != nil) }
                 Menu {
@@ -252,7 +300,7 @@ extension MatchHighlight {
             Label("Handwriting you have recognized, typed text, page names and tags", systemImage: "doc.text")
             Label("The full text of your books", systemImage: "book")
             Label("Highlights and their notes", systemImage: "highlighter")
-            Label("Correspondence tables", systemImage: "tablecells")
+            if scope.includesCorrespondences { Label("Correspondence tables", systemImage: "tablecells") }
         } header: { Text("Search looks in") }
             .font(.subheadline).foregroundStyle(.secondary)
         Section {
@@ -264,9 +312,10 @@ extension MatchHighlight {
     // MARK: Loading
 
     private func rebuild() async {
+        let scope = self.scope
         let root = model.root, current = model.document, ids = model.books.filter { $0 != current.id }
         let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int) in
-            let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids) { $0.handwritingFingerprint }
+            let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids, scope: scope) { $0.handwritingFingerprint }
             return (SearchIndex(corpus.items), corpus.unreadable)
         }.value
         guard !Task.isCancelled else { return }

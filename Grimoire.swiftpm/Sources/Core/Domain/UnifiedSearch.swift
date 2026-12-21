@@ -325,24 +325,17 @@ enum UnifiedCorpus {
     /// book and the correspondence tables. Handwriting is used only while its page still matches
     /// the recognition record.
     static func build(notebooks root: URL, current: DomainDocument, others: [UUID],
-                      fingerprint: (DomainPage) -> String?) -> (items: [SearchItem], unreadable: Int) {
+                      scope: LibraryScope = .all, fingerprint: (DomainPage) -> String?) -> (items: [SearchItem], unreadable: Int) {
         let registry = ThemeStore(notebooks: root).load()
         var items: [SearchItem] = []
-        var unreadable = 0
-        func index(_ doc: DomainDocument) {
+        let unreadable = scope.visit(notebooks: root, current: current, others: others) { doc in
             items += self.items(notebook: doc, recognition: recognition(root: root, doc: doc, fingerprint: fingerprint), registry: registry)
+        } book: { book, state in
+            items += self.items(book: book, state: state, registry: registry)
         }
-        index(current)
-        for id in others where id != current.id {
-            do { index(try DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire")).load()) }
-            catch { unreadable += 1 }
+        if scope.includesCorrespondences {
+            items += self.items(tables: CorrespondenceLibrary(notebooks: root).load())
         }
-        let books = BookLibrary(notebooks: root)
-        for id in books.ids() {
-            guard let book = books.load(id) else { unreadable += 1; continue }
-            items += self.items(book: book, state: books.state(id), registry: registry)
-        }
-        items += self.items(tables: CorrespondenceLibrary(notebooks: root).load())
         return (items, unreadable)
     }
 

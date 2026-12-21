@@ -6,6 +6,9 @@ import UIKit
     let pageID: UUID
     let openPage: (PageAddress) -> Bool
     let onOpenObject: (NotebookObjectLink) -> Bool
+    let onOpenSource: (BookLink) -> Void
+    @State private var showLibraryGraph = false
+    @State private var graphError: String?
     /// Tab shown when the panel opens: Links, Objects, Tags or Graph. A binding, so the
     /// sheet reads the caller's current choice rather than a value captured earlier.
     var requestedCategory: Binding<String> = .constant("Links")
@@ -284,33 +287,52 @@ import UIKit
         }
     }
 
+    private func openConnection(_ target: LocalConnections.Target) {
+        switch target {
+        case .page(let page):
+            if page == address || openPage(page) { dismiss() }
+            else { graphError = model.status }
+        case .object(let link):
+            if onOpenObject(link) { dismiss() }
+            else { graphError = model.status }
+        case .source(let link):
+            // The reader checks book availability and preserves the original anchor.
+            onOpenSource(link)
+            dismiss()
+        case .missing(let target):
+            let status = state(target)
+            if status == .available {
+                if openPage(target) { dismiss() } else { graphError = model.status }
+            } else {
+                graphError = status.explanation
+            }
+        }
+    }
+
     var body: some View {
         NavigationStack { VStack(spacing:0){Picker("Connections",selection:$category){ForEach(["Links","Objects","Tags","Graph"],id:\.self){Text($0)}}.pickerStyle(.segmented).padding(12);List {
             if category == "Objects" { objectsSection }
             if category=="Tags" { Section("Tags") { TextField("Tags separated by commas",text:$tagText);Button("Save tags"){edit{$0.tags=KnowledgeGraph.tags(tagText)};tagText=(page?.tags ?? []).joined(separator:", ")};Text((page?.tags ?? []).map{"#"+$0}.joined(separator:"  ")).foregroundStyle(.secondary) }
             };if category=="Links" { linksSections
             };if category=="Graph" {
-                Section("Graph") {
-                    KnowledgeGraphView(graph: graph, center: address, onOpen: open, pageImage: graphImage)
-                }
-                let outgoingObjects = page?.objectLinks ?? []
-                let incomingObjects = graph.pages.flatMap { node in node.objectLinks.filter { $0.page == address } }
-                let connectedObjects = outgoingObjects + incomingObjects
-                if !connectedObjects.isEmpty {
-                    Section("Object connections") {
-                        let byID = Dictionary(connectedObjects.map { ($0.id, $0) },
-                                              uniquingKeysWith: { first, _ in first })
-                        ForEach(byID.values.sorted { ($0.title, $0.id) < ($1.title, $1.id) }) { link in
-                            Button(link.title, systemImage: "link") {
-                                if onOpenObject(link) { dismiss() } else { message = model.status }
-                            }
-                        }
+                Picker("Graph scope", selection: $showLibraryGraph) {
+                    Text("Local map").tag(false)
+                    Text("Library graph").tag(true)
+                }.pickerStyle(.segmented)
+                if showLibraryGraph {
+                    Section("Graph") {
+                        KnowledgeGraphView(graph: graph, center: address, onOpen: open, pageImage: graphImage)
                     }
+                } else if let page {
+                    LocalConnectionsView(graph: graph, address: address, page: page, onOpen: openConnection)
                 }
             }
             if category=="Links" { Section { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]};Haptics.tap()}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(.secondary)} } header: { Text("Link to another page") }
             };if !message.isEmpty {Text(message).foregroundStyle(.orange)}
         }.scrollContentBackground(.hidden)
+        .alert("Unable to open connection", isPresented: Binding(
+            get: { graphError != nil }, set: { if !$0 { graphError = nil } }
+        )) { Button("OK", role: .cancel) {} } message: { Text(graphError ?? "") }
         }.grimoireSheetSurface().navigationTitle("Connections").navigationBarTitleDisplayMode(.inline).tint(ReleaseAppearance.accent).toolbar{Button("Done"){dismiss()}}.onAppear{category=requestedCategory.wrappedValue;tagText=(page?.tags ?? []).joined(separator:", ");reloadLibrary()} }
     }
 }

@@ -296,7 +296,8 @@ struct BookTextLayout {
     }
 
     @MainActor static func make(book: ReflowBook, chapters window: ClosedRange<Int>, center: Int, typography t: BookTypography,
-                                annotations: [BookAnnotation], image: (String) -> UIImage?, width: CGFloat) -> BookTextLayout {
+                                annotations: [BookAnnotation], image: (String) -> UIImage?, width: CGFloat,
+                                pageHeight: CGFloat? = nil) -> BookTextLayout {
         let colors = BookTheme.colors(t.theme)
         let size = CGFloat(t.size)
         let curly = t.curlyQuotes != false
@@ -418,7 +419,13 @@ struct BookTextLayout {
                             }
                         }
                         attachment.name = name
-                        let scale = min(1, max(40, width) / max(1, picture.size.width), (size * 28) / max(1, picture.size.height))
+                        // A picture too tall for an empty page stops TextKit paginating the chapter.
+                        var limit = size * 28
+                        if let pageHeight {
+                            let spacing = style.paragraphSpacingBefore + style.paragraphSpacing + size
+                            limit = min(limit, max(1, (pageHeight - spacing) / max(1, style.lineHeightMultiple)))
+                        }
+                        let scale = min(1, max(40, width) / max(1, picture.size.width), limit / max(1, picture.size.height))
                         attachment.bounds = CGRect(x: 0, y: 0, width: picture.size.width * scale, height: picture.size.height * scale)
                     }
                     let piece = NSMutableAttributedString(attachment: attachment)
@@ -564,13 +571,19 @@ struct BookTextView: UIViewRepresentable {
             c.target = target.token
             // At once when the view has its size, so a chapter joining the scroll does not flash.
             if view.bounds.height > 0 { Self.scroll(view, to: target) }
-            else { DispatchQueue.main.async { Self.scroll(view, to: target) } }
+            else {
+                DispatchQueue.main.async {
+                    guard c.target == target.token else { return }
+                    Self.scroll(view, to: target)
+                }
+            }
         }
     }
 
     static func scroll(_ view: UITextView, to target: BookTarget) {
         let total = view.attributedText.length
-        let location = min(target.location, max(0, total - 1))
+        guard total > 0 else { return }
+        let location = max(0, min(target.location, total - 1))
         view.layoutIfNeeded()
         view.layoutManager.ensureLayout(for: view.textContainer)
         let glyphs = view.layoutManager.glyphRange(forCharacterRange: NSRange(location: location, length: 0), actualCharacterRange: nil)

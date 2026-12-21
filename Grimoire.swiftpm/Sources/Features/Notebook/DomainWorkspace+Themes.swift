@@ -119,10 +119,10 @@ extension WorkspaceModel {
         return await changeThemes(of: nil, only: old) { Themes.renaming(old, to: new, in: $0) }
     }
 
-    func dismissSuggestion(_ name: String) {
+    func dismissSuggestion(_ name: String, in space: LibrarySpace?) {
         let store = ThemeStore(notebooks: root)
         var registry = store.load()
-        registry.dismiss(name)
+        registry.dismiss(name, in: space)
         try? store.save(registry)
     }
 }

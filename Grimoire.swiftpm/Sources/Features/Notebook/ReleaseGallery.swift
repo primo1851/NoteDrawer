@@ -33,6 +33,17 @@ import UIKit
     private var embedded: Bool { embeddedSpace != nil }
     @State private var bookResults: [LibraryBookResult] = []
     @State private var searchedBooks: [ReflowBook]?
+    private struct PassageSearch: Equatable {
+        let query: String
+        let books: Set<UUID>?
+    }
+
+    private var passageSearch: PassageSearch {
+        guard let currentSpace else { return PassageSearch(query: query, books: nil) }
+        let membership = spaces
+        let ids = entries.compactMap { membership[$0.id] == currentSpace ? $0.bookID : nil }
+        return PassageSearch(query: query, books: Set(ids))
+    }
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
     private var spaces: [UUID: LibrarySpace] { LibrarySpace.decode(spaceData) }
     /// The space the Library is showing, if any.
@@ -194,7 +205,7 @@ import UIKit
         .onAppear { organiser.attach(notebooks: model.root); followShellSpace() }
         .onChange(of: embeddedSpace) { _, _ in followShellSpace() }
         .task(id: model.books.map(\.uuidString) + [filter]) { await reload() }
-        .task(id: query) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
+        .task(id: passageSearch) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
             Button("Cancel",role:.cancel){assigning=nil}
@@ -901,6 +912,8 @@ import UIKit
 
     /// Passages from inside the books (E10), a few per book, for searches of three letters or more.
     private func searchBooks() async {
+        let allowed = passageSearch.books
+        bookResults = []
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 3, onBookHit != nil else { bookResults = []; searchedBooks = nil; return }
         do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
@@ -908,7 +921,8 @@ import UIKit
         let known = searchedBooks
         let (books, results) = await Task.detached(priority: .userInitiated) { () -> ([ReflowBook], [LibraryBookResult]) in
             let books = known ?? library.ids().compactMap { library.load($0) }
-            return (books, BookSearch.library(books, for: text))
+            let candidates = books.filter { allowed?.contains($0.id) ?? true }
+            return (books, BookSearch.library(candidates, for: text))
         }.value
         guard !Task.isCancelled else { return }
         searchedBooks = books
@@ -925,7 +939,10 @@ import UIKit
                             + Text(result.total > result.hits.count ? "  · \(result.total) places" : "").font(.caption).foregroundColor(.secondary)
                         ForEach(result.hits) { hit in
                             Button {
-                                let notebook = entries.first { $0.bookID == result.bookID }?.id
+                                let membership = spaces
+                                let notebook = entries.first {
+                                    $0.bookID == result.bookID && (currentSpace == nil || membership[$0.id] == currentSpace)
+                                }?.id
                                 onBookHit?(notebook, BookLink(bookID: result.bookID, start: hit.start, end: hit.end))
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {

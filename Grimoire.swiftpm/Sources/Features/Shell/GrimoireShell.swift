@@ -12,6 +12,7 @@ import SwiftUI
     let library: AnyView
     let run: (String) -> Void
     let openNotebook: (UUID) -> Void
+    let openDeskPage: (PageAddress) -> Void
     let newNotebook: (LibrarySpace?) -> Void
     /// Reopens a notebook beside its book (Resume study, KAN-104), from Home's Continue.
     let resumeStudy: (UUID) -> Void
@@ -132,6 +133,7 @@ import SwiftUI
     private func isCurrent(_ row: NavigationDestination) -> Bool {
         switch row.paletteID {
         case "shell.home": return place == .home
+        case "shell.desks": return place == .desks
         case "notebook.library": return place == .library
         default: return false
         }
@@ -161,6 +163,7 @@ import SwiftUI
         hideSidebar()
         switch row.paletteID {
         case "shell.home": place = .home
+        case "shell.desks": place = .desks
         case "notebook.library": place = .library
         default: run(row.paletteID)
         }
@@ -190,6 +193,8 @@ import SwiftUI
                 ShellHomeView(model: model, space: space, onOpen: openNotebook, onStudy: resumeStudy,
                               onNew: { newNotebook(space) }, onSearch: openSearch,
                               onSeeAll: { place = .library }, onTheme: onTheme)
+            case .desks:
+                DeskView(model: model, open: openDeskPage, study: resumeStudy, library: { place = .library })
             case .library:
                 library
             }

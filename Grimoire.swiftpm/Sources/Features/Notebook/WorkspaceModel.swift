@@ -256,6 +256,11 @@ import UniformTypeIdentifiers
         return insert(doc)
     }
 
+    @discardableResult func createNotebook(_ document: DomainDocument) -> Bool {
+        willSwitchNotebook?()
+        return insert(document)
+    }
+
     @discardableResult func newBook(title: String = "", paper: String? = nil, cover: Data? = nil) -> Bool {
         willSwitchNotebook?()
         var doc = DomainDocument()
@@ -279,6 +284,13 @@ import UniformTypeIdentifiers
         let copy = source.independentCopy(title: name)
         do {
             try package(copy.id).save(copy)
+            let defaults = UserDefaults.standard
+            if let stored = defaults.string(forKey: NotebookJacket.storageKey),
+               let styles = try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8)),
+               let style = styles[id.uuidString],
+               let updated = try? NotebookJacket.replacing(copy.id, with: style, in: stored) {
+                defaults.set(updated, forKey: NotebookJacket.storageKey)
+            }
             refresh()
             status = "Duplicated as \(name)"
             return copy.id

@@ -50,3 +50,38 @@ import UniformTypeIdentifiers
         return output as Data
     }
 }
+
+extension ProfessionalExport {
+    /// Coordinate a private directory for upload so Foundation creates a standard ZIP.
+    /// Read the coordinated URL inside the accessor, before its temporary lifetime ends.
+    static func markdown(_ page: DomainPage, notebook: UUID) throws -> Data {
+        guard let png = ProofExport.png(page) else { throw DomainError.invalid }
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? fm.removeItem(at: root) }
+        let folder = root.appendingPathComponent("Page", isDirectory: true)
+        let asset = folder.appendingPathComponent(NotebookMarkdown.assetName)
+        try fm.createDirectory(at: asset.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try png.write(to: asset)
+        let text = NotebookMarkdown.text(page: page, notebook: notebook)
+        try text.write(to: folder.appendingPathComponent(NotebookMarkdown.documentName), atomically: true, encoding: .utf8)
+
+        var error: NSError?
+        var archive: Result<Data, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: folder, options: .forUploading, error: &error) { url in
+            archive = Result { try Data(contentsOf: url) }
+        }
+        if let error { throw error }
+        guard let archive else { throw DomainError.missing }
+        let data = try archive.get()
+        let index = try ZipIndex(data)
+        guard !index.recovered, index.entries.keys.contains(where: { path in
+            guard path.hasSuffix(NotebookMarkdown.documentName) else { return false }
+            let prefix = String(path.dropLast(NotebookMarkdown.documentName.count))
+            return index.entries[prefix + NotebookMarkdown.assetName]?.size == png.count
+                && index.entries[path]?.size == text.utf8.count
+        }) else { throw DomainError.invalid }
+        return data
+    }
+}

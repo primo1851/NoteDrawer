@@ -25,6 +25,27 @@ enum NaturalLemmas {
     @ObservedObject var model: WorkspaceModel
     var focus: String? = nil
     let open: (ThemeRef) -> Void
+    @AppStorage("grimoire.shell.space") private var spaceName = ""
+    @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @State private var allLibrary = false
+
+    var body: some View {
+        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        let scope = allLibrary ? LibraryScope.all : local
+        ScopedThemes(model: model, focus: allLibrary ? nil : focus, open: open,
+                     scope: scope, activeSpace: local.space, allLibrary: $allLibrary)
+            .id(scope)
+            .onChange(of: spaceName) { allLibrary = false }
+    }
+}
+
+@MainActor private struct ScopedThemes: View {
+    @ObservedObject var model: WorkspaceModel
+    let focus: String?
+    let open: (ThemeRef) -> Void
+    let scope: LibraryScope
+    let activeSpace: LibrarySpace?
+    @Binding var allLibrary: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Route] = []
     @State private var scan: ThemeLibrary.Scan? = nil
@@ -41,6 +62,19 @@ enum NaturalLemmas {
     var body: some View {
         NavigationStack(path: $path) {
             List {
+                if let activeSpace {
+                    Section {
+                        Picker("Theme scope", selection: $allLibrary) {
+                            Text(activeSpace.rawValue).tag(false)
+                            Text("All Library").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
+                    } footer: {
+                        Text("Choose All Library to rename or merge a theme everywhere.")
+                    }
+                    .listRowBackground(ReleaseAppearance.panel)
+                }
                 if scan == nil { ProgressView("Gathering themes…") }
                 if !message.isEmpty { Text(message).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted) }
                 Section {
@@ -124,7 +158,8 @@ enum NaturalLemmas {
             .scrollContentBackground(.hidden).grimoireSheetSurface()
             .navigationTitle("#" + theme.name)
             .toolbar {
-                Menu {
+                if scope.space == nil {
+                    Menu {
                     Button("Rename…", systemImage: "pencil") { draft = theme.name; renaming = theme.name }
                     let others = themes.filter { $0.key != theme.key }
                     if !others.isEmpty {
@@ -132,7 +167,8 @@ enum NaturalLemmas {
                             ForEach(others) { other in Button("#" + other.name) { rename(theme.name, to: other.name) } }
                         }
                     }
-                } label: { Label("Theme actions", systemImage: "ellipsis.circle") }
+                    } label: { Label("Theme actions", systemImage: "ellipsis.circle") }
+                }
             }
         } else {
             ContentUnavailableView("No such theme", systemImage: "number", description: Text("It may have been renamed or merged."))
@@ -229,7 +265,7 @@ enum NaturalLemmas {
     }
 
     private func dismissSuggestion(_ suggestion: ThemeSuggestion) {
-        model.dismissSuggestion(suggestion.key)
+        model.dismissSuggestion(suggestion.key, in: scope.space)
         suggestions?.removeAll { $0.key == suggestion.key }
     }
 
@@ -246,9 +282,10 @@ enum NaturalLemmas {
 
     private func load(focusing: String?) async {
         let root = model.root, current = model.document, ids = model.books.filter { $0 != current.id }
-        let registry = ThemeStore(notebooks: root).load()
+        let scope = self.scope
+        let registry = scope.registry(from: ThemeStore(notebooks: root).load())
         let quick = await Task.detached(priority: .userInitiated) {
-            ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: false) { $0.handwritingFingerprint }
+            ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: false, scope: scope) { $0.handwritingFingerprint }
         }.value
         guard !Task.isCancelled else { return }
         themes = ThemeCatalog.themes(quick.items)
@@ -256,7 +293,7 @@ enum NaturalLemmas {
         if let focusing, path.isEmpty { path = [.theme(ThemeName.key(registry.resolve(focusing)))] }
         let existing = Set(themes.map(\.key))
         let full = await Task.detached(priority: .utility) { () -> (ThemeLibrary.Scan, [ThemeSuggestion]) in
-            let scan = ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: true) { $0.handwritingFingerprint }
+            let scan = ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: true, scope: scope) { $0.handwritingFingerprint }
             return (scan, ThemeSuggester.suggest(scan.sources, existing: existing, registry: registry, boost: scan.boost, lemmas: NaturalLemmas.lemmas))
         }.value
         guard !Task.isCancelled else { return }

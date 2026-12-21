@@ -210,14 +210,17 @@ struct DomainPackage {
     }
 
     /// The first page alone, with its PDF background, for covers and previews.
-    func firstPage() throws -> DomainPage? {
+    func firstPage() throws -> DomainPage? { try previewPage(nil) }
+
+    /// Read just one pinned page. Never substitute an unrelated page for a broken reference.
+    func previewPage(_ pageID: UUID?) throws -> DomainPage? {
         let pointer = try currentPointer()
         if let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision),
            let document = PackageCache.shared.document(root, stamp: stamp), document.id == pointer.id {
-            return document.pages.first
+            return document.pages.first { pageID == nil || $0.id == pageID }
         }
-        guard let entry = index(pointer.revision) else { return try load().pages.first }
-        guard let ref = entry.pageReferences.first else { return nil }
+        guard let entry = index(pointer.revision) else { return try load().pages.first { pageID == nil || $0.id == pageID } }
+        guard let ref = entry.pageReferences.first(where: { pageID == nil || $0.id == pageID }) else { return nil }
         var page = try JSONDecoder().decode(DomainPage.self, from: Data(contentsOf: pageURL(ref.file)))
         guard page.id == ref.id else { throw DomainError.invalid }
         if let id = page.pdfAssetID {

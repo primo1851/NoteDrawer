@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum NotebookExportFormat: CaseIterable, Identifiable {
-    case pdf, png, transparent, highDepth, ink, paths, geometry, editable
+    case pdf, png, transparent, highDepth, ink, paths, geometry, markdown, editable
 
     var id: Self { self }
 
@@ -15,6 +15,7 @@ enum NotebookExportFormat: CaseIterable, Identifiable {
         case .ink: "Vector ink SVG"
         case .paths: "Imported paths SVG"
         case .geometry: "Geometry SVG"
+        case .markdown: "Markdown with artwork"
         case .editable: "Editable notebook"
         }
     }
@@ -27,6 +28,7 @@ enum NotebookExportFormat: CaseIterable, Identifiable {
         case .ink: "scribble"
         case .paths: "point.topleft.down.to.point.bottomright.curvepath"
         case .geometry: "square.on.circle"
+        case .markdown: "doc.zipper"
         }
     }
 
@@ -35,6 +37,7 @@ enum NotebookExportFormat: CaseIterable, Identifiable {
         case .pdf: .pdf
         case .png, .transparent, .highDepth: .png
         case .ink, .paths, .geometry: .svg
+        case .markdown: .zip
         case .editable: .json
         }
     }
@@ -48,7 +51,26 @@ enum NotebookExportFormat: CaseIterable, Identifiable {
         case .ink: "Editable vector ink from the current page"
         case .paths: "Imported vector paths from the current page"
         case .geometry: "Measured shapes from the current page"
+        case .markdown: "Current page text, source links and a PNG in a ZIP"
         case .editable: "Keep pages and layers editable in Grimoire"
+        }
+    }
+
+    var usesPixels: Bool {
+        [.png, .transparent, .highDepth, .markdown].contains(self)
+    }
+
+    var warning: String {
+        switch self {
+        case .pdf: "Pages print with their backgrounds. Layers and source links lose editability."
+        case .png: "Visible layers, paper and attachments merge into one image."
+        case .transparent: "Visible layers merge. Paper, PDF backgrounds and attachments are omitted."
+        case .highDepth: "The image is opaque. Basic paint, handwriting and photos retain their original precision."
+        case .ink: "Only vector ink becomes outlines. Handwriting and all other layers are omitted."
+        case .paths: "Only imported vector paths are included."
+        case .geometry: "Only top-level geometry is included."
+        case .markdown: "Unzip in Files and keep the assets folder beside Page.md. Text includes full unmasked text boxes and unfolded notes, even where covered. Links require Grimoire and the original sources."
+        case .editable: "Includes hidden content. Books, version history and app preferences stay in this library."
         }
     }
 
@@ -71,9 +93,10 @@ struct NotebookExportRequest {
 
 struct NotebookExportSheet: View {
     @Environment(\.dismiss) private var dismiss
-    let title: String
-    let dpi: Int
-    let pageCount: Int
+    let document: DomainDocument
+    let pageIndex: Int
+    private var page: DomainPage { document.pages[pageIndex] }
+    @State private var vectorFormats: Set<NotebookExportFormat> = []
     let onSelect: (NotebookExportRequest) -> Void
     @State private var options: NotebookExportFormat?
 
@@ -81,15 +104,20 @@ struct NotebookExportSheet: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(NotebookExportFormat.allCases) { format in
-                        Button { select(format) } label: {
+                    ForEach(NotebookExportFormat.allCases.filter { format in
+                        switch format {
+                        case .ink, .paths, .geometry: vectorFormats.contains(format)
+                        default: !format.usesPixels || page.rasterPixels != nil
+                        }
+                    }) { format in
+                        Button { options = format } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: format.symbol).frame(width: 24)
                                     .foregroundStyle(ReleaseAppearance.accent)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(format.title).font(.headline)
-                                    Text(format.detail(dpi: dpi)).font(.subheadline).foregroundStyle(.secondary)
+                                    Text(format.detail(dpi: page.effectiveDPI)).font(.subheadline).foregroundStyle(.secondary)
                                 }
                                 Spacer(minLength: 0)
                                 Image(systemName: "chevron.right").font(.caption)
@@ -98,10 +126,27 @@ struct NotebookExportSheet: View {
                         }.buttonStyle(.plain)
                     }
                 } header: {
-                    Text(title)
+                    Text(document.title)
                 }.listRowBackground(ReleaseAppearance.panel)
             }
             .scrollContentBackground(.hidden).grimoireSheetSurface()
+            .task(id: page.id) {
+                // Use the exporters themselves to reject empty and incompatible SVGs.
+                let source = page
+                vectorFormats = await Task.detached(priority: .userInitiated) {
+                    var available: Set<NotebookExportFormat> = []
+                    if LayerTree.topVisible(source.layers, kind: .vectorInk) != nil,
+                       (try? VectorInkSVG.data(source)) != nil { available.insert(.ink) }
+                    if LayerTree.topVisible(source.layers, kind: .vector) != nil,
+                       (try? NativeSVGArtwork.pageSVG(source)) != nil { available.insert(.paths) }
+                    let shapes = source.layers.filter { $0.visible && $0.kind == .geometry }
+                    if shapes.contains(where: { $0.opacity > 0 }), shapes.allSatisfy({
+                        $0.maskPNG == nil && $0.vectorMask == nil && $0.clippedToBelow != true
+                            && ($0.blendMode ?? "normal").lowercased() == "normal"
+                    }) { available.insert(.geometry) }
+                    return available
+                }.value
+            }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel") { dismiss() } }
@@ -109,25 +154,30 @@ struct NotebookExportSheet: View {
                 get: { options != nil }, set: { if !$0 { options = nil } }
             )) {
                 if let options {
-                    NotebookExportOptions(format: options, pageCount: pageCount, dpi: dpi, onExport: onSelect)
+                    NotebookExportOptions(format: options, document: document, pageIndex: pageIndex, onExport: onSelect)
                 }
             }
         }
     }
 
-    private func select(_ format: NotebookExportFormat) {
-        switch format {
-        case .pdf, .png, .transparent, .highDepth:
-            options = format
-        case .ink, .paths, .geometry, .editable:
-            onSelect(NotebookExportRequest(format: format))
-        }
-    }
+
 }
 
 private struct NotebookExportOptions: View {
     let format: NotebookExportFormat
-    let pageCount: Int
+    let document: DomainDocument
+    let pageIndex: Int
+    private var pageCount: Int { document.pages.count }
+    private var previewIndex: Int {
+        if format == .pdf { return allPages ? 0 : startPage - 1 }
+        return format == .editable ? 0 : pageIndex
+    }
+    private var previewPage: DomainPage {
+        var page = document.pages[previewIndex]
+        if format.usesPixels { page.printDPI = resolution }
+        return page
+    }
+    @State private var thumbnail: UIImage?
     let onExport: (NotebookExportRequest) -> Void
     let resolutions: [Int]
     @State private var includeGuides = false
@@ -136,18 +186,40 @@ private struct NotebookExportOptions: View {
     @State private var endPage: Int
     @State private var resolution: Int
 
-    init(format: NotebookExportFormat, pageCount: Int, dpi: Int,
+    init(format: NotebookExportFormat, document: DomainDocument, pageIndex: Int,
          onExport: @escaping (NotebookExportRequest) -> Void) {
         self.format = format
-        self.pageCount = max(1, pageCount)
+        self.document = document
+        self.pageIndex = pageIndex
+        let source = document.pages[pageIndex]
         self.onExport = onExport
-        resolutions = Array(Set([dpi] + RasterLimits.supportedDPI)).sorted()
-        _endPage = State(initialValue: max(1, pageCount))
-        _resolution = State(initialValue: dpi)
+        resolutions = RasterLimits.supportedDPI.filter { dpi in
+            var copy = source
+            copy.printDPI = dpi
+            return copy.rasterPixels != nil
+        }
+        _endPage = State(initialValue: document.pages.count)
+        _resolution = State(initialValue: source.effectiveDPI)
     }
 
     var body: some View {
         Form {
+            Section("Source page \(previewIndex + 1) of \(pageCount)") {
+                if let thumbnail {
+                    Image(uiImage: thumbnail).resizable().scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 150)
+                        .accessibilityLabel(previewPage.name)
+                }
+                LabeledContent("Layers and groups", value: String(LayerTree.rows(previewPage.layers).count))
+                if format.usesPixels, let pixels = previewPage.rasterPixels {
+                    LabeledContent("Output", value: "\(pixels.width) × \(pixels.height) px")
+                } else {
+                    Text("Page size \(previewPage.width, specifier: "%.1f") × \(previewPage.height, specifier: "%.1f") pt")
+                }
+                Label(format.warning, systemImage: "info.circle").font(.subheadline)
+                Text("Choose a folder in Files after tapping Export.").foregroundStyle(.secondary)
+            }.listRowBackground(ReleaseAppearance.panel)
+            .task(id: previewPage.id) { thumbnail = ProofExport.thumbnail(previewPage, maxDimension: 320) }
             if format == .pdf || format == .png {
                 Toggle("Include calligraphy guides", isOn: $includeGuides)
             }
@@ -162,7 +234,7 @@ private struct NotebookExportOptions: View {
                         Stepper("Through page \(endPage)", value: $endPage, in: startPage...pageCount)
                     }
                 }.listRowBackground(ReleaseAppearance.panel)
-            } else {
+            } else if format.usesPixels {
                 Section("Image") {
                     LabeledContent("Page", value: "Current page")
                     Picker("Resolution", selection: $resolution) {
@@ -182,7 +254,7 @@ private struct NotebookExportOptions: View {
                     if format == .pdf {
                         onExport(NotebookExportRequest(format: format, pageRange: allPages ? nil : startPage...endPage, includeGuides: includeGuides))
                     } else {
-                        onExport(NotebookExportRequest(format: format, imageDPI: resolution, includeGuides: includeGuides))
+                        onExport(NotebookExportRequest(format: format, imageDPI: format.usesPixels ? resolution : nil, includeGuides: includeGuides))
                     }
                 }
             }

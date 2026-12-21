@@ -5615,6 +5615,13 @@ try navigationMapTest()
 try skyTodayTest()
 try homeSummaryTest()
 try notebookAppearanceTest()
+try notebookCreationTest()
+notebookExportCompatibilityTest()
+readerSpreadTest()
+verifyLocalConnections()
+try collectionSearchTest()
+drawingPaletteLayoutTest()
+try personalDeskTest()
 try readerThemeContrastTest()
 
 do {

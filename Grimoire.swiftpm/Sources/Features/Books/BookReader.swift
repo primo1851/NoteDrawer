@@ -387,7 +387,6 @@ struct BookReaderView: View {
     @State private var pageCount = 1
     /// The whole book's pages at the size and type being read (E16), and the count under way.
     @State var pageMap: BookPageMap?
-    @State private var pageArea = CGSize.zero
     @State var counting: Task<Void, Never>?
     @State var countingKey: String?
     @State private var pageField = ""
@@ -446,20 +445,17 @@ struct BookReaderView: View {
 
     /// Side margins of the scrolling text, wider on a wide screen when the line length is limited.
     private var margin: CGFloat {
-        CGFloat(BookTypesetting.margin(width: Double(area.width), size: typography.size, characters: typography.lineLength, margin: typography.margin))
+        CGFloat(ReaderSpread.singleMargin(width: Double(area.width), typography: typography))
     }
 
-    /// The width text is set in, for pictures and table columns.
+    private var pageGeometry: PagedBookView.Geometry {
+        PagedBookView.geometry(bounds: area, measure: typography)
+    }
+
+    /// TextKit pads both ends of each line by five points.
     private var textWidth: CGFloat {
-        if paged {
-            let automatic = area.width > area.height && area.width >= 900
-            let two = typography.columns.map { $0 == 2 && area.width >= 600 } ?? automatic
-            let page = two ? area.width / 2 : area.width
-            let base = two ? min(typography.margin, 72) : typography.margin
-            let side = BookTypesetting.margin(width: Double(page), size: typography.size, characters: typography.lineLength, margin: base)
-            return max(100, page - CGFloat(side) * 2 - 10)
-        }
-        return max(100, area.width - margin * 2 - 10)
+        let width = paged ? pageGeometry.textSize.width : area.width - margin * 2
+        return max(40, width - 10)
     }
 
     private var place: BookPosition { state.position ?? BookPosition(chapter: chapter, block: 0, offset: 0) }
@@ -523,6 +519,13 @@ struct BookReaderView: View {
             } message: { Text(message) }
             .task(id: bookID) { load() }
             .onChange(of: jump) { _, link in if let link { follow(link); jump = nil } }
+            .onChange(of: originalPage) { _, page in
+                guard showsOriginal, let book,
+                      let p = book.readingPosition(onPDFPage: page, keeping: state.position),
+                      p != state.position else { return }
+                state.position = p
+                persist()
+            }
             .onChange(of: showsOriginal) { _, _ in originalSelection = nil }
     }
 
@@ -532,9 +535,9 @@ struct BookReaderView: View {
             reading
                 .onAppear { area = geometry.size; rebuild() }
                 .onChange(of: geometry.size) { _, value in
-                    let widthChanged = abs(value.width - area.width) > 1
+                    let shouldRebuild = paged || value.width != area.width
                     area = value
-                    if widthChanged { rebuild() }
+                    if shouldRebuild { rebuild() }
                 }
         }
         // The keyboard (Go to page, search, notes beside the book) must not shrink the book:
@@ -596,11 +599,6 @@ struct BookReaderView: View {
                           onPage: { pageNumber = $0; pageCount = $1 }, onPastEnd: turnChapter,
                           turnStyle: reduceReaderMotion ? "none" : turnStyle, tapForward: tapForward,
                           onLink: { follow($0) }, onTap: { toggleChrome() }, onReading: { readingMoved() },
-                          onPageSize: { size in
-                              guard size != pageArea else { return }
-                              pageArea = size
-                              countPages()
-                          },
                           furniture: typography.oldBook == true
                               ? PagedBookView.Furniture(title: book?.title ?? "", chapter: chapterTitle(chapter),
                                                         firstPage: pageMap?.firstPage(ofChapter: chapter),
@@ -1125,7 +1123,7 @@ struct BookReaderView: View {
         let library = library, bookID = bookID
         layout = BookTextLayout.make(book: book, chapters: low...high, center: center, typography: typography, annotations: marks,
                                      image: { name in cache.image(name) { library.imageURL(bookID, name) } },
-                                     width: textWidth)
+                                     width: textWidth, pageHeight: paged ? pageGeometry.textSize.height : nil)
         layoutKey = "\(center)-\(UUID().uuidString)"
         // Every new layout opens at the saved place itself, not at the start of the page that
         // held it before, so rotating or changing the type never walks the place back (E16).
@@ -1137,13 +1135,11 @@ struct BookReaderView: View {
     /// reading stays smooth, and keeps them beside the book for next time (E16). The pages are
     /// cut exactly as the reader cuts them, so the numbers match the page shown.
     private func countPages() {
-        guard paged, !showsOriginal, let book, pageArea.width > 80, pageArea.height > 80 else { return }
-        let measure = PagedBookView.Measure(margin: CGFloat(typography.margin), lineLength: typography.lineLength,
-                                            size: typography.size, columns: typography.columns)
-        let shape = PagedBookView.geometry(bounds: pageArea, measure: measure)
+        guard paged, !showsOriginal, let book, area.width > 80, area.height > 80 else { return }
+        let shape = pageGeometry
         let width = textWidth
         let key = BookPageMap.key(book: book, typography: typography, textWidth: Double(width), pageWidth: Double(shape.textSize.width),
-                                  pageHeight: Double(shape.textSize.height), columns: shape.columns)
+                                  pageHeight: Double(shape.textSize.height), columns: shape.columns, layoutVersion: 2)
         if pageMap?.key == key || countingKey == key { return }
         counting?.cancel()
         // Numbers for another size or type would be wrong here.
@@ -1162,7 +1158,8 @@ struct BookReaderView: View {
                 try? await Task.sleep(nanoseconds: 2_000_000)
                 if Task.isCancelled { return }
                 let one = BookTextLayout.make(book: book, chapters: c...c, center: c, typography: typography, annotations: [],
-                                              image: { name in cache.image(name) { library.imageURL(bookID, name) } }, width: width)
+                                              image: { name in cache.image(name) { library.imageURL(bookID, name) } },
+                                              width: width, pageHeight: shape.textSize.height)
                 chapters.append(PagedBookView.pageStarts(one.string, size: shape.textSize).map { one.position(at: $0) })
             }
             let map = BookPageMap.make(key: key, chapters: chapters)
@@ -1289,11 +1286,10 @@ struct BookReaderView: View {
             state.showsOriginal = true
         } else {
             state.showsOriginal = nil
-            if let p = book.position(forSourcePage: originalPage) {
-                chapter = p.chapter; rebuild()
-                if let location = layout?.location(of: p) { target = (location, 0, UUID()) }
-                state.position = p
-            }
+            let p = book.readingPosition(onPDFPage: originalPage, keeping: state.position) ?? place
+            chapter = p.chapter
+            state.position = p
+            rebuild()
         }
         persist()
     }
@@ -1363,6 +1359,9 @@ struct BookReaderView: View {
             Button { markOriginal(.highlight) } label: { Label("Highlight", systemImage: "highlighter") }
             Button { markOriginal(.underline) } label: { Label("Underline", systemImage: "underline") }
             Menu {
+                if onOpenNote != nil {
+                    Button("Open note", systemImage: "note.text") { markOriginal(.openNote) }
+                }
                 Button("Pin passage", systemImage: "pin") { markOriginal(.reference) }
                 Button("Annotate", systemImage: "pencil") { markOriginal(.annotate) }
                 Button("Link to note", systemImage: "link") { markOriginal(.linkNote) }
@@ -1385,7 +1384,17 @@ struct BookReaderView: View {
             message = "That text could not be found in the reflowed book, so it cannot be marked."
             return
         }
-        mark(from: found.start, to: found.end, action)
+        if action == .openNote {
+            guard let quote = state.annotations.first(where: {
+                $0.colorHex == Self.quoteColor && $0.start < found.end && found.start < $0.end
+            }) else {
+                message = "Select a passage you’ve quoted to your notes."
+                return
+            }
+            openNote(quote)
+        } else {
+            mark(from: found.start, to: found.end, action)
+        }
         originalSelection = nil
     }
 
@@ -1410,7 +1419,7 @@ struct BookReaderView: View {
     /// The text on screen changed: report the first quoted passage in it, once.
     private func visibleChanged(_ range: NSRange) {
         guard let onQuoteInView, let book, let layout else { return }
-        let shown = layout.quotedRanges.first { NSIntersectionRange($0.range, range).length > 0 }?.mark
+        let shown = ReaderSpread.visibleQuote(in: range, at: place, quotes: layout.quotedRanges)
         guard let shown else { quoteInView = nil; return }
         guard shown.id != quoteInView else { return }
         quoteInView = shown.id

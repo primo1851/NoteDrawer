@@ -158,3 +158,54 @@ struct WritingQuickControls: View {
         return value.formatted(.number.precision(.fractionLength(0...2))) + (profile.pen == .parallel ? " mm" : " pt")
     }
 }
+
+/// Uses the active tool's normalized range, including imported brush limits.
+/// A drag produces one layer edit on lift. Eraser and smudge keep separate drafts.
+struct DrawingSizeControls: View {
+    let title: String
+    let size: Double
+    @Binding var fraction: Double
+    let commit: () -> Void
+    let dismiss: () -> Void
+    @State private var changed = false
+
+    private var value: String {
+        size.formatted(.number.precision(.fractionLength(0...2))) + " pt"
+    }
+
+    private func finishEditing() {
+        guard changed else { return }
+        changed = false
+        commit()
+    }
+
+    var body: some View {
+        VStack(spacing: ReleaseAppearance.Spacing.control) {
+            HStack {
+                Text(title).manuscriptText(.headline)
+                Spacer()
+                Button(action: dismiss) {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Close size controls")
+                .keyboardShortcut(.cancelAction)
+            }
+            Text(value).monospacedDigit().manuscriptText(.subheadline)
+            Slider(value: Binding(get: { fraction }, set: {
+                fraction = $0
+                changed = true
+            }), in: 0...1, onEditingChanged: { if !$0 { finishEditing() } }) {
+                Text(title)
+            }
+            .frame(minHeight: 44)
+            .accessibilityValue(value)
+            .accessibilityIdentifier("drawing.quick.size")
+        }
+        .padding(ReleaseAppearance.Spacing.inset)
+        .frame(minWidth: 220, idealWidth: 290, maxWidth: 320)
+        .background(ReleaseAppearance.panel)
+        .tint(ReleaseAppearance.accent)
+        .accessibilityAction(.escape, dismiss)
+        .onDisappear(perform: finishEditing)
+    }
+}

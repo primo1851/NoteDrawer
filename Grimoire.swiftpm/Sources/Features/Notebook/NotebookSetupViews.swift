@@ -47,10 +47,14 @@ struct PaperPreview: View {
     var style: NotebookPaperStyle
     var spacing: Double = 32
     var height: CGFloat = 112
+    var format: NotebookPageFormat? = nil
 
     var body: some View {
+        let dimensions = (format ?? NotebookPageFormat()).dimensions
         Canvas { context, size in
-            let step = CGFloat(spacing) / 32 * 9 * size.height / 112
+            guard size.height > 0 else { return }
+            let scale = size.height / CGFloat(dimensions.height)
+            let step = CGFloat(spacing) * (format == nil ? 9 * size.height / 112 / 32 : scale)
             let ink = Color(red: 0.50, green: 0.40, blue: 0.36).opacity(0.7)
             var path = Path()
             switch style {
@@ -84,9 +88,8 @@ struct PaperPreview: View {
                 context.fill(path, with: .color(ink))
             case .triangle, .polar:
                 // The same pattern as the page, at the preview's spacing.
-                let scale = size.height / 842
                 let pageSpacing = Double(step / scale)
-                for line in GridPaper.lines(style: style.rawValue, spacing: pageSpacing, width: 595, height: 842) {
+                for line in GridPaper.lines(style: style.rawValue, spacing: pageSpacing, width: dimensions.width, height: dimensions.height) {
                     guard let first = line.first else { continue }
                     path.move(to: CGPoint(x: first.x * scale, y: first.y * scale))
                     for point in line.dropFirst() { path.addLine(to: CGPoint(x: point.x * scale, y: point.y * scale)) }
@@ -94,7 +97,7 @@ struct PaperPreview: View {
                 context.stroke(path, with: .color(ink), lineWidth: 0.6)
             }
         }
-        .frame(width: height * 210 / 297, height: height)
+        .frame(width: height * CGFloat(dimensions.width / dimensions.height), height: height)
         .background(ReleaseAppearance.paper)
         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
@@ -180,33 +183,129 @@ struct PaperSpacingPicker: View {
 
 struct CreateNotebookSheet: View {
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
+    @State private var draft: NotebookCreation
     @State private var folder = ""
     @State private var paper: NotebookPaperStyle = .blank
+    @State private var spacing: Double?
     @State private var cover: IllustratedCover?
+    @State private var jacket: NotebookJacket?
+    @State private var designing = false
+    @State private var pen: PenKind?
     @State private var creationError: String?
     let folders: [String]
-    let onCreate: (String, String, IllustratedCover?, String) -> String?
+    let onCreate: (NotebookCreation, String, IllustratedCover?, NotebookJacket?) -> String?
+
+    init(folders: [String], initialSpace: LibrarySpace?,
+         onCreate: @escaping (NotebookCreation, String, IllustratedCover?, NotebookJacket?) -> String?) {
+        self.folders = folders
+        self.onCreate = onCreate
+        _draft = State(initialValue: NotebookCreation(space: initialSpace))
+    }
+
+    private var chosenPen: VectorBrushProfile? {
+        guard let pen else { return nil }
+        let width = WritingNibPicker.realPens.first { $0.kind == pen }?.width ?? 2.4 * PenFeel.pointsPerMillimetre
+        return PenFeel.profile(pen, width: width)
+    }
+
+    private var inside: some View {
+        let dimensions = draft.format.dimensions
+        let width = Int((dimensions.width / PenFeel.pointsPerMillimetre).rounded())
+        let height = Int((dimensions.height / PenFeel.pointsPerMillimetre).rounded())
+        return VStack(spacing: ReleaseAppearance.Spacing.panel) {
+            PaperPreview(style: paper, spacing: spacing ?? 32,
+                         height: draft.format.landscape ? 120 : 172, format: draft.format)
+                .overlay {
+                    if let profile = chosenPen, let kind = profile.pen {
+                        PenStrokeSample(kind: kind, width: profile.size, angle: PenFeel.blackletterAngle)
+                            .fill(Color.black).frame(width: 74, height: 26)
+                    }
+                }
+                .accessibilityHidden(true)
+            Text("\(paper.rawValue) · \(width) × \(height) mm")
+                .manuscriptText(.subheadline)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var coverOptions: some View {
+        Section("Cover") {
+            Button { designing = true } label: {
+                HStack {
+                    if let jacket {
+                        NotebookJacketView(design: jacket, title: draft.title)
+                            .frame(width: 98, height: 132)
+                            .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                    }
+                    VStack(alignment: .leading) {
+                        Label("Design cover", systemImage: "paintpalette")
+                        if let jacket {
+                            Text("\(jacket.shade.rawValue) · \(jacket.material.rawValue) · \(jacket.binding.rawValue)")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                .frame(minHeight: ReleaseAppearance.touchTarget)
+            }
+            .accessibilityAddTraits(jacket == nil ? [] : .isSelected)
+            coverPicker
+            Button {
+                cover = nil
+                jacket = nil
+            } label: {
+                HStack {
+                    Text("Use first page as cover")
+                    if cover == nil && jacket == nil { Image(systemName: "checkmark") }
+                }
+            }
+            .accessibilityAddTraits(cover == nil && jacket == nil ? .isSelected : [])
+        }.listRowBackground(ReleaseAppearance.panel)
+    }
+
+    private var pageOptions: some View {
+        Section("Inside pages") {
+            inside
+            Picker("Page size", selection: $draft.format.size) {
+                ForEach(NotebookPageFormat.Size.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            Picker("Orientation", selection: $draft.format.landscape) {
+                Text("Portrait").tag(false)
+                Text("Landscape").tag(true)
+            }
+            Picker("Default pen", selection: $pen) {
+                Text("Standard").tag(PenKind?.none)
+                ForEach(PenKind.allCases) { kind in Text(kind.name).tag(Optional(kind)) }
+            }
+            PaperStylePicker(selection: $paper, spacing: spacing ?? 32)
+            if paper != .blank {
+                Picker("Line spacing", selection: $spacing) {
+                    ForEach(PaperSpacingChoice.allCases) { choice in
+                        Text(choice.rawValue + " · " + choice.millimetres)
+                            .tag(choice == .standard ? nil : Optional(choice.points))
+                    }
+                }
+            }
+        }.listRowBackground(ReleaseAppearance.panel)
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section("Notebook details") {
-                    TextField("Notebook name", text: $name)
+                    TextField("Notebook name", text: $draft.name)
+                    Picker("Collection", selection: $draft.space) {
+                        Text("None").tag(LibrarySpace?.none)
+                        ForEach(LibrarySpace.allCases) { space in
+                            Label(space.rawValue, systemImage: space.symbol).tag(Optional(space))
+                        }
+                    }
                     Picker("Folder", selection: $folder) {
                         Text("Unfiled").tag("")
                         ForEach(folders, id: \.self) { Text($0).tag($0) }
                     }
                 }.listRowBackground(ReleaseAppearance.panel)
-                Section("Cover") {
-                    coverPicker
-                    Button("Use first page as cover") { cover = nil }
-                        .accessibilityAddTraits(cover == nil ? .isSelected : [])
-                }.listRowBackground(ReleaseAppearance.panel)
-                Section("First page") {
-                    PaperStylePicker(selection: $paper)
-                    LabeledContent("Page size", value: "A4")
-                }.listRowBackground(ReleaseAppearance.panel)
+                coverOptions
+                pageOptions
             }
             .scrollContentBackground(.hidden)
             .grimoireSheetSurface()
@@ -216,9 +315,19 @@ struct CreateNotebookSheet: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Create") {
-                        if let error = onCreate(name, folder, cover, paper.rawValue) { creationError = error }
+                        var configuration = draft
+                        configuration.pen = chosenPen
+                        configuration.paper = PaperPreset(style: paper.rawValue, spacing: paper == .blank ? nil : spacing)
+                        if let error = onCreate(configuration, folder, cover, jacket) { creationError = error }
                         else { dismiss() }
                     }
+                }
+            }
+            .sheet(isPresented: $designing) {
+                NotebookCoverDesigner(title: draft.title, initial: jacket ?? NotebookJacket()) { design in
+                    jacket = design
+                    cover = nil
+                    return true
                 }
             }
             .alert("Could not create notebook", isPresented: Binding(
@@ -234,7 +343,7 @@ struct CreateNotebookSheet: View {
     private var coverPicker: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 10)], spacing: 10) {
             ForEach(IllustratedCover.allCases) { item in
-                Button { cover = item } label: {
+                Button { cover = item; jacket = nil } label: {
                     VStack(spacing: 5) {
                         IllustratedCoverPreview(cover: item).frame(height: 76)
                         Text(item.title).font(.subheadline)

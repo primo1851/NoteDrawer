@@ -7,6 +7,19 @@ import SwiftUI
     @ObservedObject var model: WorkspaceModel
     /// Opens a theme's page, or the themes list for nil.
     let onTheme: (String?) -> Void
+    @AppStorage("grimoire.shell.space") private var spaceName = ""
+    @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+
+    var body: some View {
+        let scope = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        ScopedThemeGraph(model: model, onTheme: onTheme, scope: scope).id(scope)
+    }
+}
+
+@MainActor private struct ScopedThemeGraph: View {
+    @ObservedObject var model: WorkspaceModel
+    let onTheme: (String?) -> Void
+    let scope: LibraryScope
     @AppStorage("grimoire.themeGraph.period") private var periodRaw = ThemeGraph.Period.all.rawValue
     @AppStorage("grimoire.themeGraph.suggested") private var showSuggested = true
     @AppStorage("grimoire.themeGraph.list") private var asList = false
@@ -182,21 +195,22 @@ import SwiftUI
 
     private func reload() async {
         let root = model.root, period = self.period, suggested = showSuggested
-        let cache = ThemeGraphCache(notebooks: root)
-        if let cached = cache.load(period, includeSuggested: suggested) { snapshot = cached } else if snapshot?.period != period { snapshot = nil }
+        let scope = self.scope
+        let cache = scope.space == nil ? ThemeGraphCache(notebooks: root) : nil
+        if let cached = cache?.load(period, includeSuggested: suggested) { snapshot = cached } else if snapshot?.period != period { snapshot = nil }
         building = true
         defer { building = false }
         let current = model.document, ids = model.books.filter { $0 != current.id }
         let previous = snapshot
         let fresh = await Task.detached(priority: .utility) { () -> ThemeGraphSnapshot in
-            let registry = ThemeStore(notebooks: root).load()
-            let scan = ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: suggested) { $0.handwritingFingerprint }
+            let registry = scope.registry(from: ThemeStore(notebooks: root).load())
+            let scan = ThemeLibrary.scan(notebooks: root, current: current, others: ids, registry: registry, includeText: suggested, scope: scope) { $0.handwritingFingerprint }
             let existing = Set(ThemeCatalog.themes(scan.items).map(\.key))
             let suggestions = suggested ? ThemeSuggester.suggest(scan.sources, existing: existing, registry: registry, boost: scan.boost,
                                                                  lemmas: NaturalLemmas.lemmas, limit: 12) : []
             let graph = ThemeGraph.build(items: scan.items, suggestions: suggestions, period: period, includeSuggested: suggested)
             let made = ThemeGraphSnapshot(period: period, includeSuggested: suggested, graph: graph, previous: previous)
-            try? cache.save(made)
+            try? cache?.save(made)
             return made
         }.value
         guard !Task.isCancelled else { return }
