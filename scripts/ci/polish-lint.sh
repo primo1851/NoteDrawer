@@ -8,12 +8,14 @@
 #   navigation  every palette id in the navigation map exists; no help text points into old More submenus
 #   tokens   screens converted to the design system (KAN-128) use only its tokens: no literal
 #            colors, system fonts, padding or corner numbers (token_files lists the screens)
+#   widget   the Core/Domain files the widget compiles need no others: Xcode builds them without
+#            the rest of the app, which the harness does not show. Needs swiftc; says so if missing
 # Prints path:line for each violation and exits 1 if there are any.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/Grimoire.swiftpm/Sources"
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales tokens navigation)
+[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales tokens navigation widget)
 failed=0
 
 check_sliders() {
@@ -211,6 +213,20 @@ PY
     if [ -n "$out" ]; then echo "$out"; failed=1; fi
 }
 
+check_widget() {
+    local compiler="${SWIFTC:-swiftc}" files=() file out
+    command -v "$compiler" >/dev/null || { echo "polish-lint: no swiftc, widget check skipped" >&2; return 0; }
+    # The Swift files listed under GrimoireWidgets in project.yml.
+    while IFS= read -r file; do files+=("$root/$file"); done < <(
+        awk '/^  [A-Za-z]+:/ { inside = ($1 == "GrimoireWidgets:") } inside && $1 == "-" && $2 == "path:" && $3 ~ /\.swift$/ { print $3 }' "$root/project.yml")
+    if [ ${#files[@]} -eq 0 ]; then echo "project.yml: no shared Swift files found for GrimoireWidgets"; failed=1; return 0; fi
+    if ! out=$("$compiler" -swift-version 5 -typecheck -application-extension "${files[@]}" 2>&1); then
+        grep -E '^/.*error:' <<<"$out" | sed "s|^$root/||" || echo "$out"
+        echo "The widget cannot build these files without the rest of the app."
+        failed=1
+    fi
+}
+
 for check in "${checks[@]}"; do
     case "$check" in
         sliders) check_sliders ;;
@@ -218,6 +234,7 @@ for check in "${checks[@]}"; do
         locales) check_locales ;;
         tokens) check_tokens ;;
         navigation) check_navigation ;;
+        widget) check_widget ;;
         *) echo "polish-lint: unknown check '$check'" >&2; exit 2 ;;
     esac
 done
