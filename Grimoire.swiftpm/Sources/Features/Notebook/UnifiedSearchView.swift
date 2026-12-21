@@ -23,15 +23,20 @@ extension MatchHighlight {
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
     @State private var allLibrary = false
     @State private var query: String
+    /// The notebook on screen when Search opened. Kept, so opening a result elsewhere does
+    /// not rebuild the sheet while it closes.
+    @State private var openNotebook: UUID?
 
-    init(model: WorkspaceModel, initialQuery: String = "", onSelect: @escaping (SearchResult) -> Bool) {
+    init(model: WorkspaceModel, initialQuery: String = "", openNotebook: UUID? = nil,
+         onSelect: @escaping (SearchResult) -> Bool) {
         self.model = model
         self.onSelect = onSelect
+        _openNotebook = State(initialValue: openNotebook)
         _query = State(initialValue: initialQuery)
     }
 
     var body: some View {
-        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData)
+        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData).including(openNotebook)
         let scope = allLibrary ? LibraryScope.all : local
         ScopedSearch(model: model, scope: scope, activeSpace: local.space, allLibrary: $allLibrary,
                      query: $query, onSelect: onSelect)

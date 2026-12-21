@@ -10,6 +10,16 @@ struct PersonalDesks: Codable, Equatable {
         set { desks[selected] = newValue }
     }
 
+    static let storageKey = "grimoire.personalDesks.v1"
+    static let setAsideKey = "grimoire.personalDesks.setAside"
+
+    /// Makes room for a fresh desk after a layout could not be read, keeping the unreadable copy.
+    static func setAside(in defaults: UserDefaults) {
+        guard let stored = defaults.object(forKey: storageKey) else { return }
+        defaults.set(stored, forKey: setAsideKey)
+        defaults.removeObject(forKey: storageKey)
+    }
+
     static func read(_ data: Data) throws -> Self {
         let state = try JSONDecoder().decode(Self.self, from: data)
         guard state.version == 1, state.desks.indices.contains(state.selected),

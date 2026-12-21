@@ -102,8 +102,9 @@ iPad build, UI tests, simulator and physical device checks remain pending.
 - The palette offers contextual adjustments and Layers. The modeled area check
   covers both Air orientations. Measure the live canvas with Pencil on device.
   Check spread fallback, citation round trips and passage restoration after reflow.
-- Collection search and suggestions follow the selected space. All Library
-  expands the search. The local map shows up to four neighbors with a complete
+- Collection search and suggestions follow the selected space, and always cover
+  the notebook on screen. All Library expands the search. A suggestion dismissed
+  in All Library stays dismissed in every space. The local map shows up to four neighbors with a complete
   list below, including available passage and drawing destinations.
 - Still pending Apple SDK compilation, native UI execution, physical iPad checks,
   external PDF and PNG comparison, and device backup and relaunch acceptance.

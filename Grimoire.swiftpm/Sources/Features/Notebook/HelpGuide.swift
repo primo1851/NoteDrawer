@@ -43,7 +43,7 @@ enum HelpGuide {
             Item(name: "Notebook menu in the Library", place: "Tap a notebook's name under its cover, or touch and hold the cover", how: "Open, Open in new window, Pin, Rename, Duplicate, Space, Move to folder, Design cover, Cover, Recover a separate copy, Move to Recently Deleted (with Undo)."),
             Item(name: "Desks", place: "Sidebar › Desks", how: "Tap the desk name to create or switch desks. Desk options switches between a bounded or infinite desk, a list and side-by-side pages. Drag references to arrange them. Pinch to zoom. Use the list to find a page outside the view."),
             Item(name: "Pin to desk", place: "Pages › Pin to desk", how: "Keep a reference on the current desk. Tap the page to edit the original, then Back to see your changes. Removing a reference keeps the original page."),
-            Item(name: "Design cover", place: "Notebook actions › Design cover", how: "Preview a color, material and binding, then Save or Cancel. Cover restores a classic style or the first page. Image covers keep their artwork. Designs stay on this iPad."),
+            Item(name: "Design cover", place: "Notebook actions › Design cover", how: "Preview a color, material and binding, then Save or Cancel. Cover restores a classic style or the first page. Image covers keep their artwork. Portable backups include designs. An exported notebook does not."),
             Item(name: "Pinned", place: "A notebook's menu in the Library › Pin", how: "A small pin marks the cover; Pinned in the Library sidebar lists them, and they show on Home under Pinned."),
             Item(name: "Search", place: "Library, search field", how: "Finds notebooks by name; In books also searches inside every book."),
             Item(name: "View and sort", place: "Library, the arrows icon at the top right", how: "Choose Covers and adjust Cover size, or use List. Sort by recently opened, name or page count. Accessibility text sizes use List."),
@@ -142,7 +142,7 @@ enum HelpGuide {
         Topic(title: "Work tools", symbol: "checklist", intro: "Actions, reviews and finding things.", items: [
             Item(name: "Actions", place: "Sidebar › Work › Actions", how: "Every checkbox from every notebook; tick it there or on the page. Draw a square to add one."),
             Item(name: "Weekly review", place: "Sidebar › Work › Weekly review", how: "The week's pages, open actions and moons; can become a page."),
-            Item(name: "Search notebooks", place: "Top bar, magnifier (⌘F)", how: "Titles, typed text and recognized handwriting across notebooks."),
+            Item(name: "Search notebooks", place: "Top bar, magnifier (⌘F)", how: "Titles, typed text and recognized handwriting. Looks in the space you chose and the open notebook. Choose All Library to search everything."),
             Item(name: "Go to notebook or page", place: "Notebook title › Go to notebook or page (⌘O)", how: "Type part of a name to jump there."),
             Item(name: "Command palette", place: "More (⌘P)", how: "Every action by name."),
             Item(name: "Today's page", place: "Notebook title › Today's page (⇧⌘T)", how: "Opens or makes the page for today."),

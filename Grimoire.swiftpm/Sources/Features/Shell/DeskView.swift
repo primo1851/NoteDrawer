@@ -3,7 +3,7 @@ import SwiftUI
 /// Shared between windows. Save small references only, never an extra copy of the ink.
 @MainActor final class DeskStore: ObservableObject {
     static let shared = DeskStore()
-    private let key = "grimoire.personalDesks.v1"
+    private let key = PersonalDesks.storageKey
     @Published private(set) var state = PersonalDesks()
     @Published private(set) var damaged = false
     private var previous: PersonalDesks?
@@ -35,7 +35,18 @@ import SwiftUI
             UserDefaults.standard.set(data, forKey: key)
             previous = state
             state = next
-        } catch { damaged = true }
+        } catch {
+            // The change could not be saved. The stored layout is still good, so keep it.
+        }
+    }
+
+    /// Starts again with an empty desk. The unreadable layout is kept to one side.
+    func reset() {
+        guard damaged else { return }
+        PersonalDesks.setAside(in: .standard)
+        state = PersonalDesks()
+        previous = nil
+        damaged = false
     }
 
     func undo() {
@@ -69,8 +80,13 @@ import SwiftUI
     var body: some View {
         VStack(spacing: 0) {
             if store.damaged {
-                ContentUnavailableView("Desk layout unavailable", systemImage: "exclamationmark.triangle",
-                                       description: Text("Your notebooks are still available in the Library."))
+                ContentUnavailableView {
+                    Label("Desk layout unavailable", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("Your notebooks are still available in the Library. Reset desks to start with an empty desk. A copy of the old layout is kept.")
+                } actions: {
+                    Button("Reset desks") { store.reset() }.grimoirePrimaryButton()
+                }
             } else {
                 toolbar
                 Divider()
