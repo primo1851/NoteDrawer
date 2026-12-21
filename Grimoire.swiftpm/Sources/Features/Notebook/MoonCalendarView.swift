@@ -1,12 +1,12 @@
 import SwiftUI
 
 /// The moon and sabbat calendar (E11): a month of moons, the sabbats for your hemisphere and the
-/// pages of this notebook made each day. Tap a day for its pages or to start one from a template.
-struct MoonCalendarView: View {
+/// pages made each day in every notebook. Tap a day for its pages or to start one from a template.
+@MainActor struct MoonCalendarView: View {
     @Environment(\.dismiss) private var dismiss
-    let document: DomainDocument
+    @ObservedObject var model: WorkspaceModel
     let templates: [PageTemplate]
-    let open: (UUID) -> Void
+    let open: (PageAddress) -> Void
     let newPage: (PageTemplate?, Date) -> Void
     @AppStorage("grimoire.calendar.hemisphere") private var hemisphereName = Hemisphere.northern.rawValue
     @State private var month = Date()
@@ -14,9 +14,16 @@ struct MoonCalendarView: View {
 
     private var calendar: Calendar { Calendar.current }
     private var hemisphere: Hemisphere { Hemisphere(rawValue: hemisphereName) ?? .northern }
-    private var dated: [(id: UUID, created: Date)] {
-        document.pages.compactMap { page in page.created.map { (id: page.id, created: $0) } }
-    }
+    /// The other notebooks' pages; nil until they have been read.
+    @State private var others: [DatedPage]?
+    @State private var unreadable = 0
+    /// Notebooks showing every page of a day, past the first few.
+    @State private var expanded: Set<UUID> = []
+    /// An imported PDF can put hundreds of pages on one day.
+    private static let pageLimit = 8
+
+    /// The open notebook's pages are here at once; the rest join them when they have been read.
+    private var dated: [DatedPage] { DatedPage.all(in: model.document) + (others ?? []) }
     private var days: [MoonCalendarDay] {
         MoonCalendar.month(containing: month, hemisphere: hemisphere, calendar: calendar, pages: dated)
     }
@@ -47,7 +54,16 @@ struct MoonCalendarView: View {
                     .pickerStyle(.menu)
                 }
             }
+            .task { await load() }
         }
+    }
+
+    private func load() async {
+        let current = model.document.id
+        let read = await model.notebookSummaries()
+        guard !Task.isCancelled else { return }
+        others = read.filter { $0.id != current }.flatMap(\.dated)
+        unreadable = max(0, model.books.count - read.count)
     }
 
     private var header: some View {
@@ -126,17 +142,15 @@ struct MoonCalendarView: View {
                     }
                 } icon: { Image(systemName: "sparkle").foregroundStyle(ReleaseAppearance.accent) }
             }
-            if day.pages.isEmpty {
+            ForEach(MoonCalendar.notebooks(day.pages, open: model.document.id)) { notebook in pages(notebook) }
+            if others == nil {
+                Text("Looking in your other notebooks…").font(.callout).foregroundStyle(.secondary)
+            } else if day.pages.isEmpty {
                 Text("No pages made this day.").font(.callout).foregroundStyle(.secondary)
-            } else {
-                ForEach(day.pages, id: \.self) { id in
-                    Button {
-                        open(id); dismiss()
-                    } label: {
-                        Label(title(of: id), systemImage: "doc.text").frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .buttonStyle(.bordered)
-                }
+            }
+            if unreadable > 0 {
+                Text(unreadable == 1 ? "1 notebook could not be read." : "\(unreadable) notebooks could not be read.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Menu {
                 Button("Blank page", systemImage: "doc") { newPage(nil, day.day); dismiss() }
@@ -150,16 +164,35 @@ struct MoonCalendarView: View {
                 Label("New page for this day", systemImage: "plus")
             }
             .buttonStyle(.borderedProminent)
+            Text("Goes in the open notebook, \(model.document.title).").font(.caption).foregroundStyle(.secondary)
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
-    private func title(of id: UUID) -> String {
-        guard let index = document.pages.firstIndex(where: { $0.id == id }) else { return "Page" }
-        let name = document.pages[index].name
-        return name.isEmpty || name == "Page" ? "Page \(index + 1)" : name
+    /// One notebook's pages for the day, under its title.
+    private func pages(_ notebook: CalendarNotebook) -> some View {
+        let shown = expanded.contains(notebook.id) ? notebook.pages : Array(notebook.pages.prefix(Self.pageLimit))
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(notebook.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(shown) { page in
+                Button {
+                    dismiss()
+                    open(page.address)
+                } label: {
+                    Label(page.title, systemImage: "doc.text").frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.bordered).controlSize(.large)
+                .accessibilityLabel("\(page.title), \(notebook.title)")
+            }
+            if shown.count < notebook.pages.count {
+                Button("Show all \(notebook.pages.count) pages") { expanded.insert(notebook.id) }
+                    .frame(minHeight: ReleaseAppearance.touchTarget)
+                    .accessibilityLabel("Show all \(notebook.pages.count) pages in \(notebook.title)")
+            }
+        }
     }
 
     /// The next sabbats and full and new moons, from today.

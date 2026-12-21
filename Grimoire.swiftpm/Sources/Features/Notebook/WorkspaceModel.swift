@@ -546,6 +546,23 @@ import UniformTypeIdentifiers
         return ids.compactMap { open[$0] ?? read[$0] }
     }
 
+    /// Every notebook's title, space and page dates, without its artwork: those open as they are
+    /// now, the rest read from disk away from the main thread. One that can't be read is left out.
+    func notebookSummaries() async -> [NotebookSummary] {
+        let ids = books
+        var open: [UUID: NotebookSummary] = [:]
+        for id in ids {
+            if let doc = openDocument(id) ?? ownership.owner(of: id, besides: self)?.document { open[id] = NotebookSummary(doc) }
+        }
+        let packages = ids.filter { open[$0] == nil }.map { ($0, package($0)) }
+        let read = await Task.detached(priority: .userInitiated) { () -> [UUID: NotebookSummary] in
+            var result: [UUID: NotebookSummary] = [:]
+            for (id, package) in packages { result[id] = try? package.summary() }
+            return result
+        }.value
+        return ids.compactMap { open[$0] ?? read[$0] }
+    }
+
     struct TemplateUpdateResult {
         var notebooks = 0, pages = 0, failed = 0
         /// Safety copies of the notebooks changed on disk, to put them back.

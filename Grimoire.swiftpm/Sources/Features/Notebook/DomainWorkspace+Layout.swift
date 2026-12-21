@@ -580,8 +580,8 @@ extension DomainWorkspace {
         .sheet(isPresented: $editingSpaces) { SpacesSheet(model: model, chosen: $shellSpaceName) }
         .sheet(isPresented: $showingTour) { FeatureTourView() }
         .sheet(isPresented: $showingCalendar) {
-            MoonCalendarView(document: model.document, templates: templateLibrary.load(),
-                             open: { selectPage($0); closeShell() }, newPage: { template, day in closeShell(); newCalendarPage(template, on: day) })
+            MoonCalendarView(model: model, templates: templateLibrary.load(),
+                             open: { address in if followPage(address) { closeShell() } }, newPage: { template, day in closeShell(); newCalendarPage(template, on: day) })
         }
         .sheet(isPresented: $showingActions) {
             ActionItemsView(model: model, open: { address in if followPage(address) { closeShell() } })

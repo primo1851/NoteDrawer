@@ -11,6 +11,7 @@ func notebookFormatFixturesTest() {
         "v1-notebook.json": Expected(title: "Fixture v1", pages: ["Leaf 1", "Leaf 2"], selected: 1, revision: 4),
         "v2-whole-revision.grimoire": Expected(title: "Fixture v2 whole", pages: ["Page 1", "Page 2"], selected: 1, revision: 3),
         "v2-incremental.grimoire": Expected(title: "Fixture v2 incremental", pages: ["Page 1", "Page 2", "Renamed"], selected: 2, revision: 1),
+        "v2-dated-strokes.grimoire": Expected(title: "Fixture v2 dated strokes", pages: ["Dated", "Undated"], selected: 0, revision: 1),
     ]
     let found = Set((try? fm.contentsOfDirectory(atPath: fixtures.path)) ?? []).subtracting([".DS_Store"])
     precondition(found == Set(expected.keys), "notebook fixtures without expectations, or missing: \(found.symmetricDifference(expected.keys))")
@@ -45,6 +46,10 @@ func notebookFormatFixturesTest() {
             precondition(doc.coverImage == Data([0x89, 0x50, 0x4E, 0x47]) && doc.pages[1].tags == ["fixture"])
             precondition(try! package.summary().tags == ["fixture"])
         }
+        if name == "v2-dated-strokes.grimoire" {
+            let written = doc.pages.map { try! VectorInkArtwork.decode($0.layers[0].payload).strokes[0].written }
+            precondition(written == [Date(timeIntervalSinceReferenceDate: 819_849_600), nil], "\(name): the day each stroke was written")
+        }
         // Save a change in today's format and read it back.
         doc.title += " (opened)"
         doc.revision += 1
@@ -52,5 +57,5 @@ func notebookFormatFixturesTest() {
         let reopened = try! DomainPackage(root: package.root).load()
         precondition(reopened == doc, "\(name): round trip")
     }
-    print("PASS: notebook formats: v1 file, whole and incremental v2 packages open, keep their content and save again")
+    print("PASS: notebook formats: v1 file, whole, incremental and dated v2 packages open, keep their content and save again")
 }

@@ -198,7 +198,8 @@ import SwiftUI
             case .home:
                 ShellHomeView(model: model, space: space, onOpen: openNotebook, onStudy: resumeStudy,
                               onNew: { newNotebook(space) }, onSearch: openSearch,
-                              onSeeAll: { place = .library }, onTheme: onTheme)
+                              onSeeAll: { place = .library }, onTheme: onTheme,
+                              onBackup: { run("library.backup") })
             case .desks:
                 DeskView(model: model, open: openDeskPage, study: resumeStudy, library: { place = .library })
             case .library:

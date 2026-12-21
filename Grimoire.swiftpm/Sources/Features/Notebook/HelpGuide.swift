@@ -79,7 +79,7 @@ enum HelpGuide {
             Item(name: "Precision tools", place: "Page settings › Reference, tracing and notebook tools › Precision geometry", how: "The Pen tool for curves, the Grid tool with Snap, measured lines, and Figures for polygons, stars, circles of life, planetary squares and sigils."),
             Item(name: "Pen tool", place: "Precision tools", how: "Tap for a point, drag while placing for handles, tap the first point to close, double-tap a point for smooth or corner, drag the curve to add a point."),
             Item(name: "Writing zoom", place: "Pages menu or Quote actions on a pinned passage", how: "Select text in a book and choose Pin passage. Tap the quotation marks, then Writing zoom. Use Page overview to choose a starting point. Turn on Automatic writing advance to move across the line when you lift the Pencil. Next line returns to the left margin. Reopening Writing zoom remembers your position for this page and book. Hold Previous line to return to the top."),
-            Item(name: "Recognize handwriting", place: "Page menu › Tools › Recognize handwriting", how: "Makes the page searchable."),
+            Item(name: "Recognize handwriting", place: "Page menu › Tools › Recognize handwriting", how: "Makes the page searchable. Automatically index handwriting reads each page as you write. Search can read the pages you already have."),
         ]),
         Topic(title: "Pages and paper", symbol: "doc.on.doc", intro: "Most page work starts from the Pages counter in the top bar.", items: [
             Item(name: "Page thumbnails", place: "Pages panel", how: "Tap to go. Each page's … menu: Move earlier or later, Move to the start or the end, Move to a notebook…, Choose several pages…, Duplicate, Delete."),
@@ -135,7 +135,7 @@ enum HelpGuide {
             Item(name: "Page numbers that stay put", place: "Reader footer", how: "Beside the screen page, the printed book's page when the EPUB lists them, else a location every 1,500 characters. Neither changes with the type, size or margins. A book imported earlier gets its printed pages from Reader › More › Refresh from the original file."),
         ]),
         Topic(title: "Grimoire tools", symbol: "moon.stars", intro: "The moon, the wheel of the year, correspondences and sigils.", items: [
-            Item(name: "Moon calendar", place: "Sidebar › Calendar", how: "Each day's phase, the eight sabbats for your hemisphere and the pages made that day. Tap a day to open its pages or make one from a template."),
+            Item(name: "Moon calendar", place: "Sidebar › Calendar", how: "Each day's phase, the eight sabbats for your hemisphere and the pages made that day in every notebook. Tap a day to open its pages, or to make one in the open notebook from a template."),
             Item(name: "Today's moon on a page", place: "Draw a crescent as a command", how: "Writes today's phase on the page."),
             Item(name: "Correspondences", place: "Sidebar › Grimoire › Correspondences", how: "Herbs, crystals, planets, colors or your own tables, with columns. Link entries to pages and share as CSV."),
             Item(name: "Figures", place: "Precision tools › Figures…", how: "Polygons and stars, vesica piscis, seed and flower of life, planetary squares with a sigil from a word, and a letter wheel."),
@@ -145,7 +145,7 @@ enum HelpGuide {
         Topic(title: "Work tools", symbol: "checklist", intro: "Actions, reviews and finding things.", items: [
             Item(name: "Actions", place: "Sidebar › Work › Actions", how: "Every checkbox from every notebook; tick it there or on the page. Draw a square to add one."),
             Item(name: "Weekly review", place: "Sidebar › Work › Weekly review", how: "The week's pages, open actions and moons; can become a page."),
-            Item(name: "Search notebooks", place: "Top bar, magnifier (⌘F)", how: "Titles, typed text and recognized handwriting. Looks in the space you chose and the open notebook. Choose All Library to search everything."),
+            Item(name: "Search notebooks", place: "Top bar, magnifier (⌘F)", how: "Titles, typed text and recognized handwriting. Looks in the space you chose and the open notebook. Choose All Library to search everything. Under Handwriting, Search says how many pages it hasn't read yet. Tap Read them now to include them."),
             Item(name: "Go to notebook or page", place: "Notebook title › Go to notebook or page (⌘O)", how: "Type part of a name to jump there."),
             Item(name: "Command palette", place: "More (⌘P)", how: "Every action by name."),
             Item(name: "Today's page", place: "Notebook title › Today's page (⇧⌘T)", how: "Opens or makes the page for today."),
@@ -197,7 +197,7 @@ enum HelpGuide {
             Item(name: "Turn pages in a book", place: "Arrows, space, Page Up and Down", how: ""),
         ]),
         Topic(title: "Your notes and backups", symbol: "externaldrive", intro: "Everything stays on this iPad, saved as you write, with no sync. A backup is the only copy anywhere else.", items: [
-            Item(name: "Back up everything", place: "Notebook menu › Backup and restore", how: "Save the folder to Files or iCloud Drive. After 14 days a Back up now line appears at the foot of the Library."),
+            Item(name: "Back up everything", place: "Notebook menu › Backup and restore", how: "Save the folder to Files or iCloud Drive. After 14 days without one, Back up now appears on Home and at the foot of the Library."),
             Item(name: "Restore", place: "Library › + New › Import… › Portable backup", how: "Never overwrites a notebook you have; a clash becomes a separate copy."),
             Item(name: "Undo a deletion", place: "Library › Recently Deleted › Restore", how: ""),
             Item(name: "Recover a separate copy", place: "A notebook's card", how: "When a notebook will not open, recovers its last good save as a copy."),

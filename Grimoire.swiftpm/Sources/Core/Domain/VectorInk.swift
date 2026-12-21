@@ -26,6 +26,12 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
     var handles:[Int:InkHandles]? = nil
     var brushProfile:VectorBrushProfile? = nil
     var spreadStrokeID: UUID? = nil
+    /// When the stroke was written, to the second. Sample times count from when the iPad started,
+    /// so only this says which day. Nil on ink from before it was kept, which counts as long dry.
+    var written: Date? = nil
+    static func stamp(_ now: Date = Date()) -> Date {
+        Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down))
+    }
     var valid:Bool{!samples.isEmpty && samples.count<=200000 && samples.allSatisfy(\.valid) && (handles?.allSatisfy{(0..<max(0,samples.count-1)).contains($0.key) && $0.value.valid} ?? true) && rgba.count==4 && rgba.allSatisfy{$0.isFinite && (0...1).contains($0)} && (brushProfile?.nib?.valid ?? true)}
     // Each swept segment is an oriented quadrilateral; round sample discs close joins.
     // All subpaths use matching winding so overlap is filled once, not accumulated.

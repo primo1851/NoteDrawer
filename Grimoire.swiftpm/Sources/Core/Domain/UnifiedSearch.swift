@@ -323,23 +323,27 @@ enum UnifiedCorpus {
 
     /// Everything in the library: the open notebook as it is now, the others as saved, every
     /// book and the correspondence tables. Handwriting is used only while its page still matches
-    /// the recognition record.
+    /// the recognition record; `unread` lists the pages with handwriting and no record that matches.
     static func build(notebooks root: URL, current: DomainDocument, others: [UUID],
                       scope: LibraryScope = .all, fingerprint: (DomainPage) -> String?)
-        -> (items: [SearchItem], unreadable: Int, readers: [UUID: Set<UUID>]) {
+        -> (items: [SearchItem], unreadable: Int, readers: [UUID: Set<UUID>], unread: [PageAddress]) {
         let registry = ThemeStore(notebooks: root).load()
         var items: [SearchItem] = []
         var readers: [UUID: Set<UUID>] = [:]
+        var unread: [PageAddress] = []
         let unreadable = scope.visit(notebooks: root, current: current, others: others) { doc in
             if let book = doc.bookID { readers[book, default: []].insert(doc.id) }
-            items += self.items(notebook: doc, recognition: recognition(root: root, doc: doc, fingerprint: fingerprint), registry: registry)
+            let records = recognition(root: root, doc: doc, fingerprint: fingerprint)
+            items += self.items(notebook: doc, recognition: records, registry: registry)
+            unread += doc.pages.filter { records[$0.id] == nil && $0.hasRecognizableArtwork }
+                .map { PageAddress(notebookID: doc.id, pageID: $0.id) }
         } book: { book, state in
             items += self.items(book: book, state: state, registry: registry)
         }
         if scope.includesCorrespondences {
             items += self.items(tables: CorrespondenceLibrary(notebooks: root).load())
         }
-        return (items, unreadable, readers)
+        return (items, unreadable, readers, unread)
     }
 
     /// The spaces a result belongs to: its notebook's, or those of the notebooks reading its book.

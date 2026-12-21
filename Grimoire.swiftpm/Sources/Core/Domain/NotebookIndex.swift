@@ -57,9 +57,41 @@ extension DomainPage {
         p.layers=relevant(layers)
         return p
     }
+    /// Whether there is any visible ink or paint for the recognizer to read, without encoding it.
+    var hasRecognizableArtwork: Bool {
+        func readable(_ layers: [DomainLayer]) -> Bool {
+            layers.contains { layer in
+                guard layer.visible, layer.opacity > 0 else { return false }
+                if layer.kind == .group { return readable(layer.children) }
+                guard [.ink, .raster, .vectorInk].contains(layer.kind), let payload = layer.payload, !payload.isEmpty else { return false }
+                // A layer whose strokes were all erased still has a few bytes saying so.
+                if layer.kind == .vectorInk, payload.count < 256, let ink = try? VectorInkArtwork.decode(payload) { return !ink.strokes.isEmpty }
+                return true
+            }
+        }
+        return readable(layers)
+    }
     func recognitionBytes() throws -> Data {
         let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(recognitionArtwork)
+    }
+}
+
+/// Plain words for the handwriting search cannot see yet, and for reading it.
+enum UnreadHandwriting {
+    /// Pages written since they were last read count too. nil when search covers everything.
+    static func text(_ count: Int) -> String? {
+        guard count > 0 else { return nil }
+        return count == 1 ? "1 page of handwriting hasn't been read yet, so search can't find its words."
+            : "\(count) pages of handwriting haven't been read yet, so search can't find their words."
+    }
+
+    static func outcome(read: Int, failed: Int, stopped: Bool) -> String {
+        func pages(_ n: Int) -> String { n == 1 ? "1 page" : "\(n) pages" }
+        if stopped { return read == 0 ? "Stopped." : "Stopped after \(pages(read)). What was read is kept." }
+        if failed > 0 { return read == 0 ? "\(pages(failed)) could not be read." : "Read \(pages(read)). \(failed) could not be read." }
+        if read == 0 { return "Everything has been read." }
+        return "Read \(pages(read)). Search now covers \(read == 1 ? "it" : "them")."
     }
 }
 

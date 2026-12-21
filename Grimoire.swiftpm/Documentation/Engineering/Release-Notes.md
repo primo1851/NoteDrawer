@@ -4,7 +4,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 
 ## 1.0 · What to Test (draft)
 
-For the next build, the first with Sort your notebooks. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,133 of the 4,000 characters.
+For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar and reading handwriting from Search. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,555 of the 4,000 characters.
 
 ```text
 Before you update, make a portable backup and save it outside the iPad. Grimoire has no sync, so a backup is the only other copy.
@@ -13,10 +13,13 @@ HOME AND SPACES
 - Grimoire opens on Home: Continue, Recent, Pinned and today's sky. The sidebar has Desks, Library, Calendar and Search.
 - The first time Home opens, Sort your notebooks lists the notebooks without a space. Choose a space for one or two, put the rest in another and tap Save. Check that each shows under its space. Not now changes nothing. Space › Edit spaces opens the list again.
 - In Edit spaces, rename a space, change its symbol and add one. With a keyboard, ⇧⌘S goes to the next space.
+- Home says when there has been no backup for two weeks. Tap Back up now, save the folder, and the line should go.
+- Calendar now shows pages from every notebook. Open one from a notebook that isn't open.
 - Start a notebook from a space. Its cover, paper and pen follow the collection until you choose your own.
 
 SEARCH AND THEMES
 - Search for words in typed pages, handwriting, books and highlights. Try a missing accent and a small typo. A result should open the right page or passage. Compare one space with All Library.
+- Search says how many pages of handwriting it hasn't read. Tap Read them now, stop partway, then start again. Words from those pages should then be found.
 - From the Themes card on Home, open the full list. Accept, rename and dismiss a suggestion.
 
 DESKS AND LOOSE SHEETS
@@ -44,9 +47,9 @@ KNOWN LIMITS
 - Only an editable notebook keeps layers. Layered PSD export is not included.
 - Work, Reading and Grimoire can be renamed but not removed.
 - Undo of a sheet move stops if you have written on the page since. The page stays in the notebook.
-- Handwriting can be searched only after it is recognized, in English or Portuguese.
+- Handwriting can be searched only after it is read, in English or Portuguese.
 - Two pages appear side by side only when the text size and margins leave room.
-- Symbol tools and automatic page stamps are planned for 1.1.
+- Automatic backups and ink that ages are planned for 1.1. Strokes now save the day they were written, and nothing shows it yet.
 ```
 
 ## Low storage warnings · device test candidate

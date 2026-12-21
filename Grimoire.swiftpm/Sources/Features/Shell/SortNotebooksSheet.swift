@@ -100,17 +100,10 @@ import SwiftUI
 extension NotebookSorting {
     /// Reads each notebook's title and space off the main thread. nil when the view that asked has gone.
     @MainActor static func load(_ model: WorkspaceModel) async -> NotebookSorting? {
-        let open = model.books.compactMap { id in model.openDocument(id).map { NotebookSummary($0) } }
-        let known = Set(open.map(\.id))
-        let packages = model.books.filter { !known.contains($0) }.map { model.package($0) }
-        let read = await Task.detached(priority: .userInitiated) { () -> [NotebookSummary] in
-            var found: [NotebookSummary] = []
-            for package in packages { if let summary = try? package.summary() { found.append(summary) } }
-            return found
-        }.value
+        let notebooks = await model.notebookSummaries()
         guard !Task.isCancelled else { return nil }
         let defaults = UserDefaults.standard
-        return NotebookSorting(notebooks: open + read,
+        return NotebookSorting(notebooks: notebooks,
                                stored: defaults.string(forKey: "grimoire.gallery.spaces") ?? "{}",
                                list: SpaceList.load(from: defaults),
                                recent: defaults.stringArray(forKey: "grimoire.gallery.recentIDs") ?? [])

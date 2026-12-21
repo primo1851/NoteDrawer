@@ -117,10 +117,82 @@ private enum HandwritingVision {
     catch RecognitionError.empty { return }
     let reading = try await HandwritingVision.recognize(image, language: language, pageSize: CGSize(width: page.width, height: page.height), priority: .utility)
     try Task.checkCancellation()
-    guard !reading.text.isEmpty, model.document.id == notebookID, (model.document.selectedPageID ?? model.document.pages.first?.id) == pageID,
+    // A page with no words in it, such as a drawing, is saved as read too, so search stops asking.
+    guard model.document.id == notebookID, (model.document.selectedPageID ?? model.document.pages.first?.id) == pageID,
           model.document.pages.first(where: { $0.id == pageID })?.handwritingFingerprint == fingerprint,
           store.load(pageID, fingerprint: fingerprint) == nil else { return }
     try store.save(reading.record(fingerprint: fingerprint, language: language), page: pageID)
+}
+
+/// Reads the handwriting of many pages for search: open notebooks as they are now, the others from
+/// disk one page at a time. Each page is saved as it is read, so stopping keeps what is done.
+@MainActor final class HandwritingReader: ObservableObject {
+    struct Progress: Equatable { var done: Int; var total: Int }
+    /// nil when nothing is being read.
+    @Published private(set) var progress: Progress?
+    /// What the last run did, in plain words.
+    @Published private(set) var outcome = ""
+    /// Goes up as each run ends, for a view that shows what was read.
+    @Published private(set) var runs = 0
+    private var work: Task<Void, Never>?
+
+    func start(_ pages: [PageAddress], model: WorkspaceModel, language: String) {
+        guard progress == nil, !pages.isEmpty else { return }
+        outcome = ""
+        progress = Progress(done: 0, total: pages.count)
+        work = Task { [weak self] in
+            var read = 0, failed = 0
+            for (index, address) in pages.enumerated() {
+                self?.progress = Progress(done: index, total: pages.count)
+                do {
+                    try Task.checkCancellation()
+                    try await Self.read(address, model: model, language: language)
+                    read += 1
+                } catch is CancellationError {
+                    self?.finish(UnreadHandwriting.outcome(read: read, failed: failed, stopped: true))
+                    return
+                } catch RecognitionError.unsupportedLanguage {
+                    // Every other page would fail the same way.
+                    self?.finish(RecognitionError.unsupportedLanguage.localizedDescription)
+                    return
+                } catch { failed += 1 }
+            }
+            self?.finish(UnreadHandwriting.outcome(read: read, failed: failed, stopped: false))
+        }
+    }
+
+    func stop() { work?.cancel() }
+
+    private func finish(_ text: String) {
+        progress = nil
+        work = nil
+        outcome = text
+        runs += 1
+    }
+
+    private static func read(_ address: PageAddress, model: WorkspaceModel, language: String) async throws {
+        func available() -> Bool { model.books.contains(address.notebookID) || model.document.id == address.notebookID }
+        guard available() else { throw RecognitionError.changed }
+        let package = model.package(address.notebookID)
+        let document = model.openDocument(address.notebookID)
+        let isOpen = document != nil, open = document?.pages.first { $0.id == address.pageID }
+        let found = try await Task.detached(priority: .userInitiated) { () -> (page: DomainPage, fingerprint: String)? in
+            let source: DomainPage?
+            if isOpen { source = open } else { source = try package.previewPage(address.pageID) }
+            guard let page = source, let fingerprint = page.handwritingFingerprint else { return nil }
+            return (page, fingerprint)
+        }.value
+        guard let page = found?.page, let fingerprint = found?.fingerprint else { throw RecognitionError.changed }
+        let store = package.recognitionStore
+        guard store.load(page.id, fingerprint: fingerprint) == nil else { return }
+        let image = try HandwritingImage.make(page)
+        let reading = try await HandwritingVision.recognize(image, language: language, pageSize: CGSize(width: page.width, height: page.height), priority: .userInitiated)
+        try Task.checkCancellation()
+        // Saving for a notebook deleted meanwhile would bring its folder back, and text corrected
+        // meanwhile is better than this reading.
+        guard available(), store.load(page.id, fingerprint: fingerprint) == nil else { return }
+        try store.save(reading.record(fingerprint: fingerprint, language: language), page: page.id)
+    }
 }
 
 @MainActor struct HandwritingPanel28: View {
@@ -167,7 +239,8 @@ private enum HandwritingVision {
     }
     private func load() {
         guard let p = page, let hash = p.handwritingFingerprint, let record = store.load(p.id,fingerprint:hash) else { return }
-        text = record.text; fingerprint = hash; message = "Saved recognition loaded. You can correct the text."
+        text = record.text; fingerprint = hash
+        message = record.text.isEmpty ? "This page was read and no words were found." : "Saved recognition loaded. You can correct the text."
     }
     private func saveText() {
         do {

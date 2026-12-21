@@ -185,6 +185,36 @@ enum SabbatCalendar {
     }
 }
 
+/// A page and the day it was made, read without its artwork.
+struct DatedPage: Equatable, Identifiable {
+    var address: PageAddress
+    var notebookTitle: String
+    var name: String
+    /// Its place in the notebook, from 1.
+    var number: Int
+    var created: Date
+    var id: String { address.id }
+    /// The page's name, or its number when it was never named.
+    var title: String { name.isEmpty || name == "Page" ? "Page \(number)" : name }
+
+    /// The dated pages of a notebook, in page order. Pages from before dates were kept have none.
+    static func all(in document: DomainDocument) -> [DatedPage] {
+        document.pages.enumerated().compactMap { index, page in
+            page.created.map {
+                DatedPage(address: PageAddress(notebookID: document.id, pageID: page.id), notebookTitle: document.title,
+                          name: page.name, number: index + 1, created: $0)
+            }
+        }
+    }
+}
+
+/// One notebook's pages for a day of the calendar.
+struct CalendarNotebook: Equatable, Identifiable {
+    var id: UUID
+    var title: String
+    var pages: [DatedPage]
+}
+
 /// One day of the calendar.
 struct MoonCalendarDay: Equatable, Identifiable {
     var day: Date
@@ -195,14 +225,14 @@ struct MoonCalendarDay: Equatable, Identifiable {
     var waxing: Bool
     var principal: LunarPhase?
     var sabbat: Sabbat?
-    var pages: [UUID]
+    var pages: [DatedPage]
     var id: Date { day }
 }
 
 enum MoonCalendar {
     /// The days of the month holding `date`, each with its moon, sabbat and the pages made that day.
     static func month(containing date: Date, hemisphere: Hemisphere, calendar: Calendar,
-                      pages: [(id: UUID, created: Date)]) -> [MoonCalendarDay] {
+                      pages: [DatedPage]) -> [MoonCalendarDay] {
         guard let interval = calendar.dateInterval(of: .month, for: date) else { return [] }
         let principal = LunarPhase.phases(from: interval.start, to: interval.end)
         let year = calendar.component(.year, from: interval.start)
@@ -216,7 +246,7 @@ enum MoonCalendar {
             let fraction = LunarPhase.fraction(at: noon)
             let stretch = LunarPhase.stretchName(at: noon)
             let name = main?.name ?? stretch.name
-            let made = pages.filter { $0.created >= day && $0.created < next }.map(\.id)
+            let made = pages.filter { $0.created >= day && $0.created < next }
             out.append(MoonCalendarDay(day: day, phaseName: name, illumination: (1 - cos(2 * .pi * fraction)) / 2,
                                        waxing: stretch.waxing, principal: main,
                                        sabbat: sabbats.first { calendar.isDate($0.day, inSameDayAs: day) }?.sabbat,
@@ -224,6 +254,18 @@ enum MoonCalendar {
             day = next
         }
         return out
+    }
+
+    /// A day's pages by notebook: the open one first, then the rest by title, each in the order made.
+    static func notebooks(_ pages: [DatedPage], open: UUID) -> [CalendarNotebook] {
+        Dictionary(grouping: pages, by: \.address.notebookID).map { id, pages in
+            CalendarNotebook(id: id, title: pages[0].notebookTitle,
+                             pages: pages.sorted { ($0.created, $0.number) < ($1.created, $1.number) })
+        }.sorted { a, b in
+            if a.id == open || b.id == open { return a.id == open && b.id != open }
+            let order = a.title.localizedStandardCompare(b.title)
+            return order == .orderedSame ? a.id.uuidString < b.id.uuidString : order == .orderedAscending
+        }
     }
 
     /// The SF Symbol for a phase name.

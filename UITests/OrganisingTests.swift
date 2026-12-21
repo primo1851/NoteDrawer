@@ -113,6 +113,30 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertEqual(onScreenButton("Space").value as? String, "All", "Removing the chosen space should show All")
     }
 
+    /// Home asks for a backup once there is something to lose, and the calendar lists a page made today.
+    func testHomeBackupLineAndCalendarPages() {
+        launch(orientation: .landscapeLeft)
+        addPage.tap()
+        settle()
+        tapWhenReady(back)
+        settle()
+        tapWhenReady(sidebarItem("Home"))
+        // No test finishes a backup, so this library has never had one.
+        XCTAssertTrue(app.buttons["Back up now"].waitForExistence(timeout: 10), "Home does not offer a backup")
+        XCTAssertTrue(app.staticTexts["Not backed up yet"].exists, "Home does not say there is no backup")
+        capture("home-backup")
+
+        tapWhenReady(sidebarItem("Calendar"))
+        let calendar = app.navigationBars["Moon calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 10), "The calendar did not open")
+        // "Page 2, Untitled notebook": the page and the notebook it is in.
+        let page = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Page ' AND label CONTAINS ', '")).firstMatch
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "Today does not list the page just made")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Goes in the open notebook'")).firstMatch.exists)
+        capture("calendar-notebooks")
+        tapWhenReady(calendar.buttons["Done"])
+    }
+
     /// Sort your notebooks shows by itself on Home, and Not now leaves every notebook alone (KAN-122).
     func testSortNotebooksOffer() {
         // Starts in the notebook: the sheet would cover what launch() looks for on Home.

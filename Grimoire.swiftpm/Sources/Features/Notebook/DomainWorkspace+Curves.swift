@@ -36,7 +36,8 @@ extension DomainWorkspace {
                 model.execute([.replacePage(target)])
                 selected = editing.layerID
             } else {
-                guard let stroke = penPath.stroke(radius: guidedRadius, rgba: guidedRGBA) else { return }
+                guard var stroke = penPath.stroke(radius: guidedRadius, rgba: guidedRGBA) else { return }
+                stroke.written = VectorInkStroke.stamp()
                 let layer = try target.appendGuidedInk([stroke], layerName: "Curves")
                 model.execute([.replacePage(target)])
                 selected = layer
@@ -162,6 +163,8 @@ extension DomainWorkspace {
         let fine = max(0.2, guidedRadius * 0.45)
         strokes += drawing.labels.flatMap { GlyphOutlines.paths($0) }.compactMap { $0.stroke(radius: fine, rgba: guidedRGBA) }
         guard !strokes.isEmpty else { return }
+        let written = VectorInkStroke.stamp()
+        for i in strokes.indices { strokes[i].written = written }
         do {
             let layer = try target.appendGuidedInk(strokes, layerName: "Figures")
             model.execute([.replacePage(target)])

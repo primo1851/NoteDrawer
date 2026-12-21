@@ -14,7 +14,9 @@ import SwiftUI
     let onSearch: () -> Void
     let onSeeAll: () -> Void
     let onTheme: (String?) -> Void
+    let onBackup: () -> Void
 
+    @AppStorage(BackupReminder.storageKey) private var lastBackup = 0.0
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
     @AppStorage(SpaceList.storageKey) private var spaceListData = ""
     private var spaceList: SpaceList { SpaceList(stored: spaceListData) }
@@ -42,6 +44,10 @@ import SwiftUI
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.section) {
                     header(wide: wide)
                     ManuscriptDoubleRule()
+                    if let line = BackupReminder.homeText(last: BackupReminder.date(stored: lastBackup), now: now,
+                                                          notebooks: model.books.count, pages: model.document.pages.count) {
+                        backupLine(line)
+                    }
                     if wide {
                         HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.section) {
                             SkyCard()
@@ -124,6 +130,30 @@ import SwiftUI
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Search notebooks, books, pages")
+    }
+
+    // MARK: Backup
+
+    /// Shown only while a backup is due (BackupReminder.homeText); it goes once one is made.
+    private func backupLine(_ text: String) -> some View {
+        let label = Label(text, systemImage: "externaldrive").manuscriptText(.callout)
+            .foregroundStyle(ReleaseAppearance.inkMuted)
+            .fixedSize(horizontal: false, vertical: true)
+        let button = Button("Back up now", action: onBackup).grimoireSecondaryButton()
+            .accessibilityHint("Saves a copy of every notebook to Files")
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: ReleaseAppearance.Spacing.inset) {
+                label
+                Spacer(minLength: 0)
+                button
+            }
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                label
+                button
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
     }
 
     // MARK: Continue

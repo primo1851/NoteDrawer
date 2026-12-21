@@ -198,7 +198,7 @@ import SwiftUI
                                 open(page.address)
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(page.name).foregroundStyle(Color.primary)
+                                    Text(page.title).foregroundStyle(Color.primary)
                                     Text(page.notebookTitle + " · " + page.created.formatted(.dateTime.weekday(.wide).hour().minute()))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
