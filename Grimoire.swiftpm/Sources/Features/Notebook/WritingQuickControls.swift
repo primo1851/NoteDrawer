@@ -23,9 +23,9 @@ struct WritingStrokePreview: View {
             context.fill(Path(sample.outline), with: .color(ink.opacity(profile.opacity)))
         }
         .frame(height: 76)
-        .background(Color(uiColor: InkPreviewAppearance.paper(for: UIColor(ink), opacity: profile.opacity,
+        .background(Color(uiColor: InkPreviewAppearance.paper(for: UIColor(ink), opacity: profile.opacity, // content color
                                                                  darkMode: scheme == .dark)),
-                    in: RoundedRectangle(cornerRadius: 12))
+                    in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.sheet))
         .accessibilityHidden(true)
     }
 }
@@ -46,7 +46,7 @@ struct WritingQuickControls: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(.horizontal, 16).padding(.vertical, 8)
+            header.padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.control)
             Divider()
             ScrollView { controls }
         }
@@ -60,8 +60,8 @@ struct WritingQuickControls: View {
     private var header: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Pen adjustments").font(.headline)
-                Text(profile.name).font(.subheadline).foregroundStyle(.secondary)
+                Text("Pen adjustments").manuscriptText(.headline)
+                Text(profile.name).manuscriptText(.subheadline).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             Spacer()
             Button(action: dismiss) {
@@ -86,7 +86,7 @@ struct WritingQuickControls: View {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 16) {
             WritingStrokePreview(profile: live, ink: ink)
-            Text("Sample stroke").font(.caption).foregroundStyle(.secondary)
+            Text("Sample stroke").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Width")
@@ -99,7 +99,7 @@ struct WritingQuickControls: View {
                     .accessibilityIdentifier("pen.quick.width")
                 HStack {
                     Text(profile.pen == .parallel ? "Fine adjustment · 0.1 mm" : "Fine adjustment · 0.1 pt")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     Spacer()
                     Button { nudgeWidth(-1) } label: { Image(systemName: "minus").frame(width: 44, height: 44) }
                         .accessibilityLabel("Decrease pen width")
@@ -124,7 +124,7 @@ struct WritingQuickControls: View {
                                         Image(systemName: "checkmark").accessibilityHidden(true)
                                     }
                                 }
-                                .font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
+                                .manuscriptText(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
                             }
                             .buttonStyle(.bordered)
                             .accessibilityLabel(millimetres.formatted(.number.precision(.fractionLength(1))) + " mm")
@@ -149,7 +149,7 @@ struct WritingQuickControls: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }.buttonStyle(.bordered)
         }
-        .padding(16)
+        .padding(ReleaseAppearance.Spacing.inset)
         .tint(ReleaseAppearance.accent)
     }
 

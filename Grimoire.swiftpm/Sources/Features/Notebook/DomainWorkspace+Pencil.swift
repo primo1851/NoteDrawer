@@ -70,19 +70,19 @@ extension DomainWorkspace {
     }
     var squeezeMenu:some View {
         VStack(alignment:.leading,spacing:7){
-            HStack{Label("Quick actions · \(pencilContext.rawValue)",systemImage:"sparkles").font(.caption.weight(.semibold));Spacer(minLength:0);Button{closePanels();settingsOpen=true}label:{Image(systemName:"slider.horizontal.3").frame(width:32,height:32)}.buttonStyle(.plain).grimoireTip("Customize squeeze shortcuts")}
+            HStack{Label("Quick actions · \(pencilContext.rawValue)",systemImage:"sparkles").manuscriptText(.caption).fontWeight(.semibold);Spacer(minLength:0);Button{closePanels();settingsOpen=true}label:{Image(systemName:"slider.horizontal.3").frame(width:32,height:32)}.buttonStyle(.plain).grimoireTip("Customize squeeze shortcuts")}
             ScrollView {
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:6),count:3),spacing:6){
                     ForEach(Array(squeezeShortcuts(pencilContext).enumerated()),id:\.offset){ item in
                         Button{runShortcut(item.element)}label:{
-                            VStack(spacing:4){Image(systemName:item.element.symbol).font(.system(size:19));Text(item.element.rawValue).font(.caption2).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)}
+                            VStack(spacing:4){Image(systemName:item.element.symbol).font(.grimoireSymbol(size: 19));Text(item.element.rawValue).manuscriptText(.caption).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)}
                                 .frame(maxWidth:.infinity).frame(height:56)
                                 .background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
                         }.buttonStyle(.plain).disabled(!shortcutEnabled(item.element)).opacity(shortcutEnabled(item.element) ? 1 : 0.42).grimoireTip(item.element.rawValue, detail: HoverHelp.detail(item.element.rawValue))
                     }
                 }
             }.scrollBounceBehavior(.basedOnSize)
-        }.padding(10)
+        }.padding(ReleaseAppearance.Spacing.control)
     }
     func slotBinding(_ index:Int)->Binding<PencilShortcut> {
         let context = editingPencilContext
@@ -155,11 +155,11 @@ extension DomainWorkspace {
     @ViewBuilder var pencilDialReadout: some View {
         if let text = pencilDialText {
             Label(text, systemImage: squeezeDial == "Undo history" && !text.contains("page") ? "clock.arrow.circlepath" : "dial.medium")
-                .font(.callout.weight(.semibold).monospacedDigit())
-                .padding(.horizontal, 14).padding(.vertical, 8)
+                .manuscriptText(.callout).monospacedDigit().fontWeight(.semibold)
+                .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
                 .background(.regularMaterial, in: Capsule())
                 .shadow(color: .black.opacity(0.12), radius: 8, y: 3)
-                .padding(.top, 14)
+                .padding(.top, ReleaseAppearance.Spacing.panel)
                 .allowsHitTesting(false)
                 .transition(.opacity)
                 .accessibilityAddTraits(.updatesFrequently)

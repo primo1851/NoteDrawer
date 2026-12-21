@@ -8,16 +8,16 @@ import UniformTypeIdentifiers
 extension DomainWorkspace {
     var transformPanel:some View {
         ScrollView{VStack(alignment:.leading,spacing:12){
-            HStack{Text("Transform").font(.headline);Spacer();Button("Done"){closePanels()}}
+            HStack{Text("Transform").manuscriptText(.headline);Spacer();Button("Done"){closePanels()}}
             Picker("Selection",selection:$lassoMode){Text("Layer").tag(false);Text("Lasso").tag(true)}.pickerStyle(.segmented).onChange(of:lassoMode){_,_ in clearLasso()}
-            if let l=currentLayer{Text(l.name).font(.subheadline)}
+            if let l=currentLayer{Text(l.name).manuscriptText(.subheadline)}
             if lassoMode {
                 Button("Paste", systemImage: "doc.on.clipboard") { pasteClip() }.buttonStyle(.bordered)
                 Toggle("Pixel selection",isOn:$pixelMode).disabled(currentLayer?.kind == .vectorInk || currentLayer?.kind == .vector).onChange(of:pixelMode){_,_ in clearLasso()}
-                if pixelMode {Text("Full-resolution pixel copy; original drawing retained as a hidden layer.").font(.caption2)}
-                Text(lassoMessage).font(.caption)
+                if pixelMode {Text("Full-resolution pixel copy; original drawing retained as a hidden layer.").manuscriptText(.caption)}
+                Text(lassoMessage).manuscriptText(.caption)
                 if lassoRegion != nil {
-                    if !pixelMode {Text("Selected elements: \(lassoCount)").font(.caption);selectionActions}
+                    if !pixelMode {Text("Selected elements: \(lassoCount)").manuscriptText(.caption);selectionActions}
                     Text("Scale: \(Int(lassoTransform.scale*100))%")
                     Slider(value:$lassoTransform.scale,in:0.1...3).accessibilityLabel(Text("Scale"))
                     Text("Rotation: \(Int(lassoTransform.rotation))°")
@@ -28,8 +28,8 @@ extension DomainWorkspace {
                         Button("Edit vector handles"){editingVectorHandles=true}.disabled(lassoTransform != LassoTransform() || vectorHandleIndices.isEmpty)
                     }
                     if !pixelMode && currentLayer?.kind == .vectorInk {
-                        Divider();Text("Vector stroke style").font(.subheadline.weight(.semibold))
-                        Text("Width: \(Int(vectorWidthScale*100))%").font(.caption)
+                        Divider();Text("Vector stroke style").manuscriptText(.subheadline).fontWeight(.semibold)
+                        Text("Width: \(Int(vectorWidthScale*100))%").manuscriptText(.caption)
                         Slider(value:$vectorWidthScale,in:0.1...3).accessibilityLabel(Text("Width"))
                         Button("Apply width"){applyVectorStyle(recolor:false)}.disabled(lassoTransform != LassoTransform())
                         ColorPicker("Stroke color",selection:$vectorStyleColor,supportsOpacity:true)
@@ -37,12 +37,12 @@ extension DomainWorkspace {
                     }
                 }
             } else if let l=currentLayer {
-                Text("Drag on the canvas to move the selected layer.").font(.caption)
+                Text("Drag on the canvas to move the selected layer.").manuscriptText(.caption)
                 Text("Scale");Slider(value:transformBinding(l,\.scale),in:0.1...3).accessibilityLabel(Text("Scale"))
                 Text("Rotation");Slider(value:transformBinding(l,\.rotation),in:-180...180).accessibilityLabel(Text("Rotation"))
                 Button("Reset transform"){updateLayer(l.id){$0.transform=nil}}
             }
-        }.padding(16)}
+        }.padding(ReleaseAppearance.Spacing.inset)}
     }
     func transformBinding(_ l:DomainLayer,_ key:WritableKeyPath<LayerTransform,Double>)->Binding<Double>{Binding(get:{(currentLayer?.transform ?? LayerTransform())[keyPath:key]},set:{v in updateLayer(l.id){var t=$0.transform ?? LayerTransform();t[keyPath:key]=v;$0.transform=t}})}
     var brushLibraryActiveKey: String? {
@@ -72,19 +72,19 @@ extension DomainWorkspace {
     var controlRange: BrushControlRange { eraseInk ? (eraserBrush?.sizeRange ?? BrushControlRange(minimum:nil,maximum:nil)) : (toolBrush?.sizeRange ?? BrushControlRange(minimum:nil,maximum:nil)) }
     var sizeFraction: Binding<Double> { Binding(get:{controlRange.fraction(toolSize)},set:{v in let value=controlRange.value(v);if eraseInk{eraserSize=value}else if smudgeInk{smudgeSize=value}else{sizeDraft=value}}) }
     var sideControls:some View { VStack(spacing:6){
-        Image(systemName:"line.3.horizontal").font(.caption2).frame(width:44,height:44).foregroundStyle(.secondary).grimoireTip("Move sidebar").gesture(DragGesture().onChanged{_ in}.onEnded{v in sidebarPosition=ToolInteraction.movedSidebar(sidebarPosition,delta:Double(v.translation.height))})
-        Text(eraseInk ? "Eraser" : (smudgeInk ? "Smudge":"Size")).font(.caption2)
+        Image(systemName:"line.3.horizontal").font(.grimoireSymbol(.caption2)).frame(width:44,height:44).foregroundStyle(ReleaseAppearance.inkMuted).grimoireTip("Move sidebar").gesture(DragGesture().onChanged{_ in}.onEnded{v in sidebarPosition=ToolInteraction.movedSidebar(sidebarPosition,delta:Double(v.translation.height))})
+        Text(eraseInk ? "Eraser" : (smudgeInk ? "Smudge":"Size")).manuscriptText(.caption)
         if eraseInk && eraserBrush != nil {tool("circle", "Use round eraser") { eraserBrush = nil; eraserBrushKey = nil }}
         Slider(value:sizeFraction,in:0...1,onEditingChanged: commitToolSize).frame(width:126,height:44).rotationEffect(.degrees(-90)).frame(width:44,height:126).grimoireTip("Brush size")
-        Text("\(Int((controlRange.fraction(toolSize)*100).rounded()))%").font(.caption2).monospacedDigit().accessibilityValue("\(toolSize.formatted(.number.precision(.fractionLength(0...2)))) points")
-        Text(smudgeInk ? "Strength":"Opacity").font(.caption2)
+        Text("\(Int((controlRange.fraction(toolSize)*100).rounded()))%").manuscriptText(.caption).monospacedDigit().accessibilityValue("\(toolSize.formatted(.number.precision(.fractionLength(0...2)))) points")
+        Text(smudgeInk ? "Strength":"Opacity").manuscriptText(.caption)
         Slider(value:toolOpacityBinding,in:0.01...1).frame(width:100,height:44).rotationEffect(.degrees(-90)).frame(width:44,height:100).grimoireTip("Brush opacity")
-        Text("\(Int(toolOpacity*100))%").font(.caption2).monospacedDigit()
+        Text("\(Int(toolOpacity*100))%").manuscriptText(.caption).monospacedDigit()
         Divider().frame(width:30)
         tool("arrow.uturn.backward","Undo"){model.undo()}.disabled(!model.history.canUndo)
         tool("arrow.uturn.forward","Redo"){model.redo()}.disabled(!model.history.canRedo)
         Menu{Button("Paint"){closePanels();add(.raster)};Button("Vector ink"){closePanels();add(.vectorInk)};Button("PencilKit handwriting"){closePanels();add(.ink)};Button("Image"){closePanels();add(.image);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Text"){closePanels();add(.text)};Button("Geometry"){closePanels();add(.geometry);panelPlacement = rightControls ? .toolbar : .toolbarLeft;layers=true;layerDetails=true};Button("Vector"){closePanels();add(.vector)}}label:{Image(systemName:"plus").frame(width:36,height:36)}.grimoireTip("Insert")
-    }.padding(.vertical,8).frame(width:50).background(ReleaseAppearance.panel.opacity(effectiveMenuOpacity),in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card).strokeBorder(Color.primary.opacity(0.08)).allowsHitTesting(false)).shadow(color:.black.opacity(0.10),radius:4,y:2) }
+    }.padding(.vertical,ReleaseAppearance.Spacing.control).frame(width:50).background(ReleaseAppearance.panel.opacity(effectiveMenuOpacity),in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card)).overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border).allowsHitTesting(false)).shadow(color:.black.opacity(0.10),radius:4,y:2) }
     func syncToolControls() {
         if toolMode == .write, let layer = currentLayer, layer.isWritingBrushLayer,
            let definition = layer.brushDefinition, writingBrushCache?.definition != definition {
@@ -99,14 +99,14 @@ extension DomainWorkspace {
         if let id = l.assetID {
             if model.missingAssets.contains(id) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Label("Linked asset missing", systemImage: "exclamationmark.triangle").font(.caption.weight(.semibold))
+                    Label("Linked asset missing", systemImage: "exclamationmark.triangle").manuscriptText(.caption).fontWeight(.semibold)
                     Text("This layer links to an asset that is not in this iPad's asset library, so it no longer receives updates. Its artwork is kept.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     Button("Restore asset from this layer", systemImage: "arrow.uturn.backward") { model.restoreMissingAsset(from: l) }
-                        .font(.caption)
+                        .manuscriptText(.caption)
                 }
             } else {
-                Label("Linked asset", systemImage: "link").font(.caption)
+                Label("Linked asset", systemImage: "link").manuscriptText(.caption)
             }
         }
     }

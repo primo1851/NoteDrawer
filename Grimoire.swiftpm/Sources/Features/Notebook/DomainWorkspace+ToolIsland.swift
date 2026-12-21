@@ -165,23 +165,23 @@ extension DomainWorkspace {
 
     private func favoriteButton(_ preset: WritingPreset) -> some View {
         let selected = matchesWritingPreset(preset)
-        let ink = Color(red: preset.color[0], green: preset.color[1], blue: preset.color[2])
+        let ink = Color(red: preset.color[0], green: preset.color[1], blue: preset.color[2]) // content color
         let symbol = preset.brushID != nil ? "paintbrush.pointed" :
             (preset.penProfile?.pen == .parallel ? "highlighter" : "pencil.tip")
         let width = preset.width.formatted(.number.precision(.fractionLength(0...2)))
         return Button { chooseFavorite(preset) } label: {
             VStack(spacing: 3) {
                 HStack(spacing: 2) {
-                    Image(systemName: symbol).font(.system(size: 15, weight: selected ? .bold : .regular))
+                    Image(systemName: symbol).font(.grimoireSymbol(size: 15, weight: selected ? .bold : .regular))
                     Text(String(preset.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased())
-                        .font(.caption2.weight(.semibold))
+                        .manuscriptText(.caption).fontWeight(.semibold)
                         .lineLimit(1)
                 }
                 .frame(width: 38, height: 20)
-                .foregroundStyle(selected ? ReleaseAppearance.accent : Color.primary)
+                .foregroundStyle(selected ? ReleaseAppearance.accent : ReleaseAppearance.ink)
                 Capsule()
                     .fill(ink.opacity(preset.opacity))
-                    .overlay(Capsule().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 0.5))
+                    .overlay(Capsule().strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
                     .frame(width: 24, height: CGFloat(min(7, max(2, preset.width))))
                     .frame(height: 7)
             }
@@ -226,7 +226,7 @@ extension DomainWorkspace {
                 }
             }
         }
-        .padding(5)
+        .padding(ReleaseAppearance.Spacing.small)
         .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
@@ -311,8 +311,8 @@ extension DomainWorkspace {
         let detail = layoutLocked ? "Tool position locked." : "Drag to move. Double-tap to return to the bottom."
         return Image(systemName: islandCollapsed ? "pencil.tip" : (layoutLocked ? "lock.fill" : "line.3.horizontal"))
             .rotationEffect(islandCollapsed || islandVertical || layoutLocked ? .zero : .degrees(90))
-            .font(.system(size: islandCollapsed ? 20 : 13, weight: .semibold))
-            .foregroundStyle(islandCollapsed ? ReleaseAppearance.accent : Color.secondary)
+            .font(.grimoireSymbol(size: islandCollapsed ? 20 : 13, weight: .semibold))
+            .foregroundStyle(islandCollapsed ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
             .gesture(islandDragGesture(in: size), including: layoutLocked ? .none : .all)

@@ -149,6 +149,11 @@ extension Font {
     static func grimoireSymbol(size: CGFloat, weight: Font.Weight = .regular) -> Font {
         .system(size: size, weight: weight)
     }
+
+    /// An SF Symbol that scales with Dynamic Type like the text style it sits beside.
+    static func grimoireSymbol(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+        .system(style, weight: weight)
+    }
 }
 
 extension ReleaseAppearance {
