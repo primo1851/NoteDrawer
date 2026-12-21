@@ -27,6 +27,12 @@ struct ManuscriptTypeSpec: Equatable {
     let tracking: Double
 }
 
+/// What `Font.manuscript` draws a style with.
+enum ManuscriptFontChoice: Equatable {
+    case face(ManuscriptTypeSpec)
+    case systemSerif(ManuscriptTypeSpec)
+}
+
 enum ManuscriptType {
     /// The drop capital's size as a multiple of the heading it starts.
     static let dropCapScale = 1.35
@@ -53,11 +59,11 @@ enum ManuscriptType {
         }
     }
 
-    /// The style's spec when its face is installed, or nil so the caller falls back to the system
-    /// serif at the same text style.
-    static func resolve(_ style: ManuscriptTextStyle, available: (String) -> Bool) -> ManuscriptTypeSpec? {
+    /// The bundled face when it is installed; otherwise the system serif at the spec's own size,
+    /// weight and text style, so a missing font changes the letterforms but not the layout.
+    static func resolve(_ style: ManuscriptTextStyle, available: (String) -> Bool) -> ManuscriptFontChoice {
         let spec = spec(style)
-        return available(spec.face.rawValue) ? spec : nil
+        return available(spec.face.rawValue) ? .face(spec) : .systemSerif(spec)
     }
 
     /// At accessibility text sizes a drop capital would crowd the heading; it is set plain.

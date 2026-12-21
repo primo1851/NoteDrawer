@@ -70,8 +70,7 @@ enum ReleaseAppearance {
 extension View {
     /// The filled button for a screen's main action, legible in light and dark mode.
     func grimoirePrimaryButton() -> some View {
-        buttonStyle(.borderedProminent).tint(ReleaseAppearance.primaryFill)
-            .foregroundStyle(ReleaseAppearance.onPrimary)
+        buttonStyle(GrimoirePrimaryButtonStyle())
     }
 
     func grimoireSheetSurface() -> some View {
@@ -81,6 +80,23 @@ extension View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(ReleaseAppearance.chrome, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+    }
+}
+
+/// A filled rubric button whose label is always `onPrimary`: the system's prominent style draws
+/// white labels, which fail contrast on the light dark-mode fill.
+struct GrimoirePrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.manuscript(.headline))
+            .foregroundStyle(ReleaseAppearance.onPrimary)
+            .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
+            .background(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).fill(ReleaseAppearance.primaryFill))
+            .opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.45)
+            .contentShape(Rectangle())
     }
 }
 

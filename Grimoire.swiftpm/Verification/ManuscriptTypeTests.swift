@@ -20,10 +20,13 @@ func manuscriptTypeTest() throws {
     // IM Fell has no bold: display faces are never asked for one.
     precondition([ManuscriptTextStyle.display, .title, .title2].allSatisfy { ManuscriptType.spec($0).weight == 400 })
     precondition(ManuscriptType.dropCapScale == 1.35)
-    // A missing face resolves to nil (the caller uses the system serif); a present one to its spec.
-    precondition(ManuscriptType.resolve(.body, available: { _ in false }) == nil)
-    precondition(ManuscriptType.resolve(.body, available: { $0 == "EBGaramond-Regular" }) == ManuscriptType.spec(.body))
-    precondition(ManuscriptType.resolve(.display, available: { $0 == "EBGaramond-Regular" }) == nil)
+    // A present face resolves to its spec; a missing one to the system serif at the spec's own
+    // size, weight and text style, never the text style's default size.
+    precondition(ManuscriptType.resolve(.body, available: { $0 == "EBGaramond-Regular" }) == .face(ManuscriptType.spec(.body)))
+    for style in ManuscriptTextStyle.allCases {
+        precondition(ManuscriptType.resolve(style, available: { _ in false }) == .systemSerif(ManuscriptType.spec(style)), "\(style)")
+    }
+    precondition(ManuscriptType.resolve(.display, available: { $0 == "EBGaramond-Regular" }) == .systemSerif(ManuscriptType.spec(.display)))
     // No drop capital at accessibility sizes.
     precondition(ManuscriptType.showsDropCap(accessibilitySize: false) && !ManuscriptType.showsDropCap(accessibilitySize: true))
     print("PASS: manuscript type scale, fallbacks and drop capital")

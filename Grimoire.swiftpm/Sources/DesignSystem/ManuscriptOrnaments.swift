@@ -69,7 +69,7 @@ struct ManuscriptDropCapHeading: View {
     @ViewBuilder private var heading: some View {
         if let first = text.first, ManuscriptType.showsDropCap(accessibilitySize: textSize.isAccessibilitySize) {
             let face = ManuscriptFace.fellRoman.rawValue
-            let capital = UIFont(name: face, size: 12) != nil
+            let capital = ManuscriptFonts.isInstalled(face)
                 ? Font.custom(face, fixedSize: displaySize * ManuscriptType.dropCapScale)
                 : Font.system(size: displaySize * ManuscriptType.dropCapScale, design: .serif)
             (Text(String(first)).font(capital).foregroundColor(ReleaseAppearance.accent)

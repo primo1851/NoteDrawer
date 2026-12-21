@@ -4,21 +4,24 @@ import CoreText
 
 extension Font {
     /// A manuscript text style (KAN-128) that scales with Dynamic Type. If its face is not
-    /// installed, the system serif at the same text style, never the sans-serif default.
+    /// installed, the system serif at the same size, never the sans-serif default.
     static func manuscript(_ style: ManuscriptTextStyle) -> Font {
-        let fallback = ManuscriptType.spec(style)
-        guard let spec = ManuscriptType.resolve(style, available: { UIFont(name: $0, size: 12) != nil }) else {
-            var font = Font.system(textStyle(fallback.relativeTo), design: .serif).weight(weight(fallback.weight))
-            if fallback.smallCaps { font = font.smallCaps() }
-            return font
+        switch ManuscriptType.resolve(style, available: ManuscriptFonts.isInstalled) {
+        case .face(let spec):
+            var font = Font.custom(spec.face.rawValue, size: spec.size, relativeTo: manuscriptTextStyle(spec.relativeTo))
+            if spec.weight != 400 { font = font.weight(manuscriptWeight(spec.weight)) }
+            return spec.smallCaps ? font.smallCaps() : font
+        case .systemSerif(let spec):
+            // The system serif at the spec's size, scaled for the current text size like its text style.
+            let base = UIFont.systemFont(ofSize: spec.size, weight: manuscriptUIWeight(spec.weight))
+            let serif = base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: spec.size) } ?? base
+            let scaled = UIFontMetrics(forTextStyle: manuscriptUITextStyle(spec.relativeTo)).scaledFont(for: serif)
+            let font = Font(scaled as CTFont)
+            return spec.smallCaps ? font.smallCaps() : font
         }
-        var font = Font.custom(spec.face.rawValue, size: spec.size, relativeTo: textStyle(spec.relativeTo))
-        if spec.weight != 400 { font = font.weight(weight(spec.weight)) }
-        if spec.smallCaps { font = font.smallCaps() }
-        return font
     }
 
-    private static func textStyle(_ name: String) -> Font.TextStyle {
+    private static func manuscriptTextStyle(_ name: String) -> Font.TextStyle {
         switch name {
         case "largeTitle": return .largeTitle
         case "title": return .title
@@ -33,7 +36,31 @@ extension Font {
         }
     }
 
-    private static func weight(_ value: Int) -> Font.Weight {
+    private static func manuscriptUITextStyle(_ name: String) -> UIFont.TextStyle {
+        switch name {
+        case "largeTitle": return .largeTitle
+        case "title": return .title1
+        case "title2": return .title2
+        case "title3": return .title3
+        case "headline": return .headline
+        case "callout": return .callout
+        case "subheadline": return .subheadline
+        case "footnote": return .footnote
+        case "caption": return .caption1
+        default: return .body
+        }
+    }
+
+    private static func manuscriptUIWeight(_ value: Int) -> UIFont.Weight {
+        switch value {
+        case ..<450: return .regular
+        case ..<550: return .medium
+        case ..<650: return .semibold
+        default: return .bold
+        }
+    }
+
+    private static func manuscriptWeight(_ value: Int) -> Font.Weight {
         switch value {
         case ..<450: return .regular
         case ..<550: return .medium
@@ -52,6 +79,15 @@ extension View {
 }
 
 enum ManuscriptFonts {
+    /// Whether a face is installed; looked up once per face, after `registerIfNeeded` ran at launch.
+    static func isInstalled(_ name: String) -> Bool {
+        if let known = installed[name] { return known }
+        let found = UIFont(name: name, size: 12) != nil
+        installed[name] = found
+        return found
+    }
+    nonisolated(unsafe) private static var installed: [String: Bool] = [:]
+
     private static let files = ["IMFellEnglish-Roman", "IMFellEnglish-Italic", "EBGaramond-Variable", "EBGaramond-Italic-Variable"]
 
     /// Registers the bundled faces when the app's Info.plist did not (the Swift Playgrounds
