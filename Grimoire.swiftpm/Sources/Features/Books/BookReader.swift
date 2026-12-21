@@ -441,6 +441,7 @@ struct BookReaderView: View {
     private var typography: BookTypography { state.typography ?? defaultTypography }
     private var hasOriginal: Bool { book?.source == .pdf && FileManager.default.fileExists(atPath: library.originalURL(bookID).path) }
     var showsOriginal: Bool { hasOriginal && state.showsOriginal == true }
+    var chrome: ReaderChrome { ReaderChrome(typography.theme) }
     private var themeColors: BookTheme.Colors { BookTheme.colors(typography.theme) }
 
     /// Side margins of the scrolling text, wider on a wide screen when the line length is limited.
@@ -504,7 +505,7 @@ struct BookReaderView: View {
             .sheet(isPresented: $showingContents) { contentsSheet }
             .sheet(item: $note) { popup in noteSheet(popup) }
             .fullScreenCover(item: $picture) { shown in
-                BookPictureViewer(image: library.imageURL(bookID, shown.name).flatMap { UIImage(contentsOfFile: $0.path) }) { picture = nil }
+                BookPictureViewer(chrome: chrome, image: library.imageURL(bookID, shown.name).flatMap { UIImage(contentsOfFile: $0.path) }) { picture = nil }
             }
             .fileImporter(isPresented: $refreshing, allowedContentTypes: [.epub]) { result in refresh(result) }
             .onReceive(NotificationCenter.default.publisher(for: .grimoireQuoteDropped)) { note in
@@ -568,21 +569,22 @@ struct BookReaderView: View {
         .overlay {
             if working {
                 ProgressView("Refreshing the book…")
-                    .padding(20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+                    .padding(ReleaseAppearance.Spacing.inset)
+                    .foregroundStyle(chrome.text)
+                    .background(chrome.background, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             }
         }
-        .background(Color(uiColor: themeColors.background))
+        .background(chrome.background)
         .persistentSystemOverlays(chromeHidden ? .hidden : .automatic)
-        .animation(reduceReaderMotion ? nil : .easeInOut(duration: 0.22), value: chromeHidden)
-        .animation(reduceReaderMotion ? nil : .easeInOut(duration: 0.22), value: resume)
+        .animation(Animation.calm(ReleaseAppearance.Motion.standard, reduceMotion: reduceReaderMotion), value: chromeHidden)
+        .animation(Animation.calm(ReleaseAppearance.Motion.standard, reduceMotion: reduceReaderMotion), value: resume)
     }
 
     @ViewBuilder private var reading: some View {
         if book == nil {
             VStack(spacing: 12) {
                 ProgressView()
-                if !message.isEmpty { Text(message).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center) }
+                if !message.isEmpty { Text(message).manuscriptText(.callout).foregroundStyle(chrome.secondary).multilineTextAlignment(.center) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if showsOriginal {
             BookOriginalView(url: library.originalURL(bookID), page: originalPage, marks: originalMarks,
@@ -673,10 +675,10 @@ struct BookReaderView: View {
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
                     HStack(spacing: 4) {
-                        Text(book?.title ?? "Book").font(.subheadline.weight(.semibold)).lineLimit(1)
-                        Image(systemName: "chevron.down").font(.caption2)
-                    }.foregroundStyle(Color(uiColor: themeColors.text))
-                    Text(subtitle).font(.caption).foregroundStyle(Color(uiColor: themeColors.secondary)).lineLimit(1)
+                        Text(book?.title ?? "Book").manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(1)
+                        Image(systemName: "chevron.down").manuscriptText(.caption)
+                    }.foregroundStyle(chrome.text)
+                    Text(subtitle).manuscriptText(.caption).foregroundStyle(chrome.secondary).lineLimit(1)
                         .accessibilityIdentifier("Reader chapter")
                 }.frame(minHeight: 44)
             }
@@ -705,6 +707,8 @@ struct BookReaderView: View {
                         .accessibilityLabel("Text and font")
                     Button { toggleBookmark() } label: {
                         Image(systemName: bookmarked ? "bookmark.fill" : "bookmark").frame(width: 44, height: 44)
+                            .foregroundStyle(bookmarked ? chrome.text : chrome.secondary)
+                            .fontWeight(bookmarked ? .semibold : .regular)
                     }
                     .accessibilityLabel(bookmarked ? "Remove bookmark" : "Add bookmark")
                     .keyboardShortcut("d", modifiers: .command)
@@ -745,10 +749,10 @@ struct BookReaderView: View {
                 }
             }
         }
-        .tint(Color(uiColor: themeColors.secondary))
-        .padding(.horizontal, 6)
+        .tint(chrome.secondary)
+        .padding(.horizontal, ReleaseAppearance.Spacing.small)
         .frame(height: Self.headerHeight)
-        .background(Color(uiColor: themeColors.background))
+        .background(chrome.background)
     }
 
     /// The marks made in the reflowed view, placed on the pages they came from.
@@ -810,7 +814,7 @@ struct BookReaderView: View {
                     .accessibilityLabel("Previous chapter")
                     if trail.last != nil {
                         Button { goBack() } label: {
-                            Label("Back", systemImage: "arrow.uturn.backward").font(.caption.weight(.semibold))
+                            Label("Back", systemImage: "arrow.uturn.backward").manuscriptText(.caption).fontWeight(.semibold)
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
@@ -821,7 +825,7 @@ struct BookReaderView: View {
                            onEditingChanged: { editing in
                                if !editing, let chosen = scrubbing { scrubbing = nil; scrub(to: chosen) }
                            })
-                        .tint(Color(uiColor: themeColors.text).opacity(0.55))
+                        .tint(chrome.text.opacity(0.55))
                         .accessibilityLabel("Place in book")
                         .accessibilityValue("\(percent), \(bookTimeLeft) left in book")
                     Button { go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0), remember: true) } label: {
@@ -831,24 +835,24 @@ struct BookReaderView: View {
                     .accessibilityLabel("Next chapter")
                 }
                 Text(progressLine)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(Color(uiColor: themeColors.secondary))
+                    .manuscriptText(.caption).monospacedDigit()
+                    .foregroundStyle(chrome.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
-            .tint(Color(uiColor: themeColors.secondary))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .tint(chrome.secondary)
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel)
+            .padding(.vertical, ReleaseAppearance.Spacing.small)
             .frame(maxWidth: .infinity)
             .frame(height: Self.footerHeight)
-            .background(Color(uiColor: themeColors.background))
+            .background(chrome.background)
             .overlay(alignment: .top) { hairline }
         }
     }
 
     /// A rule in the page's own colour instead of a grey divider (E17).
     private var hairline: some View {
-        Rectangle().fill(Color(uiColor: themeColors.secondary).opacity(0.2)).frame(height: 0.5)
+        Rectangle().fill(chrome.secondary.opacity(0.2)).frame(height: 0.5)
     }
 
     /// While dragging the scrubber: the chapter at that place.
@@ -863,32 +867,33 @@ struct BookReaderView: View {
             else { placeText += " · location \(progressIndex.location(at: p, in: book))" }
         }
         return VStack(spacing: 2) {
-            Text(title).font(.callout.weight(.semibold)).lineLimit(1)
-            Text(placeText).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            Text(title).manuscriptText(.callout).fontWeight(.semibold).lineLimit(1)
+            Text(placeText).manuscriptText(.caption).monospacedDigit().foregroundStyle(chrome.secondary)
         }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-        .shadow(color: .black.opacity(0.12), radius: 8, y: 2)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.control)
+        .foregroundStyle(chrome.text)
+        .background(chrome.background, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .shadow(color: chrome.text.opacity(0.12), radius: 8, y: 2)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
     }
 
     /// With the controls hidden: a thin line of progress and the time left.
     private var quietProgress: some View {
         VStack(spacing: 4) {
             Text(paged ? "\(chapterTimeLeft) left in chapter · \(pageText)" : "\(chapterTimeLeft) left in chapter · \(percentText)")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(Color(uiColor: themeColors.secondary))
+                .manuscriptText(.caption).monospacedDigit()
+                .foregroundStyle(chrome.secondary)
                 .lineLimit(1)
             GeometryReader { bar in
-                Capsule().fill(Color(uiColor: themeColors.secondary).opacity(0.22))
+                Capsule().fill(chrome.secondary.opacity(0.22))
                     .overlay(alignment: .leading) {
-                        Capsule().fill(Color(uiColor: themeColors.secondary).opacity(0.7)).frame(width: bar.size.width * fraction)
+                        Capsule().fill(chrome.secondary.opacity(0.7)).frame(width: bar.size.width * fraction)
                     }
             }
             .frame(height: 2)
         }
-        .padding(.horizontal, 28)
-        .padding(.bottom, 12)
+        .padding(.horizontal, ReleaseAppearance.Spacing.section)
+        .padding(.bottom, ReleaseAppearance.Spacing.panel)
         .allowsHitTesting(false)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(percent) read, \(chapterTimeLeft) left in chapter")
@@ -896,9 +901,9 @@ struct BookReaderView: View {
 
     private var ribbon: some View {
         Image(systemName: "bookmark.fill")
-            .font(.title2)
-            .foregroundStyle(ReleaseAppearance.accent)
-            .padding(.trailing, 24)
+            .manuscriptText(.title2)
+            .foregroundStyle(chrome.text)
+            .padding(.trailing, ReleaseAppearance.Spacing.section)
             .offset(y: -4)
             .allowsHitTesting(false)
             .accessibilityLabel("Bookmarked")
@@ -908,17 +913,18 @@ struct BookReaderView: View {
     private func resumeBanner(_ sentence: String) -> some View {
         Button { resume = nil } label: {
             VStack(alignment: .leading, spacing: 4) {
-                Label("You were here", systemImage: "bookmark").font(.caption.weight(.semibold)).foregroundStyle(ReleaseAppearance.accent)
-                Text(sentence).font(.callout).italic().lineLimit(3).multilineTextAlignment(.leading)
+                Label("You were here", systemImage: "bookmark").manuscriptText(.caption).fontWeight(.semibold).foregroundStyle(chrome.text)
+                Text(sentence).manuscriptText(.callout).italic().lineLimit(3).multilineTextAlignment(.leading)
             }
             .frame(maxWidth: 560, alignment: .leading)
-            .padding(12)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-            .shadow(color: .black.opacity(0.12), radius: 10, y: 3)
+            .padding(ReleaseAppearance.Spacing.panel)
+            .foregroundStyle(chrome.text)
+            .background(chrome.background, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+            .shadow(color: chrome.text.opacity(0.12), radius: 10, y: 3)
         }
         .buttonStyle(.plain)
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .padding(.top, ReleaseAppearance.Spacing.control)
         .transition(.move(edge: .top).combined(with: .opacity))
         .accessibilityHint("Hides this reminder")
         .task {
@@ -935,7 +941,9 @@ struct BookReaderView: View {
             ScrollViewReader { proxy in
                 List {
                     ForEach(contents.indices, id: \.self) { i in contentsRow(i) }
+                        .listRowBackground(chrome.background)
                 }
+                .scrollContentBackground(.hidden)
                 .listStyle(.plain)
                 // Go to page sits above the list, in the sheet itself: an alert over the sheet
                 // did not take the typed page, and in a list row the Go button took the row's taps (E16).
@@ -952,15 +960,16 @@ struct BookReaderView: View {
                                 .focused($pageFieldFocused)
                                 .accessibilityLabel("Page")
                                 .onSubmit(goToTypedPage)
-                            Text("of \(pageMap.count)").foregroundStyle(.secondary).monospacedDigit()
+                            Text("of \(pageMap.count)").foregroundStyle(chrome.secondary).monospacedDigit()
                             Spacer(minLength: 8)
                             Button("Go", action: goToTypedPage)
                                 .buttonStyle(.borderedProminent)
+                                .foregroundStyle(chrome.background)
                                 .disabled(typedPage == nil)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(.bar)
+                        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+                        .padding(.vertical, ReleaseAppearance.Spacing.control)
+                        .background(chrome.background)
                         .overlay(alignment: .bottom) { Divider() }
                     }
                 }
@@ -975,6 +984,7 @@ struct BookReaderView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { showingContents = false } }
             }
         }
+        .readerSheet(chrome)
     }
 
     /// The page typed in Contents, when the book has it.
@@ -1001,20 +1011,22 @@ struct BookReaderView: View {
         } label: {
             HStack(spacing: 10) {
                 Text(entry.title)
-                    .font(entry.level == 1 ? Font.body.weight(current ? .semibold : .regular) : Font.callout)
-                    .foregroundStyle(entry.level == 1 ? Color.primary : Color.secondary)
+                    .manuscriptText(entry.level == 1 ? .body : .callout)
+                    .fontWeight(current ? .semibold : .regular)
+                    .underline(current)
+                    .foregroundStyle(current ? chrome.text : chrome.secondary)
                     .lineLimit(2)
                     .padding(.leading, CGFloat(entry.level - 1) * 18)
                 Spacer(minLength: 8)
                 if entry.level == 1 { chapterRead(entry.position.chapter) }
                 if paged, let pageMap {
                     Text("\(pageMap.page(of: entry.position))")
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .manuscriptText(.caption).monospacedDigit()
+                        .foregroundStyle(chrome.secondary)
                         .accessibilityLabel("page \(pageMap.page(of: entry.position))")
                 }
                 if current {
-                    Image(systemName: "location.fill").font(.caption).foregroundStyle(ReleaseAppearance.accent)
+                    Image(systemName: "location.fill").manuscriptText(.caption).foregroundStyle(chrome.text)
                         .accessibilityLabel("You are here")
                 }
             }
@@ -1029,9 +1041,9 @@ struct BookReaderView: View {
         if let book, let progressIndex {
             let read = progressIndex.chapterRead(c, furthest: state.furthest, in: book)
             if read >= 0.98 {
-                Image(systemName: "checkmark").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Read")
+                Image(systemName: "checkmark").manuscriptText(.caption).foregroundStyle(chrome.secondary).accessibilityLabel("Read")
             } else if read >= 0.01 {
-                Text("\(Int((read * 100).rounded()))%").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(Int((read * 100).rounded()))%").manuscriptText(.caption).monospacedDigit().foregroundStyle(chrome.secondary)
             }
         }
     }
@@ -1043,7 +1055,7 @@ struct BookReaderView: View {
                     .font(Font(BookFonts.font(typography.family, size: CGFloat(max(15, typography.size - 2))) as CTFont))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(20)
+                    .padding(ReleaseAppearance.Spacing.inset)
             }
             .navigationTitle("Note")
             .navigationBarTitleDisplayMode(.inline)
@@ -1058,6 +1070,7 @@ struct BookReaderView: View {
                 }
             }
         }
+        .readerSheet(chrome)
         .presentationDetents([.fraction(0.35), .large])
     }
 
@@ -1359,10 +1372,11 @@ struct BookReaderView: View {
                 .labelStyle(.iconOnly)
         }
         .buttonStyle(.bordered)
-        .padding(8)
-        .background(.regularMaterial, in: Capsule())
-        .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
-        .padding(.bottom, 16)
+        .padding(ReleaseAppearance.Spacing.control)
+        .foregroundStyle(chrome.text)
+        .background(chrome.background, in: Capsule())
+        .shadow(color: chrome.text.opacity(0.14), radius: 10, y: 3)
+        .padding(.bottom, ReleaseAppearance.Spacing.inset)
     }
 
     private func markOriginal(_ action: BookMarkAction) {

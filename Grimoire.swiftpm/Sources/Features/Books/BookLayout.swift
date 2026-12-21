@@ -646,11 +646,17 @@ struct BookTextView: UIViewRepresentable {
 /// The reader's chrome colors from the book's theme (KAN-131): the bar, controls and sheets follow
 /// the page, not the app palette.
 struct ReaderChrome {
+    let scheme: ColorScheme?
     let background: Color
     let text: Color
     let secondary: Color
 
     init(_ theme: BookTypography.Theme) {
+        switch theme {
+        case .system: scheme = nil
+        case .night, .dusk, .black, .graphite, .midnight: scheme = .dark
+        case .paper, .white, .sepia, .vellum: scheme = .light
+        }
         let colors = BookTheme.colors(theme)
         background = Color(uiColor: colors.background)
         text = Color(uiColor: colors.text)

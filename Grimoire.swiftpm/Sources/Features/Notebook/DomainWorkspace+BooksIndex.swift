@@ -523,20 +523,20 @@ extension DomainWorkspace {
     /// Shown while pages are updated across the Library; it keeps notebooks from being opened meanwhile.
     var templateUpdateOverlay: some View {
         ZStack {
-            Color.black.opacity(0.18).ignoresSafeArea()
+            ReleaseAppearance.ink.opacity(0.18).ignoresSafeArea()
             VStack(spacing: 10) {
-                Text("Updating pages in every notebook").font(.headline)
+                Text("Updating pages in every notebook").manuscriptText(.headline)
                 if let total = templateUpdateTotal, total > 0 {
                     ProgressView(value: Double(templateUpdateDone), total: Double(total))
-                    Text("\(templateUpdateDone) of \(total) notebooks checked").font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    Text("\(templateUpdateDone) of \(total) notebooks checked").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted).monospacedDigit()
                 } else {
                     ProgressView()
                 }
-                Text("Each changed notebook is copied first, so Undo can put it back.").font(.caption2).foregroundStyle(.secondary)
+                Text("Each changed notebook is copied first, so Undo can put it back.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
-            .padding(20)
+            .padding(ReleaseAppearance.Spacing.inset)
             .frame(maxWidth: 360)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
+            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
         }
         .accessibilityElement(children: .combine)
     }

@@ -1,6 +1,15 @@
 import SwiftUI
 import UIKit
 
+extension View {
+    func readerSheet(_ chrome: ReaderChrome) -> some View {
+        self.presentationBackground(chrome.background)
+            .foregroundStyle(chrome.text)
+            .tint(chrome.text)
+            .preferredColorScheme(chrome.scheme)
+    }
+}
+
 /// A note shown over the text, from a note number in the book (E13).
 struct BookNotePopup: Identifiable {
     let id = UUID()
@@ -43,29 +52,30 @@ final class BookImageCache {
 
 /// A picture on black, to pinch or double-tap to zoom (E13).
 struct BookPictureViewer: View {
+    let chrome: ReaderChrome
     let image: UIImage?
     let onClose: () -> Void
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            Color.black.ignoresSafeArea()
+            chrome.background.ignoresSafeArea()
             if let image {
                 BookZoomImage(image: image).ignoresSafeArea()
                     .accessibilityLabel("Picture from the book")
                     .accessibilityHint("Pinch or double-tap to zoom.")
             } else {
                 Text("This picture could not be opened.")
-                    .foregroundStyle(.white)
+                    .foregroundStyle(chrome.text)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             Button(action: onClose) {
                 Image(systemName: "xmark")
-                    .font(.headline)
-                    .foregroundStyle(.white)
+                    .manuscriptText(.headline)
+                    .foregroundStyle(chrome.text)
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: Circle())
+                    .background(chrome.background, in: Circle())
             }
-            .padding(20)
+            .padding(ReleaseAppearance.Spacing.inset)
             .accessibilityLabel("Close picture")
             .keyboardShortcut(.cancelAction)
         }
@@ -142,6 +152,7 @@ struct ShareFileSheet: UIViewControllerRepresentable {
 
 /// Writes the reader's note on a highlighted passage, in Markdown.
 struct BookNoteEditor: View {
+    let chrome: ReaderChrome
     @Environment(\.dismiss) private var dismiss
     let excerpt: String
     @State var note: String
@@ -150,7 +161,8 @@ struct BookNoteEditor: View {
     let save: (String, [String]?) -> Void
     @FocusState private var focused: Bool
 
-    init(excerpt: String, note: String, themes: [String]? = nil, save: @escaping (String, [String]?) -> Void) {
+    init(chrome: ReaderChrome, excerpt: String, note: String, themes: [String]? = nil, save: @escaping (String, [String]?) -> Void) {
+        self.chrome = chrome
         self.excerpt = excerpt
         _note = State(initialValue: note)
         _themes = State(initialValue: (themes ?? []).joined(separator: ", "))
@@ -166,10 +178,12 @@ struct BookNoteEditor: View {
         NavigationStack {
             Form {
                 Section("Passage") {
-                    Text(excerpt).foregroundStyle(.secondary).lineLimit(8)
+                    Text(excerpt).foregroundStyle(chrome.secondary).lineLimit(8)
                 }
+                .listRowBackground(chrome.background)
                 Section {
                     TextEditor(text: $note)
+                        .scrollContentBackground(.hidden)
                         .frame(minHeight: 180)
                         .focused($focused)
                         .accessibilityLabel("Note")
@@ -178,6 +192,7 @@ struct BookNoteEditor: View {
                 } footer: {
                     Text("Notes go with the highlight into every export. Markdown is kept as written.")
                 }
+                .listRowBackground(chrome.background)
                 Section {
                     TextField("Moon, herbalism", text: $themes)
                         .textInputAutocapitalization(.never)
@@ -187,7 +202,9 @@ struct BookNoteEditor: View {
                 } footer: {
                     Text("Separate themes with commas. Search and the Library's theme graph use them.")
                 }
+                .listRowBackground(chrome.background)
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -196,11 +213,13 @@ struct BookNoteEditor: View {
             }
             .onAppear { focused = true }
         }
+        .readerSheet(chrome)
     }
 }
 
 
 struct UnanchoredMarksSection: View {
+    let chrome: ReaderChrome
     let orphans: [BookAnnotation]
     let removeOrphans: (Set<UUID>) -> Void
     var attachSuggested: (BookAnnotation) -> Void = { _ in }
@@ -210,16 +229,16 @@ struct UnanchoredMarksSection: View {
         Section {
             ForEach(orphans) { mark in
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(mark.excerpt).lineLimit(4).foregroundStyle(.secondary)
-                    if let text = mark.note, !text.isEmpty { Text(text).font(.callout).lineLimit(3) }
+                    Text(mark.excerpt).lineLimit(4).foregroundStyle(chrome.secondary)
+                    if let text = mark.note, !text.isEmpty { Text(text).manuscriptText(.callout).lineLimit(3) }
                     if let reason = mark.unanchored {
-                        Label(reason.explanation, systemImage: "info.circle").font(.caption).foregroundStyle(.secondary)
+                        Label(reason.explanation, systemImage: "info.circle").manuscriptText(.caption).foregroundStyle(chrome.secondary)
                     }
                     ViewThatFits(in: .horizontal) {
                         HStack { actions(mark) }
                         VStack(alignment: .leading) { actions(mark) }
                     }
-                    .font(.caption).buttonStyle(.bordered)
+                    .manuscriptText(.caption).buttonStyle(.bordered)
                 }
                 .accessibilityElement(children: .contain)
             }

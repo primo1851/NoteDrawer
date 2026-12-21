@@ -18,9 +18,9 @@ extension BookReaderView {
                                     Label {
                                         Text(mark.excerpt.isEmpty ? "Bookmark" : mark.excerpt).lineLimit(2)
                                     } icon: {
-                                        Image(systemName: "bookmark.fill").foregroundStyle(ReleaseAppearance.accent)
+                                        Image(systemName: "bookmark.fill").foregroundStyle(chrome.text)
                                     }
-                                    Text(chapterTitle(mark.position.chapter)).font(.caption).foregroundStyle(.secondary)
+                                    Text(chapterTitle(mark.position.chapter)).manuscriptText(.caption).foregroundStyle(chrome.secondary)
                                 }
                             }.buttonStyle(.plain)
                         }
@@ -31,10 +31,11 @@ extension BookReaderView {
                             persist()
                         }
                     }
+                    .listRowBackground(chrome.background)
                 }
                 Section {
                     if state.annotations.isEmpty && state.bookmarks?.isEmpty == false {
-                        Text("Select text to highlight, underline or quote it to your notes.").foregroundStyle(.secondary)
+                        Text("Select text to highlight, underline or quote it to your notes.").foregroundStyle(chrome.secondary)
                     }
                     ForEach(state.annotations.sorted { $0.start < $1.start }) { mark in
                         Button {
@@ -53,8 +54,9 @@ extension BookReaderView {
                 } header: {
                     if state.bookmarks?.isEmpty == false { Text("Highlights") }
                 }
+                .listRowBackground(chrome.background)
                 if let orphans = state.orphans, !orphans.isEmpty {
-                    UnanchoredMarksSection(orphans: orphans, removeOrphans: removeOrphans,
+                    UnanchoredMarksSection(chrome: chrome, orphans: orphans, removeOrphans: removeOrphans,
                                            attachSuggested: { mark in
                                                if let start = mark.suggestedStart, let end = mark.suggestedEnd { attach(mark, start: start, end: end) }
                                            },
@@ -63,8 +65,10 @@ extension BookReaderView {
                                                BookMarkMenu.reattaching = true
                                                showingMarks = false
                                            })
+                        .listRowBackground(chrome.background)
                 }
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if state.annotations.isEmpty && (state.bookmarks ?? []).isEmpty && (state.orphans ?? []).isEmpty {
                     ContentUnavailableView("No highlights yet", systemImage: "highlighter",
@@ -83,30 +87,31 @@ extension BookReaderView {
             .sheet(item: $shareFile) { file in ShareFileSheet(url: file.url).ignoresSafeArea() }
             .fileImporter(isPresented: $importingMarks, allowedContentTypes: [.json]) { result in importMarks(result) }
         }
+        .readerSheet(chrome)
     }
 
     /// A highlight in the list: its words in its colour, its note, and where it is.
     func markRow(_ mark: BookAnnotation) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(mark.excerpt)
-                .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex)))
+                .underline(mark.style == .underline, color: Color(uiColor: BookTheme.color(hex: mark.colorHex))) // content color
                 .lineLimit(3)
-                .padding(.horizontal, 4)
-                .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear)
+                .padding(.horizontal, ReleaseAppearance.Spacing.small)
+                .background(mark.style == .highlight ? Color(uiColor: BookTheme.color(hex: mark.colorHex)).opacity(0.5) : Color.clear) // content color
             if let text = mark.note, !text.isEmpty {
-                Text(text).font(.callout).lineLimit(4).padding(.leading, 4)
+                Text(text).manuscriptText(.callout).lineLimit(4).padding(.leading, ReleaseAppearance.Spacing.small)
             }
             HStack {
-                Text(chapterTitle(mark.start.chapter)).font(.caption).foregroundStyle(.secondary)
+                Text(chapterTitle(mark.start.chapter)).manuscriptText(.caption).foregroundStyle(chrome.secondary)
                 if mark.anchor == .fuzzy {
                     Label("Text changed since marked", systemImage: "arrow.triangle.branch")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptText(.caption).foregroundStyle(chrome.secondary)
                 }
                 Spacer()
                 Button {
                     editingNote = mark
                 } label: {
-                    Label(mark.note?.isEmpty == false ? "Edit note" : "Add note", systemImage: "square.and.pencil").font(.caption)
+                    Label(mark.note?.isEmpty == false ? "Edit note" : "Add note", systemImage: "square.and.pencil").manuscriptText(.caption)
                 }
                 .buttonStyle(.bordered)
                 if mark.colorHex == Self.quoteColor && onOpenNote != nil {
@@ -114,7 +119,7 @@ extension BookReaderView {
                         showingMarks = false
                         openNote(mark)
                     } label: {
-                        Label("Open note", systemImage: "note.text").font(.caption)
+                        Label("Open note", systemImage: "note.text").manuscriptText(.caption)
                     }
                     .buttonStyle(.bordered)
                 }
@@ -209,15 +214,16 @@ extension BookReaderView {
         HStack(spacing: 10) {
             Image(systemName: "link.badge.plus").accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Select the passage, then choose Attach highlight here.").font(.callout.weight(.semibold))
-                Text(orphan.excerpt).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text("Select the passage, then choose Attach highlight here.").manuscriptText(.callout).fontWeight(.semibold)
+                Text(orphan.excerpt).manuscriptText(.caption).foregroundStyle(chrome.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
             Button("Cancel") { endReattach() }.buttonStyle(.bordered)
         }
-        .padding(12)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-        .padding(.horizontal, 16).padding(.top, 60)
+        .padding(ReleaseAppearance.Spacing.panel)
+        .foregroundStyle(chrome.text)
+        .background(chrome.background, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.top, ReleaseAppearance.Spacing.margin)
         .accessibilityElement(children: .contain)
     }
 
@@ -228,7 +234,7 @@ extension BookReaderView {
     }
 
     func noteEditor(_ mark: BookAnnotation) -> some View {
-        BookNoteEditor(excerpt: mark.excerpt, note: mark.note ?? "", themes: mark.themes) { text, themes in
+        BookNoteEditor(chrome: chrome, excerpt: mark.excerpt, note: mark.note ?? "", themes: mark.themes) { text, themes in
             guard let i = state.annotations.firstIndex(where: { $0.id == mark.id }) else { return }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             state.annotations[i].note = trimmed.isEmpty ? nil : String(trimmed.prefix(BookAnnotation.maxNote))

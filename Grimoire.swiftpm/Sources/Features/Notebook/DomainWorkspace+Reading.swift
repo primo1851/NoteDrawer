@@ -133,7 +133,7 @@ extension DomainWorkspace {
         VStack(spacing: 0) {
             // Drag the top edge to choose how much of the screen the notes take.
             Capsule()
-                .fill(Color.secondary.opacity(0.45))
+                .fill(ReleaseAppearance.inkMuted.opacity(0.45))
                 .frame(width: 48, height: 5)
                 .frame(height: ReadingGeometry.divider)
                 .frame(maxWidth: .infinity)
@@ -158,9 +158,9 @@ extension DomainWorkspace {
                 }
             studySurface(canExpand: true)
         }
-        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk)) // content color
         .frame(height: coversReader ? total : (notesDrag ?? height))
-        .shadow(color: .black.opacity(0.2), radius: 16, y: -4)
+        .shadow(color: ReleaseAppearance.ink.opacity(0.2), radius: 16, y: -4)
     }
 
     func readingSideBySide(_ bookID: UUID, in size: CGSize, width: CGFloat) -> some View {
@@ -198,14 +198,14 @@ extension DomainWorkspace {
                 Image(systemName: notesOnLeft ? "chevron.compact.right" : "chevron.compact.left")
                 Image(systemName: "note.text")
             }
-            .font(.callout.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .padding(.vertical, 16)
+            .manuscriptText(.callout).fontWeight(.semibold)
+            .foregroundStyle(ReleaseAppearance.inkMuted)
+            .padding(.vertical, ReleaseAppearance.Spacing.inset)
             .frame(minWidth: 44)
-            .background(.regularMaterial, in: UnevenRoundedRectangle(
+            .background(ReleaseAppearance.panel, in: UnevenRoundedRectangle(
                 topLeadingRadius: notesLeading ? 0 : 12, bottomLeadingRadius: notesLeading ? 0 : 12,
                 bottomTrailingRadius: notesLeading ? 12 : 0, topTrailingRadius: notesLeading ? 12 : 0))
-            .shadow(color: .black.opacity(0.12), radius: 6, x: notesOnLeft ? 1 : -1)
+            .shadow(color: ReleaseAppearance.ink.opacity(0.12), radius: 6, x: notesOnLeft ? 1 : -1)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { value in
@@ -280,7 +280,7 @@ extension DomainWorkspace {
             // Keep at least 320 points for each pane. Smaller windows use an overlay.
             if total >= 640 {
                 Capsule()
-                    .fill(Color.secondary.opacity(0.45))
+                    .fill(ReleaseAppearance.inkMuted.opacity(0.45))
                     .frame(width: 5, height: 48)
                     .frame(width: ReadingGeometry.divider)
                     .frame(maxHeight: .infinity)
@@ -307,12 +307,12 @@ extension DomainWorkspace {
             }
             studySurface(canExpand: total >= 640)
             .environment(\.layoutDirection, workspaceDirection)
-            .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+            .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk)) // content color
         }
         .environment(\.layoutDirection, notesLeading ? (workspaceDirection == .leftToRight ? .rightToLeft : .leftToRight) : workspaceDirection)
-        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk)) // content color
         .frame(width: coversReader ? total : (notesDrag ?? width))
-        .shadow(color: .black.opacity(0.2), radius: 16, x: notesOnLeft ? 4 : -4)
+        .shadow(color: ReleaseAppearance.ink.opacity(0.2), radius: 16, x: notesOnLeft ? 4 : -4)
     }
 
     private func returnToBook(_ passage: BookQuoteDrag, canExpand: Bool) {
@@ -363,11 +363,11 @@ extension DomainWorkspace {
                     Text(quoteGuideStep == 0
                          ? "Tap the quotation marks to add this passage to your notes."
                          : "Tap the book to return. Select the quoted passage and choose Open note.")
-                        .font(.caption)
+                        .manuscriptText(.caption)
                     Spacer()
                     tool("xmark", "Dismiss tips") { quoteGuideStep = 2 }
                 }
-                .padding(.leading, 10)
+                .padding(.leading, ReleaseAppearance.Spacing.control)
                 .background(ReleaseAppearance.panel)
             }
             Divider()
@@ -401,21 +401,21 @@ extension DomainWorkspace {
                                 tool("arrow.down.right.and.arrow.up.left", "Return to study") { focus = false }
                                     .modifier(WorkspacePanelStyle(radius: 22))
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.top, 28)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+                            .padding(.top, ReleaseAppearance.Spacing.section)
                         } else if docked {
                             ViewThatFits(in: .horizontal) {
                                 notesBarRow(full: true, canExpand: canExpand)
                                 notesBarRow(full: false, canExpand: canExpand)
                                 studyActions(full: false, canExpand: canExpand)
                             }
-                            .padding(.horizontal, 6)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.small)
                             .frame(maxWidth: .infinity)
                             .frame(height: placement.frame.height)
                             .background(ReleaseAppearance.chrome)
                         } else {
                             studyActions(full: placement.style == .full, canExpand: canExpand)
-                                .padding(4)
+                                .padding(ReleaseAppearance.Spacing.small)
                                 .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
                                 .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
                                 .position(x: placement.frame.midX, y: placement.frame.midY)
@@ -423,7 +423,7 @@ extension DomainWorkspace {
                     }
             }
         }
-        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk))
+        .background(Color(uiColor: readingDesk ?? ReleaseAppearance.desk)) // content color
     }
 
     private func studyPlacement(in size: CGSize) -> StudyControlsPlacement {
@@ -478,7 +478,7 @@ extension DomainWorkspace {
                 Button("Switch corner", systemImage: "arrow.left.arrow.right") { flipStudyControls.toggle() }
             }
         } label: {
-            Image(systemName: "ellipsis").font(.system(size: 19, weight: .semibold))
+            Image(systemName: "ellipsis").font(.grimoireSymbol(size: 19, weight: .semibold))
                 .frame(width: 44, height: 44).contentShape(Rectangle())
         }
         .accessibilityLabel("Notes actions")
@@ -495,7 +495,7 @@ extension DomainWorkspace {
             if canExpand { expandNotesButton }
             tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
         }
-        .foregroundStyle(Color.primary)
+        .foregroundStyle(ReleaseAppearance.ink)
         .fixedSize()
     }
 
@@ -512,15 +512,15 @@ extension DomainWorkspace {
             Button { choosingNotes = true } label: {
                 HStack(spacing: 4) {
                     Text(model.document.title.isEmpty ? "Notes" : model.document.title)
-                        .font(.headline)
-                        .foregroundStyle(Color.primary)
+                        .manuscriptText(.headline)
+                        .foregroundStyle(ReleaseAppearance.ink)
                         .lineLimit(1)
                         .frame(minWidth: full ? 80 : 40, alignment: .leading)
                     Image(systemName: "chevron.down")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .manuscriptText(.caption).fontWeight(.semibold)
+                        .foregroundStyle(ReleaseAppearance.inkMuted)
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, ReleaseAppearance.Spacing.control)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }

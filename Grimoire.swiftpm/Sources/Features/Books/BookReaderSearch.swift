@@ -9,22 +9,26 @@ extension BookReaderView {
                 if searchText.trimmingCharacters(in: .whitespaces).count < 2 || (searchHits.isEmpty && !searching) {
                     EmptyView() // The empty state over the list says why.
                 } else if searching && searchHits.isEmpty {
-                    HStack { ProgressView(); Text("Searching…").foregroundStyle(.secondary) }
+                    HStack { ProgressView(); Text("Searching…").foregroundStyle(chrome.secondary) }
+                        .listRowBackground(chrome.background)
                 } else {
                     let groups = searchGroups
                     ForEach(groups, id: \.chapter) { group in
                         Section("\(group.title) · \(group.hits.count)") {
                             ForEach(group.hits) { hit in
                                 Button { openSearchHit(hit) } label: { searchRow(hit) }.buttonStyle(.plain)
+                                    .listRowBackground(chrome.background)
                             }
                         }
                     }
                     if searchHits.count >= BookSearch.maxHits {
                         Text("Showing the first \(BookSearch.maxHits) places. Search for more words to narrow it down.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptText(.caption).foregroundStyle(chrome.secondary)
+                            .listRowBackground(chrome.background)
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
             .overlay {
                 if searchText.trimmingCharacters(in: .whitespaces).count < 2 {
                     ContentUnavailableView("Search this book", systemImage: "magnifyingglass",
@@ -39,6 +43,7 @@ extension BookReaderView {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { showingSearch = false } }
         }
+        .readerSheet(chrome)
     }
 
     struct SearchGroup {
@@ -57,11 +62,11 @@ extension BookReaderView {
     }
 
     func searchRow(_ hit: BookSearchHit) -> some View {
-        let line = Text(hit.before) + Text(hit.match).bold().foregroundColor(ReleaseAppearance.accent) + Text(hit.after)
+        let line = Text(hit.before) + Text(hit.match).bold().foregroundColor(chrome.text) + Text(hit.after)
         return VStack(alignment: .leading, spacing: 3) {
-            line.font(.callout).lineLimit(3)
+            line.manuscriptText(.callout).lineLimit(3)
             if let book, book.source == .pdf, let page = book.sourcePage(at: hit.start) {
-                Text("Page \(page)").font(.caption2).foregroundStyle(.secondary)
+                Text("Page \(page)").manuscriptText(.caption).foregroundStyle(chrome.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

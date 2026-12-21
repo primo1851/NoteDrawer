@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct BookTypographySheet: View {
     @Environment(\.dismiss) private var dismiss
     @State var typography: BookTypography
+    private var chrome: ReaderChrome { ReaderChrome(typography.theme) }
     let fontsRoot: URL
     @Binding var markColor: String
     let colors: [String]
@@ -44,22 +45,24 @@ struct BookTypographySheet: View {
                 } footer: {
                     Text(ownSettings ? "This book has its own settings." : "This book follows the settings for all books.")
                 }
+                .listRowBackground(chrome.background)
                 Section {
                     Text("The old practitioners kept their books in two hands: one for what was received, one for what was tried.")
                         .font(Font(BookFonts.font(typography.family, size: CGFloat(typography.size)) as CTFont))
                         .lineSpacing(CGFloat(typography.size * (typography.lineSpacing - 1)))
-                                                .foregroundStyle(Color(uiColor: BookTheme.colors(typography.theme).text))
-                        .padding(.vertical, 12).padding(.horizontal, CGFloat(min(typography.margin, 40)))
+                        .foregroundStyle(chrome.text)
+                        .padding(.vertical, ReleaseAppearance.Spacing.panel).padding(.horizontal, CGFloat(min(typography.margin, 40)))
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .listRowBackground(Color(uiColor: BookTheme.colors(typography.theme).background))
                 }
+                .listRowBackground(chrome.background)
                 Section("Font") {
                     Picker("Family", selection: $typography.family) {
                         ForEach(families, id: \.self) { Text($0).font(Font(BookFonts.font($0, size: 17) as CTFont)).tag($0) }
                     }.pickerStyle(.navigationLink)
                     Button("Add your own font…", systemImage: "plus") { importing = true }
-                    if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+                    if !message.isEmpty { Text(message).manuscriptText(.caption).foregroundStyle(chrome.secondary) }
                 }
+                .listRowBackground(chrome.background)
                 Section("Text") {
                     LabeledContent("Size \(Int(typography.size))") {
                         Slider(value: $typography.size, in: 12...36, step: 1).frame(maxWidth: 260)
@@ -78,6 +81,7 @@ struct BookTypographySheet: View {
                     }
                     Toggle("Justify", isOn: $typography.justified)
                 }
+                .listRowBackground(chrome.background)
                 Section("Paragraphs") {
                     Picker("Paragraphs", selection: Binding(get: { typography.indented == true },
                                                             set: { typography.indented = $0 ? true : nil })) {
@@ -95,6 +99,7 @@ struct BookTypographySheet: View {
                     Toggle("Curly quotes and dashes", isOn: Binding(get: { typography.curlyQuotes != false },
                                                                     set: { typography.curlyQuotes = $0 ? nil : false }))
                 }
+                .listRowBackground(chrome.background)
                 Section {
                     Toggle("Limit line length", isOn: Binding(get: { typography.lineLength != nil },
                                                               set: { typography.lineLength = $0 ? 70 : nil }))
@@ -109,6 +114,7 @@ struct BookTypographySheet: View {
                 } footer: {
                     Text("On a wide screen the margins grow so lines stay easy to follow.")
                 }
+                .listRowBackground(chrome.background)
                 Section("Page") {
                     Picker("Color", selection: $typography.theme) {
                         Text("Paper").tag(BookTypography.Theme.paper)
@@ -132,6 +138,7 @@ struct BookTypographySheet: View {
                         Text("Two pages").tag(2)
                     }
                 }
+                .listRowBackground(chrome.background)
                 Section {
                     Picker("Page turn", selection: $turnStyle) {
                         Text("Slide").tag("slide")
@@ -146,18 +153,20 @@ struct BookTypographySheet: View {
                 } footer: {
                     Text("Tap the middle of the page to show or hide the controls. When taps go forward, tap the left edge to go back and the top of the page for the controls. Arrow keys, the space bar and Page Up and Down turn pages with a keyboard. The volume buttons cannot turn pages: iPadOS keeps them for the volume.")
                 }
+                .listRowBackground(chrome.background)
                 Section("Highlighter") {
                     HStack(spacing: 14) {
                         ForEach(colors, id: \.self) { hex in
                             Button { markColor = hex } label: {
-                                Circle().fill(Color(uiColor: BookTheme.color(hex: hex)))
+                                Circle().fill(Color(uiColor: BookTheme.color(hex: hex))) // content color
                                     .frame(width: 32, height: 32)
-                                    .overlay(Circle().strokeBorder(Color.primary.opacity(markColor == hex ? 0.8 : 0.15), lineWidth: markColor == hex ? 2 : 1))
+                                    .overlay(Circle().strokeBorder(markColor == hex ? chrome.text : chrome.secondary.opacity(0.35), lineWidth: markColor == hex ? 2 : 1))
                             }.buttonStyle(.plain).accessibilityLabel("Highlight color \(BookMarkColors.name(hex))")
                             .accessibilityAddTraits(markColor == hex ? .isSelected : [])
                         }
                     }
                 }
+                .listRowBackground(chrome.background)
                 Section {
                     if ownSettings {
                         Button("Use the settings for all books") { apply(typography, .followAllBooks); dismiss() }
@@ -167,7 +176,9 @@ struct BookTypographySheet: View {
                          ? "Done keeps these settings for this book only. Other books are unchanged."
                          : "Done uses these settings for every book that has no settings of its own, this one included.")
                 }
+                .listRowBackground(chrome.background)
             }
+            .scrollContentBackground(.hidden)
             .navigationTitle("Text and font")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -189,6 +200,7 @@ struct BookTypographySheet: View {
                 }
             }
         }
+        .readerSheet(chrome)
     }
 }
 
