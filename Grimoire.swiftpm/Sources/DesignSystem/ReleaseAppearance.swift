@@ -2,26 +2,43 @@ import SwiftUI
 import UIKit
 
 enum ReleaseAppearance {
-    // The accent, its button fill and the selection soften in Calm mode (E19): the colour is
-    // worked out each time it is drawn, so turning Calm mode on or off changes it at once.
-    static let accent = color(light: 0x6F478E, dark: 0xEBC97E, calm: true)
-    /// Fill for primary buttons with white text; darker than `accent` in dark mode so the text stays legible.
-    static let primaryFill = color(light: 0x6F478E, dark: 0x785822, calm: true)
-    static let chrome = color(light: 0xFBF6F2, dark: 0x201F20)
-    static let panel = color(light: 0xFFFAF7, dark: 0x272628)
-    static let shelf = color(light: 0xF3EAE4, dark: 0x19191B)
-    static let tile = color(light: 0xF1E8E5, dark: 0x333235)
-    static let border = Color(uiColor: UIColor { traits in
-        if traits.accessibilityContrast == .high {
-            return traits.userInterfaceStyle == .dark ? .lightGray : .darkGray
-        }
-        return rgb(traits.userInterfaceStyle == .dark ? 0x575451 : 0xE3D5DA)
-    })
-    static let selection = color(light: 0xE9DCF0, dark: 0x51432D, calm: true)
+    // The Illuminated manuscript palette (KAN-128). Every color is worked out each time it is
+    // drawn, from the light or dark appearance, Increase Contrast and Calm mode, so changing any
+    // of them changes the screen at once. Values and their measured contrast: ManuscriptPalette.
+
+    /// The rubric red: section labels, links, the selected item, drop capitals; also the app tint.
+    static let accent = token(.accent)
+    /// Fill for primary buttons; their text is `onPrimary`.
+    static let primaryFill = token(.primaryFill)
+    /// Text and symbols on `primaryFill`.
+    static let onPrimary = token(.onPrimary)
+    /// Bars and toolbars.
+    static let chrome = token(.chrome)
+    /// Cards, sheets and popovers (vellum).
+    static let panel = token(.panel)
+    /// The screen background (parchment).
+    static let shelf = token(.shelf)
+    /// Wells, inactive tiles and input backgrounds.
+    static let tile = token(.tile)
+    /// The navigation column and page thumbnails.
+    static let sidebar = token(.sidebar)
+    /// Primary text and icons.
+    static let ink = token(.ink)
+    /// Secondary text.
+    static let inkMuted = token(.inkMuted)
+    /// Ornaments, symbol glyphs and pins.
+    static let gilt = token(.gilt)
+    /// Decorative hairlines, ornament rules and card frames; never the only mark of a control.
+    static let border = token(.border)
+    /// Outlines that show where a control is, such as fields and outlined buttons (3:1 or more).
+    static let controlBorder = token(.controlBorder)
+    /// The selected row or tool.
+    static let selection = token(.selection)
+    /// The notebook page's default color; unchanged until the canvas restyle (KAN-131).
     static let paper = Color(red: 0.98, green: 0.95, blue: 0.90)
-    static let desk = UIColor { traits in
-        rgb(traits.userInterfaceStyle == .dark ? 0x141416 : 0xEDE4DE)
-    }
+    /// Behind the notebook page.
+    static let desk = UIColor { traits in uiColor(.desk, traits) }
+    static let deskColor = Color(uiColor: desk)
 
     static func scheme(_ preference: String) -> ColorScheme? {
         switch preference {
@@ -33,19 +50,14 @@ enum ReleaseAppearance {
 
     static let calmKey = "grimoire.calm"
 
-    private static func color(light: UInt32, dark: UInt32, calm: Bool = false) -> Color {
-        Color(uiColor: UIColor { traits in
-            let base = rgb(traits.userInterfaceStyle == .dark ? dark : light)
-            guard calm, UserDefaults.standard.bool(forKey: calmKey) else { return base }
-            return muted(base)
-        })
+    private static func token(_ token: PaletteToken) -> Color {
+        Color(uiColor: UIColor { traits in uiColor(token, traits) })
     }
 
-    /// Half the saturation, the same lightness: still recognisably the accent, but quieter.
-    static func muted(_ color: UIColor) -> UIColor {
-        var hue: CGFloat = 0, saturation: CGFloat = 0, brightness: CGFloat = 0, alpha: CGFloat = 0
-        guard color.getHue(&hue, saturation: &saturation, brightness: &brightness, alpha: &alpha) else { return color }
-        return UIColor(hue: hue, saturation: saturation * 0.45, brightness: brightness, alpha: alpha)
+    private static func uiColor(_ token: PaletteToken, _ traits: UITraitCollection) -> UIColor {
+        let variant = PaletteVariant(calm: UserDefaults.standard.bool(forKey: calmKey),
+                                     increasedContrast: traits.accessibilityContrast == .high)
+        return rgb(ManuscriptPalette.hex(token, traits.userInterfaceStyle == .dark ? .dark : .light, variant))
     }
 
     private static func rgb(_ hex: UInt32) -> UIColor {
@@ -59,6 +71,7 @@ extension View {
     /// The filled button for a screen's main action, legible in light and dark mode.
     func grimoirePrimaryButton() -> some View {
         buttonStyle(.borderedProminent).tint(ReleaseAppearance.primaryFill)
+            .foregroundStyle(ReleaseAppearance.onPrimary)
     }
 
     func grimoireSheetSurface() -> some View {
