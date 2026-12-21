@@ -6,11 +6,21 @@ import UniformTypeIdentifiers
 
 // Passages, layouts, tool memory and page navigation, split from DomainWorkspace.swift.
 extension DomainWorkspace {
-    func openLibrary() {
-        libraryPositions[model.document.id] = readingPosition.surface?.captureReadingPosition(for: page.id)
-        closePanels()
-        library = true
+    func openLibrary() { openShell(.library) }
+
+    /// Covers the notebook with Home or the Library, keeping the reading position (KAN-129).
+    func openShell(_ place: ShellPlace) {
+        if shellPlace == nil {
+            libraryPositions[model.document.id] = readingPosition.surface?.captureReadingPosition(for: page.id)
+            closePanels()
+        }
+        shellPlace = place
     }
+
+    func closeShell() { shellPlace = nil }
+
+    /// Back from the notebook: to the place it was opened from.
+    func leaveNotebook() { openShell(returnPlace) }
 
     func openNotebookSetup() {
         newNotebookSpace = nil

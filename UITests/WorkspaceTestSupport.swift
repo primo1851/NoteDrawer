@@ -40,11 +40,15 @@ class WorkspaceTestCase: XCTestCase {
         let stopNote = arguments.contains("-grimoire.stopnote.ask") ? [] : ["-grimoire.stopnote.ask", "NO"]
         // Tests end the app with terminate(), which reads as an unclean close (KAN-76); its notice would cover the top bar.
         let session = arguments.contains("-grimoire.session.open") ? [] : ["-grimoire.session.open", "NO"]
-        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + session + arguments
+        // The app opens on Home (KAN-129); tests start in the notebook unless they ask for Home.
+        let atHome = arguments.firstIndex(of: "-grimoire.shell.startsAtHome")
+            .map { $0 + 1 < arguments.count && arguments[$0 + 1] == "YES" } ?? false
+        let home = arguments.contains("-grimoire.shell.startsAtHome") ? [] : ["-grimoire.shell.startsAtHome", "NO"]
+        app.launchArguments = (arguments.contains("-grimoire.welcome.seen") ? [] : ["-grimoire.welcome.seen", "YES"]) + stopNote + session + home + arguments
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")
-        XCTAssertTrue(waitOnScreen("Library", timeout: 30), "Workspace toolbar did not appear")
+        XCTAssertTrue(waitOnScreen(atHome ? "Home" : "Back", timeout: 30), atHome ? "Home did not appear" : "Workspace toolbar did not appear")
         settle(2)
         // The first launch after install shows What's new over the workspace; skip it as a person would.
         if app.staticTexts["What's new"].exists {
@@ -61,11 +65,21 @@ class WorkspaceTestCase: XCTestCase {
 
     func settle(_ seconds: TimeInterval = 0.8) { Thread.sleep(forTimeInterval: seconds) }
 
+    /// Leaves the notebook for the Library: Back, then the sidebar's Library when Back lands on Home.
+    func openLibraryScreen() {
+        tapWhenReady(back)
+        settle()
+        let row = onScreenButton("Library")
+        if row.waitForExistence(timeout: 5), !app.textFields["Search notebooks"].exists { tapWhenReady(row) }
+        _ = app.textFields["Search notebooks"].waitForExistence(timeout: 5)
+        settle()
+    }
+
     // MARK: Toolbar
 
-    // The workspace's keyboard shortcuts are zero-size buttons that SwiftUI keeps in the
-    // accessibility tree; VoiceOver cannot land on them, and these find the button on screen.
-    var library: XCUIElement { onScreenButton("Library") }
+    // These find the button on screen, skipping any copy SwiftUI keeps off screen.
+    /// The notebook toolbar's way back to Home or the Library (KAN-129).
+    var back: XCUIElement { onScreenButton("Back") }
     var pen: XCUIElement { onScreenButton("Pen") }
     var lasso: XCUIElement { onScreenButton("Lasso") }
     var eraser: XCUIElement { onScreenButton("Eraser") }
@@ -101,7 +115,7 @@ class WorkspaceTestCase: XCTestCase {
 
     /// Core controls named by GRI-102, GRI-104 and GRI-106.
     var coreControls: [(String, XCUIElement)] {
-        [("Library", library), ("Pen", pen), ("Lasso", lasso), ("Eraser", eraser),
+        [("Back", back), ("Pen", pen), ("Lasso", lasso), ("Eraser", eraser),
          ("Undo", undo), ("Ink color", inkColor), ("Pages", pages), ("Add page", addPage), ("More", more)]
     }
 
@@ -132,7 +146,7 @@ class WorkspaceTestCase: XCTestCase {
     /// The screen below the toolbar, in points.
     var pageArea: CGRect {
         let window = app.windows.firstMatch.frame
-        let top = library.exists ? library.frame.maxY + 4 : window.minY
+        let top = back.exists ? back.frame.maxY + 4 : window.minY
         return CGRect(x: window.minX, y: top, width: window.width, height: window.maxY - top - 24)
     }
 

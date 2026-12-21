@@ -28,7 +28,7 @@ final class ScreenTourTests: WorkspaceTestCase {
 
     /// The bare page: the toolbar is showing and no floating panel is left open over it.
     private var onBarePage: Bool {
-        isOnScreen("More") && isOnScreen("Library") && !isOnScreen("Close colors")
+        isOnScreen("More") && isOnScreen("Back") && !isOnScreen("Close colors")
     }
 
     /// Back on the page with the toolbar, relaunching when a screen would not close.
@@ -98,7 +98,7 @@ final class ScreenTourTests: WorkspaceTestCase {
             backToPage(arguments, orientation: orientation)
         }
 
-        library.tap()
+        openLibraryScreen()
         settle(1.5)
         capture("1701-\(tag)-library")
         let settings = onScreenButton("Settings")
@@ -145,7 +145,7 @@ final class ScreenTourTests: WorkspaceTestCase {
     func test1702_TourLargeText() throws {
         let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         launch(orientation: .portrait, arguments: ["-grimoire.appearance", "Light"] + largeText)
-        XCTAssertTrue(library.waitForExistence(timeout: 10) && library.isHittable, "Library can't be reached at large text")
+        XCTAssertTrue(back.waitForExistence(timeout: 10) && back.isHittable, "Back can't be reached at large text")
         XCTAssertTrue(pen.isHittable, "The pen can't be reached at large text")
         XCTAssertTrue(pages.isHittable, "Pages can't be reached at large text")
         tour("large-text", appearance: "Light", orientation: .portrait, extra: largeText)

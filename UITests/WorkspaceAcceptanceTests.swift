@@ -81,7 +81,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-103 · Page change after a finger tap, drag and long press: \(String(format: "%.2f", change * 100))%.")
         XCTAssertLessThan(change, 0.01, "Finger input changed the page; it should not lay ink")
         XCTAssertEqual(pagePosition.current, position.current)
-        XCTAssertTrue(library.exists, "Finger input hid the toolbar")
+        XCTAssertTrue(back.exists, "Finger input hid the toolbar")
         capture("103-after-finger-input")
     }
 
@@ -274,7 +274,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
     func test601_LibraryRenamesAndDuplicates() throws {
         launch()
-        library.tap()
+        openLibraryScreen()
         let actions = app.buttons.matching(identifier: "Notebook actions")
         XCTAssertTrue(actions.firstMatch.waitForExistence(timeout: 5), "The Library shows no notebook actions")
         let original = actions.firstMatch.value as? String ?? ""
@@ -313,7 +313,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
 
         // Survives relaunch, then tidy up: trash the copy and restore the original name.
         relaunch()
-        library.tap()
+        openLibraryScreen()
         XCTAssertTrue(menu(for: renamed + " copy").waitForExistence(timeout: 5), "The copy did not survive relaunch")
         XCTAssertTrue(menu(for: renamed).exists, "The rename did not survive relaunch")
         menu(for: renamed + " copy").tap()
@@ -360,7 +360,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         settle()
         findings += unlabeledButtons("Colors")
         dismissTransientUI()
-        library.tap()
+        openLibraryScreen()
         if app.buttons.matching(identifier: "Notebook actions").firstMatch.waitForExistence(timeout: 5) {
             findings += unlabeledButtons("Library")
         }
@@ -582,7 +582,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         record("GRI-303 · Page change after one finger double-tap: \(String(format: "%.1f", zoomed * 100))%; after a second: \(String(format: "%.1f", restored * 100))%.")
         XCTAssertGreaterThan(zoomed, 0.02, "Finger double-tap on a fitted page did not change the zoom")
         XCTAssertLessThan(restored, 0.02, "A second finger double-tap did not return the page to fit")
-        XCTAssertTrue(library.exists, "Double-tap hid the toolbar")
+        XCTAssertTrue(back.exists, "Double-tap hid the toolbar")
     }
 
     func test303_PageOnlyHidesToolbarAndKeepsPage() throws {
@@ -605,7 +605,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
             app.alerts.buttons["Continue"].tap()
             settle()
         }
-        XCTAssertFalse(isOnScreen("Library"), "Page only should hide the toolbar")
+        XCTAssertFalse(isOnScreen("Back"), "Page only should hide the toolbar")
         XCTAssertFalse(isOnScreen("Ink color"), "Page only should hide the ink swatch")
         capture("303-page-only", hierarchy: true)
 
@@ -619,19 +619,19 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         let after = PixelGrid(screenshot: XCUIScreen.main.screenshot().image,
                               region: app.windows.firstMatch.frame, window: app.windows.firstMatch.frame)
         XCTAssertLessThan(after.changedFraction(from: before), 0.01, "A finger drag changed the page in Page only")
-        XCTAssertFalse(isOnScreen("Library"), "A finger drag left Page only")
+        XCTAssertFalse(isOnScreen("Back"), "A finger drag left Page only")
 
         // The two-finger hold and VoiceOver escape cannot be driven from XCUITest; the
         // hardware Escape key can, and brings the toolbar back.
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
         settle()
-        let escaped = isOnScreen("Library")
+        let escaped = isOnScreen("Back")
         record("GRI-303 · Toolbar restored by hardware Escape: \(escaped ? "yes" : "no").")
         if !escaped {
             // Tells apart "no key reaches the app" from "only Escape is lost": ⌃⌘F is the other way out.
             app.typeKey("f", modifierFlags: [.command, .control])
             settle()
-            record("GRI-303 · Toolbar restored by ⌃⌘F after Escape failed: \(isOnScreen("Library") ? "yes" : "no").")
+            record("GRI-303 · Toolbar restored by ⌃⌘F after Escape failed: \(isOnScreen("Back") ? "yes" : "no").")
             // Control: the command palette's focused field handles Escape itself. If Escape can't
             // close it either, XCUITest's Escape never reaches the app on this simulator.
             app.typeKey("p", modifierFlags: .command)
@@ -645,7 +645,7 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(escaped, "Escape should leave Page only")
 
         relaunch()
-        XCTAssertTrue(library.exists, "Relaunch should show the toolbar")
+        XCTAssertTrue(back.exists, "Relaunch should show the toolbar")
         XCTAssertEqual(pagePosition.current, position.current, "Page only or relaunch changed the page")
     }
 

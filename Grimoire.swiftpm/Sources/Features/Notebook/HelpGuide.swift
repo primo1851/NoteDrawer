@@ -20,7 +20,7 @@ enum HelpGuide {
 
     static let topics: [Topic] = [
         Topic(title: "Quick map", symbol: "map", intro: "The page fills the screen under one top bar, with the tools floating over it.", items: [
-            Item(name: "Library", place: "Top bar, far left (shelf icon)", how: "Every notebook and book, spaces, search, + New (with Import), Settings."),
+            Item(name: "Back", place: "Top bar, far left", how: "Back to Home or the Library, wherever you opened the notebook from. Home has Continue and Recent; the sidebar has the Library, Calendar, Search, your space's places and Settings."),
             Item(name: "Notebook menu", place: "Top bar, the notebook's title", how: "Switch notebook, New notebook, close the current tab, Backup and restore."),
             Item(name: "Undo and Redo", place: "Top bar, middle", how: "Also a two-finger tap to undo and a three-finger tap to redo."),
             Item(name: "Page card", place: "Page menu › Page › Page card", how: "The page's template and fields, moon and date, tags and backlinks, Update from template and Save as template."),

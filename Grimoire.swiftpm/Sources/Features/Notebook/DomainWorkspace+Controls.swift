@@ -128,6 +128,7 @@ extension DomainWorkspace {
     }
 
     func openNotebookFromGallery(_ id: UUID) {
+        if let shellPlace { returnPlace = shellPlace }
         studyResumeRequest = nil
         let preserveReader = keepBookOnSwitch
         openFromLibrary(id)
@@ -162,7 +163,14 @@ extension DomainWorkspace {
         }
     }
 
-    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openNotebookFromGallery,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil,onNewIn:{ space in openNotebookSetup(); newNotebookSpace = space },onQuickStart:{ space in quickStart(space) },onBookHit:{ notebook, link in openBookHit(notebook, link) },onStudy: keepBookOnSwitch ? nil : resumeStudy,onTheme:{ name in themesFocus = name; showingThemes = true })}
+    var releaseGallery:some View {ReleaseGallery(model:model,folders:folders,onFolder:{id,name in folderName=name;assignFolder(id)},onOpen:openNotebookFromGallery,onNew:openNotebookSetup,onImport:openImportChooser,onSettings:{settingsOpen=true},onRecover:{id in if model.recoverCopy(id){library=false}else{statusAlert=true}},onClose:{library=false},onDuplicate:duplicateFromLibrary,onBackup:{makeBackup()},onNewWindow:supportsMultipleWindows ? { id in openNotebookWindow(id) } : nil,onNewIn:{ space in openNotebookSetup(); newNotebookSpace = space },onQuickStart:{ space in quickStart(space) },onBookHit:{ notebook, link in openBookHit(notebook, link) },onStudy: keepBookOnSwitch ? nil : resumeStudy,onTheme:{ name in themesFocus = name; showingThemes = true },embeddedSpace: .some(LibrarySpace(rawValue: shellSpaceName)))}
+
+    /// Home and the Library with the sidebar (KAN-129).
+    var shell: some View {
+        GrimoireShell(model: model, place: $shellPlace, spaceName: $shellSpaceName, library: AnyView(releaseGallery),
+                      run: runPaletteCommand, openNotebook: openNotebookFromGallery,
+                      newNotebook: { space in openNotebookSetup(); newNotebookSpace = space })
+    }
     func duplicateFromLibrary(_ id: UUID) {
         guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }
         if let folder = folders[id.uuidString], !folder.isEmpty { folderName = folder; assignFolder(copy) }

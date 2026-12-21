@@ -27,6 +27,10 @@ import UIKit
     var onStudy: ((UUID) -> Void)? = nil
     /// Opens a theme's page, or every theme for nil (KAN-115).
     var onTheme: ((String?) -> Void)? = nil
+    /// Set when the Library is drawn inside the shell (KAN-129): the shell's space (nil for All).
+    /// The shell's sidebar then picks the space and closes the Library, so this one hides both.
+    var embeddedSpace: LibrarySpace?? = nil
+    private var embedded: Bool { embeddedSpace != nil }
     @State private var bookResults: [LibraryBookResult] = []
     @State private var searchedBooks: [ReflowBook]?
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
@@ -164,7 +168,8 @@ import UIKit
             }.background(ReleaseAppearance.panel)
         }
         .grimoireToast($toast)
-        .onAppear { organiser.attach(notebooks: model.root) }
+        .onAppear { organiser.attach(notebooks: model.root); followShellSpace() }
+        .onChange(of: embeddedSpace) { _, _ in followShellSpace() }
         .task(id: model.books.map(\.uuidString) + [filter]) { await reload() }
         .task(id: query) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
@@ -277,9 +282,11 @@ import UIKit
                 Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Rectangle())
             }.grimoireTip("Settings")
             newMenu(expanded: wide)
-            Button(action: onClose) {
-                Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
-            }.grimoireTip("Return to notebook")
+            if !embedded {
+                Button(action: onClose) {
+                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                }.grimoireTip("Return to notebook")
+            }
         }
         .buttonStyle(.plain)
         .foregroundStyle(ReleaseAppearance.accent)
@@ -365,6 +372,15 @@ import UIKit
         }
     }
 
+    /// The filter that shows the shell's space.
+    private var embeddedFilter: String {
+        (embeddedSpace ?? nil).map { "Space: " + $0.rawValue } ?? "All notebooks"
+    }
+
+    private func followShellSpace() {
+        if embedded { filter = embeddedFilter }
+    }
+
     private var filterNames: [String] {
         var names: [String] = ["All notebooks"]
         names += LibrarySpace.allCases.map { "Space: " + $0.rawValue }
@@ -380,9 +396,13 @@ import UIKit
         ForEach(filterNames, id: \.self) { name in Text(Self.filterLabel(name)).tag(name) }
     }
     var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
-        filterRow("All notebooks","books.vertical")
-        sidebarHeading("Spaces").padding(.top, 10)
-        ForEach(LibrarySpace.allCases) { space in filterRow("Space: " + space.rawValue, space.symbol) }
+        if !embedded {
+            filterRow("All notebooks","books.vertical")
+            sidebarHeading("Spaces").padding(.top, 10)
+            ForEach(LibrarySpace.allCases) { space in filterRow("Space: " + space.rawValue, space.symbol) }
+        } else {
+            filterRow(embeddedFilter, currentSpace?.symbol ?? "books.vertical")
+        }
         sidebarHeading("Collections").padding(.top, 10)
         filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
         if !folderNames.isEmpty { sidebarHeading("Folders").padding(.top, 10) }

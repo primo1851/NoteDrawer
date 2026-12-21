@@ -104,6 +104,17 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.reference.height") var referenceHeight = 260.0
     @State var referenceWindowPhoto: PhotosPickerItem?
     @State var clipPhoto: PhotosPickerItem?
+    // The shell (KAN-129): Home or the Library over the notebook, nil for the notebook itself.
+    @State var shellPlace: ShellPlace? = ShellPlace.atLaunch(
+        startsAtHome: UserDefaults.standard.object(forKey: "grimoire.shell.startsAtHome") as? Bool ?? true)
+    /// Where Back goes: the place the notebook was opened from.
+    @State var returnPlace: ShellPlace = .home
+    @AppStorage("grimoire.shell.space") var shellSpaceName = ""
+    /// Whether the shell covers the notebook; what the Library flag meant before KAN-129.
+    var library: Bool {
+        get { shellPlace != nil }
+        nonmutating set { shellPlace = newValue ? (shellPlace ?? .library) : nil }
+    }
     /// Photo pickers the palette and the page menu open (KAN-129).
     @State var choosingClipPhoto = false
     @State var choosingReferencePhoto = false
@@ -115,7 +126,7 @@ struct DomainWorkspace: View {
     @State var stencilThreshold=150.0
     @State var stencilInvert=false
     @State var revisions:[Int]=[]
-    @State var connected=false; @State var assetsOpen=false; @State var recognizing=false; @State var searching=false; @State var query=""; @State var eraseInk=false; @State var toolbarOffset=CGSize.zero; @GestureState var toolbarDrag=CGSize.zero; @State var library=false; @State var studio=false; @State var inkColor=Color(red:0.12,green:0.09,blue:0.18); @State var selected:UUID?;@State var fit=0;@State var layers=false;@State var pages=false;@State var focus=false;@State var photo:PhotosPickerItem?;@State var importing=false;@State var exporting=false;@State var export=ExportFile(data:Data())
+    @State var connected=false; @State var assetsOpen=false; @State var recognizing=false; @State var searching=false; @State var query=""; @State var eraseInk=false; @State var toolbarOffset=CGSize.zero; @GestureState var toolbarDrag=CGSize.zero; @State var studio=false; @State var inkColor=Color(red:0.12,green:0.09,blue:0.18); @State var selected:UUID?;@State var fit=0;@State var layers=false;@State var pages=false;@State var focus=false;@State var photo:PhotosPickerItem?;@State var importing=false;@State var exporting=false;@State var export=ExportFile(data:Data())
     var page:DomainPage{model.document.pages.first(where:{$0.id==model.document.selectedPageID}) ?? model.document.pages[0]}
     var active:UUID?{LayerTree.contains(page.layers,selected) ? selected : page.layers.last?.id}
     func rememberPassage() {
@@ -703,7 +714,7 @@ struct DomainWorkspace: View {
     var layeredBody: some View {
         AnyView(workspaceBody)
             .overlay { if let openingCover { CoverOpeningView(cover: openingCover) { self.openingCover = nil } } }
-            .overlay { if library { releaseGallery } }
+            .overlay { if shellPlace != nil { shell } }
             .overlay(alignment: .top) { SmoothnessPill() }
             // E19 and E20: the way back from a capture, the focus timer and the companion pad.
             .overlay(alignment: .top) { AnyView(captureReturnPill).padding(.top, 64) }
@@ -791,6 +802,8 @@ struct DomainWorkspace: View {
                 if let requestedNotebook, requestedNotebook != model.document.id, model.books.contains(requestedNotebook) {
                     openFromLibrary(requestedNotebook)
                 }
+                // A window opened for one notebook goes straight to it, not Home.
+                if requestedNotebook != nil { shellPlace = nil }
                 // A Shortcut or widget that launched the app (E14); Siri learns the notebook names.
                 handlePendingRoute()
                 GrimoireShortcuts.updateAppShortcutParameters()

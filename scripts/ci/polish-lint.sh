@@ -108,7 +108,7 @@ PY
 
 check_tokens() {
     # Screens that use only design tokens; each redesign story appends its screens.
-    local token_files=(Features/Notebook/ThemesSheet.swift)
+    local token_files=(Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys

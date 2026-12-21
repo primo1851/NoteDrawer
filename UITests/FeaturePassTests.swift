@@ -33,7 +33,7 @@ final class FeaturePassTests: WorkspaceTestCase {
     /// Closes whatever is open and returns to the bare page, relaunching if nothing closes it.
     private func backToPage(_ arguments: [String] = []) {
         for _ in 0..<3 {
-            if isOnScreen("More") && isOnScreen("Library") && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
+            if isOnScreen("More") && isOnScreen("Back") && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
                 && app.navigationBars.count == 0 { return }
             var closed = false
             for name in ["Done", "Close", "Cancel", "Close colors", "Close pen and brushes"] {
@@ -42,7 +42,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             }
             if !closed { dismissTransientUI() }
         }
-        if !(isOnScreen("More") && isOnScreen("Library")) { relaunch(arguments: arguments) }
+        if !(isOnScreen("More") && isOnScreen("Back")) { relaunch(arguments: arguments) }
     }
 
     private func slug(_ name: String) -> String {
@@ -433,7 +433,7 @@ final class FeaturePassTests: WorkspaceTestCase {
 
         app.terminate()
         launch()
-        library.tap()
+        openLibraryScreen()
         settle(1.5)
         let settings = onScreenButton("Settings")
         XCTAssertTrue(settings.waitForExistence(timeout: 4), "Library has Settings")
@@ -494,7 +494,7 @@ final class FeaturePassTests: WorkspaceTestCase {
     /// Each setting sits where people look for it (KAN-9): Pencil settings together, What's new in Help.
     func test2209_SettingsHomes() throws {
         launch()
-        library.tap()
+        openLibraryScreen()
         settle(1.5)
         let settings = onScreenButton("Settings")
         XCTAssertTrue(settings.waitForExistence(timeout: 4), "Library has Settings")
@@ -553,7 +553,7 @@ final class FeaturePassTests: WorkspaceTestCase {
     func test2207_LibraryNewAndSettings() throws {
         record("### Feature pass · Library and Settings")
         launch()
-        library.tap()
+        openLibraryScreen()
         settle(1.5)
         capture("2207-library")
         let new = onScreenButton("New")

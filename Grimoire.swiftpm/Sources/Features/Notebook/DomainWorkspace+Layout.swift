@@ -375,7 +375,11 @@ extension DomainWorkspace {
                 afterSearch = nil
                 action?()
             }) {
-                GlobalSearch28(model: model, initialQuery: searchSeed) { hit in openSearchResult(hit) }
+                GlobalSearch28(model: model, initialQuery: searchSeed) { hit in
+                    let opened = openSearchResult(hit)
+                    if opened { closeShell() }
+                    return opened
+                }
             }
             .sheet(isPresented: $showingThemes, onDismiss: {
                 themesFocus = nil
@@ -588,13 +592,13 @@ extension DomainWorkspace {
         .sheet(isPresented: $showingTour) { FeatureTourView() }
         .sheet(isPresented: $showingCalendar) {
             MoonCalendarView(document: model.document, templates: templateLibrary.load(),
-                             open: { selectPage($0) }, newPage: { template, day in newCalendarPage(template, on: day) })
+                             open: { selectPage($0); closeShell() }, newPage: { template, day in closeShell(); newCalendarPage(template, on: day) })
         }
         .sheet(isPresented: $showingActions) {
-            ActionItemsView(model: model, open: { address in _ = followPage(address) })
+            ActionItemsView(model: model, open: { address in if followPage(address) { closeShell() } })
         }
         .sheet(isPresented: $showingReview) {
-            WeeklyReviewView(model: model, open: { address in _ = followPage(address) },
+            WeeklyReviewView(model: model, open: { address in if followPage(address) { closeShell() } },
                              addPage: { name, text in addNotesPages([text], name: name, properties: nil) })
         }
         .sheet(isPresented: $showingFigures) {
@@ -607,7 +611,7 @@ extension DomainWorkspace {
                 currentPage: PageAddress(notebookID: model.document.id, pageID: page.id),
                 currentPageName: page.name.isEmpty ? "this page" : page.name,
                 pageName: { address in model.snapshot(address.notebookID)?.pages.first { $0.id == address.pageID }?.name },
-                open: { address in _ = followPage(address) })
+                open: { address in if followPage(address) { closeShell() } })
         }
         .sheet(isPresented: $showingContents) {
             ContentsSheet(contents: NotebookContents(model.document), current: page.id,

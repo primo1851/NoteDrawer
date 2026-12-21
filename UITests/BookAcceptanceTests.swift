@@ -108,7 +108,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
 
     func test1601_BookFillsScreen() throws {
         openBook()
-        XCTAssertFalse(isOnScreen("Library"), "The notebook toolbar stays on screen while reading")
+        XCTAssertFalse(isOnScreen("Back"), "The notebook toolbar stays on screen while reading")
         XCTAssertTrue(app.buttons["Open notes"].exists, "The Open notes tab is missing")
         let window = app.windows.firstMatch.frame
         let close = app.buttons["Close book"]
@@ -116,7 +116,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         let contents = app.buttons["Contents"]
         XCTAssertTrue(contents.exists && window.contains(contents.frame), "Contents is cut off or missing")
         capture("1601-book-portrait", hierarchy: true)
-        record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Library")), Open notes \(app.buttons["Open notes"].exists)")
+        record("- 1601 book fills the screen: Library hidden \(!isOnScreen("Back")), Open notes \(app.buttons["Open notes"].exists)")
     }
 
     func testPageSettingsSeparatePaperDefaultsAndView() {
@@ -146,14 +146,14 @@ final class BookAcceptanceTests: WorkspaceTestCase {
     func testFeaturedSessionResumesStudyOrNotebookOnly() {
         openBook(orientation: .landscapeLeft)
         tapWhenReady(app.buttons["Close book"])
-        tapWhenReady(app.buttons["Library"])
+        openLibraryScreen()
         let resume = app.buttons["library.resume"]
         XCTAssertTrue(resume.waitForExistence(timeout: 10))
         tapWhenReady(resume)
         XCTAssertTrue(app.buttons["Close book"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Hide notes"].waitForExistence(timeout: 10))
         tapWhenReady(app.buttons["Close book"])
-        tapWhenReady(app.buttons["Library"])
+        openLibraryScreen()
         tapWhenReady(app.buttons["Open notebook only"])
         XCTAssertTrue(app.buttons["Read"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Close book"].exists)
@@ -444,7 +444,7 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         pageMiddle.tap()
         settle(1.5)
         capture("1603-old-book-page")
-        XCTAssertFalse(isOnScreen("Library"), "Leaving the type sheet closed the book")
+        XCTAssertFalse(isOnScreen("Back"), "Leaving the type sheet closed the book")
         record("- 1603 old-book look applied (see screenshots)")
     }
 

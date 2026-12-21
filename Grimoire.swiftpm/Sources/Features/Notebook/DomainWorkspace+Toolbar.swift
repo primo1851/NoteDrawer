@@ -772,7 +772,7 @@ extension DomainWorkspace {
             AnyView(workspaceToolbarRow(showsTitle: true))
             AnyView(workspaceToolbarRow(showsTitle: false))
             ReleaseToolbarLayout {
-                tool("books.vertical", "Library", action: leaveForLibrary)
+                backTool
                 if !floatingTools {
                     inkingTool(labeled: false)
                     highlighterTool
@@ -801,7 +801,7 @@ extension DomainWorkspace {
     func workspaceToolbarRow(showsTitle: Bool) -> some View {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
-                tool("books.vertical", "Library", action: leaveForLibrary)
+                backTool
                 if showsTitle { notebookSwitcher }
             }
             Spacer(minLength: showsTitle ? 12 : 4)
@@ -831,6 +831,12 @@ extension DomainWorkspace {
             }.fixedSize(horizontal: true, vertical: false)
         }
     }
+    /// Back to Home or the Library, wherever the notebook was opened from (KAN-129).
+    var backTool: some View {
+        tool("chevron.backward", "Back", action: leaveForLibrary)
+            .accessibilityValue(returnPlace.rawValue)
+    }
+
     var workspaceUndoTool: some View {
         tool("arrow.uturn.backward", "Undo") { model.undo() }.disabled(!model.history.canUndo)
     }

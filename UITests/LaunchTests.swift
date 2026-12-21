@@ -37,6 +37,54 @@ final class LaunchTests: XCTestCase {
         capture(app, named: "3-relaunch-portrait")
     }
 
+    /// The app opens on Home (KAN-129): the sidebar's places, a space switcher whose spaces add
+    /// their own rows, the way into the notebook and Back out of it, and a narrow window's
+    /// collapsed sidebar.
+    func testOpensOnHomeWithSpaces() throws {
+        let app = XCUIApplication()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO",
+                               "-grimoire.session.open", "NO", "-grimoire.shell.startsAtHome", "YES",
+                               "-grimoire.shell.space", ""]
+        app.launch()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 30), "The app did not open on Home")
+        for name in ["Library", "Calendar", "Search", "Settings", "Return to notebook"] {
+            XCTAssertTrue(app.buttons[name].exists, "\(name) is missing from the sidebar")
+        }
+        choose(app, space: "Grimoire")
+        XCTAssertTrue(app.buttons["Correspondences"].waitForExistence(timeout: 5), "Grimoire adds Correspondences")
+        XCTAssertFalse(app.buttons["Actions"].exists, "Work's rows stay out of the Grimoire space")
+        choose(app, space: "Work")
+        XCTAssertTrue(app.buttons["Now"].waitForExistence(timeout: 5), "Work adds Now")
+        XCTAssertFalse(app.buttons["Correspondences"].exists, "Grimoire's rows stay out of the Work space")
+        capture(app, named: "4-home-work-space")
+
+        app.buttons["Return to notebook"].tap()
+        XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 10), "The notebook has no Back button")
+        app.buttons["Back"].tap()
+        XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10), "Back did not return to Home")
+
+        // A narrow window: the sidebar waits behind a button.
+        app.terminate()
+        app.launchArguments += ["-grimoire.test.compactShell", "YES"]
+        app.launch()
+        let show = app.buttons["Show sidebar"]
+        XCTAssertTrue(show.waitForExistence(timeout: 30), "A narrow window has no Show sidebar button")
+        show.tap()
+        XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 5), "The collapsed sidebar did not open")
+        capture(app, named: "5-home-compact")
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    private func choose(_ app: XCUIApplication, space: String) {
+        let picker = app.buttons["Space"]
+        guard picker.waitForExistence(timeout: 5) else { return XCTFail("No space switcher") }
+        picker.tap()
+        let item = app.buttons[space]
+        if item.waitForExistence(timeout: 3) { item.tap() } else { XCTFail("No \(space) space") }
+        Thread.sleep(forTimeInterval: 1)
+    }
+
     private func capture(_ app: XCUIApplication, named name: String) {
         let screenshot = XCUIScreen.main.screenshot()
         let image = XCTAttachment(screenshot: screenshot)

@@ -83,7 +83,7 @@ extension DomainWorkspace {
 
     /// The Library button: first, if wanted, one line about where you stopped.
     func leaveForLibrary() {
-        guard askWhereStopped, !library else { openLibrary(); return }
+        guard askWhereStopped, !library else { leaveNotebook(); return }
         Organiser.shared.attach(notebooks: model.root)
         stopNoteDraft = ""
         askingStopNote = true
@@ -97,7 +97,7 @@ extension DomainWorkspace {
             Organiser.shared.change { $0.stopNotes[id] = note }
         }
         stopNoteDraft = ""
-        openLibrary()
+        leaveNotebook()
     }
 
     /// On coming back to a notebook, its last note, quietly.
@@ -125,13 +125,13 @@ extension DomainWorkspace {
         Color.clear
             .allowsHitTesting(false)
             .sheet(isPresented: $showingNow) {
-                NowView(model: model, open: { address in _ = followPage(address) }, capture: { startCapture() })
+                NowView(model: model, open: { address in if followPage(address) { closeShell() } }, capture: { startCapture() })
             }
             .alert("Where did you stop?", isPresented: $askingStopNote) {
                 TextField("One line for next time", text: $stopNoteDraft)
                 Button("Save") { saveStopNote() }
-                Button("Skip") { openLibrary() }
-                Button("Don't ask again") { askWhereStopped = false; openLibrary() }
+                Button("Skip") { leaveNotebook() }
+                Button("Don't ask again") { askWhereStopped = false; leaveNotebook() }
             } message: {
                 Text("Write where you are and what comes next. It is shown when you come back.")
             }

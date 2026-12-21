@@ -181,8 +181,8 @@ extension DomainWorkspace {
         list.append(PaletteCommand("work.capture", "Capture", section: "Work", symbol: "square.and.pencil", keywords: ["inbox", "quick note"]) { startCapture() })
         list.append(PaletteCommand("work.focus-timer", "Focus timer", section: "Work", symbol: "timer", keywords: ["pomodoro", "timer"]) { organiser.timerShown = true })
         // Shell
-        list.append(PaletteCommand("shell.home", "Home", section: "Go", symbol: "house", keywords: ["start", "recent"]) { library = true })
-        list.append(PaletteCommand("shell.notebook", "Return to notebook", section: "Go", symbol: "book", keywords: ["back", "close library"]) { library = false })
+        list.append(PaletteCommand("shell.home", "Home", section: "Go", symbol: "house", keywords: ["start", "recent"]) { openShell(.home) })
+        list.append(PaletteCommand("shell.notebook", "Return to notebook", section: "Go", symbol: "book", keywords: ["back", "close library"]) { closeShell() })
         // Notebook
         if supportsMultipleWindows {
             list.append(PaletteCommand("notebook.new-window", "Open in new window", section: "Notebook", symbol: "rectangle.split.2x1", keywords: ["window", "split"]) { openNotebookWindow(model.document.id) })
