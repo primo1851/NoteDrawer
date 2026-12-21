@@ -73,70 +73,82 @@ struct MoonProvider: AppIntentTimelineProvider {
 struct MoonWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: MoonEntry
+    var colors = WidgetColors()
 
     private var moon: MoonToday { entry.moon }
-    private static let accent = Color(red: 0.86, green: 0.75, blue: 0.95)
 
     var body: some View {
         content
             .widgetURL(AppRoute.moonCalendar.url)
-            .containerBackground(for: .widget) {
-                LinearGradient(colors: [Color(red: 0.12, green: 0.09, blue: 0.18), Color(red: 0.2, green: 0.14, blue: 0.27)],
-                               startPoint: .top, endPoint: .bottom)
-            }
+            .containerBackground(for: .widget) { colors[.panel] }
     }
 
     @ViewBuilder private var content: some View {
         switch family {
         case .accessoryCircular:
-            VStack(spacing: 1) {
-                Image(systemName: moon.symbol).font(.title3)
-                Text("\(Int((moon.illumination * 100).rounded()))%").font(.caption2.monospacedDigit())
+            VStack(spacing: 2) {
+                moonFace(largest: 28)
+                Text("\(Int((moon.illumination * 100).rounded()))%")
+                    .manuscriptText(.caption).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(moon.phaseName), \(moon.litText)")
         case .accessoryRectangular:
-            VStack(alignment: .leading, spacing: 1) {
-                Label(moon.phaseName, systemImage: moon.symbol).font(.headline).widgetAccentable()
-                Text(moon.litText).font(.caption)
-                if let sabbat = moon.sabbatText(calendar: .current) { Text(sabbat).font(.caption) }
+            HStack(spacing: 8) {
+                moonFace(largest: 32)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(moon.phaseName).manuscriptText(.headline).widgetAccentable()
+                    Text(moon.litText).manuscriptText(.caption)
+                    if let sabbat = moon.sabbatText(calendar: .current) { Text(sabbat).manuscriptText(.caption) }
+                }
+                .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .accessoryInline:
+            // The system draws this line itself, from one symbol and one text.
             Label("\(moon.phaseName) · \(moon.litText)", systemImage: moon.symbol)
         case .systemMedium:
             HStack(spacing: 16) {
-                moonFace
+                moonFace(largest: 88)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(moon.phaseName).font(.system(.headline, design: .serif))
-                    Text(moon.litText).font(.caption).foregroundStyle(.white.opacity(0.75))
-                    if let next = moon.nextPhaseText(calendar: .current) {
-                        Label(next, systemImage: "sparkles").font(.caption)
-                    }
-                    if let sabbat = moon.sabbatText(calendar: .current) {
-                        Label(sabbat, systemImage: "sun.and.horizon").font(.caption)
-                    }
+                    Text(moon.phaseName).manuscriptText(.title2).foregroundStyle(colors[.ink]).widgetAccentable()
+                    Text(moon.litText).manuscriptText(.subheadline).foregroundStyle(colors[.inkMuted])
+                    if let next = moon.nextPhaseText(calendar: .current) { line(next, symbol: "sparkles") }
+                    if let sabbat = moon.sabbatText(calendar: .current) { line(sabbat, symbol: "sun.and.horizon") }
                 }
-                .foregroundStyle(.white)
-                Spacer(minLength: 0)
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .layoutPriority(1)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         default:
             VStack(alignment: .leading, spacing: 4) {
-                moonFace
-                Spacer(minLength: 0)
-                Text(moon.phaseName).font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(.white)
-                    .lineLimit(2).minimumScaleFactor(0.8)
-                Text(moon.litText).font(.caption2).foregroundStyle(.white.opacity(0.75))
+                moonFace(largest: 60)
+                // Last in line for the room, or it would halve the moon.
+                Spacer(minLength: 0).layoutPriority(-1)
+                Text(moon.phaseName).manuscriptText(.headline).foregroundStyle(colors[.ink]).widgetAccentable()
+                    .lineLimit(2).minimumScaleFactor(0.7).layoutPriority(1)
+                Text(moon.litText).manuscriptText(.caption).foregroundStyle(colors[.inkMuted])
+                    .lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private var moonFace: some View {
-        Image(systemName: moon.symbol)
-            .font(.system(size: family == .systemMedium ? 54 : 40))
-            .foregroundStyle(Self.accent)
-            .accessibilityLabel(moon.phaseName)
+    /// The app's drawn moon. It gives way to the words when text is large.
+    private func moonFace(largest: CGFloat) -> some View {
+        MoonDisk(illumination: moon.illumination, waxing: moon.waxing,
+                 dark: colors[.tile], lit: colors[.gilt], edge: colors[.controlBorder])
+            .aspectRatio(1, contentMode: .fit)
+            .frame(minWidth: 20, maxWidth: largest, minHeight: 20, maxHeight: largest)
+    }
+
+    private func line(_ text: String, symbol: String) -> some View {
+        Label {
+            Text(text).foregroundStyle(colors[.ink])
+        } icon: {
+            Image(systemName: symbol).imageScale(.small).foregroundStyle(colors[.gilt])
+        }
+        .manuscriptText(.subheadline)
     }
 }
 
@@ -169,11 +181,11 @@ struct DayProvider: TimelineProvider {
 struct ContinueWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: DayEntry
-    private static let ink = Color(red: 0.43, green: 0.28, blue: 0.56)
+    var colors = WidgetColors()
 
     var body: some View {
         content
-            .containerBackground(for: .widget) { Color(red: 0.98, green: 0.96, blue: 0.93) }
+            .containerBackground(for: .widget) { colors[.panel] }
     }
 
     @ViewBuilder private var content: some View {
@@ -183,31 +195,14 @@ struct ContinueWidgetView: View {
                 .widgetURL(AppRoute.continueWriting.url)
                 .accessibilityLabel("Continue writing")
         case .systemMedium:
-            HStack(spacing: 10) {
-                button("Continue", symbol: "pencil.line", route: .continueWriting)
-                button("Moon calendar", symbol: "calendar", route: .moonCalendar)
+            HStack(spacing: 8) {
+                WidgetButton(title: "Continue", symbol: "pencil.line", route: .continueWriting)
+                WidgetButton(title: "Moon calendar", symbol: "calendar", route: .moonCalendar)
             }
         default:
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "pencil.line").font(.system(size: 30)).foregroundStyle(Self.ink)
-                Spacer(minLength: 0)
-                Text("Continue").font(.system(.headline, design: .serif)).foregroundStyle(Color(red: 0.16, green: 0.13, blue: 0.16))
-                Text(entry.date, format: .dateTime.weekday(.wide).day().month()).font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .widgetURL(AppRoute.continueWriting.url)
-        }
-    }
-
-    private func button(_ title: String, symbol: String, route: AppRoute) -> some View {
-        Link(destination: route.url) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title2)
-                Text(title).font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(Self.ink)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Self.ink.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            WidgetTile(title: "Continue", symbol: "pencil.line",
+                       detail: Text(entry.date, format: .dateTime.weekday(.wide).day().month()))
+                .widgetURL(AppRoute.continueWriting.url)
         }
     }
 }
@@ -230,11 +225,11 @@ struct ContinueWidget: Widget {
 struct CaptureWidgetView: View {
     @Environment(\.widgetFamily) private var family
     let entry: DayEntry
-    private static let ink = Color(red: 0.43, green: 0.28, blue: 0.56)
+    var colors = WidgetColors()
 
     var body: some View {
         content
-            .containerBackground(for: .widget) { Color(red: 0.98, green: 0.96, blue: 0.93) }
+            .containerBackground(for: .widget) { colors[.panel] }
     }
 
     @ViewBuilder private var content: some View {
@@ -245,37 +240,19 @@ struct CaptureWidgetView: View {
                 .accessibilityLabel("Capture a thought")
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
-                Label("Capture", systemImage: "square.and.pencil").font(.headline).widgetAccentable()
-                Text("A blank page in your Inbox").font(.caption)
+                Label("Capture", systemImage: "square.and.pencil").manuscriptText(.headline).widgetAccentable()
+                Text("A blank page in your Inbox").manuscriptText(.caption).lineLimit(2).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .widgetURL(AppRoute.capture.url)
         case .systemMedium:
-            HStack(spacing: 10) {
-                button("Capture", symbol: "square.and.pencil", route: .capture)
-                button("Now", symbol: "checklist.checked", route: .now)
+            HStack(spacing: 8) {
+                WidgetButton(title: "Capture", symbol: "square.and.pencil", route: .capture)
+                WidgetButton(title: "Now", symbol: "checklist.checked", route: .now)
             }
         default:
-            VStack(alignment: .leading, spacing: 6) {
-                Image(systemName: "square.and.pencil").font(.system(size: 30)).foregroundStyle(Self.ink)
-                Spacer(minLength: 0)
-                Text("Capture").font(.system(.headline, design: .serif)).foregroundStyle(Color(red: 0.16, green: 0.13, blue: 0.16))
-                Text("A blank page in your Inbox").font(.caption2).foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .widgetURL(AppRoute.capture.url)
-        }
-    }
-
-    private func button(_ title: String, symbol: String, route: AppRoute) -> some View {
-        Link(destination: route.url) {
-            VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title2)
-                Text(title).font(.caption.weight(.semibold))
-            }
-            .foregroundStyle(Self.ink)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Self.ink.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            WidgetTile(title: "Capture", symbol: "square.and.pencil", detail: Text("A blank page in your Inbox"))
+                .widgetURL(AppRoute.capture.url)
         }
     }
 }

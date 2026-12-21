@@ -69,7 +69,8 @@ targets:
       # Embedded in the app's PlugIns folder.
       - target: GrimoireWidgets
   # Home and Lock Screen widgets (E14). Not part of the Swift package, which cannot hold
-  # extensions; it shares the moon code and the app links with the app.
+  # extensions; it shares the moon code, the app links, and the palette, lettering and drawn
+  # moon of the design system (KAN-145) with the app.
   GrimoireWidgets:
     type: app-extension
     platform: iOS
@@ -78,6 +79,15 @@ targets:
       - path: Grimoire.swiftpm/Sources/Core/Domain/MoonCalendar.swift
       - path: Grimoire.swiftpm/Sources/Core/Domain/MoonToday.swift
       - path: Grimoire.swiftpm/Sources/Core/Domain/AppRoute.swift
+      - path: Grimoire.swiftpm/Sources/Core/Domain/ManuscriptPalette.swift
+      - path: Grimoire.swiftpm/Sources/Core/Domain/ManuscriptType.swift
+      - path: Grimoire.swiftpm/Sources/DesignSystem/ManuscriptFonts.swift
+      - path: Grimoire.swiftpm/Sources/DesignSystem/MoonDisk.swift
+      # The two faces the widgets use, named under UIAppFonts in WidgetsInfo.plist.
+      - path: Grimoire.swiftpm/Sources/Fonts/IMFellEnglish-Roman.ttf
+        buildPhase: resources
+      - path: Grimoire.swiftpm/Sources/Fonts/EBGaramond-Variable.ttf
+        buildPhase: resources
     settings:
       base:
         PRODUCT_NAME: GrimoireWidgets

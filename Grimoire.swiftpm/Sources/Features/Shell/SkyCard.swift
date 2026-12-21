@@ -80,35 +80,13 @@ import SwiftUI
     }
 }
 
-/// The moon as it looks tonight: a `tile` disk with its lit part in gilt, on the side the Sun
-/// lights it from (the right while waxing, seen from the north).
+/// The moon as it looks tonight, in the app's colors: a `tile` disk with its lit part in gilt.
 struct MoonDrawing: View {
     let illumination: Double
     let waxing: Bool
 
     var body: some View {
-        Canvas { context, size in
-            let radius = min(size.width, size.height) / 2
-            let center = CGPoint(x: size.width / 2, y: size.height / 2)
-            let disk = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-            context.fill(disk, with: .color(ReleaseAppearance.tile))
-            // The terminator is a half ellipse whose width runs from +r (new) through 0 (quarter) to -r (full).
-            let lit = min(max(illumination, 0), 1)
-            let terminator = radius * (1 - 2 * lit)
-            let side: CGFloat = waxing ? 1 : -1
-            var path = Path()
-            path.move(to: CGPoint(x: center.x, y: center.y - radius))
-            path.addArc(center: center, radius: radius, startAngle: .degrees(-90), endAngle: .degrees(90), clockwise: !waxing)
-            let steps = 32
-            for i in 0...steps {
-                let angle = Double.pi / 2 - Double.pi * Double(i) / Double(steps)
-                path.addLine(to: CGPoint(x: center.x + side * terminator * CGFloat(cos(angle)),
-                                         y: center.y + radius * CGFloat(sin(angle))))
-            }
-            path.closeSubpath()
-            context.fill(path, with: .color(ReleaseAppearance.gilt))
-            context.stroke(disk, with: .color(ReleaseAppearance.border), lineWidth: 1)
-        }
-        .accessibilityHidden(true)
+        MoonDisk(illumination: illumination, waxing: waxing,
+                 dark: ReleaseAppearance.tile, lit: ReleaseAppearance.gilt, edge: ReleaseAppearance.border)
     }
 }
