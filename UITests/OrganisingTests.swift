@@ -113,6 +113,35 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertEqual(onScreenButton("Space").value as? String, "All", "Removing the chosen space should show All")
     }
 
+    /// Sort your notebooks shows by itself on Home, and Not now leaves every notebook alone (KAN-122).
+    func testSortNotebooksOffer() {
+        // Starts in the notebook: the sheet would cover what launch() looks for on Home.
+        launch(arguments: ["-grimoire.gallery.sortOffered", "NO"])
+        tapWhenReady(onScreenButton("Back"))
+        let bar = app.navigationBars["Sort your notebooks"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 15), "Notebooks without a space were not offered for sorting")
+        settle()
+        capture("sort-notebooks")
+        XCTAssertFalse(bar.buttons["Save"].isEnabled, "There is nothing to save before a choice")
+        tapWhenReady(app.buttons["Put the rest in…"])
+        tapWhenReady(menuItem("Reading"))
+        settle()
+        XCTAssertTrue(bar.buttons["Save"].isEnabled, "Put the rest in should fill in every notebook")
+        XCTAssertFalse(app.buttons["Put the rest in…"].isEnabled, "No notebook should be left to choose for")
+        capture("sort-notebooks-chosen")
+        tapWhenReady(bar.buttons["Not now"])
+        settle(1)
+        XCTAssertFalse(bar.exists, "Not now did not close the sheet")
+        // Nothing was saved, so Edit spaces still lists them.
+        _ = sidebarItem("Library")
+        tapCenter(onScreenButton("Space"))
+        settle()
+        tapWhenReady(onScreenButton("Edit spaces…"))
+        XCTAssertTrue(app.navigationBars["Spaces"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sort notebooks…"].waitForExistence(timeout: 10), "Not now changed the notebooks")
+        tapWhenReady(app.navigationBars["Spaces"].buttons["Done"])
+    }
+
     func test1901_CaptureAndComeBack() throws {
         record("### E19 · Capture and come back")
         launch()

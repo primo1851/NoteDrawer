@@ -577,7 +577,7 @@ extension DomainWorkspace {
             }
         }
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
-        .sheet(isPresented: $editingSpaces) { SpacesSheet(chosen: $shellSpaceName) }
+        .sheet(isPresented: $editingSpaces) { SpacesSheet(model: model, chosen: $shellSpaceName) }
         .sheet(isPresented: $showingTour) { FeatureTourView() }
         .sheet(isPresented: $showingCalendar) {
             MoonCalendarView(document: model.document, templates: templateLibrary.load(),

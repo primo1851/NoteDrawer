@@ -3,11 +3,15 @@ import SwiftUI
 /// The Library's spaces (KAN-122): rename one, change its symbol, choose how its new notebooks
 /// start, or add another. Notebooks keep a space's key, so nothing here changes a notebook.
 @MainActor struct SpacesSheet: View {
+    @ObservedObject var model: WorkspaceModel
     /// The space the shell is showing, by key; "" is All.
     @Binding var chosen: String
     @AppStorage(SpaceList.storageKey) private var stored = ""
     @Environment(\.dismiss) private var dismiss
     @State private var editing: SpaceDraft?
+    /// The notebooks without a space, once read.
+    @State private var unsorted: NotebookSorting?
+    @State private var sorting: NotebookSorting?
 
     private var list: SpaceList { SpaceList(stored: stored) }
 
@@ -31,15 +35,34 @@ import SwiftUI
                         .manuscriptText(.footnote).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
                 .listRowBackground(ReleaseAppearance.panel)
+                if let unsorted, !unsorted.entries.isEmpty {
+                    Section {
+                        Button("Sort notebooks…", systemImage: "tray.and.arrow.down") { sorting = unsorted }
+                            .frame(minHeight: ReleaseAppearance.touchTarget)
+                    } footer: {
+                        Text(unsorted.entries.count == 1 ? "1 notebook has no space. It shows under All."
+                             : "\(unsorted.entries.count) notebooks have no space. They show under All.")
+                            .manuscriptText(.footnote).foregroundStyle(ReleaseAppearance.inkMuted)
+                    }
+                    .listRowBackground(ReleaseAppearance.panel)
+                }
             }
             .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
             .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+            .task(id: stored) { await findUnsorted() }
+            .sheet(item: $sorting, onDismiss: { Task { await findUnsorted() } }) { found in
+                SortNotebooksSheet(model: model, sorting: found)
+            }
             .navigationTitle("Spaces").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .sheet(item: $editing) { draft in
                 SpaceEditor(draft: draft) { removed in if chosen == removed.key { chosen = "" } }
             }
         }
+    }
+
+    private func findUnsorted() async {
+        if let found = await NotebookSorting.load(model) { unsorted = found }
     }
 
     private func row(_ space: LibrarySpace) -> some View {

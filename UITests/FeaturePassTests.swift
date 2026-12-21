@@ -475,7 +475,8 @@ final class FeaturePassTests: WorkspaceTestCase {
         // Launched here rather than with launch(), which waits two seconds after the toolbar
         // appears: the notice is a toast and must be looked for from the start.
         let app = XCUIApplication()
-        app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO", "-grimoire.session.open", "YES"]
+        app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO", "-grimoire.session.open", "YES",
+                               "-grimoire.gallery.sortOffered", "YES"]
         app.launch()
         self.app = app
         let notice = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'closed unexpectedly'")).firstMatch

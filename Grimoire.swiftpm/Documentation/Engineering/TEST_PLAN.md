@@ -93,6 +93,9 @@ and pass, or the linked bug.
 
 | Check | Expected | Build and result |
 |---|---|---|
+| Install over a library with notebooks that have no space, then open Home | What's new shows first if it is due. Then Sort your notebooks lists each notebook without a space | Pending |
+| Choose Work for one notebook, put the rest in Reading, then Save | Each notebook shows under its space in the Library. Reopening the app doesn't ask again | Pending |
+| In Sort your notebooks, choose a few and tap Not now | No notebook changes. Space › Edit spaces › Sort notebooks lists them all again | Pending |
 | Space › Edit spaces: rename Reading and change its symbol | The new name and symbol show in the sidebar, Library, search and themes. Every notebook stays in its space | Pending |
 | Add a space, move a notebook into it, then remove the space | The notebook stays in the Library without a space. The sidebar shows All | Pending |
 | Add a space again under the removed one's name | The notebook is back in it | Pending |

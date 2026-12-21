@@ -45,6 +45,7 @@ final class LaunchTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO",
                                "-grimoire.session.open", "NO", "-grimoire.shell.startsAtHome", "YES",
+                               "-grimoire.gallery.sortOffered", "YES",
                                "-grimoire.shell.space", ""]
         app.launch()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 30), "The app did not open on Home")
@@ -94,6 +95,7 @@ final class LaunchTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO",
                                "-grimoire.session.open", "NO", "-grimoire.shell.startsAtHome", "YES",
+                               "-grimoire.gallery.sortOffered", "YES",
                                "-grimoire.shell.space", "",
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         app.launch()

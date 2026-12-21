@@ -60,6 +60,13 @@ struct LibrarySpace: Hashable, Identifiable {
         raw[id.uuidString] = space?.key
         return encode(labels: raw)
     }
+    /// The stored labels with several notebooks filed at once.
+    static func assigning(_ stored: String, to spaces: [UUID: LibrarySpace]) -> String {
+        guard !spaces.isEmpty else { return stored }
+        var raw = labels(stored)
+        for (id, space) in spaces { raw[id.uuidString] = space.key }
+        return encode(labels: raw)
+    }
     /// The stored labels with spaces kept inside notebooks added for notebooks that have none
     /// here yet, such as ones restored from a backup or imported (E10).
     static func adopting(_ stored: String, from notebooks: [UUID: String], in list: SpaceList) -> String {
