@@ -21,10 +21,10 @@ struct CoverOpeningView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                Color.black.opacity(0.18 * (1 - min(1, abs(angle) / 100))).ignoresSafeArea()
+                Color.black.opacity(0.18 * (1 - min(1, abs(angle) / 100))).ignoresSafeArea() // content color
                 coverFace
                     .frame(width: proxy.size.width, height: proxy.size.height)
-                    .overlay(Color.black.opacity(shade))
+                    .overlay(Color.black.opacity(shade)) // content color
                     .rotation3DEffect(.degrees(angle), axis: (x: 0, y: 1, z: 0), anchor: .leading, perspective: 0.45)
                     .shadow(color: .black.opacity(0.3), radius: 18, x: 8, y: 0)
             }
@@ -57,13 +57,13 @@ struct CoverOpeningView: View {
                 LinearGradient(colors: [.white.opacity(0.14), .clear, .black.opacity(0.14)], startPoint: .top, endPoint: .bottom)
                 // A paper title plate, as on a bound notebook.
                 Text(cover.title)
-                    .font(.system(.largeTitle, design: .serif, weight: .semibold))
+                    .manuscriptText(.display)
                     .multilineTextAlignment(.center)
-                    .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22))
-                    .padding(.horizontal, 36).padding(.vertical, 22)
-                    .background(Color(red: 0.96, green: 0.93, blue: 0.86), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                    .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22)) // content color
+                    .padding(.horizontal, ReleaseAppearance.Spacing.margin).padding(.vertical, ReleaseAppearance.Spacing.section)
+                    .background(Color(red: 0.96, green: 0.93, blue: 0.86), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)) // content color
                     .shadow(color: .black.opacity(0.2), radius: 3, y: 2)
-                    .padding(60)
+                    .padding(ReleaseAppearance.Spacing.margin)
             }
             // The spine's hinge along the left edge.
             if cover.image != nil || NotebookJacket.designed(cover.style) == nil {

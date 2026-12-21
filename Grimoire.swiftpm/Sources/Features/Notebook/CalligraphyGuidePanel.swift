@@ -28,13 +28,14 @@ struct CalligraphyGuidePanel: View {
                         let scale = min(1, size.height / (2 * draft.margin + draft.linePitch * 2))
                         context.scaleBy(x: scale, y: scale)
                         let lines = draft.paths(in: CGSize(width: size.width / scale, height: size.height / scale))
-                        let ink = Color(red: 0.36, green: 0.23, blue: 0.41)
+                        let ink = Color(red: 0.36, green: 0.23, blue: 0.41) // content color
                         context.stroke(Path(lines.light), with: .color(ink.opacity(draft.opacity * 0.55)), lineWidth: 0.75)
                         context.stroke(Path(lines.baseline), with: .color(ink.opacity(draft.opacity)), lineWidth: 1)
                     }.frame(height: 200).background(ReleaseAppearance.paper).accessibilityLabel("Ruling preview")
                     Toggle("Show on page", isOn: $draft.visible)
                 }
-                Section("Letter proportions") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("Letter proportions") {
                     Menu {
                         ForEach(PracticeHand.allCases, id: \.self) { hand in
                             Button(hand.rawValue) { draft = hand.applying(to: draft) }
@@ -51,7 +52,7 @@ struct CalligraphyGuidePanel: View {
                     if let penNib {
                         let millimetres = (penNib / PenFeel.pointsPerMillimetre).formatted(.number.precision(.fractionLength(1)))
                         Text(draft.followsPen != false ? "Sized for the \(millimetres) mm pen in use." : "The pen in use is \(millimetres) mm.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptNote(.caption)
                     }
                     step("Nib width", $draft.nibWidth, 1...20, 0.5, "pt")
                     step("Letter height", $draft.xHeight, 2...10, 0.5, "nibs")
@@ -60,7 +61,7 @@ struct CalligraphyGuidePanel: View {
                     Toggle("Nib ladder", isOn: Binding(get: { draft.ladder == true },
                                                         set: { draft.ladder = $0 ? true : nil }))
                 }
-                Section("Page ruling") {
+                ManuscriptSection("Page ruling") {
                     step("Line gap", $draft.gap, 1...10, 0.5, "nibs")
                     step("Slant", $draft.slant, -30...30, 1, "°")
                     step("Margin", $draft.margin, 0...72, 2, "pt")
@@ -69,7 +70,7 @@ struct CalligraphyGuidePanel: View {
                         Slider(value: $draft.opacity, in: 0.1...0.8).accessibilityLabel("Guide opacity")
                     }
                 }
-            }.navigationTitle("Calligraphy guides")
+            }.manuscriptList().navigationTitle("Calligraphy guides")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Apply") { save(draft); dismiss() } }
@@ -86,7 +87,7 @@ struct CalligraphyGuidePanel: View {
             HStack {
                 Text(title)
                 Spacer()
-                Text(value.wrappedValue.formatted() + " " + unit).foregroundStyle(.secondary)
+                Text(value.wrappedValue.formatted() + " " + unit).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
     }

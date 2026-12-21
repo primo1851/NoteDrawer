@@ -71,7 +71,7 @@ extension DomainWorkspace {
             }
             .frame(width: CompanionPadStack.dialSide, height: height)
         }
-        .padding(6)
+        .padding(ReleaseAppearance.Spacing.control)
         .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .accessibilityElement(children: .contain)
@@ -80,8 +80,8 @@ extension DomainWorkspace {
 
     private func padHandle(in size: CGSize) -> some View {
         Image(systemName: layoutLocked ? "lock.fill" : "line.3.horizontal")
-            .font(.system(size: 13, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .font(.grimoireSymbol(size: 13, weight: .semibold))
+            .foregroundStyle(ReleaseAppearance.inkMuted)
             .frame(width: CompanionPadStack.dialSide, height: 26)
             .contentShape(Rectangle())
             .gesture(padDragGesture(in: size), including: layoutLocked ? .none : .all)

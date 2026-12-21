@@ -481,7 +481,7 @@ struct BrushLibraryView: View {
 
         return List {
             writingPresetRows
-            if !error.isEmpty { Text(error).foregroundStyle(.red).manuscriptText(.subheadline) }
+            if !error.isEmpty { Text(error).foregroundStyle(ReleaseAppearance.accent).manuscriptText(.subheadline) }
             if !importMessage.isEmpty { Text(importMessage).manuscriptText(.subheadline).foregroundStyle(ReleaseAppearance.inkMuted) }
             if busy { ProgressView("Reading brush archive…") }
             if !busy && count == 0 {

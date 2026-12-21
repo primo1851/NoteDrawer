@@ -16,7 +16,7 @@ struct PressureCalibrationView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
             Text("Write “minimum” and “illuminate” with Apple Pencil at your usual speed and pressure.")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .manuscriptNote(.subheadline)
             PressurePad(clearCount: clearCount) { force in
                 guard forces.count < 2048, force.isFinite, force > 0.03, force <= 1 else { return }
                 forces.append(force)
@@ -28,25 +28,27 @@ struct PressureCalibrationView: View {
             let result = found
             if let found = result {
                 LabeledContent("Your hand", value: PressureCalibration.name(for: found))
-                Text("Currently: \(PressureCalibration.name(for: current)).").font(.caption).foregroundStyle(.secondary)
+                Text("Currently: \(PressureCalibration.name(for: current)).").manuscriptNote(.caption)
             } else if forces.count >= PressureCalibration.enough {
                 Text("Pressure stayed near maximum. Try a lighter touch or check that your Pencil supports pressure.")
-                    .font(.caption)
+                    .manuscriptText(.caption)
             } else {
                 ProgressView(value: progress) { Text("Keep writing") }
             }
             HStack {
-                Button("Start again") { forces = []; clearCount += 1 }
+                Button("Start again") { forces = []; clearCount += 1 }.grimoireSecondaryButton()
                 Spacer()
                 Button("Use this") {
                     if let result { apply(result) }
                     dismiss()
                 }
-                .buttonStyle(.borderedProminent)
+                .grimoirePrimaryButton()
                 .disabled(result == nil)
             }
         }
         .padding(ReleaseAppearance.Spacing.panel)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).grimoireSheetSurface().tint(ReleaseAppearance.accent)
         .navigationTitle("Find my pressure")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -32,15 +32,16 @@ struct AttachmentEditor: View {
         _draft = State(initialValue: original)
     }
 
-    private var noteColor: Color { Color(uiColor: AttachmentRenderer.noteColor(draft.color)) }
+    private var noteColor: Color { Color(uiColor: AttachmentRenderer.noteColor(draft.color)) } // content color
 
     var body: some View {
         NavigationStack {
             Group {
                 if draft.kind == .note { noteBody } else { clipBody }
             }
-            .padding(20)
+            .padding(ReleaseAppearance.Spacing.section)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle(draft.kind == .note ? "Sticky note" : "Clipped photo")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -57,7 +58,6 @@ struct AttachmentEditor: View {
                 }
             }
         }
-        .grimoireSheetSurface()
         .presentationDetents([.medium, .large])
         .onAppear {
             handwriting = draft.ink != nil && (draft.text ?? "").isEmpty
@@ -97,13 +97,13 @@ struct AttachmentEditor: View {
     /// Handwriting with Apple Pencil, over any typed text.
     private var inkNote: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 2).fill(noteColor)
+            RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).fill(noteColor)
                 .shadow(color: .black.opacity(0.18), radius: 6, x: 1, y: 3)
             if let text = draft.text, !text.isEmpty {
                 Text(text)
                     .font(Font(AttachmentRenderer.noteFont(size: 17) as CTFont))
-                    .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.2).opacity(0.5))
-                    .padding(.horizontal, 14).padding(.top, 30)
+                    .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.2).opacity(0.5)) // content color
+                    .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.top, ReleaseAppearance.Spacing.section)
                     .allowsHitTesting(false)
             }
             NoteInkCanvas(ink: $draft.ink, space: draft.inkSize, erasing: inkEraser)
@@ -116,20 +116,20 @@ struct AttachmentEditor: View {
 
     private var typedNote: some View {
             ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 2).fill(noteColor)
+                RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).fill(noteColor)
                     .shadow(color: .black.opacity(0.18), radius: 6, x: 1, y: 3)
                 TextEditor(text: Binding(get: { draft.text ?? "" }, set: { draft.text = $0 }))
                     .font(Font(AttachmentRenderer.noteFont(size: 20) as CTFont))
-                    .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.2))
+                    .foregroundStyle(Color(red: 0.16, green: 0.14, blue: 0.2)) // content color
                     .scrollContentBackground(.hidden)
                     .focused($writing)
-                    .padding(14)
+                    .padding(ReleaseAppearance.Spacing.panel)
                     .accessibilityLabel("Note text")
                 if (draft.text ?? "").isEmpty {
                     Text("Write a note…")
                         .font(Font(AttachmentRenderer.noteFont(size: 20) as CTFont))
                         .foregroundStyle(.black.opacity(0.3))
-                        .padding(.horizontal, 19).padding(.vertical, 22)
+                        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.inset + ReleaseAppearance.Spacing.small)
                         .allowsHitTesting(false)
                 }
             }
@@ -138,16 +138,17 @@ struct AttachmentEditor: View {
 
     private var noteOptions: some View {
         VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 ForEach(PageAttachment.noteColors, id: \.self) { name in
                     Button {
                         Haptics.selection()
                         draft.color = name
                     } label: {
-                        Circle().fill(Color(uiColor: AttachmentRenderer.noteColor(name)))
+                        Circle().fill(Color(uiColor: AttachmentRenderer.noteColor(name))) // content color
                             .frame(width: 30, height: 30)
                             .overlay(Circle().strokeBorder((draft.color ?? "Yellow") == name ? ReleaseAppearance.accent : ReleaseAppearance.border,
                                                            lineWidth: (draft.color ?? "Yellow") == name ? 3 : 1))
+                            .frame(minWidth: 36, minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(name)
@@ -162,7 +163,7 @@ struct AttachmentEditor: View {
             }
             sizeControls
             Button("Bring to front", systemImage: "square.3.layers.3d.top.filled") { onFront() }
-                .buttonStyle(.bordered)
+                .grimoireSecondaryButton()
         }
     }
 
@@ -170,16 +171,16 @@ struct AttachmentEditor: View {
         VStack(spacing: 16) {
             if let data = draft.image, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFit()
-                    .padding(7).background(Color.white)
+                    .padding(ReleaseAppearance.Spacing.control).background(Color.white) // content color
                     .shadow(color: .black.opacity(0.2), radius: 6, x: 1, y: 3)
                     .frame(maxHeight: 260)
                     .accessibilityLabel("Clipped photo")
             }
             sizeControls
             Button("Bring to front", systemImage: "square.3.layers.3d.top.filled") { onFront() }
-                .buttonStyle(.bordered)
+                .grimoireSecondaryButton()
             Text("Drag a clip with one finger to move it. Apple Pencil writes on the page around it.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .manuscriptNote().multilineTextAlignment(.center)
         }
     }
 
@@ -197,7 +198,7 @@ struct AttachmentEditor: View {
                     .accessibilityValue("\(Int(draft.rotation)) degrees")
             }
         }
-        .font(.subheadline)
+        .manuscriptText(.subheadline)
     }
 
     private func resize(to width: Double) {

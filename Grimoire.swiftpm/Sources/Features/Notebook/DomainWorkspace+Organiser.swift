@@ -217,7 +217,6 @@ struct FocusTimerView: View {
                 ForEach([10, 25, 45], id: \.self) { choice in
                     Button("\(choice)") { minutes = choice }
                         .grimoireSecondaryButton()
-                        .accessibilityLabel("\(choice) minutes")
                 }
             }
             Button {

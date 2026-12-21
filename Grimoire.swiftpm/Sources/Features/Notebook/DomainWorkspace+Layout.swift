@@ -554,7 +554,7 @@ extension DomainWorkspace {
             if !focus && readingBookID == nil { AnyView(workspaceHeader) }
             AnyView(workspacePageArea)
                 .overlay(alignment: .bottomLeading) {
-                    if !welcomeSeen && !focus { AnyView(WelcomeCard(dismiss: { welcomeSeen = true }, onTour: { showingTour = true }).padding(16)) }
+                    if !welcomeSeen && !focus { AnyView(WelcomeCard(dismiss: { welcomeSeen = true }, onTour: { showingTour = true }).padding(ReleaseAppearance.Spacing.inset)) }
                 }
                 .grimoireToast($toast)
         }
@@ -719,12 +719,12 @@ extension DomainWorkspace {
                 }
                 .overlay(alignment: .top) {
                     if model.following {
-                        FollowingBanner { model.editHere() }.padding(.top, 8)
+                        FollowingBanner { model.editHere() }.padding(.top, ReleaseAppearance.Spacing.control)
                     } else if !focus, let query = page.indexQuery {
                         PageIndexBanner(count: PageIndex.rows(model.document, query, excluding: page.id).count,
                                         open: { listingIndex = true },
                                         edit: { editingIndex = IndexEdit(pageID: page.id) })
-                            .padding(.top, 8)
+                            .padding(.top, ReleaseAppearance.Spacing.control)
                     }
                 }
             if showsDrawingControls {
@@ -767,7 +767,7 @@ extension DomainWorkspace {
         NavigationStack {
             Form {
                 // Sliders in a Form hide their labels, so each gets a visible name and value.
-                Section("Stroke") {
+                ManuscriptSection("Stroke") {
                     VStack(alignment: .leading, spacing: 6) {
                         LabeledContent("Size") {
                             Text("\(toolSize.formatted(.number.precision(.fractionLength(0...1)))) pt")
@@ -799,19 +799,19 @@ extension DomainWorkspace {
                         .accessibilityHint("Choose the side that suits your drawing hand.")
                     }
                 } header: {
-                    Text("Painting controls")
+                    Text("Painting controls").rubricHeading()
                 } footer: {
-                    Text("A size and opacity rail beside the page while painting.")
+                    Text("A size and opacity rail beside the page while painting.").manuscriptNote()
                 }
                 .listRowBackground(ReleaseAppearance.panel)
                 if let brush = toolBrush {
-                    Section("Brush") {
+                    ManuscriptSection("Brush") {
                         HStack(spacing: 12) {
                             BrushSwatch(source: .native(brush), width: min(toolSize, 18), opacity: toolOpacity,
                                         placeholder: Image(systemName: "paintbrush.pointed"))
                                 .frame(width: 96, height: 40)
                                 .accessibilityHidden(true)
-                            Text(brush.name).font(.subheadline)
+                            Text(brush.name).manuscriptText(.subheadline)
                         }
                         .accessibilityElement(children: .combine)
                         Button("Brush Library and Studio", systemImage: "paintbrush.pointed") {
@@ -822,9 +822,7 @@ extension DomainWorkspace {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .grimoireSheetSurface()
-            .tint(ReleaseAppearance.accent)
+            .manuscriptList()
             .navigationTitle("Tool controls")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { showingToolControls = false }.fontWeight(.semibold) }
@@ -846,7 +844,7 @@ extension DomainWorkspace {
                 )
                 sideControls
                     .frame(maxWidth: .infinity, alignment: rightControls ? .trailing : .leading)
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, ReleaseAppearance.Spacing.small)
                     .position(x: geometry.size.width / 2, y: CGFloat(center))
             } else {
                 VStack(spacing: 0) {
@@ -866,25 +864,27 @@ extension DomainWorkspace {
                 .controlSize(.large)
             Spacer(minLength: 0)
         }
-        .padding(8)
+        .padding(ReleaseAppearance.Spacing.control)
     }
 
     var workspaceColorPrompt: some View {
         VStack {
             HStack {
                 Text("Tap the page to sample a color")
-                    .font(.subheadline)
+                    .manuscriptText(.subheadline)
                 Button { pickingColor = false } label: {
                     Text("Cancel")
                         .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
                         .contentShape(Rectangle())
                 }
             }
-            .padding(.horizontal, 12)
-            .background(.regularMaterial, in: Capsule())
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel)
+            .foregroundStyle(ReleaseAppearance.ink)
+            .background(ReleaseAppearance.panel, in: Capsule())
+            .overlay(Capsule().strokeBorder(ReleaseAppearance.border))
             Spacer(minLength: 0)
         }
-        .padding(8)
+        .padding(ReleaseAppearance.Spacing.control)
         .accessibilityAction(.escape) { pickingColor = false }
     }
 

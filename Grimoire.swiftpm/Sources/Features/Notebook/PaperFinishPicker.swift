@@ -21,7 +21,7 @@ struct PaperFinishPicker: View {
                                 .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)
                                     .strokeBorder(chosen ? ReleaseAppearance.accent : ReleaseAppearance.border, lineWidth: chosen ? 2.5 : 0.5))
                                 .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
-                            Text(finish.rawValue).font(.caption.weight(chosen ? .semibold : .regular))
+                            Text(finish.rawValue).manuscriptText(.caption).fontWeight(chosen ? .semibold : .regular)
                         }
                     }
                     .buttonStyle(.plain)
@@ -30,10 +30,10 @@ struct PaperFinishPicker: View {
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 6)
+            .padding(.vertical, ReleaseAppearance.Spacing.control)
         }
         VStack(alignment: .leading, spacing: 6) {
-            Text("Paper grain").font(.subheadline)
+            Text("Paper grain").manuscriptText(.subheadline)
             Picker("Paper grain", selection: Binding(get: { strength }, set: changeGrain)) {
                 ForEach(GrainStrength.allCases, id: \.self) { level in
                     Text(level == .flat ? "Off" : "\(level.rawValue)%").tag(level)
