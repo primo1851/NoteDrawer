@@ -302,7 +302,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         record("### Feature pass · More")
         launch()
         // Notebook, View and Knowledge are the tabs of the panel that the "View panel" row
-        // (at the foot of More › Notebook) opens.
+        // (in the notebook title menu) opens.
         let viewPanel = moreItem("View panel")
         check(viewPanel.exists, "More has View panel")
         if viewPanel.exists {
@@ -386,7 +386,7 @@ final class FeaturePassTests: WorkspaceTestCase {
     func test2208_LassoSlidersHaveNames() throws {
         // VoiceOver reads a slider by its name; the transform panel's sliders must have one (KAN-4).
         // The island's Lasso is PencilKit's own; the named sliders live in the Transform panel.
-        // More › Tools is a submenu the helpers can't open reliably (KAN-93), so use the palette.
+        // The palette is the steadiest way to reach a tool from a test (KAN-93).
         launch()
         XCTAssertTrue(typeInCommandPalette("transform"), "The command palette opens from More")
         settle(0.8)

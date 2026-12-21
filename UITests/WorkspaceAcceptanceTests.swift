@@ -369,6 +369,29 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(findings.isEmpty, "Buttons without a readable VoiceOver label: \(findings.joined(separator: "; "))")
     }
 
+    // MARK: KAN-129 · One-level menus
+
+    /// More is one level: its tools show without opening a group, and the Grimoire and Work
+    /// places live in the sidebar instead. The notebook title menu holds the notebook's items.
+    func testMoreIsOneLevel() throws {
+        launch()
+        openMore()
+        for name in ["Tool controls", "Page setup", "Page only", "Layers"] {
+            XCTAssertTrue(onScreenButton(name).waitForExistence(timeout: 4), "More shows \(name) without a submenu")
+        }
+        for group in ["Grimoire", "Work", "Notebook"] {
+            XCTAssertFalse(onScreenButton(group).exists, "More still has a \(group) group")
+        }
+        capture("129-more-one-level")
+        dismissTransientUI()
+        openNotebookMenu()
+        for name in ["Notebook outline", "Export notebook", "Replay page"] {
+            XCTAssertTrue(menuItem(name).exists, "The notebook title menu has \(name)")
+        }
+        capture("129-notebook-menu")
+        dismissTransientUI()
+    }
+
     // MARK: GRI-603 · Layout
 
     func test603_LayoutChoiceSurvivesRelaunch() throws {

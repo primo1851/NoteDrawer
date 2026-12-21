@@ -134,6 +134,9 @@ class WorkspaceTestCase: XCTestCase {
 
     /// Closes menus and popovers without touching the page.
     func dismissTransientUI() {
+        // The shell over the notebook (KAN-129): back into the notebook when no sheet is up.
+        let toNotebook = onScreenButton("Return to notebook")
+        if app.navigationBars.count == 0, toNotebook.exists, toNotebook.isHittable { toNotebook.tap(); settle(); return }
         let dismiss = app.otherElements["PopoverDismissRegion"]
         if dismiss.exists { dismiss.tap(); settle(); return }
         if app.buttons["Close colors"].exists { app.buttons["Close colors"].tap(); settle(); return }
@@ -226,46 +229,59 @@ class WorkspaceTestCase: XCTestCase {
         return true
     }
 
-    /// The group in More that holds each item; More itself shows eight rows.
-    static let moreGroups: [String: String] = [
-        "Page setup": "Page", "Calligraphy guides": "Page", "Add sticky note": "Page", "Paste": "Page",
-        "Links and backlinks": "Page", "Contents": "Page", "Reference window": "Page",
-        "Tool controls": "Tools", "Layers": "Tools", "Transform": "Tools", "Smudge": "Tools",
-        "Recognize handwriting": "Tools",
-        "Moon calendar": "Grimoire", "Correspondences": "Grimoire",
-        "Actions": "Work", "Weekly review": "Work", "Now": "Work", "Capture": "Work", "Focus timer": "Work",
-        "Companion pad": "Work",
-        "Go to notebook or page": "Notebook", "Today's page": "Notebook", "Search notebooks": "Notebook",
-        "Switch notebook": "Notebook", "Notebook panel": "Notebook", "View panel": "Notebook",
-        "Knowledge panel": "Notebook",
+    /// The notebook title menu's items (KAN-129: NavigationMap.notebookMenu).
+    static let notebookMenuItems: Set<String> = [
+        "Notebook outline", "Contents", "Go to notebook or page", "Today's page", "Search notebooks",
+        "Export notebook", "Replay page", "Open in new window", "Notebook panel", "View panel",
+        "Knowledge panel", "Back to previous passage",
     ]
 
-    /// Opens More, then the group that holds `label`, and returns the item.
+    /// Sidebar rows outside the notebook, under All (KAN-129); "Moon calendar" is now "Calendar".
+    static let sidebarItems: Set<String> = [
+        "Calendar", "Moon calendar", "Search", "Correspondences", "Actions", "Weekly review", "Now",
+        "Capture", "Focus timer",
+    ]
+
+    /// Opens the notebook title menu (a SwiftUI menu, tapped by position like More).
+    func openNotebookMenu() {
+        tapCenter(onScreenButton("Notebook menu"))
+        settle(0.8)
+    }
+
+    /// A sidebar row: Back to the shell, the All space, then the row.
+    func sidebarItem(_ name: String) -> XCUIElement {
+        if !onScreenButton("Return to notebook").exists {
+            tapWhenReady(back)
+            settle()
+        }
+        let space = onScreenButton("Space")
+        if space.waitForExistence(timeout: 3), (space.value as? String) != "All" {
+            tapCenter(space)
+            settle(0.6)
+            let all = onScreenButton("All")
+            if all.waitForExistence(timeout: 3) { tapCenter(all); settle(0.6) }
+        }
+        return onScreenButton(name)
+    }
+
+    /// Where an item lives since KAN-129: the sidebar, the notebook title menu, or the page
+    /// menu (More), which is one level with Page, Tools and View sections.
     func moreItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
-        // More is eight short rows: wait for it to open rather than scrolling, which can close it.
+        if Self.sidebarItems.contains(label) { return sidebarItem(label == "Moon calendar" ? "Calendar" : label) }
+        if Self.notebookMenuItems.contains(label) {
+            openNotebookMenu()
+            if !onScreenButton("Notebook outline").waitForExistence(timeout: 4) {
+                dismissTransientUI()
+                openNotebookMenu()
+            }
+            return menuItem(label, startingWith: startingWith)
+        }
+        // More is short: wait for it to open rather than scrolling, which can close it.
         openMore()
-        if !onScreenButton("Command palette").waitForExistence(timeout: 4) {
+        if !onScreenButton("Tool controls").waitForExistence(timeout: 4) {
             dismissTransientUI()
             openMore()
-            _ = onScreenButton("Command palette").waitForExistence(timeout: 4)
-        }
-        if let group = Self.moreGroups[label] {
-            let row = onScreenButton(group)
-            guard row.waitForExistence(timeout: 3) else { return onScreenButton(label) }
-            if row.isHittable { row.tap() } else { tapCenter(row) }
-            settle(0.8)
-            var item = startingWith ? button(startingWith: label) : onScreenButton(label)
-            // A long group (Notebook) keeps its last rows below the fold: scroll the menu itself.
-            var tries = 0
-            while !(item.exists && item.isHittable) && tries < 4 {
-                let lists = app.collectionViews.allElementsBoundByIndex.filter { $0.exists && $0.frame.width > 0 }
-                guard let list = lists.last else { break }
-                list.swipeUp(velocity: .slow)
-                settle(0.4)
-                tries += 1
-                item = startingWith ? button(startingWith: label) : onScreenButton(label)
-            }
-            if item.waitForExistence(timeout: 3) { return item }
+            _ = onScreenButton("Tool controls").waitForExistence(timeout: 4)
         }
         return menuItem(label, startingWith: startingWith)
     }

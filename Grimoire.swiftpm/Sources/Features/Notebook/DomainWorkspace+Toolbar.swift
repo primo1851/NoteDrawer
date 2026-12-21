@@ -6,9 +6,10 @@ import UniformTypeIdentifiers
 
 // Toolbar, tools, presets and highlighter, split from DomainWorkspace.swift.
 extension DomainWorkspace {
-    var notebookSwitcher: some View {
+    /// The notebook title's menu (KAN-129): the open notebooks, New and Close, then the
+    /// notebook's own items from the navigation map. Narrow bars show it as a book icon.
+    func notebookSwitcher(titled: Bool = true) -> some View {
         Menu {
-            Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
             ForEach(model.tabs.ids, id: \.self) { id in
                 Button {
                     guard id != model.document.id else { return }
@@ -27,20 +28,27 @@ extension DomainWorkspace {
             if model.tabs.ids.count > 1 {
                 Button("Close current tab", systemImage: "xmark") { closePanels(); model.close(model.document.id) }
             }
+            Divider()
+            mapItems(NavigationMap.notebookMenu)
         } label: {
-            HStack(spacing: 4) {
-                Text(model.document.title)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+            if titled {
+                HStack(spacing: 4) {
+                    Text(model.document.title)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                }
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.primary)
+                .frame(minWidth: 100, idealWidth: 205, maxWidth: 320, alignment: .leading)
+                .frame(minHeight: ReleaseAppearance.touchTarget)
+                .contentShape(Rectangle())
+            } else {
+                ReleaseToolLabel(symbol: "book.closed")
             }
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(Color.primary)
-            .frame(minWidth: 100, idealWidth: 205, maxWidth: 320, alignment: .leading)
-            .frame(minHeight: ReleaseAppearance.touchTarget)
-            .contentShape(Rectangle())
         }
-        .accessibilityLabel("Switch notebook")
+        .simultaneousGesture(TapGesture().onEnded { closeFloatingPanels() })
+        .accessibilityLabel("Notebook menu")
         .accessibilityValue(model.document.title)
     }
 
@@ -503,36 +511,13 @@ extension DomainWorkspace {
         if writingMode { closeWritingZoom() } else { openWritingZoom() }
     }
 
-    // Eight rows: the Page card, five groups, the command palette and Page only. Page
-    // navigation, the outline and Writing zoom live in the Pages menu; search, export, undo and
-    // redo sit in the bar, so none are repeated here.
+    // The page menu (⋯, still named More): one level, in the Page, Tools and View sections the
+    // navigation map lists (KAN-129). The Grimoire and Work places live in the sidebar, the
+    // notebook's own items in its title menu.
     var moreTools: some View {
         Menu {
-            Button(pageCardOpen ? "Hide page card" : "Page card", systemImage: "sidebar.right") { pageCardOpen.toggle() }
-            Menu { morePageItems } label: { Label("Page", systemImage: "doc") }
-            Menu { moreToolItems } label: { Label("Tools", systemImage: "slider.horizontal.3") }
-            Menu {
-                Button("Moon calendar", systemImage: "moon.stars") { closePanels(); showingCalendar = true }
-                Button("Correspondences", systemImage: "tablecells") { closePanels(); showingCorrespondences = true }
-            } label: { Label("Grimoire", systemImage: "moon.stars") }
-            Menu {
-                Button("Actions", systemImage: "checklist") { closePanels(); showingActions = true }
-                Button("Weekly review", systemImage: "calendar.badge.checkmark") { closePanels(); showingReview = true }
-                Divider()
-                Button("Now", systemImage: "checklist.checked") { closePanels(); showingNow = true }
-                Button("Capture", systemImage: "square.and.pencil") { startCapture() }
-                Button("Focus timer", systemImage: "timer") { closePanels(); organiser.timerShown = true }
-                Button(padShown ? "Hide companion pad" : "Companion pad", systemImage: "circle.grid.2x2") { padShown.toggle() }
-            } label: { Label("Work", systemImage: "checklist") }
-            Menu { moreNotebookItems } label: { Label("Notebook", systemImage: "book.closed") }
-            Divider()
-            Button("Command palette", systemImage: "command") { closePanels(); commandPaletteOpen = true }
-            Button {
-                closePanels()
-                focus = true
-            } label: {
-                Label("Page only", systemImage: "viewfinder")
-                Text("Hold two fingers for page controls")
+            ForEach(PageMenuSection.allCases, id: \.self) { section in
+                Section(section.rawValue) { mapItems(NavigationMap.pageMenu(section)) }
             }
         } label: {
             ReleaseToolLabel(symbol: "ellipsis.circle")
@@ -541,70 +526,25 @@ extension DomainWorkspace {
         .grimoireTip("More")
     }
 
-    @ViewBuilder var morePageItems: some View {
-        Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); editingPageSettings = true }
-        Button("Calligraphy guides", systemImage: "ruler") { closePanels(); editingRuling = true }
-        Button("Add sticky note", systemImage: "note.text.badge.plus") { closePanels(); addStickyNote() }
-        PhotosPicker(selection: $clipPhoto, matching: .images) {
-            Label("Clip a photo…", systemImage: "paperclip")
-        }
-        Button("Paste", systemImage: "doc.on.clipboard") { closePanels(); pasteClip() }
-        Button("Links and backlinks", systemImage: "link") { closePanels(); connectionsCategory = "Links"; connected = true }
-        Button("Contents", systemImage: "list.bullet.indent") { closePanels(); showingContents = true }
-        if page.referenceImage != nil {
-            Button(floatingReference ? "Close reference window" : "Reference window", systemImage: "photo.on.rectangle") {
-                closePanels(); floatingReference.toggle()
-            }
-        } else {
-            PhotosPicker(selection: $referenceWindowPhoto, matching: .images) {
-                Label("Reference window…", systemImage: "photo.on.rectangle")
-            }
-        }
+    /// The map's name, or the command's when it says the thing is on ("Hide page card",
+    /// "Close reference window").
+    static func menuTitle(_ item: NavigationDestination, _ command: PaletteCommand) -> String {
+        let title = command.entry.title
+        return title.hasPrefix("Hide") || title.hasPrefix("Close") ? title : item.name
     }
 
-    @ViewBuilder var moreToolItems: some View {
-        Button("Tool controls", systemImage: "slider.horizontal.3") { closePanels(); showingToolControls = true }
-        Button("Layers", systemImage: "square.on.square", action: toggleLayers)
-        Button("Transform", systemImage: "arrow.up.left.and.arrow.down.right") { toggleSelection(lasso: false) }
-        Button("Smudge", systemImage: "hand.draw", action: openSmudge)
-        if toolMode == .write, activeWritingLayer != nil, currentLayer?.isWritingBrushLayer == true {
-            Button("Writing brush settings", systemImage: "paintbrush.pointed") {
-                closePanels()
-                eraseInk = false
-                smudgeInk = false
-                showWritingBrushSettings = true
-            }
-        }
-        if eraseInk && activeEraserBrush != nil {
-            Button("Use round eraser", systemImage: "circle") {
-                if toolMode == .write {
-                    writingEraserBrush = nil
-                    writingEraserKey = nil
-                } else {
-                    eraserBrush = nil
-                    eraserBrushKey = nil
+    /// Menu rows for map destinations: each runs its palette command, and is left out where
+    /// that command does not apply now (no brush eraser, one window, no passage to go back to).
+    @ViewBuilder func mapItems(_ items: [NavigationDestination]) -> some View {
+        let commands = Dictionary(paletteCommands.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        ForEach(items, id: \.paletteID) { item in
+            if item.paletteID == "app.palette" {
+                Button(item.name, systemImage: item.symbol) { closePanels(); commandPaletteOpen = true }
+            } else if let command = commands[item.paletteID] {
+                Button(Self.menuTitle(item, command), systemImage: item.symbol) {
+                    runPaletteCommand(item.paletteID)
                 }
-            }
-        }
-        Button("Recognize handwriting", systemImage: "text.viewfinder") { closePanels(); recognizing = true }
-    }
-
-    @ViewBuilder var moreNotebookItems: some View {
-        Button("Go to notebook or page", systemImage: "arrow.right.circle") { closePanels(); switching = true }
-        Button("Today's page", systemImage: "calendar") { openTodayPage() }
-        Button("Search notebooks", systemImage: "magnifyingglass") { closePanels(); searchSeed = ""; searching = true }
-        Button("Export notebook", systemImage: "square.and.arrow.up") { closePanels(); choosingExport = true }
-        Button("Replay page", systemImage: "play.circle") { closePanels(); replayingPage = true }
-        if supportsMultipleWindows {
-            Button("Open in new window", systemImage: "rectangle.split.2x1") { closePanels(); openNotebookWindow(model.document.id) }
-        }
-        Button("Switch notebook", systemImage: "rectangle.stack", action: openLibrary)
-        if !returnTrail.isEmpty {
-            Button("Back to previous passage", systemImage: "arrow.uturn.left") { returnToPassage() }
-        }
-        Section("Panels") {
-            ForEach(WorkspaceActionsSection.allCases) { section in
-                Button("\(section.rawValue) panel", systemImage: section.symbol) { openActions(section) }
+                .disabled(!command.enabled)
             }
         }
     }
@@ -773,6 +713,7 @@ extension DomainWorkspace {
             AnyView(workspaceToolbarRow(showsTitle: false))
             ReleaseToolbarLayout {
                 backTool
+                notebookSwitcher(titled: false)
                 if !floatingTools {
                     inkingTool(labeled: false)
                     highlighterTool
@@ -802,7 +743,7 @@ extension DomainWorkspace {
         HStack(spacing: 0) {
             HStack(spacing: 0) {
                 backTool
-                if showsTitle { notebookSwitcher }
+                notebookSwitcher(titled: showsTitle)
             }
             Spacer(minLength: showsTitle ? 12 : 4)
             HStack(spacing: ReleaseAppearance.Spacing.control) {

@@ -27,7 +27,7 @@ final class OrganisingTests: WorkspaceTestCase {
         record("### E19 · Now")
         launch()
         let item = moreItem("Now")
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "More › Work › Now should exist")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "Sidebar › Work › Now should exist")
         item.tap()
         let title = app.navigationBars["Now"]
         let open = title.waitForExistence(timeout: 8)
@@ -42,7 +42,7 @@ final class OrganisingTests: WorkspaceTestCase {
         record("### E19 · Focus timer")
         launch()
         let item = moreItem("Focus timer")
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "More › Work › Focus timer should exist")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "Sidebar › Work › Focus timer should exist")
         item.tap()
         let start = app.buttons["Start"]
         XCTAssertTrue(start.waitForExistence(timeout: 5), "The timer should offer Start")
@@ -90,7 +90,7 @@ final class OrganisingTests: WorkspaceTestCase {
         launch()
         XCTAssertFalse(app.buttons["Pad Erase"].exists, "The pad starts hidden")
         let item = moreItem("Companion pad")
-        XCTAssertTrue(item.waitForExistence(timeout: 5), "More › Work › Companion pad should exist")
+        XCTAssertTrue(item.waitForExistence(timeout: 5), "Page menu › View › Companion pad should exist")
         item.tap()
         let shown = app.buttons["Pad Erase"].waitForExistence(timeout: 6)
         capture("2002-pad", hierarchy: true)
