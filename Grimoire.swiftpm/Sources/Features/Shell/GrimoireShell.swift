@@ -13,6 +13,10 @@ import SwiftUI
     let run: (String) -> Void
     let openNotebook: (UUID) -> Void
     let newNotebook: (LibrarySpace?) -> Void
+    /// Reopens a notebook beside its book (Resume study, KAN-104), from Home's Continue.
+    let resumeStudy: (UUID) -> Void
+    let openSearch: () -> Void
+    let onTheme: (String?) -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var sidebarShown = false
@@ -183,7 +187,9 @@ import SwiftUI
             }
             switch place ?? .home {
             case .home:
-                ShellHomeView(model: model, space: space, onOpen: openNotebook, onNew: { newNotebook(space) })
+                ShellHomeView(model: model, space: space, onOpen: openNotebook, onStudy: resumeStudy,
+                              onNew: { newNotebook(space) }, onSearch: openSearch,
+                              onSeeAll: { place = .library }, onTheme: onTheme)
             case .library:
                 library
             }

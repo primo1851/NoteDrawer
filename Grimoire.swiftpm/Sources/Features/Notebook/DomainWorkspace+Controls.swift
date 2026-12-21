@@ -169,7 +169,15 @@ extension DomainWorkspace {
     var shell: some View {
         GrimoireShell(model: model, place: $shellPlace, spaceName: $shellSpaceName, library: AnyView(releaseGallery),
                       run: runPaletteCommand, openNotebook: openNotebookFromGallery,
-                      newNotebook: { space in openNotebookSetup(); newNotebookSpace = space })
+                      newNotebook: { space in openNotebookSetup(); newNotebookSpace = space },
+                      resumeStudy: { id in
+                          // A book kept open across notebooks stays open: just switch notebooks.
+                          if keepBookOnSwitch { openNotebookFromGallery(id); return }
+                          if let shellPlace { returnPlace = shellPlace }
+                          resumeStudy(id)
+                      },
+                      openSearch: { runPaletteCommand("notebook.search") },
+                      onTheme: { name in themesFocus = name; showingThemes = true })
     }
     func duplicateFromLibrary(_ id: UUID) {
         guard let copy = model.duplicateNotebook(id) else { statusAlert = true; return }
