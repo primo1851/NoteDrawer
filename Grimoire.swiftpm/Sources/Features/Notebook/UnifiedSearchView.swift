@@ -167,14 +167,15 @@ extension MatchHighlight {
                     }
                     filterBar
                 }
-                if loading { ProgressView("Building search index…") }
-                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+                .listRowBackground(ReleaseAppearance.panel)
+                if loading { ProgressView("Building search index…").listRowBackground(Color.clear) }
+                if !message.isEmpty { Text(message).manuscriptNote(.caption).listRowBackground(Color.clear) }
                 if !loading && !parsed.isEmpty { resultsList }
                 // Above the start hints, and below the results of a search.
                 if !loading { handwritingSection }
                 if !loading && parsed.isEmpty { startState }
             }
-            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+            .manuscriptList()
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search pages, books, highlights")
             .onSubmit(of: .search) { remember(query) }
             .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
@@ -196,15 +197,15 @@ extension MatchHighlight {
 
     private var filterBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 ForEach(SearchKind.allCases.filter { $0 != .correspondence || scope.includesCorrespondences }) { kind in
                     let on = filters.kinds.contains(kind)
                     Button {
                         let visibleKinds = filters.kinds.filter { $0 != .correspondence || scope.includesCorrespondences }
                         if on && visibleKinds.count > 1 { filters.kinds.remove(kind) } else { filters.kinds.insert(kind) }
                     } label: {
-                        Label(kind.title, systemImage: symbol(kind)).font(.subheadline)
-                            .padding(.horizontal, 10).frame(minHeight: 32)
+                        Label(kind.title, systemImage: symbol(kind)).manuscriptText(.subheadline)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: 32)
                             .background(on ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
                             .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                     }
@@ -233,7 +234,7 @@ extension MatchHighlight {
                     } label: { filterLabel(filters.theme.map { "#" + $0 } ?? "Theme", active: filters.theme != nil) }
                 }
                 if !filters.isDefault || dates != .any {
-                    Button("Clear filters") { filters = SearchFilters(); dates = .any }.font(.subheadline)
+                    Button("Clear filters") { filters = SearchFilters(); dates = .any }.manuscriptText(.subheadline)
                         .frame(minHeight: ReleaseAppearance.touchTarget)
                 }
             }
@@ -241,8 +242,8 @@ extension MatchHighlight {
     }
 
     private func filterLabel(_ text: String, active: Bool) -> some View {
-        HStack(spacing: 4) { Text(text).lineLimit(1); Image(systemName: "chevron.down").font(.caption2) }
-            .font(.subheadline).padding(.horizontal, 10).frame(minHeight: 32)
+        HStack(spacing: ReleaseAppearance.Spacing.small) { Text(text).lineLimit(1); Image(systemName: "chevron.down").font(.grimoireSymbol(.caption2)) }
+            .manuscriptText(.subheadline).padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: 32)
             .background(active ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
             .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
     }
@@ -270,10 +271,11 @@ extension MatchHighlight {
                 }
                 Toggle("Read new handwriting as I write", isOn: $automatic)
             } header: {
-                Text("Handwriting")
+                Text("Handwriting").rubricHeading()
             } footer: {
-                Text("Reading happens on this iPad. You can stop at any time and keep the pages already read.")
+                Text("Reading happens on this iPad. You can stop at any time and keep the pages already read.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
         }
     }
 
@@ -290,18 +292,19 @@ extension MatchHighlight {
                 Button("Clear search") { query = "" }
             }.listRowBackground(Color.clear)
         } else {
-            Text(resultCount == 1 ? "1 result" : "\(resultCount) results").font(.caption).foregroundStyle(.secondary)
+            Text(resultCount == 1 ? "1 result" : "\(resultCount) results").manuscriptNote(.caption).listRowBackground(Color.clear)
             ForEach(groups) { group in
                 Section {
                     ForEach(group.results) { resultRow($0) }
                     if group.total > group.results.count {
                         Text(group.kind == .book ? "A few passages of each book are shown. Add a word to narrow them."
                                                  : "Showing \(group.results.count) of \(group.total). Add a word to narrow them.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptNote(.caption)
                     }
                 } header: {
-                    Label("\(group.kind.title) · \(group.total)", systemImage: symbol(group.kind))
+                    Label("\(group.kind.title) · \(group.total)", systemImage: symbol(group.kind)).rubricHeading()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
             }
         }
     }
@@ -318,22 +321,22 @@ extension MatchHighlight {
             remember(query)
             if onSelect(hit) { dismiss() } else { message = model.status }
         } label: {
-            HStack(alignment: .top, spacing: 12) {
+            HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.panel) {
                 thumbnail(hit)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(MatchHighlight.query(hit.item.title, parsed)).font(.body.weight(.medium)).lineLimit(2)
-                    Text(origin(hit.item)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(MatchHighlight.query(hit.item.title, parsed)).manuscriptText(.headline).lineLimit(2)
+                    Text(origin(hit.item)).manuscriptNote(.caption).lineLimit(1)
                     if !hit.snippet.isEmpty && hit.snippet != hit.item.title {
-                        Text(MatchHighlight.query(hit.snippet, parsed)).font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                        Text(MatchHighlight.query(hit.snippet, parsed)).manuscriptNote(.subheadline).lineLimit(3)
                     }
                     if hit.alternativeOnly {
                         Label("Found in another reading of the handwriting", systemImage: "pencil.and.scribble")
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .manuscriptNote(.caption)
                     }
                 }
                 Spacer(minLength: 0)
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -360,24 +363,27 @@ extension MatchHighlight {
             Section {
                 ForEach(recentSearches, id: \.self) { text in
                     Button { query = text } label: {
-                        Label(text, systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        Label(text, systemImage: "clock.arrow.circlepath").frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
                             .contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
-                Button("Clear recent searches", role: .destructive) { recentJSON = "[]" }.font(.subheadline)
-            } header: { Text("Recent searches") }
+                Button("Clear recent searches", role: .destructive) { recentJSON = "[]" }.manuscriptText(.subheadline)
+            } header: { Text("Recent searches").rubricHeading() }
+            .listRowBackground(ReleaseAppearance.panel)
         }
         Section {
             Label("Handwriting you have recognized, typed text, page names and tags", systemImage: "doc.text")
             Label("The full text of your books", systemImage: "book")
             Label("Highlights and their notes", systemImage: "highlighter")
             if scope.includesCorrespondences { Label("Correspondence tables", systemImage: "tablecells") }
-        } header: { Text("Search looks in") }
-            .font(.subheadline).foregroundStyle(.secondary)
+        } header: { Text("Search looks in").rubricHeading() }
+        .listRowBackground(ReleaseAppearance.panel)
+        .manuscriptNote(.subheadline)
         Section {
             Text("Accents, capitals and small typos don't matter. Put words in \"quotes\" to find them in that order, and a minus before a word to leave it out: lua -sol.")
-                .font(.footnote).foregroundStyle(.secondary)
+                .manuscriptNote()
         }
+        .listRowBackground(ReleaseAppearance.panel)
     }
 
     // MARK: Loading

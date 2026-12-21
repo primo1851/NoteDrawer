@@ -43,6 +43,7 @@ import SwiftUI
                 ProgressView("Finding connections")
             }
         }
+        .listRowBackground(ReleaseAppearance.panel)
         .task(id: input) {
             let result = await Task.detached(priority: .userInitiated) {
                 LocalConnections(graph: KnowledgeGraph(pages: input.pages), address: input.address,
@@ -55,12 +56,13 @@ import SwiftUI
         if let connections {
             Section {
                 if connections.rows.isEmpty {
-                    Text("Add a link, a quote or a drawing to see it here.").foregroundStyle(.secondary)
+                    Text("Add a link, a quote or a drawing to see it here.").foregroundStyle(ReleaseAppearance.inkMuted)
                 }
                 ForEach(connections.rows) { row in destination(row) }
             } header: {
-                Text("All connections (\(connections.rows.count))")
+                Text("All connections (\(connections.rows.count))").rubricHeading()
             }
+            .listRowBackground(ReleaseAppearance.panel)
         }
     }
 
@@ -71,7 +73,7 @@ import SwiftUI
             destination(connections.center, compact: true)
                 .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
                     .strokeBorder(ReleaseAppearance.accent, lineWidth: 1.5))
-                .padding(.horizontal, 20)
+                .padding(.horizontal, ReleaseAppearance.Spacing.section)
             if preview.count > 2 { branch(preview.dropFirst(2), below: true) }
         }
     }
@@ -79,7 +81,7 @@ import SwiftUI
     private func branch(_ rows: ArraySlice<LocalConnections.Row>, below: Bool = false) -> some View {
         VStack(spacing: 0) {
             if below { lines(pair: rows.count == 2, below: true) }
-            HStack(spacing: 8) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 ForEach(rows) { row in destination(row, compact: true) }
             }
             if !below { lines(pair: rows.count == 2, below: false) }
@@ -104,12 +106,12 @@ import SwiftUI
     private func destination(_ row: LocalConnections.Row, compact: Bool = false) -> some View {
         Button { onOpen(row.target) } label: {
             VStack(alignment: compact ? .center : .leading, spacing: 3) {
-                Text(row.title).font(.subheadline.weight(.medium)).lineLimit(compact ? 2 : nil)
-                Text(row.detail).font(.caption).foregroundStyle(.secondary).lineLimit(compact ? 1 : nil)
+                Text(row.title).manuscriptText(.subheadline).fontWeight(.medium).lineLimit(compact ? 2 : nil)
+                Text(row.detail).manuscriptNote(.caption).lineLimit(compact ? 1 : nil)
             }
             .multilineTextAlignment(compact ? .center : .leading)
-            .padding(compact ? 8 : 0)
-            .frame(maxWidth: .infinity, minHeight: compact ? 72 : 44, alignment: compact ? .center : .leading)
+            .padding(compact ? ReleaseAppearance.Spacing.control : 0)
+            .frame(maxWidth: .infinity, minHeight: compact ? 72 : ReleaseAppearance.touchTarget, alignment: compact ? .center : .leading)
             .background(compact ? ReleaseAppearance.tile : Color.clear,
                         in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .contentShape(Rectangle())

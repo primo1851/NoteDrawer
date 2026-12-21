@@ -32,17 +32,19 @@ import SwiftUI
         NavigationStack {
             let shown = days
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.section) {
                     header
+                    ManuscriptDoubleRule()
                     grid(shown)
                     if let selected, let day = shown.first(where: { calendar.isDate($0.day, inSameDayAs: selected) }) {
                         detail(day)
                     }
                     upcoming
                 }
-                .padding(18)
+                .padding(ReleaseAppearance.Spacing.section)
             }
-            .background(ReleaseAppearance.panel)
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("Moon calendar")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -68,20 +70,30 @@ import SwiftUI
 
     private var header: some View {
         HStack {
-            Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+            Button { shift(-1) } label: { monthArrow("chevron.left") }
                 .accessibilityLabel("Previous month")
             Spacer()
-            Text(month.formatted(.dateTime.month(.wide).year())).font(.system(.title2, design: .serif).weight(.semibold))
+            Text(month.formatted(.dateTime.month(.wide).year())).manuscriptText(.title)
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
             Spacer()
-            Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+            Button { shift(1) } label: { monthArrow("chevron.right") }
                 .accessibilityLabel("Next month")
         }
         .overlay(alignment: .trailing) {
             if !calendar.isDate(month, equalTo: Date(), toGranularity: .month) {
                 Button("Today") { month = Date(); selected = calendar.startOfDay(for: Date()) }
-                    .font(.callout).padding(.trailing, 52)
+                    .manuscriptText(.callout)
+                    .frame(minHeight: ReleaseAppearance.touchTarget)
+                    .padding(.trailing, ReleaseAppearance.touchTarget + ReleaseAppearance.Spacing.control)
             }
         }
+    }
+
+    private func monthArrow(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.grimoireSymbol(size: ReleaseAppearance.iconSize))
+            .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+            .contentShape(Rectangle())
     }
 
     private func shift(_ months: Int) {
@@ -96,9 +108,9 @@ import SwiftUI
         let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
         return LazyVGrid(columns: columns, spacing: 6) {
             ForEach(Array(ordered.enumerated()), id: \.offset) { _, symbol in
-                Text(symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(symbol).manuscriptNote(.caption).fontWeight(.semibold)
             }
-            ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 64) }
+            ForEach(0..<lead, id: \.self) { _ in Color.clear.frame(height: 68) }
             ForEach(shown) { day in cell(day) }
         }
     }
@@ -106,51 +118,59 @@ import SwiftUI
     private func cell(_ day: MoonCalendarDay) -> some View {
         let isSelected = selected.map { calendar.isDate($0, inSameDayAs: day.day) } ?? false
         let isToday = calendar.isDateInToday(day.day)
+        let shape = RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
         return Button { selected = day.day } label: {
             VStack(spacing: 3) {
                 Text("\(calendar.component(.day, from: day.day))")
-                    .font(.callout.weight(isToday ? .bold : .regular))
-                    .foregroundStyle(isToday ? ReleaseAppearance.accent : Color.primary)
+                    .manuscriptText(isToday ? .headline : .callout)
+                    .foregroundStyle(isToday ? ReleaseAppearance.accent : ReleaseAppearance.ink)
                 Image(systemName: MoonCalendar.symbol(day.phaseName))
-                    .font(day.principal != nil ? .body : .caption)
-                    .foregroundStyle(day.principal != nil ? Color.primary : Color.secondary)
+                    .font(.grimoireSymbol(day.principal != nil ? .body : .caption))
+                    .foregroundStyle(day.principal != nil ? ReleaseAppearance.gilt : ReleaseAppearance.inkMuted)
                 HStack(spacing: 3) {
-                    if day.sabbat != nil { Image(systemName: "sparkle").font(.caption2).foregroundStyle(ReleaseAppearance.accent) }
-                    if !day.pages.isEmpty { Text("\(day.pages.count)").font(.caption2.weight(.semibold)).foregroundStyle(.secondary) }
+                    if day.sabbat != nil {
+                        Image(systemName: "sparkle").font(.grimoireSymbol(.caption2)).foregroundStyle(ReleaseAppearance.gilt)
+                    }
+                    if !day.pages.isEmpty { Text("\(day.pages.count)").manuscriptNote(.caption).fontWeight(.semibold) }
                 }
-                .frame(height: 12)
+                .frame(minHeight: 14)
             }
-            .frame(maxWidth: .infinity, minHeight: 64)
-            .background(isSelected ? ReleaseAppearance.accent.opacity(0.16) : ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+            .frame(maxWidth: .infinity, minHeight: 68)
+            .background(isSelected ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: shape)
+            // The outline marks the chosen day by shape as well as color.
+            .overlay { if isSelected { shape.strokeBorder(ReleaseAppearance.accent, lineWidth: 1) } }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(day.day.formatted(date: .long, time: .omitted) + ", " + day.phaseName
                             + (day.sabbat.map { ", " + $0.name } ?? "")
                             + (day.pages.isEmpty ? "" : ", \(day.pages.count) page\(day.pages.count == 1 ? "" : "s")"))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func detail(_ day: MoonCalendarDay) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(day.day.formatted(date: .complete, time: .omitted)).font(.headline)
-            Label("\(day.phaseName) · \(Int((day.illumination * 100).rounded()))% lit, \(day.waxing ? "waxing" : "waning")",
-                  systemImage: MoonCalendar.symbol(day.phaseName))
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+            Text(day.day.formatted(date: .complete, time: .omitted)).manuscriptText(.title2)
+                .accessibilityAddTraits(.isHeader)
+            giltLabel("\(day.phaseName) · \(Int((day.illumination * 100).rounded()))% lit, \(day.waxing ? "waxing" : "waning")",
+                      symbol: MoonCalendar.symbol(day.phaseName))
             if let sabbat = day.sabbat {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(sabbat.name).font(.callout.weight(.semibold))
-                        Text(sabbat.meaning).font(.callout).foregroundStyle(.secondary)
+                        Text(sabbat.name).manuscriptText(.headline)
+                        Text(sabbat.meaning).manuscriptNote(.callout)
                     }
-                } icon: { Image(systemName: "sparkle").foregroundStyle(ReleaseAppearance.accent) }
+                } icon: { Image(systemName: "sparkle").foregroundStyle(ReleaseAppearance.gilt) }
             }
             ForEach(MoonCalendar.notebooks(day.pages, open: model.document.id)) { notebook in pages(notebook) }
             if others == nil {
-                Text("Looking in your other notebooks…").font(.callout).foregroundStyle(.secondary)
+                Text("Looking in your other notebooks…").manuscriptNote(.callout)
             } else if day.pages.isEmpty {
-                Text("No pages made this day.").font(.callout).foregroundStyle(.secondary)
+                Text("No pages made this day.").manuscriptNote(.callout)
             }
             if unreadable > 0 {
                 Text(unreadable == 1 ? "1 notebook could not be read." : "\(unreadable) notebooks could not be read.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptNote()
             }
             Menu {
                 Button("Blank page", systemImage: "doc") { newPage(nil, day.day); dismiss() }
@@ -163,19 +183,22 @@ import SwiftUI
             } label: {
                 Label("New page for this day", systemImage: "plus")
             }
-            .buttonStyle(.borderedProminent)
-            Text("Goes in the open notebook, \(model.document.title).").font(.caption).foregroundStyle(.secondary)
+            .menuStyle(.button).grimoirePrimaryButton()
+            Text("Goes in the open notebook, \(model.document.title).").manuscriptNote()
         }
-        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .manuscriptCard(framed: true)
+    }
+
+    private func giltLabel(_ text: String, symbol: String) -> some View {
+        Label { Text(text) } icon: { Image(systemName: symbol).foregroundStyle(ReleaseAppearance.gilt) }
     }
 
     /// One notebook's pages for the day, under its title.
     private func pages(_ notebook: CalendarNotebook) -> some View {
         let shown = expanded.contains(notebook.id) ? notebook.pages : Array(notebook.pages.prefix(Self.pageLimit))
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(notebook.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            Text(notebook.title).rubricHeading()
                 .accessibilityAddTraits(.isHeader)
             ForEach(shown) { page in
                 Button {
@@ -184,7 +207,7 @@ import SwiftUI
                 } label: {
                     Label(page.title, systemImage: "doc.text").frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .buttonStyle(.bordered).controlSize(.large)
+                .grimoireSecondaryButton()
                 .accessibilityLabel("\(page.title), \(notebook.title)")
             }
             if shown.count < notebook.pages.count {
@@ -204,18 +227,19 @@ import SwiftUI
             .filter { $0.day >= calendar.startOfDay(for: now) }.prefix(3)
         let moons = LunarPhase.phases(from: now, to: now.addingTimeInterval(45 * 86_400))
             .filter { $0.phase == .full || $0.phase == .new }.prefix(3)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Coming up").font(.headline)
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            Text("Coming up").rubricHeading().accessibilityAddTraits(.isHeader)
             ForEach(Array(sabbats.enumerated()), id: \.offset) { _, item in
-                Label("\(item.sabbat.name) · \(item.day.formatted(date: .abbreviated, time: .omitted))", systemImage: "sparkle")
+                giltLabel("\(item.sabbat.name) · \(item.day.formatted(date: .abbreviated, time: .omitted))", symbol: "sparkle")
             }
             ForEach(Array(moons.enumerated()), id: \.offset) { _, item in
-                Label("\(item.phase.name) · \(item.date.formatted(date: .abbreviated, time: .shortened))",
-                      systemImage: MoonCalendar.symbol(item.phase.name))
+                giltLabel("\(item.phase.name) · \(item.date.formatted(date: .abbreviated, time: .shortened))",
+                          symbol: MoonCalendar.symbol(item.phase.name))
             }
             Text("Moon times are worked out on this iPad and shown in your time zone.")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptNote()
         }
-        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .manuscriptCard(framed: true)
     }
 }

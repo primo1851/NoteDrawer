@@ -70,9 +70,9 @@ struct PageCardTemplate: Equatable {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.section) {
                     templateSection
                     fieldsSection
                     if !automatic.isEmpty { automaticSection }
@@ -81,10 +81,11 @@ struct PageCardTemplate: Equatable {
                     if page.indexQuery != nil { indexSection }
                     backlinksSection
                 }
-                .padding(16)
+                .padding(ReleaseAppearance.Spacing.inset)
             }
             .scrollDismissesKeyboard(.interactively)
         }
+        .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).tint(ReleaseAppearance.accent)
         .onAppear { load(page) }
         .onChange(of: page.id) { old, _ in
             save(pageID: old)
@@ -106,43 +107,46 @@ struct PageCardTemplate: Equatable {
     // MARK: Sections
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Page \(pageNumber) of \(pageCount)")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+        HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.control) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                Text("Page \(pageNumber) of \(pageCount)").manuscriptNote()
                 TextField("Page name", text: $name)
-                    .font(.title3.weight(.semibold))
+                    .manuscriptText(.title2)
                     .focused($focused, equals: "name")
                     .submitLabel(.done)
                     .onSubmit { focused = nil }
             }
             Button(action: close) {
-                Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 32, height: 32)
+                Image(systemName: "xmark").font(.grimoireSymbol(.body, weight: .semibold))
+                    .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Close page card")
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.panel)
     }
 
     private var templateSection: some View {
         section("Template", symbol: "doc.on.doc") {
             if let template {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(template.name).font(.body.weight(.medium))
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                    Text(template.name).manuscriptText(.headline)
                     Text(template.collection + (template.pagesMade > 1 ? " · \(template.pagesMade) pages here" : ""))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptNote(.caption)
                     HStack {
                         Button("Update from template", systemImage: "arrow.triangle.2.circlepath") { confirmingUpdate = true }
                         Spacer(minLength: 0)
                     }
-                    .font(.callout)
+                    .manuscriptText(.callout)
+                    .frame(minHeight: ReleaseAppearance.touchTarget)
                 }
             } else {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                     Text(page.templateID == nil ? "Not made from a template." : "Made from a template that is no longer saved.")
-                        .font(.callout).foregroundStyle(.secondary)
-                    Button("Save as template…", systemImage: "doc.badge.plus", action: saveAsTemplate).font(.callout)
+                        .manuscriptNote(.callout)
+                    Button("Save as template…", systemImage: "doc.badge.plus", action: saveAsTemplate).manuscriptText(.callout)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
                 }
             }
         }
@@ -150,10 +154,10 @@ struct PageCardTemplate: Equatable {
 
     private var fieldsSection: some View {
         section("Fields", symbol: "list.bullet.rectangle") {
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
                 ForEach(fieldKeys, id: \.self) { key in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(key).font(.caption).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                        Text(key).manuscriptNote(.caption)
                         if let choices = template?.choices[key] {
                             ChoiceFieldMenu(name: key,
                                             choices: TemplateFieldChoices.list(TemplateField(kind: .choice, choices: choices), keeping: values[key]),
@@ -163,7 +167,7 @@ struct PageCardTemplate: Equatable {
                         TextField(key, text: Binding(get: { values[key] ?? "" }, set: { values[key] = $0 }), axis: .vertical)
                             .lineLimit(template?.longFields.contains(key) == true ? 3...12 : 1...6)
                             .focused($focused, equals: "field." + key)
-                            .padding(.horizontal, 10).padding(.vertical, 7)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
                             .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                         }
                     }
@@ -174,22 +178,22 @@ struct PageCardTemplate: Equatable {
                         .onSubmit(addField)
                     Button("Add", action: addField).disabled(!canAddField)
                 }
-                .font(.callout)
+                .manuscriptText(.callout)
             }
         }
     }
 
     private var automaticSection: some View {
         section("Filled in automatically", symbol: "moon.stars") {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                 ForEach(automatic, id: \.key) { item in
                     HStack {
-                        Text(item.key).foregroundStyle(.secondary)
+                        Text(item.key).foregroundStyle(ReleaseAppearance.inkMuted)
                         Spacer()
-                        if item.key == "Moon" { Image(systemName: Self.moonSymbol(item.value)).foregroundStyle(.secondary) }
+                        if item.key == "Moon" { Image(systemName: Self.moonSymbol(item.value)).foregroundStyle(ReleaseAppearance.gilt) }
                         Text(item.value)
                     }
-                    .font(.callout)
+                    .manuscriptText(.callout)
                 }
             }
         }
@@ -197,19 +201,20 @@ struct PageCardTemplate: Equatable {
 
     private var tagsSection: some View {
         section("Tags", symbol: "number") {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                 let tags = page.tags ?? []
                 if !tags.isEmpty {
-                    PageCardFlow(spacing: 6) {
+                    PageCardFlow(spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(tags, id: \.self) { tag in
                             Button { removeTag(tag) } label: {
-                                HStack(spacing: 4) {
+                                HStack(spacing: ReleaseAppearance.Spacing.small) {
                                     Text("#" + tag)
-                                    Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                                    Image(systemName: "xmark").font(.grimoireSymbol(.caption2, weight: .bold)).foregroundStyle(ReleaseAppearance.inkMuted)
                                 }
-                                .font(.callout)
-                                .padding(.horizontal, 9).padding(.vertical, 5)
+                                .manuscriptText(.callout)
+                                .padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: 32)
                                 .background(ReleaseAppearance.tile, in: Capsule())
+                                .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Remove tag \(tag)")
@@ -218,23 +223,24 @@ struct PageCardTemplate: Equatable {
                 }
                 let written = handwrittenThemes.filter { !Themes.contains(tags, $0) }
                 if !written.isEmpty {
-                    PageCardFlow(spacing: 6) {
+                    PageCardFlow(spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(written, id: \.self) { theme in
                             Button { openTheme?(theme) } label: {
                                 Label("#" + theme, systemImage: "pencil.and.scribble")
-                                    .font(.callout)
-                                    .padding(.horizontal, 9).padding(.vertical, 5)
-                                    .overlay(Capsule().strokeBorder(ReleaseAppearance.border))
+                                    .manuscriptText(.callout)
+                                    .padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: 32)
+                                    .overlay(Capsule().strokeBorder(ReleaseAppearance.controlBorder))
+                                    .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .disabled(openTheme == nil)
                             .accessibilityLabel("Theme \(theme), written on the page")
                         }
                     }
-                    Text("Written on the page. Erase the #word to remove it.").font(.caption).foregroundStyle(.secondary)
+                    Text("Written on the page. Erase the #word to remove it.").manuscriptNote(.caption)
                 }
                 TextField("Add tags, separated by commas", text: $newTag)
-                    .font(.callout)
+                    .manuscriptText(.callout)
                     .focused($focused, equals: "tag")
                     .submitLabel(.done)
                     .onSubmit(addTags)
@@ -245,9 +251,9 @@ struct PageCardTemplate: Equatable {
     private func bookSection(_ title: String) -> some View {
         section("Book", symbol: "book") {
             HStack {
-                Text(title).font(.callout).lineLimit(2)
+                Text(title).manuscriptText(.callout).lineLimit(2)
                 Spacer()
-                Button(bookOpen ? "Close" : "Read", action: toggleBook).font(.callout)
+                Button(bookOpen ? "Close" : "Read", action: toggleBook).manuscriptText(.callout)
             }
         }
     }
@@ -256,9 +262,9 @@ struct PageCardTemplate: Equatable {
         section("Index page", symbol: "list.number") {
             HStack {
                 Text(indexCount.map { "Lists \($0) page\($0 == 1 ? "" : "s")" } ?? "Lists matching pages")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .manuscriptNote(.callout)
                 Spacer()
-                Button("Edit…", action: editIndex).font(.callout)
+                Button("Edit…", action: editIndex).manuscriptText(.callout)
             }
         }
     }
@@ -266,36 +272,39 @@ struct PageCardTemplate: Equatable {
     private var backlinksSection: some View {
         section(backlinks.isEmpty ? "Backlinks" : "Linked from \(backlinks.count) page\(backlinks.count == 1 ? "" : "s")",
                 symbol: "link") {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                 if backlinks.isEmpty {
                     Text(backlinksLoading ? "Looking through notebooks…" : "No pages link here yet.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .manuscriptNote(.callout)
                 }
                 ForEach(backlinks.prefix(30)) { link in
                     Button { openPage(link.address) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: "arrow.uturn.backward").font(.caption).foregroundStyle(.secondary)
+                        HStack(spacing: ReleaseAppearance.Spacing.control) {
+                            Image(systemName: "arrow.uturn.backward").font(.grimoireSymbol(.caption)).foregroundStyle(ReleaseAppearance.inkMuted)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(link.title.isEmpty ? "Untitled page" : link.title).lineLimit(1)
-                                if link.address.notebookID != notebookID { Text(link.notebook).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                                if link.address.notebookID != notebookID { Text(link.notebook).manuscriptNote(.caption).lineLimit(1) }
                             }
                             Spacer(minLength: 0)
                         }
-                        .font(.callout)
+                        .manuscriptText(.callout)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
                 Button("Links and backlinks…", systemImage: "point.3.connected.trianglepath.dotted", action: openConnections)
-                    .font(.callout)
+                    .manuscriptText(.callout)
+                    .frame(minHeight: ReleaseAppearance.touchTarget)
             }
         }
     }
 
     private func section<Content: View>(_ title: String, symbol: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            Label { Text(title) } icon: { Image(systemName: symbol).foregroundStyle(ReleaseAppearance.gilt) }
+                .rubricHeading()
+                .accessibilityAddTraits(.isHeader)
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

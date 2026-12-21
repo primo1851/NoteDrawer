@@ -133,7 +133,16 @@ check_tokens() {
         Features/Books/BookTypographySheet.swift
         Features/Books/BookReaderSearch.swift
         Features/Notebook/DomainWorkspace+Reading.swift
-        Features/Notebook/DomainWorkspace+BooksIndex.swift)
+        Features/Notebook/DomainWorkspace+BooksIndex.swift
+        Features/Notebook/MoonCalendarView.swift
+        Features/Notebook/CorrespondenceTablesView.swift
+        Features/Notebook/UnifiedSearchView.swift
+        Features/Notebook/NowView.swift
+        Features/Notebook/PageCardView.swift
+        Features/Notebook/ConnectionsPanel.swift
+        Features/Notebook/LocalConnectionsView.swift
+        Features/Notebook/KnowledgeGraphView.swift
+        Features/Notebook/ThemeGraphCard.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys

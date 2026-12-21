@@ -38,11 +38,11 @@ import UIKit
     @State private var expanded = false
 
     private static let palette: [Color] = [
-        Color(red: 0.36, green: 0.55, blue: 0.80), Color(red: 0.80, green: 0.47, blue: 0.33),
-        Color(red: 0.42, green: 0.66, blue: 0.45), Color(red: 0.70, green: 0.45, blue: 0.72),
-        Color(red: 0.78, green: 0.64, blue: 0.30), Color(red: 0.38, green: 0.66, blue: 0.70)
+        Color(red: 0.36, green: 0.55, blue: 0.80), Color(red: 0.80, green: 0.47, blue: 0.33), // content color
+        Color(red: 0.42, green: 0.66, blue: 0.45), Color(red: 0.70, green: 0.45, blue: 0.72), // content color
+        Color(red: 0.78, green: 0.64, blue: 0.30), Color(red: 0.38, green: 0.66, blue: 0.70) // content color
     ]
-    private static let tagColor = Color(red: 0.62, green: 0.52, blue: 0.40)
+    private static let tagColor = Color(red: 0.62, green: 0.52, blue: 0.40) // content color
     private static let settleTime = 0.55
 
     private var origin: PageAddress { focus ?? center }
@@ -76,7 +76,8 @@ import UIKit
             NavigationStack {
                 KnowledgeGraphView(graph: graph, center: center, onOpen: { address in expanded = false; onOpen(address) },
                                    pageImage: pageImage, expandedView: true)
-                    .padding()
+                    .padding(ReleaseAppearance.Spacing.inset)
+                    .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).tint(ReleaseAppearance.accent)
                     .navigationTitle("Graph")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { expanded = false }.fontWeight(.semibold) } }
@@ -90,13 +91,13 @@ import UIKit
     private var controlsRow: some View {
         // A narrow panel puts the search on its own row so the switches and full screen stay in view.
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
-                HStack(spacing: 8) { searchControls }.frame(minWidth: 180)
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
+                HStack(spacing: ReleaseAppearance.Spacing.control) { searchControls }.frame(minWidth: 180)
                 switchControls
             }
             VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) { searchControls }
-                HStack(spacing: 8) {
+                HStack(spacing: ReleaseAppearance.Spacing.control) { searchControls }
+                HStack(spacing: ReleaseAppearance.Spacing.control) {
                     Spacer(minLength: 0)
                     switchControls
                 }
@@ -105,11 +106,11 @@ import UIKit
     }
 
     @ViewBuilder private var searchControls: some View {
-        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+        Image(systemName: "magnifyingglass").foregroundStyle(ReleaseAppearance.inkMuted)
         TextField("Highlight pages", text: $search).textInputAutocapitalization(.never)
         if focus != nil {
             Button("Back to this page") { focus = nil; selected = nil; resetView() }
-                .font(.caption).buttonStyle(.borderless)
+                .manuscriptText(.caption).buttonStyle(.borderless)
         }
     }
 
@@ -118,9 +119,11 @@ import UIKit
         chip("Pictures", symbol: "photo.on.rectangle", on: $showCards)
         if !expandedView {
             Button { expanded = true } label: {
-                Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 36, height: 36)
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.bordered)
+            .buttonStyle(.plain).foregroundStyle(ReleaseAppearance.accent)
             .grimoireTip("Full screen")
             .accessibilityLabel("Open the graph full screen")
         }
@@ -129,10 +132,12 @@ import UIKit
 
     private func chip(_ title: String, symbol: String, on: Binding<Bool>) -> some View {
         Button { on.wrappedValue.toggle(); Haptics.selection() } label: {
-            Label(title, systemImage: symbol).font(.caption.weight(.semibold))
-                .padding(.horizontal, 10).frame(minHeight: 36)
+            Label(title, systemImage: symbol).manuscriptText(.caption).fontWeight(.semibold)
+                .padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: 36)
                 .background(on.wrappedValue ? ReleaseAppearance.selection : Color.clear, in: Capsule())
-                .overlay(Capsule().strokeBorder(ReleaseAppearance.border))
+                .overlay(Capsule().strokeBorder(on.wrappedValue ? ReleaseAppearance.accent : ReleaseAppearance.controlBorder))
+                .foregroundStyle(on.wrappedValue ? ReleaseAppearance.accent : ReleaseAppearance.ink)
+                .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on.wrappedValue ? .isSelected : [])
@@ -200,9 +205,11 @@ import UIKit
                     moved = [:]
                 } label: {
                     Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")
-                        .frame(width: 40, height: 40).background(ReleaseAppearance.panel, in: Circle())
+                        .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                        .background(ReleaseAppearance.panel, in: Circle())
+                        .overlay(Circle().strokeBorder(ReleaseAppearance.border))
                 }
-                .buttonStyle(.plain).padding(8)
+                .buttonStyle(.plain).padding(ReleaseAppearance.Spacing.control)
                 .grimoireTip("Fit graph")
                 .accessibilityLabel("Fit the graph and put pages back")
             }
@@ -330,12 +337,12 @@ import UIKit
                 ProgressView()
             } else if hood.nodes.filter({ !$0.isTag }).count <= 1 {
                 VStack(spacing: 6) {
-                    Image(systemName: "point.3.connected.trianglepath.dotted").font(.title2).foregroundStyle(.secondary)
-                    Text(scope == 0 ? "No linked pages yet" : "This page has no links yet").font(.subheadline.weight(.semibold))
+                    Image(systemName: "point.3.connected.trianglepath.dotted").font(.grimoireSymbol(.title2)).foregroundStyle(ReleaseAppearance.inkMuted)
+                    Text(scope == 0 ? "No linked pages yet" : "This page has no links yet").manuscriptText(.subheadline).fontWeight(.semibold)
                     Text("Add a link from the Links tab, or give pages the same tag.")
-                        .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                        .manuscriptNote(.caption).multilineTextAlignment(.center)
                 }
-                .padding(24).allowsHitTesting(false)
+                .padding(ReleaseAppearance.Spacing.section).allowsHitTesting(false)
             }
         }
     }
@@ -463,7 +470,7 @@ import UIKit
         let fade = item.dim ? 0.3 : 1.0
         if let size = item.card {
             let rect = CGRect(x: item.point.x - size.width / 2, y: item.point.y - size.height / 2, width: size.width, height: size.height)
-            let shape = Path(roundedRect: rect, cornerRadius: 4)
+            let shape = Path(roundedRect: rect, cornerRadius: ReleaseAppearance.Radius.small)
             var shadowed = context
             shadowed.addFilter(.shadow(color: .black.opacity(0.18 * fade), radius: 3, y: 1.5))
             shadowed.fill(shape, with: .color(ReleaseAppearance.paper.opacity(fade)))
@@ -475,7 +482,7 @@ import UIKit
             }
             context.stroke(shape, with: .color(item.color.opacity(fade)), lineWidth: item.isCenter ? 2.5 : 1.6)
             if item.ring {
-                context.stroke(Path(roundedRect: rect.insetBy(dx: -4, dy: -4), cornerRadius: 7), with: .color(accent), lineWidth: 2)
+                context.stroke(Path(roundedRect: rect.insetBy(dx: -4, dy: -4), cornerRadius: ReleaseAppearance.Radius.control), with: .color(accent), lineWidth: 2)
             }
             return
         }
@@ -506,8 +513,9 @@ import UIKit
     }
 
     private static func drawLabel(_ item: GraphScene.Item, in context: inout GraphicsContext) {
-        let font: Font = item.isCenter ? .caption.bold() : (item.isTag ? .caption2.italic() : .caption2)
-        let text = context.resolve(Text(item.title).font(font).foregroundColor(item.dim ? .secondary : .primary))
+        let caption = Font.manuscript(.caption)
+        let font: Font = item.isCenter ? caption.bold() : (item.isTag ? caption.italic() : caption)
+        let text = context.resolve(Text(item.title).font(font).foregroundColor(item.dim ? ReleaseAppearance.inkMuted : ReleaseAppearance.ink))
         let size = text.measure(in: CGSize(width: 150, height: 40))
         let below = (item.card?.height ?? item.radius * 2) / 2 + 5
         let box = CGRect(x: item.point.x - size.width / 2 - 6, y: item.point.y + below, width: size.width + 12, height: size.height + 4)
@@ -518,15 +526,15 @@ import UIKit
     // MARK: Below the graph
 
     private func selectionCard(_ node: GraphNeighborhood.Node, in hood: GraphNeighborhood) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: ReleaseAppearance.Spacing.panel) {
             if node.isTag {
-                Image(systemName: "number").font(.title2).foregroundStyle(Self.tagColor).frame(width: 44, height: 60)
+                Image(systemName: "number").font(.grimoireSymbol(.title2)).foregroundStyle(Self.tagColor).frame(width: 44, height: 60)
             } else {
                 Group {
                     if let image = images[node.address] {
                         Image(uiImage: image).resizable().scaledToFit()
                     } else {
-                        Image(systemName: "doc.text").foregroundStyle(.secondary)
+                        Image(systemName: "doc.text").foregroundStyle(ReleaseAppearance.inkMuted)
                     }
                 }
                 .frame(width: 44, height: 60)
@@ -535,28 +543,28 @@ import UIKit
                 .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(node.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(node.title).manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(1)
                 Text(node.isTag ? (node.degree == 1 ? "On 1 page shown" : "On \(node.degree) pages shown")
                                 : "\(node.notebook) · \(linkCount(node.degree))")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .manuscriptNote(.caption).lineLimit(1)
                 if !node.isTag, !node.tags.isEmpty {
-                    Text(node.tags.prefix(4).map { "#" + $0 }.joined(separator: "  ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    Text(node.tags.prefix(4).map { "#" + $0 }.joined(separator: "  ")).manuscriptNote(.caption).lineLimit(1)
                 }
             }
             Spacer(minLength: 8)
             if node.isTag {
-                Button("Highlight") { search = node.tag ?? "" }.buttonStyle(.bordered)
+                Button("Highlight") { search = node.tag ?? "" }.grimoireSecondaryButton()
             } else {
                 if node.address != origin {
                     Button("Center") { focus = node.address == center ? nil : node.address; resetView() }
-                        .buttonStyle(.bordered).grimoireTip("Show the links around this page")
+                        .grimoireSecondaryButton().grimoireTip("Show the links around this page")
                 }
                 if node.address != center {
                     Button("Open") { onOpen(node.address) }.grimoirePrimaryButton()
                 }
             }
         }
-        .padding(10)
+        .padding(ReleaseAppearance.Spacing.panel)
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
@@ -564,23 +572,23 @@ import UIKit
         VStack(alignment: .leading, spacing: 6) {
             if notebooks.count > 1 || hood.nodes.contains(where: \.isTag) {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
+                    HStack(spacing: ReleaseAppearance.Spacing.panel) {
                         ForEach(notebooks, id: \.self) { notebook in
                             HStack(spacing: 5) {
                                 Circle().fill(notebookColor(notebook, in: notebooks)).frame(width: 8, height: 8)
-                                Text(notebook).font(.caption).lineLimit(1)
+                                Text(notebook).manuscriptText(.caption).lineLimit(1)
                             }
                         }
                         if hood.nodes.contains(where: \.isTag) {
                             HStack(spacing: 5) {
                                 Rectangle().fill(Self.tagColor).frame(width: 7, height: 7).rotationEffect(.degrees(45))
-                                Text("Tags").font(.caption)
+                                Text("Tags").manuscriptText(.caption)
                             }
                         }
                     }
                 }
             }
-            Text(footer(hood)).font(.caption).foregroundStyle(.secondary)
+            Text(footer(hood)).manuscriptNote(.caption)
         }
     }
 
