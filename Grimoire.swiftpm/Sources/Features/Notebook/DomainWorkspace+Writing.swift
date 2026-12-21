@@ -688,7 +688,7 @@ extension DomainWorkspace {
         case .png: data = ProofExport.png(exportPage, includeGuides: request.includeGuides)
         case .transparent: data = ProofExport.png(exportPage, includePaper: false)
         case .highDepth: data = ProfessionalExport.png16(exportPage)
-        case .ink: data = try? VectorInkSVG.data(page)
+        case .ink: data = try? VectorInkSVG.data(page, flat: !InkLook.current.shades)
         case .paths: data = try? NativeSVGArtwork.pageSVG(page)
         case .geometry: data = GeometrySVG.data(page)
         case .editable: data = try? JSONEncoder().encode(model.document)

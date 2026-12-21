@@ -268,6 +268,8 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.pages.edges") var showPageEdges = true
     @AppStorage("grimoire.cover.opening") var coverOpening = true
     @AppStorage("grimoire.ink.drying") var inkDrying = true
+    /// Ink that shades and ages (KAN-138); off, every stroke is one flat color.
+    @AppStorage(InkLook.switchKey) var livingInk = true
     @AppStorage("grimoire.dip.runsDry") var dipRunsDry = true
     @AppStorage("grimoire.ink.holdToStraighten") var holdToStraighten = true
     @AppStorage(CircleSelect.settingKey) var circleSelect = true

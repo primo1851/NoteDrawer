@@ -45,6 +45,9 @@ in was considered and left out.
 acceptance pending. The single export archive from the same ticket is still to do. Backups also gained
 page templates, sigils, correspondence tables and book identities, which they had left out.
 
+Living ink ([ADR 014](ADR/014.md)) is under way. Built in source, with iPad acceptance pending: light
+and dark within a stroke (KAN-147).
+
 ## Phase 1 · Finish 1.0
 
 | # | Epic | What it delivers | Why now |

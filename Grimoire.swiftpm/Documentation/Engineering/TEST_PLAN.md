@@ -176,6 +176,22 @@ Use a library with a book, a template, a sigil and a correspondence table of you
 | Import the same copy again | Nothing is doubled or replaced | Pending |
 | Go 14 days without a copy, with automatic backups failing or off | Home shows its backup line again | Pending |
 
+### Light and dark in a stroke (KAN-147)
+
+Use a fountain pen, a dip pen and a 3.8 mm Parallel pen, with Settings › Drawing › Living ink on.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Write a few words with each pen, some quickly and some slowly | Lighter where the pen was quick, darker at turns, slow parts and stops. No visible steps or ticks on the broad nib, zoomed in to the most | Pending |
+| Watch one stroke closely as the Pencil lifts, a short one and one across the page | Its shade doesn't change on lift | Pending |
+| Write quickly over existing strokes, on light and on dark paper | The crossings look the same before and after the lift | Pending |
+| Settings › About › Smoothness check on a page with about 1,000 strokes, with Strong and then with None | The two results are close, and writing feels the same | Pending |
+| Set the pen to None and write | One flat color, as before | Pending |
+| Open a page written before this build | It looks as it did. Choose Notebook panel › Shade older ink: it shades. Undo: it is flat again | Pending |
+| Export the page as PDF, PNG and SVG, and look at its thumbnail in the Library | All match the screen | Pending |
+| Turn Living ink off, then on. Do the same with Calm mode and with Increase Contrast | Every stroke is flat and dark while it is off or they are on, and shades again after | Pending |
+| Erase part of a shaded stroke, move it with the lasso and turn it | Each part keeps its shade | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

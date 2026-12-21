@@ -152,6 +152,7 @@ extension DomainWorkspace {
                         Divider()
                         actionRow("Export", "square.and.arrow.up") { choosingExport = true }
                         actionRow("Replay page", "play.circle") { replayingPage = true }
+                        actionRow("Shade older ink", "drop") { shadeOlderInk() }
                         DisclosureGroup(isExpanded:$backupActionsExpanded){
                             actionRow("Export portable backup","externaldrive.badge.plus"){makeBackup()}
                             actionRow("Import portable backup", "externaldrive.badge.checkmark") { openImportChooser() }

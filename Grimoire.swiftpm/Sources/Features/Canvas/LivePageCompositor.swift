@@ -19,7 +19,7 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
     }
     private var entries:[Entry]=[]
     private var textures:[UUID:MTLTexture]=[:]
-    private struct StaticKey: Equatable { let layer: DomainLayer; let pixels: PagePixels; let size: CGSize; let exportEffects: Bool }
+    private struct StaticKey: Equatable { let layer: DomainLayer; let pixels: PagePixels; let size: CGSize; let exportEffects: Bool; let look: InkLook }
     private var staticKeys:[UUID:StaticKey]=[:]
     private struct MaskKey: Equatable { let raster: Data?; let vector: VectorLayerMask?; let size: CGSize }
     private var maskKeys: [UUID: MaskKey] = [:]
@@ -123,7 +123,7 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
         source.opacity = 1
         source.blendMode = nil
         source.clippedToBelow = nil
-        let key = StaticKey(layer: source, pixels: pixels, size: bounds.size, exportEffects: exportEffects)
+        let key = StaticKey(layer: source, pixels: pixels, size: bounds.size, exportEffects: exportEffects, look: InkLook.current)
         guard entries.contains(where:{$0.id==l.id}),staticKeys[l.id] != key || textures[l.id]==nil else{return}
         generation+=1;alpha=0.01;textures[l.id]=nil;staticKeys[l.id]=nil
         guard let device,let space=CGColorSpace(name:CGColorSpace.sRGB),let c=CGContext(data:nil,width:pixels.width,height:pixels.height,bitsPerComponent:8,bytesPerRow:0,space:space,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),let bytes=c.data else{return}

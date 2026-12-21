@@ -651,6 +651,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var effectsDimension=0
     private var effectsSuspended=false
     private var effectsWideGamut=false
+    private var effectsLook:InkLook?
     private var effectsLiveMasks = false
     private var effectsSelected:UUID?
     private func refreshEffectsPreview(){
@@ -959,8 +960,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         updateRuling(p.ruling)
         guides.frame=paper.bounds; guides.path=path.cgPath
         let effectSource=LayerEffects.needsComposite(p.layers) ? p:nil
-        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLiveMasks != liveMasks || effectsSelected != selected
-        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
+        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLook != InkLook.current || effectsLiveMasks != liveMasks || effectsSelected != selected
+        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLook=InkLook.current;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
         if changedEffects{refreshEffectsPreview()}
         let expanded = HybridCompositionPlan.supportsLiveMasks(page: p, selected: selected, enabled: liveMasks,
                                                                transforming: transforming)
@@ -1026,7 +1027,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 } else { metal.autoResizeDrawable=true }
             }
             if let box=v as? TextBoxView {box.style=l.textBox}
-            if let ink=v as? VectorInkView {ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
+            if let ink=v as? VectorInkView {ink.look = .current;ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
                 // Only the pen layer in use, unmoved, writes on across a page break (KAN-21).
                 ink.pageBreak = l.id == selected && (l.transform ?? LayerTransform()) == LayerTransform() ? pageBreak : nil}
             if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }

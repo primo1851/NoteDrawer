@@ -12,6 +12,12 @@ AUTOMATIC BACKUPS
 - Choose how many copies to keep. Older ones are removed when a new one is in place. Check that nothing else in the folder changes.
 - Backups now include your page templates, sigils and correspondence tables. Older backups don't have them, so make a new one.
 - Copies are made only while Grimoire is open, and each holds the whole library. With a large one, choose Every week.
+
+LIVING INK
+- Ink is lighter where the pen is quick and darker where it slows. Try a fountain pen, a dip pen and a broad Parallel pen. Tap the pen to choose None, Light, Medium or Strong for each.
+- The shade should not change when you lift the Pencil. Tell me if writing on a full page feels slower.
+- Pages from before stay flat. Notebook panel › Shade older ink shades one page, and Undo puts it back.
+- Settings › Drawing › Living ink turns it all off. Calm mode and Increase Contrast always show plain, dark ink.
 ```
 
 ## 1.0 · What to Test (draft)

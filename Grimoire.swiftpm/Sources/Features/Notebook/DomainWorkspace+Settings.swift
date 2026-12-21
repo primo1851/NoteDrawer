@@ -459,6 +459,14 @@ extension DomainWorkspace {
             }
             .listRowBackground(ReleaseAppearance.panel)
             Section {
+                Toggle("Living ink", isOn: $livingInk)
+            } header: {
+                Text("Ink").rubricHeading()
+            } footer: {
+                Text("Ink is lighter where the pen moved quickly and darker where it slowed. Choose how much for each pen in Pen and brushes. This changes how pages look, never what is saved. Calm mode and Increase Contrast always show ink plain and dark.").manuscriptNote()
+            }
+            .listRowBackground(ReleaseAppearance.panel)
+            Section {
                 Toggle("Ink settles as it dries", isOn: $inkDrying)
                 Toggle("Dip pen runs dry", isOn: $dipRunsDry)
                 Toggle("Hold to straighten lines", isOn: $holdToStraighten)
