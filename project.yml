@@ -33,6 +33,12 @@ targets:
           - CFBundleURLName: com.primo.grimoire
             CFBundleURLSchemes: [grimoire]
             CFBundleTypeRole: Editor
+        # The manuscript faces (KAN-128), copied flat into the app bundle from Sources/Fonts.
+        UIAppFonts:
+          - IMFellEnglish-Roman.ttf
+          - IMFellEnglish-Italic.ttf
+          - EBGaramond-Variable.ttf
+          - EBGaramond-Italic-Variable.ttf
     sources:
       - path: Grimoire.swiftpm/Sources
       # App Store privacy manifest.
