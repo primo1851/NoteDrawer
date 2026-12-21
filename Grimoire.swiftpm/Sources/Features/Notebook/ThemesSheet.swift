@@ -30,6 +30,7 @@ enum NaturalLemmas {
     @State private var openNotebook: UUID?
     @AppStorage("grimoire.shell.space") private var spaceName = ""
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
     @State private var allLibrary = false
 
     init(model: WorkspaceModel, focus: Binding<String?>, openNotebook: UUID?, open: @escaping (ThemeRef) -> Void) {
@@ -40,10 +41,11 @@ enum NaturalLemmas {
     }
 
     var body: some View {
-        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData).including(openNotebook)
+        let list = SpaceList(stored: spaceListData)
+        let local = LibraryScope(spaceName: spaceName, spaceData: spaceData, list: list).including(openNotebook)
         let scope = allLibrary ? LibraryScope.all : local
         ScopedThemes(model: model, focus: $focus, open: open,
-                     scope: scope, activeSpace: local.space, allLibrary: $allLibrary)
+                     scope: scope, activeSpace: local.space, spaceName: local.space.map(list.name) ?? "", allLibrary: $allLibrary)
             .id(scope)
             .onChange(of: spaceName) { allLibrary = false }
     }
@@ -55,6 +57,7 @@ enum NaturalLemmas {
     let open: (ThemeRef) -> Void
     let scope: LibraryScope
     let activeSpace: LibrarySpace?
+    let spaceName: String
     @Binding var allLibrary: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var path: [Route] = []
@@ -72,10 +75,10 @@ enum NaturalLemmas {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if let activeSpace {
+                if activeSpace != nil {
                     Section {
                         Picker("Theme scope", selection: $allLibrary) {
-                            Text(activeSpace.rawValue).tag(false)
+                            Text(spaceName).tag(false)
                             Text("All Library").tag(true)
                         }
                         .pickerStyle(.segmented)

@@ -116,6 +116,9 @@ struct DomainWorkspace: View {
     /// Where Back goes: the place the notebook was opened from.
     @State var returnPlace: ShellPlace = .home
     @AppStorage("grimoire.shell.space") var shellSpaceName = ""
+    @AppStorage(SpaceList.storageKey) var spaceListData = ""
+    var spaceList: SpaceList { SpaceList(stored: spaceListData) }
+    @State var editingSpaces = false
     /// Whether the shell covers the notebook; what the Library flag meant before KAN-129.
     var library: Bool {
         get { shellPlace != nil }

@@ -726,6 +726,10 @@ do {
     let fm=FileManager.default,root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
     defer{try? fm.removeItem(at:root)}
     let source=UserDefaults(suiteName:"grimoire-test-\(UUID())")!,target=UserDefaults(suiteName:"grimoire-test-\(UUID())")!
+    var sourceSpaces=SpaceList(),targetSpaces=SpaceList()
+    sourceSpaces.add("Garden",symbol:"leaf");sourceSpaces.rename(.work,to:"Studio");targetSpaces.rename(.work,to:"Office")
+    try sourceSpaces.save(in:source);try targetSpaces.save(in:target)
+    defer{for store in [source,target]{store.removeObject(forKey:SpaceList.storageKey)}}
     source.set("Dark",forKey:"grimoire.appearance");source.set("private",forKey:"not.grimoire");source.set("Folders",forKey:"grimoire.book.folders")
     target.set("Light",forKey:"grimoire.appearance")
     defer{for k in ["grimoire.appearance","grimoire.book.folders","not.grimoire"]{source.removeObject(forKey:k);target.removeObject(forKey:k)}}
@@ -737,6 +741,7 @@ do {
     let restored=root.appendingPathComponent("restored")
     let result=try PortableBackup.restore(from:backup,notebooks:restored,archives:archive,brushes:brush,preferences:target)
     precondition(result.contains("0 failed"));precondition(target.string(forKey:"grimoire.appearance")=="Light" && target.string(forKey:"grimoire.book.folders")=="Folders" && target.object(forKey:"not.grimoire")==nil)
+    let spaces=SpaceList.load(from:target);precondition(spaces.name(.work)=="Office" && spaces.space("Garden") != nil)
     let store=RecognitionStore(root:restored.appendingPathComponent(doc.id.uuidString+".grimoire/recognition-v1"));precondition(store.load(doc.pages[0].id,fingerprint:"known")==record)
     // Version 1 backups remain readable.
     try Data("GrimoireBackup1\n".utf8).write(to:backup.appendingPathComponent("format.txt"),options:.atomic)
@@ -3575,10 +3580,11 @@ func librarySpaceTest() {
     stored = LibrarySpace.assigning(stored, id: grimoire, to: .grimoire)
     stored = LibrarySpace.assigning(stored, id: unlabelled, to: .work)
     stored = LibrarySpace.assigning(stored, id: unlabelled, to: nil)
-    let spaces = LibrarySpace.decode(stored)
+    let list = SpaceList()
+    let spaces = LibrarySpace.decode(stored, in: list)
     precondition(spaces == [work: .work, reading: .reading, grimoire: .grimoire])
-    precondition(LibrarySpace.decode("not json").isEmpty)
-    precondition(LibrarySpace.decode("{\"x\":\"Work\",\"\(work.uuidString)\":\"Garden\"}").isEmpty)
+    precondition(LibrarySpace.decode("not json", in: list).isEmpty)
+    precondition(LibrarySpace.decode("{\"x\":\"Work\",\"\(work.uuidString)\":\"Garden\"}", in: list).isEmpty)
     let recent = [gone, grimoire, work, reading, unlabelled].map(\.uuidString) + ["junk"]
     let available = [work, reading, grimoire, unlabelled]
     precondition(LibrarySpace.continuing(recent: recent, available: available, spaces: spaces, in: nil) == [grimoire, work, reading])
@@ -4104,9 +4110,10 @@ func spacesAndSafetyCopiesTest() throws {
     // Spaces in notebooks are adopted only where this iPad has none.
     let other = UUID(), third = UUID()
     let stored = LibrarySpace.encode([other: .work])
-    let adopted = LibrarySpace.decode(LibrarySpace.adopting(stored, from: [document.id: "Grimoire", other: "Reading", third: "Nonsense"]))
+    let list = SpaceList()
+    let adopted = LibrarySpace.decode(LibrarySpace.adopting(stored, from: [document.id: "Grimoire", other: "Reading", third: "Nonsense"], in: list), in: list)
     precondition(adopted == [document.id: .grimoire, other: .work])
-    precondition(LibrarySpace.adopting(stored, from: [other: "Reading"]) == stored)
+    precondition(LibrarySpace.adopting(stored, from: [other: "Reading"], in: list) == stored)
 
     // Safety copies put a notebook back as it was.
     let copies = NotebookSafetyCopies(notebooks: root)
@@ -5620,8 +5627,11 @@ notebookExportCompatibilityTest()
 readerSpreadTest()
 verifyLocalConnections()
 try collectionSearchTest()
+try spaceListTest()
+notebookStartTest()
 drawingPaletteLayoutTest()
 try personalDeskTest()
+try sheetTransferTest()
 try readerThemeContrastTest()
 
 do {

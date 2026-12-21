@@ -144,10 +144,10 @@ struct ThemeRegistry: Codable, Equatable {
     mutating func dismiss(_ name: String, in space: LibrarySpace? = nil) {
         if let space {
             var local = ThemeRegistry()
-            local.dismissed = dismissedBySpace?[space.rawValue] ?? []
+            local.dismissed = dismissedBySpace?[space.key] ?? []
             local.dismiss(name)
             if dismissedBySpace == nil { dismissedBySpace = [:] }
-            dismissedBySpace?[space.rawValue] = local.dismissed
+            dismissedBySpace?[space.key] = local.dismissed
             return
         }
         let key = ThemeName.key(name)

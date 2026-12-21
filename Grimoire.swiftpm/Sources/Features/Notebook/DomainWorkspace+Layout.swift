@@ -525,6 +525,7 @@ extension DomainWorkspace {
         case "app.palette", "app.palette-k": closePanels(); commandPaletteOpen = true
         case "notebook.export": closePanels(); choosingExport = true
         case "notebook.library": openLibrary()
+        case "shell.next-space": switchToNextSpace()
         case "app.settings": closePanels(); settingsOpen = true
         case "page.only": focus.toggle()
         case "page.show-toolbar": focus = false
@@ -576,6 +577,7 @@ extension DomainWorkspace {
             }
         }
         .sheet(isPresented: $showingWhatsNew) { WhatsNewView() }
+        .sheet(isPresented: $editingSpaces) { SpacesSheet(chosen: $shellSpaceName) }
         .sheet(isPresented: $showingTour) { FeatureTourView() }
         .sheet(isPresented: $showingCalendar) {
             MoonCalendarView(document: model.document, templates: templateLibrary.load(),

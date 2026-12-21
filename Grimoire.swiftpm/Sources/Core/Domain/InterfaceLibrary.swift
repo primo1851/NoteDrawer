@@ -25,54 +25,57 @@ struct NotebookPalette:Codable,Identifiable,Equatable {
     mutating func add(_ raw:String){let hex=raw.uppercased();guard hex.count==6,hex.utf8.allSatisfy({(48...57).contains($0) || (65...70).contains($0)}),!colors.contains(hex),colors.count<48 else{return};colors.append(hex)}
 }
 
-/// The three uses a notebook can be labelled with in the Library (E7). A label is presentation
-/// metadata kept beside the notebooks, like folders, so notebook files are unchanged.
-enum LibrarySpace: String, CaseIterable, Codable, Identifiable {
-    case work = "Work", reading = "Reading", grimoire = "Grimoire"
-    var id: String { rawValue }
-    var symbol: String {
-        switch self {
-        case .work: return "briefcase"
-        case .reading: return "book"
-        case .grimoire: return "moon.stars"
-        }
-    }
-    /// The starter template collection that suits the space.
-    var templateCollection: String {
-        switch self {
-        case .work: return "Work"
-        case .reading: return "Books"
-        case .grimoire: return "Grimoire"
-        }
-    }
+/// A space a notebook can be labelled with in the Library (E7). A label is presentation metadata
+/// kept beside the notebooks, like folders, and inside them so it travels. Only the key is
+/// stored; the SpaceList says what the space is called and how it looks (KAN-122).
+struct LibrarySpace: Hashable, Identifiable {
+    let key: String
+    var id: String { key }
 
-    /// Notebook id → space, as stored. Unknown names and ids are dropped.
-    static func decode(_ stored: String) -> [UUID: LibrarySpace] {
-        let raw = (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
+    static let work = LibrarySpace(key: "Work")
+    static let reading = LibrarySpace(key: "Reading")
+    static let grimoire = LibrarySpace(key: "Grimoire")
+    /// The spaces every library has. They can be renamed but not removed: each owns sidebar rows
+    /// or a one-tap start.
+    static let original: [LibrarySpace] = [.work, .reading, .grimoire]
+
+    /// The starter template collection that suits the space.
+    var templateCollection: String { self == .reading ? "Books" : key }
+
+    /// Notebook id → space, as stored. Labels for spaces this iPad doesn't have are left out.
+    static func decode(_ stored: String, in list: SpaceList) -> [UUID: LibrarySpace] {
         var out: [UUID: LibrarySpace] = [:]
-        for (key, value) in raw { if let id = UUID(uuidString: key), let space = LibrarySpace(rawValue: value) { out[id] = space } }
+        for (key, value) in labels(stored) {
+            if let id = UUID(uuidString: key), let space = list.space(value) { out[id] = space }
+        }
         return out
     }
     static func encode(_ spaces: [UUID: LibrarySpace]) -> String {
-        let raw = Dictionary(keepingFirst: spaces.map { ($0.key.uuidString, $0.value.rawValue) })
-        guard let data = try? JSONEncoder().encode(raw) else { return "{}" }
-        return String(decoding: data, as: UTF8.self)
+        encode(labels: Dictionary(keepingFirst: spaces.map { ($0.key.uuidString, $0.value.key) }))
     }
-    /// The stored labels with one notebook moved to a space, or taken out of any with nil.
+    /// The stored labels with one notebook moved to a space, or taken out of any with nil. Labels
+    /// for spaces this iPad doesn't have are kept as they are.
     static func assigning(_ stored: String, id: UUID, to space: LibrarySpace?) -> String {
-        var spaces = decode(stored)
-        spaces[id] = space
-        return encode(spaces)
+        var raw = labels(stored)
+        raw[id.uuidString] = space?.key
+        return encode(labels: raw)
     }
     /// The stored labels with spaces kept inside notebooks added for notebooks that have none
     /// here yet, such as ones restored from a backup or imported (E10).
-    static func adopting(_ stored: String, from notebooks: [UUID: String]) -> String {
-        var spaces = decode(stored)
+    static func adopting(_ stored: String, from notebooks: [UUID: String], in list: SpaceList) -> String {
+        var raw = labels(stored)
         var changed = false
-        for (id, name) in notebooks where spaces[id] == nil {
-            if let space = LibrarySpace(rawValue: name) { spaces[id] = space; changed = true }
+        for (id, name) in notebooks where raw[id.uuidString].flatMap(list.space) == nil {
+            if let space = list.space(name) { raw[id.uuidString] = space.key; changed = true }
         }
-        return changed ? encode(spaces) : stored
+        return changed ? encode(labels: raw) : stored
+    }
+    private static func labels(_ stored: String) -> [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
+    }
+    private static func encode(labels: [String: String]) -> String {
+        guard let data = try? JSONEncoder().encode(labels) else { return "{}" }
+        return String(decoding: data, as: UTF8.self)
     }
     /// The notebooks to offer under Continue: most recently opened first, in the space when one is chosen.
     static func continuing(recent: [String], available: [UUID], spaces: [UUID: LibrarySpace],

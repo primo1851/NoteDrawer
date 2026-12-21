@@ -49,6 +49,13 @@ import SwiftUI
         damaged = false
     }
 
+    /// Follows a page that moved to another notebook. Undoing the layout before it would bring
+    /// back a reference to the old place, so that step is dropped.
+    func relocate(_ old: PageAddress, to new: PageAddress) {
+        update { $0.relocate(old, to: new) }
+        previous = nil
+    }
+
     func undo() {
         guard let previous else { return }
         update { $0 = previous }
@@ -68,7 +75,13 @@ import SwiftUI
     @State private var draft = ""
     @State private var confirmRemoval = false
     @State private var listing = false
-    @State private var sheetError = false
+    @State private var problem: SheetProblem?
+    @State private var moving: PageAddress?
+    /// The notebook chosen in the picker; the move starts once the picker has closed.
+    @State private var target: UUID?
+    @State private var movingSheet: PageAddress?
+    @State private var busy = false
+    @State private var toast: GrimoireToast?
     @GestureState private var pan: CGSize = .zero
     @GestureState private var pinch: CGFloat = 1
     private var desk: PersonalDesk { store.state.current }
@@ -129,9 +142,19 @@ import SwiftUI
                 else { edit { $0.name = name } }
             }.disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .alert("Could not create sheet", isPresented: $sheetError) {
+        .alert(problem?.title ?? "", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } }),
+               presenting: problem) { _ in
             Button("OK", role: .cancel) {}
-        } message: { Text(model.status) }
+        } message: { Text($0.message) }
+        .sheet(item: $moving, onDismiss: startMove) { address in
+            MoveSheetPicker(model: model, sheet: address.notebookID) { notebook in
+                movingSheet = address
+                target = notebook
+            }
+        }
+        .disabled(busy)
+        .overlay { if busy { ProgressView("Moving sheet…").controlSize(.large) } }
+        .grimoireToast($toast)
         .confirmationDialog("Remove this desk? Its notebooks and pages will stay in the Library.",
                             isPresented: $confirmRemoval, titleVisibility: .visible) {
             Button("Remove desk", role: .destructive) { store.update { $0.removeCurrent() } }
@@ -151,7 +174,7 @@ import SwiftUI
                 Button("New loose sheet", systemImage: "doc.badge.plus") {
                     let page = NotebookCreation().document().pages[0]
                     guard let id = model.newNotebook(titled: "Loose sheet", pages: [page]) else {
-                        sheetError = true
+                        problem = SheetProblem(title: "Could not create sheet", message: model.status)
                         return
                     }
                     let address = PageAddress(notebookID: id, pageID: page.id)
@@ -241,12 +264,12 @@ import SwiftUI
     }
 
     private func header(_ item: PersonalDesk.Item) -> some View {
-        DeskHeader(model: model, address: item.id, focus: { open(item.id) }) { hasBook in
-            itemMenu(item, hasBook: hasBook)
+        DeskHeader(model: model, address: item.id, focus: { open(item.id) }) { hasBook, loose in
+            itemMenu(item, hasBook: hasBook, loose: loose)
         }
     }
 
-    private func itemMenu(_ item: PersonalDesk.Item, hasBook: Bool) -> some View {
+    private func itemMenu(_ item: PersonalDesk.Item, hasBook: Bool, loose: Bool) -> some View {
         Menu {
             Button("Focus page", systemImage: "arrow.up.left.and.arrow.down.right") { open(item.id) }
             if hasBook {
@@ -269,6 +292,12 @@ import SwiftUI
                     }
                 }
             }
+            if loose {
+                Section("Loose sheet") {
+                    Button("Duplicate sheet", systemImage: "plus.square.on.square") { duplicate(item.id) }
+                    Button("Move to notebook…", systemImage: "arrow.right.doc.on.clipboard") { moving = item.id }
+                }
+            }
             Button("Remove reference", systemImage: "pin.slash", role: .destructive) {
                 edit { $0.items.removeAll { $0.id == item.id } }
             }
@@ -276,10 +305,106 @@ import SwiftUI
         .accessibilityLabel("Page options")
     }
 
+    /// A separate sheet with the same ink, pinned beside the original.
+    private func duplicate(_ address: PageAddress) {
+        guard let copy = model.duplicateNotebook(address.notebookID) else {
+            problem = SheetProblem(title: "Could not duplicate sheet", message: model.status)
+            return
+        }
+        edit { $0.pin(PageAddress(notebookID: copy, pageID: address.pageID)) }
+        toast = GrimoireToast(text: model.status, symbol: "plus.square.on.square")
+    }
+
+    private func startMove() {
+        guard let address = movingSheet, let target else { return }
+        movingSheet = nil
+        self.target = nil
+        busy = true
+        Task {
+            defer { busy = false }
+            guard let moved = await model.moveSheet(address, to: target) else {
+                problem = SheetProblem(title: "Could not move sheet", message: model.status)
+                return
+            }
+            if let kept = moved.kept {
+                problem = SheetProblem(title: "Page added to \(model.title(target))", message: kept)
+                return
+            }
+            toast = GrimoireToast(text: "Moved to \(model.title(target))", symbol: "arrow.right.doc.on.clipboard",
+                                  actionTitle: "Undo") { undo(moved) }
+        }
+    }
+
+    private func undo(_ moved: WorkspaceModel.SheetMove) {
+        busy = true
+        Task {
+            defer { busy = false }
+            if await !model.undoMove(moved) {
+                problem = SheetProblem(title: "Could not undo the move", message: model.status)
+            }
+        }
+    }
+
     private func resize(_ item: PersonalDesk.Item, by delta: CGFloat) {
         edit { value in
             if let index = value.items.firstIndex(where: { $0.id == item.id }) {
                 value.items[index].size = min(2, max(0.5, item.size + delta))
+            }
+        }
+    }
+}
+
+private struct SheetProblem {
+    let title: String
+    let message: String
+}
+
+/// Chooses the notebook a loose sheet moves into.
+@MainActor private struct MoveSheetPicker: View {
+    let model: WorkspaceModel
+    let sheet: UUID
+    let choose: (UUID) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var notebooks: [(id: UUID, title: String)]?
+    @State private var query = ""
+
+    private var shown: [(id: UUID, title: String)] {
+        let all = notebooks ?? []
+        return query.isEmpty ? all : all.filter { $0.title.localizedStandardContains(query) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    ForEach(shown, id: \.id) { notebook in
+                        Button {
+                            dismiss()
+                            choose(notebook.id)
+                        } label: {
+                            Label(notebook.title, systemImage: "book.closed")
+                                .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
+                        }
+                    }
+                } footer: {
+                    if !shown.isEmpty {
+                        Text("The page goes to the end of that notebook. Desks and links follow it, and the empty sheet goes to Recently Deleted.")
+                    }
+                }
+                .listRowBackground(ReleaseAppearance.panel)
+            }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+            .overlay {
+                if notebooks == nil { ProgressView() }
+                else if shown.isEmpty { Text(query.isEmpty ? "No other notebooks yet" : "No notebooks match") }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Find a notebook")
+            .navigationTitle("Move sheet to").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .task {
+                notebooks = model.books.filter { $0 != sheet }.map { (id: $0, title: model.title($0)) }
+                    .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
             }
         }
     }
@@ -305,9 +430,11 @@ private struct DeskPlacement<Content: View>: View {
     let model: WorkspaceModel
     let address: PageAddress
     let focus: () -> Void
-    let options: (Bool) -> Options
+    /// Whether the page's notebook has a book, and whether it is a loose sheet.
+    let options: (_ hasBook: Bool, _ loose: Bool) -> Options
     @State private var caption = "Page"
     @State private var hasBook = false
+    @State private var loose = false
 
     var body: some View {
         HStack(spacing: 2) {
@@ -316,7 +443,7 @@ private struct DeskPlacement<Content: View>: View {
                     .lineLimit(2).frame(minHeight: 44, alignment: .leading)
             }.buttonStyle(.borderless)
             Spacer(minLength: 0)
-            options(hasBook)
+            options(hasBook, loose)
         }
         .task(id: address) {
             let summary: NotebookSummary?
@@ -335,6 +462,7 @@ private struct DeskPlacement<Content: View>: View {
             }
             caption = [summary?.title, name ?? "Page unavailable"].compactMap { $0 }.joined(separator: " · ")
             hasBook = summary?.bookID != nil && name != nil
+            loose = name != nil && summary.map { SheetTransfer.isLoose(pages: $0.pageCount, bookID: $0.bookID) } == true
         }
     }
 }

@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor struct GrimoireShell: View {
     @ObservedObject var model: WorkspaceModel
     @Binding var place: ShellPlace?
-    /// The space's name as stored under grimoire.shell.space; "" is All.
+    /// The space's key as stored under grimoire.shell.space; "" is All.
     @Binding var spaceName: String
     let library: AnyView
     let run: (String) -> Void
@@ -24,7 +24,9 @@ import SwiftUI
     /// UI tests force the narrow layout (KAN-129).
     private let forcedCompact = UserDefaults.standard.bool(forKey: "grimoire.test.compactShell")
 
-    private var space: LibrarySpace? { LibrarySpace(rawValue: spaceName) }
+    @AppStorage(SpaceList.storageKey) private var spaceListData = ""
+    private var spaceList: SpaceList { SpaceList(stored: spaceListData) }
+    private var space: LibrarySpace? { spaceList.space(spaceName) }
 
     var body: some View {
         GeometryReader { proxy in
@@ -103,21 +105,25 @@ import SwiftUI
         var seen: Set<String> = []
         return NavigationMap.sidebar(for: space).map { row in
             var heading: String?
-            if case .spacePlace(let owner) = row.placement, seen.insert(owner.rawValue).inserted { heading = owner.rawValue }
+            if case .spacePlace(let owner) = row.placement, seen.insert(owner.key).inserted { heading = spaceList.name(owner) }
             return SidebarItem(heading: heading, row: row)
         }
     }
 
     private var spacePicker: some View {
         Menu {
-            Picker("Space", selection: $spaceName) {
+            Picker("Space", selection: Binding(get: { space?.key ?? "" }, set: { spaceName = $0 })) {
                 Label("All", systemImage: "square.stack").tag("")
-                ForEach(LibrarySpace.allCases) { space in Label(space.rawValue, systemImage: space.symbol).tag(space.rawValue) }
+                ForEach(spaceList.spaces) { space in
+                    Label(spaceList.name(space), systemImage: spaceList.symbol(space)).tag(space.key)
+                }
             }
+            Divider()
+            Button("Edit spaces…", systemImage: "pencil") { run("shell.spaces") }
         } label: {
             HStack(spacing: ReleaseAppearance.Spacing.control) {
-                Image(systemName: space?.symbol ?? "square.stack").accessibilityHidden(true)
-                Text(space?.rawValue ?? "All").manuscriptText(.headline)
+                Image(systemName: space.map(spaceList.symbol) ?? "square.stack").accessibilityHidden(true)
+                Text(space.map(spaceList.name) ?? "All").lineLimit(1).manuscriptText(.headline)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.up.chevron.down").accessibilityHidden(true)
             }
@@ -127,7 +133,7 @@ import SwiftUI
             .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }
         .accessibilityLabel("Space")
-        .accessibilityValue(space?.rawValue ?? "All")
+        .accessibilityValue(space.map(spaceList.name) ?? "All")
     }
 
     private func isCurrent(_ row: NavigationDestination) -> Bool {

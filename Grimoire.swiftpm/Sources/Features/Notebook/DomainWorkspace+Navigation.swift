@@ -22,6 +22,17 @@ extension DomainWorkspace {
     /// Back from the notebook: to the place it was opened from.
     func leaveNotebook() { openShell(returnPlace) }
 
+    /// Goes from All through every space and back (⇧⌘S). The shell shows the change; a notebook
+    /// on screen stays, so a notice says which space is chosen.
+    func switchToNextSpace() {
+        let list = spaceList
+        let next = list.next(after: list.space(shellSpaceName))
+        shellSpaceName = next?.key ?? ""
+        let name = next.map(list.name) ?? "All"
+        if shellPlace == nil { showToast("Space: \(name)", symbol: next.map(list.symbol) ?? "square.stack") }
+        UIAccessibility.post(notification: .announcement, argument: "Space: \(name)")
+    }
+
     func openNotebookSetup(in space: LibrarySpace? = nil) {
         closePanels()
         notebookSetup = NotebookSetup(space: space)

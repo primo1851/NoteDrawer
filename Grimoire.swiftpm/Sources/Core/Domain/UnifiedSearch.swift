@@ -325,10 +325,13 @@ enum UnifiedCorpus {
     /// book and the correspondence tables. Handwriting is used only while its page still matches
     /// the recognition record.
     static func build(notebooks root: URL, current: DomainDocument, others: [UUID],
-                      scope: LibraryScope = .all, fingerprint: (DomainPage) -> String?) -> (items: [SearchItem], unreadable: Int) {
+                      scope: LibraryScope = .all, fingerprint: (DomainPage) -> String?)
+        -> (items: [SearchItem], unreadable: Int, readers: [UUID: Set<UUID>]) {
         let registry = ThemeStore(notebooks: root).load()
         var items: [SearchItem] = []
+        var readers: [UUID: Set<UUID>] = [:]
         let unreadable = scope.visit(notebooks: root, current: current, others: others) { doc in
+            if let book = doc.bookID { readers[book, default: []].insert(doc.id) }
             items += self.items(notebook: doc, recognition: recognition(root: root, doc: doc, fingerprint: fingerprint), registry: registry)
         } book: { book, state in
             items += self.items(book: book, state: state, registry: registry)
@@ -336,7 +339,17 @@ enum UnifiedCorpus {
         if scope.includesCorrespondences {
             items += self.items(tables: CorrespondenceLibrary(notebooks: root).load())
         }
-        return (items, unreadable)
+        return (items, unreadable, readers)
+    }
+
+    /// The spaces a result belongs to: its notebook's, or those of the notebooks reading its book.
+    /// nil when it is in none.
+    static func origin(_ item: SearchItem, readers: [UUID: Set<UUID>], spaces: [UUID: LibrarySpace],
+                       list: SpaceList) -> String? {
+        let notebooks: Set<UUID> = item.notebookID.map { [$0] } ?? item.bookID.flatMap { readers[$0] } ?? []
+        let found = Set(notebooks.compactMap { spaces[$0] })
+        let names = list.spaces.filter(found.contains).map(list.name)
+        return names.isEmpty ? nil : names.joined(separator: ", ")
     }
 
     /// A notebook's recognition records whose page artwork is unchanged since recognition.
