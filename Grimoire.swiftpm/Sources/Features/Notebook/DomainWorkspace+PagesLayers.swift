@@ -871,6 +871,11 @@ extension DomainWorkspace {
             .dropDestination(for: String.self) { items, _ in dropLayer(items, onto: layer) }
     }
 
+    var paletteLayersButton: some View {
+        tool("square.stack", layers ? "Hide layers" : "Show layers", active: layers, action: toggleLayers)
+            .accessibilityValue(currentLayer?.name ?? "No active layer")
+    }
+
     var layerPanelHeader: some View {
         HStack(spacing: 2) {
             ReleasePanelTitle(title: "Layers", symbol: "square.stack")
@@ -883,6 +888,7 @@ extension DomainWorkspace {
             }
             layerAddMenu
             tool("xmark", "Close layers") { closePanels() }
+                .keyboardShortcut(.cancelAction)
         }.buttonStyle(.plain).padding(.horizontal, ReleaseAppearance.Spacing.panel)
     }
 
@@ -942,7 +948,9 @@ extension DomainWorkspace {
                     if l.kind == .image {PhotosPicker("Choose image",selection:$photo,matching:.images)}
                 }.padding(.vertical,ReleaseAppearance.Spacing.control)}.frame(maxHeight:300)}.padding(ReleaseAppearance.Spacing.panel)
             }
-        }.alert("Layer action",isPresented:Binding(get:{layerActionMessage != nil},set:{if !$0{layerActionMessage=nil}})){Button("OK",role:.cancel){layerActionMessage=nil}}message:{Text(layerActionMessage ?? "")}
+        }
+        .accessibilityAction(.escape) { closePanels() }
+        .alert("Layer action",isPresented:Binding(get:{layerActionMessage != nil},set:{if !$0{layerActionMessage=nil}})){Button("OK",role:.cancel){layerActionMessage=nil}}message:{Text(layerActionMessage ?? "")}
         .confirmationDialog("Flatten to image?",isPresented:Binding(get:{flatteningLayer != nil},set:{if !$0{flatteningLayer=nil}}),titleVisibility:.visible){Button("Flatten at page DPI",role:.destructive){if let id=flatteningLayer{flattenLayer(id)};flatteningLayer=nil};Button("Cancel",role:.cancel){flatteningLayer=nil}}message:{Text("Replaces this layer or group with a transparent bitmap at the page resolution. Vector and brush editability will be lost in this layer. Content outside the local page bounds is cropped. Undo restores the original.")}
         .onChange(of:maskPhoto){_,item in guard let item,let lid=active else{return};let pid=page.id,did=model.document.id;Task{if let data=try? await item.loadTransferable(type:Data.self),let mask=LayerMaskImage.make(data),model.document.id==did,let source=model.document.pages.first(where:{$0.id==pid}),LayerTree.contains(source.layers,lid){var updated=source;LayerTree.edit(&updated.layers,lid){$0.maskPNG=mask};model.execute([.replacePage(updated)])}else{model.status="Mask import failed or the source page changed"};maskPhoto=nil}}
         .onChange(of:photo){_,item in let pid=page.id;let lid=active;Task{if let d=try? await item?.loadTransferable(type:Data.self),let image=UIImage(data:d),let data=image.pngData(),page.id==pid{if let lid{updateLayer(lid){$0.payload=data}}}}}

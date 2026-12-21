@@ -194,7 +194,8 @@ extension DomainWorkspace {
             .sheet(isPresented: $overview) { overviewPanel }
             .sheet(isPresented: $choosingNotebook) { sendPagesSheet }
             .sheet(isPresented: $creatingNotebook) {
-                CreateNotebookSheet(folders: InterfaceLibrary.folderTree(Array(folders.values)), onCreate: createNotebook)
+                CreateNotebookSheet(folders: InterfaceLibrary.folderTree(Array(folders.values)),
+                                    initialSpace: newNotebookSpace, onCreate: createNotebook)
                     .grimoireHoverHost()
             }
             .sheet(isPresented: $choosingImport, onDismiss: finishImportSelection) {
@@ -204,8 +205,7 @@ extension DomainWorkspace {
                 }
             }
             .sheet(isPresented: $choosingExport, onDismiss: exportSelection) {
-                NotebookExportSheet(title: model.document.title, dpi: page.effectiveDPI,
-                                    pageCount: model.document.pages.count) { request in
+                NotebookExportSheet(document: model.document, pageIndex: pageIndex) { request in
                     pendingExport = request
                     choosingExport = false
                 }
@@ -394,7 +394,7 @@ extension DomainWorkspace {
             }
             .sheet(isPresented: $connected, onDismiss: revealLinkedObject) {
                 ConnectionsPanel(model: model, pageID: page.id, openPage: followPage, onOpenObject: followObject,
-                                 requestedCategory: $connectionsCategory).grimoireHoverHost()
+                                 onOpenSource: openQuoteSource, requestedCategory: $connectionsCategory).grimoireHoverHost()
             }
             .sheet(isPresented: $assetsOpen) {
                 ReusableAssetsPanel(model: model, pageID: page.id, selected: active, onInsert: { selected = $0 })
@@ -1045,6 +1045,7 @@ extension DomainWorkspace {
                     from: url, notebooks: model.root, archives: BrushArchiveStore.standard.folder,
                     brushes: NativeBrush.folder, preferences: UserDefaults.standard, conflict: backupConflict
                 )
+                DeskStore.shared.reload()
                 model.refresh()
                 model.synchronizeAssets()
             } else {

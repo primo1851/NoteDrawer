@@ -186,7 +186,7 @@ enum ThemeLibrary {
     }
 
     static func scan(notebooks root: URL, current: DomainDocument, others: [UUID], registry: ThemeRegistry,
-                     includeText: Bool, fingerprint: (DomainPage) -> String?) -> Scan {
+                     includeText: Bool, scope: LibraryScope = .all, fingerprint: (DomainPage) -> String?) -> Scan {
         var scan = Scan()
         func add(_ doc: DomainDocument) {
             let records = UnifiedCorpus.recognition(root: root, doc: doc, fingerprint: fingerprint)
@@ -209,17 +209,10 @@ enum ThemeLibrary {
                 }
             }
         }
-        add(current)
-        for id in others where id != current.id {
-            do { add(try DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire")).load()) }
-            catch { scan.unreadable += 1 }
-        }
-        let books = BookLibrary(notebooks: root)
-        for id in books.ids() {
-            let state = books.state(id)
-            guard let book = books.load(id) else { scan.unreadable += 1; continue }
+        let unreadable = scope.visit(notebooks: root, current: current, others: others, notebook: add) { book, state in
+            let id = book.id
             scan.items += ThemeCatalog.items(bookID: id, title: book.title, state: state, registry: registry)
-            guard includeText else { continue }
+            guard includeText else { return }
             scan.titles[ThemeRef.book(id).id] = (book.title, "Book")
             for chapter in book.chapters {
                 for block in chapter.blocks where !block.text.isEmpty {
@@ -232,7 +225,8 @@ enum ThemeLibrary {
                 scan.titles[ref.id] = (String(mark.excerpt.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(120)), book.title)
             }
         }
-        if includeText {
+        scan.unreadable = unreadable
+        if includeText && scope.includesCorrespondences {
             for table in CorrespondenceLibrary(notebooks: root).load() {
                 for entry in table.entries { scan.boost.insert(SearchFold.fold(entry.name.lowercased())) }
             }

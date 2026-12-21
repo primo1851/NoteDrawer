@@ -19,6 +19,8 @@ import SwiftUI
     /// The Library's pinned notebooks; the key predates the name Pinned.
     @AppStorage("grimoire.gallery.favorites") private var pinnedStorage = ""
     @Environment(\.dynamicTypeSize) private var textSize
+    @AppStorage(NotebookJacket.storageKey) private var coverData = "{}"
+    @State private var coverStyles: [String: String] = [:]
     @State private var loaded: [UUID: HomeNotebook] = [:]
     @State private var now = Date()
     @State private var signpost: OSSignpostIntervalState?
@@ -65,6 +67,9 @@ import SwiftUI
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             now = Date()
+        }
+        .onChange(of: coverData, initial: true) { _, data in
+            coverStyles = (try? JSONDecoder().decode([String: String].self, from: Data(data.utf8))) ?? [:]
         }
         .task(id: ids) {
             let found = await HomeLoader.load(model: model, ids: ids, featured: shown.continuing)
@@ -253,9 +258,17 @@ import SwiftUI
     // MARK: Data
 
     private func cover(_ id: UUID) -> some View {
-        ReleaseNotebookCover(model: model, id: id, fillsCover: true)
-            .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-            .accessibilityHidden(true)
+        Group {
+            if let item = loaded[id], !item.hasCustomCover,
+               let style = coverStyles[id.uuidString], let jacket = NotebookJacket.designed(style) {
+                NotebookJacketView(design: jacket, title: item.title)
+                    .aspectRatio(0.75, contentMode: .fit)
+            } else {
+                ReleaseNotebookCover(model: model, id: id, fillsCover: true)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .accessibilityHidden(true)
     }
 
     /// The loaded notebook, or until it loads, a stand-in titled from the open tabs.

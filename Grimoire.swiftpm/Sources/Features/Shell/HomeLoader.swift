@@ -21,7 +21,8 @@ import Foundation
                 guard let summary = summaries[id] else { continue }
                 var notebook = HomeNotebook(id: id, title: summary.title, pageNumber: summary.selectedPageNumber,
                                             pageCount: summary.pageCount, bookID: summary.bookID, bookTitle: nil,
-                                            chapter: nil, bookAvailable: false, progress: nil)
+                                            chapter: nil, bookAvailable: false, progress: nil,
+                                            hasCustomCover: summary.hasCustomCover)
                 if let bookID = summary.bookID {
                     let state = books.state(bookID)
                     notebook.progress = state.progress

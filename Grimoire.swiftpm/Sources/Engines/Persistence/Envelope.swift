@@ -11,7 +11,7 @@ struct Envelope: Codable {
     func decode() throws -> Notebook { guard digest == Data(SHA256.hash(data:payload)) else { throw CocoaError(.fileReadCorruptFile) }; let b = try JSONDecoder().decode(Notebook.self,from:payload); try b.validate(); return b }
 }
 struct ExportFile: FileDocument {
-    static var readableContentTypes: [UTType] { [.json, .data, .png, .pdf, .svg] }
+    static var readableContentTypes: [UTType] { [.json, .data, .png, .pdf, .svg, .zip] }
     var data: Data
     init(data:Data) { self.data = data }
     init(configuration: ReadConfiguration) throws { guard let d = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }; data = d }

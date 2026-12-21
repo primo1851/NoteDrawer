@@ -687,6 +687,7 @@ extension DomainWorkspace {
         case .paths: data = try? NativeSVGArtwork.pageSVG(page)
         case .geometry: data = GeometrySVG.data(page)
         case .editable: data = try? JSONEncoder().encode(model.document)
+        case .markdown: data = try? ProfessionalExport.markdown(exportPage, notebook: model.document.id)
         }
         if let data {
             exportType = format.contentType
@@ -710,6 +711,7 @@ extension DomainWorkspace {
         case .ink: return .page(number, variant: "ink")
         case .paths: return .page(number, variant: "paths")
         case .geometry: return .page(number, variant: "geometry")
+        case .markdown: return .page(number, variant: "Markdown")
         }
     }
 

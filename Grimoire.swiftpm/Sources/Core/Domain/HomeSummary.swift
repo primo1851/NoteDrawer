@@ -14,6 +14,7 @@ struct HomeNotebook: Equatable {
     var bookAvailable: Bool
     /// How far through the book, 0...1.
     var progress: Double?
+    var hasCustomCover = false
 
     /// The featured notebook's book is read whole, so it counts only if it loaded; any other
     /// book counts when its file is on this iPad.

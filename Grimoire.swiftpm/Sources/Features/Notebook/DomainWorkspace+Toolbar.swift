@@ -689,6 +689,10 @@ extension DomainWorkspace {
             highlighterTool
             eraserTool
             lassoTool
+            if !calmMode {
+                quickAdjustmentButton
+                paletteLayersButton
+            }
             if guidesPinned { guidesButton(labeled: false) }
             colorsTool
             ForEach(islandInks, id: \.self) { hex in
@@ -719,6 +723,10 @@ extension DomainWorkspace {
                     highlighterTool
                     eraserTool
                     lassoTool
+                    if !calmMode {
+                        quickAdjustmentButton
+                        paletteLayersButton
+                    }
                     colorsTool
                 }
                 workspaceUndoTool
@@ -732,6 +740,15 @@ extension DomainWorkspace {
         .padding(.horizontal, ReleaseAppearance.Spacing.control)
         .frame(maxWidth: .infinity)
         .background(ReleaseAppearance.chrome)
+        .background {
+            // Only the visible host presents, even when ViewThatFits measures multiple rows.
+            if !floatsOnPage {
+                Color.clear
+                    .onChange(of: active) { _, _ in showingQuickPen = false }
+                    .onChange(of: quickAdjustmentTitle) { _, _ in showingQuickPen = false }
+                    .popover(isPresented: $showingQuickPen, arrowEdge: .top) { quickAdjustmentPopover }
+            }
+        }
         // The bar's text stops growing past the largest standard size: its icons have fixed
         // sizes, and a long press on any of them shows the large content viewer.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -794,6 +811,11 @@ extension DomainWorkspace {
             Button("Page thumbnails", systemImage: "square.grid.2x2") { closePanels(); panelPlacement = .toolbarLeft; pages = true }
             Button("Notebook outline", systemImage: "list.bullet.indent") { closePanels(); showingOutline = true }
             Divider()
+            Button("Pin to desk", systemImage: "pin") {
+                let address = PageAddress(notebookID: model.document.id, pageID: page.id)
+                DeskStore.shared.update { $0.current.pin(address) }
+                openShell(.desks)
+            }
             Button("Page setup", systemImage: "doc.badge.gearshape") { closePanels(); editingPageSettings = true }
             Button(page.ruling?.visible == true ? "Hide guides" : "Show guides",
                    systemImage: page.ruling?.visible == true ? "eye.slash" : "eye", action: toggleGuides)

@@ -137,6 +137,9 @@ struct BookTypographySheet: View {
                         Text("One page").tag(1)
                         Text("Two pages").tag(2)
                     }
+                    Text("In landscape, the reader shows two pages when your text size and margins allow.")
+                        .manuscriptText(.caption)
+                        .foregroundStyle(chrome.secondary)
                 }
                 .listRowBackground(chrome.background)
                 Section {

@@ -28,16 +28,31 @@ extension DomainWorkspace {
         creatingNotebook = true
     }
 
-    func createNotebook(_ title: String, folder: String, cover: IllustratedCover?, paper: String) -> String? {
+    func createNotebook(_ draft: NotebookCreation, folder: String, cover: IllustratedCover?,
+                        jacket: NotebookJacket?) -> String? {
         let coverData = cover?.data()
         if cover != nil, coverData == nil { return "The selected cover could not be loaded." }
-        guard model.newBook(title: title, paper: paper, cover: coverData) else { return model.status }
+        let book = draft.document(cover: coverData)
+        // Validate the local preference before inserting. A failed save must leave no
+        // orphaned preference, and a damaged preference must never be overwritten.
+        let defaults = UserDefaults.standard
+        var styles: String?
+        if cover == nil {
+            let key = NotebookJacket.storageKey
+            let stored = defaults.object(forKey: key) ?? "{}"
+            guard let raw = stored as? String,
+                  let updated = try? NotebookJacket.replacing(book.id, with: jacket?.style ?? "First page", in: raw)
+            else { return "Cover preferences could not be read. Choose an illustrated cover to continue." }
+            styles = updated
+        }
+        guard model.createNotebook(book) else { return model.status }
+        if let styles { defaults.set(styles, forKey: NotebookJacket.storageKey) }
         rememberToolMode(.write)
         if !folder.isEmpty {
             folderName = folder
-            assignFolder(model.document.id)
+            assignFolder(book.id)
         }
-        if let space = newNotebookSpace { model.assignSpace(model.document.id, to: space) }
+        if let space = draft.space { model.assignSpace(book.id, to: space) }
         newNotebookSpace = nil
         library = false
         return nil

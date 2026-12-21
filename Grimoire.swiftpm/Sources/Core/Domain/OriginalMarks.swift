@@ -74,7 +74,7 @@ extension PDFTextMatch {
 
 extension ReflowBook {
     /// Where text chosen on a page of the original PDF is in the reflowed text (E10), so a mark
-    /// made on the Original shows in both layouts. Blocks from the pages either side are tried
+    /// made on the Original shows in both layouts. Blocks on the selected page are tried
     /// first, then a wider stretch. Nil when the text cannot be found.
     func range(of excerpt: String, onSourcePage page: Int) -> (start: BookPosition, end: BookPosition)? {
         let needle = PDFTextMatch.letters(excerpt).map(\.scalar)
@@ -88,7 +88,7 @@ extension ReflowBook {
                 blocks.append((BookPosition(chapter: c, block: b, offset: 0), current, block.text))
             }
         }
-        for spread in [1, 4] {
+        for spread in [0, 1, 4] {
             let near = blocks.filter { abs($0.page - page) <= spread }
             var hay: [(scalar: Unicode.Scalar, position: BookPosition, end: Int)] = []
             for block in near {

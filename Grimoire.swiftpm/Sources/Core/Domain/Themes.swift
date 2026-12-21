@@ -123,6 +123,7 @@ struct ThemeRegistry: Codable, Equatable {
     var version = 1
     /// Keys of suggestions that were dismissed; never suggested again.
     var dismissed: [String] = []
+    var dismissedBySpace: [String: [String]]?
     /// Old theme key to the name it now goes by.
     var aliases: [String: String] = [:]
 
@@ -140,7 +141,15 @@ struct ThemeRegistry: Codable, Equatable {
 
     func isDismissed(_ key: String) -> Bool { dismissed.contains(key) }
 
-    mutating func dismiss(_ name: String) {
+    mutating func dismiss(_ name: String, in space: LibrarySpace? = nil) {
+        if let space {
+            var local = ThemeRegistry()
+            local.dismissed = dismissedBySpace?[space.rawValue] ?? []
+            local.dismiss(name)
+            if dismissedBySpace == nil { dismissedBySpace = [:] }
+            dismissedBySpace?[space.rawValue] = local.dismissed
+            return
+        }
         let key = ThemeName.key(name)
         guard !key.isEmpty, !dismissed.contains(key) else { return }
         dismissed.append(key)
@@ -162,6 +171,16 @@ struct ThemeRegistry: Codable, Equatable {
     @discardableResult mutating func merge(_ other: ThemeRegistry) -> Int {
         var added = 0
         for key in other.dismissed where !dismissed.contains(key) { dismissed.append(key); added += 1 }
+        for (space, keys) in other.dismissedBySpace ?? [:] {
+            var list = dismissedBySpace?[space] ?? []
+            var seen = Set(list)
+            for key in keys where list.count < Self.maxEntries && seen.insert(key).inserted {
+                list.append(key)
+                added += 1
+            }
+            if dismissedBySpace == nil { dismissedBySpace = [:] }
+            dismissedBySpace?[space] = list
+        }
         for (key, value) in other.aliases where aliases[key] == nil && ThemeName.key(value) != key {
             aliases[key] = value; added += 1
         }
@@ -170,6 +189,7 @@ struct ThemeRegistry: Codable, Equatable {
 
     var valid: Bool {
         version == 1 && dismissed.count <= Self.maxEntries && aliases.count <= Self.maxEntries
+            && (dismissedBySpace ?? [:]).values.allSatisfy { $0.count <= Self.maxEntries }
             && aliases.values.allSatisfy { ThemeName.clean($0) != nil }
     }
 }

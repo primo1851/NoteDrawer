@@ -3,6 +3,18 @@ import XCTest
 /// E19 (staying organised) and E20 (the companion pad), as far as a simulator can reach
 /// without an Apple Pencil: menus, sheets, the pad's buttons and the locked layout.
 final class OrganisingTests: WorkspaceTestCase {
+    func testPinPageUndoRemovalAndFocusOriginal() {
+        launch()
+        XCTAssertTrue(openPageMenu())
+        tapWhenReady(menuItem("Pin to desk"))
+        tapWhenReady(app.buttons["Page options"].firstMatch)
+        tapWhenReady(menuItem("Remove reference"))
+        tapWhenReady(app.buttons["Desk options"].firstMatch)
+        tapWhenReady(menuItem("Undo desk change"))
+        tapWhenReady(app.buttons["Focus page"].firstMatch)
+        XCTAssertTrue(pages.waitForExistence(timeout: 8))
+    }
+
     func test1901_CaptureAndComeBack() throws {
         record("### E19 · Capture and come back")
         launch()

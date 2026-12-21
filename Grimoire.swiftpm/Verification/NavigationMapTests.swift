@@ -17,9 +17,9 @@ func navigationMapTest() throws {
                   "Open in new window", "Back to previous passage", "Notebook panel", "View panel",
                   "Knowledge panel", "Command palette", "Page only"]
     for name in former { precondition(all.contains { $0.name == name }, name) }
-    precondition(NavigationMap.sidebar(for: .grimoire).map(\.name) == ["Home", "Library", "Calendar", "Search", "Correspondences"])
-    precondition(NavigationMap.sidebar(for: .reading).map(\.name) == ["Home", "Library", "Calendar", "Search"])
-    precondition(NavigationMap.sidebar(for: nil).count == 4 + 1 + 5)
+    precondition(NavigationMap.sidebar(for: .grimoire).map(\.name) == ["Home", "Desks", "Library", "Calendar", "Search", "Correspondences"])
+    precondition(NavigationMap.sidebar(for: .reading).map(\.name) == ["Home", "Desks", "Library", "Calendar", "Search"])
+    precondition(NavigationMap.sidebar(for: nil).count == 5 + 1 + 5)
     precondition(NavigationMap.footer.map(\.name) == ["Return to notebook", "Settings"])
     precondition(NavigationMap.pageMenu(.tools).first?.name == "Tool controls")
     precondition(NavigationMap.notebookMenu.first?.name == "Notebook outline")

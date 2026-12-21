@@ -33,6 +33,17 @@ import UIKit
     private var embedded: Bool { embeddedSpace != nil }
     @State private var bookResults: [LibraryBookResult] = []
     @State private var searchedBooks: [ReflowBook]?
+    private struct PassageSearch: Equatable {
+        let query: String
+        let books: Set<UUID>?
+    }
+
+    private var passageSearch: PassageSearch {
+        guard let currentSpace else { return PassageSearch(query: query, books: nil) }
+        let membership = spaces
+        let ids = entries.compactMap { membership[$0.id] == currentSpace ? $0.bookID : nil }
+        return PassageSearch(query: query, books: Set(ids))
+    }
     @AppStorage("grimoire.gallery.spaces") private var spaceData = "{}"
     private var spaces: [UUID: LibrarySpace] { LibrarySpace.decode(spaceData) }
     /// The space the Library is showing, if any.
@@ -47,12 +58,26 @@ import UIKit
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filter="All notebooks"
     @State private var sort="Recent"
-    @AppStorage("grimoire.gallery.covers") private var coverData="{}"
+    @AppStorage(NotebookJacket.storageKey) private var coverData = "{}"
+    @AppStorage("grimoire.gallery.density") private var density = ShelfDensity.standard
+    @State private var designing: GalleryEntry?
     @State private var collapsedFolders:Set<String>=[]
-    private var covers:[String:String]{(try? JSONDecoder().decode([String:String].self,from:Data(coverData.utf8))) ?? [:]}
+    @State private var covers: [String: String] = [:]
     private var recentIDs:[String]{UserDefaults.standard.stringArray(forKey:"grimoire.gallery.recentIDs") ?? []}
     private var tags:[String]{Array(Set(entries.flatMap(\.tags))).sorted()}
-    private func setCover(_ style:String,id:UUID){var next=covers;next[id.uuidString]=style;if let data=try? JSONEncoder().encode(next){coverData=String(decoding:data,as:UTF8.self)}}
+    @discardableResult
+    private func setCover(_ style: String, id: UUID) -> Bool {
+        do {
+            coverData = try NotebookJacket.replacing(id, with: style, in: coverData)
+            return true
+        } catch {
+            if designing == nil {
+                toast = GrimoireToast(text: "Couldn’t save the cover. Existing covers are unchanged.",
+                                      symbol: "exclamationmark.triangle")
+            }
+            return false
+        }
+    }
     @State private var entries:[GalleryEntry]=[]
     @Environment(\.dynamicTypeSize) private var typeSize
     private var showCovers: Bool { grid && !typeSize.isAccessibilitySize }
@@ -168,10 +193,19 @@ import UIKit
             }.background(ReleaseAppearance.panel)
         }
         .grimoireToast($toast)
+        .onChange(of: coverData, initial: true) { _, data in
+            covers = (try? JSONDecoder().decode([String: String].self, from: Data(data.utf8))) ?? [:]
+        }
+        .sheet(item: $designing) { entry in
+            let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id)
+            NotebookCoverDesigner(title: entry.title, initial: NotebookJacket(style: style) ?? NotebookJacket()) {
+                setCover($0.style, id: entry.id)
+            }
+        }
         .onAppear { organiser.attach(notebooks: model.root); followShellSpace() }
         .onChange(of: embeddedSpace) { _, _ in followShellSpace() }
         .task(id: model.books.map(\.uuidString) + [filter]) { await reload() }
-        .task(id: query) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
+        .task(id: passageSearch) { await searchBooks() }.alert("Move to folder",isPresented:Binding(get:{assigning != nil},set:{if !$0{assigning=nil}})){
             TextField("Folder path (e.g. Studies/Botany)",text:$folderDraft)
             Button("Move"){if let id=assigning{onFolder(id,folderDraft)};assigning=nil}
             Button("Cancel",role:.cancel){assigning=nil}
@@ -227,6 +261,16 @@ import UIKit
                 Label("Covers", systemImage: "square.grid.2x2").tag(true)
                 Label("List", systemImage: "list.bullet").tag(false)
             }
+            if showCovers {
+                Menu("Cover size") {
+                    Picker("Cover size", selection: $density) {
+                        ForEach(ShelfDensity.allCases, id: \.self) { size in
+                            Text(size.rawValue).tag(size)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                }
+            }
             Picker("Sort by", selection: $sort) {
                 Text("Recently opened").tag("Recent")
                 Text("Name").tag("Name")
@@ -235,7 +279,7 @@ import UIKit
         } label: {
             Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
         }
-        .grimoireTip("View and sort", detail: "Show covers or a list, and choose the order.")
+        .grimoireTip("View and sort", detail: "Choose cover size, list view or sort order.")
     }
 
     /// Everything that adds to the Library in one place (E17): a blank notebook, the
@@ -260,7 +304,7 @@ import UIKit
                 if expanded { Text("New").fontWeight(.semibold) }
             }
             .foregroundStyle(Color.white)
-            .padding(.horizontal, expanded ? 16 : 0).frame(minWidth: 44, minHeight: 40)
+            .padding(.horizontal, expanded ? 16 : 0).frame(minWidth: 44, minHeight: 44)
             .background(ReleaseAppearance.primaryFill, in: Capsule())
         }
         .grimoireTip("New", detail: "A blank notebook, a daily log, a book to read, a moon journal, or Import.")
@@ -340,7 +384,7 @@ import UIKit
             Group {
                 if !childFolders.isEmpty { folderShelf.padding(.bottom, 12) }
                 if showCovers {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 160, maximum: 240), spacing: 28, alignment: .top)], spacing: 26) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: density.minimum, maximum: density.minimum + 64), spacing: 24, alignment: .top)], spacing: 26) {
                         ForEach(entries) { entry in card(entry) }
                     }
                 } else {
@@ -448,6 +492,12 @@ import UIKit
                     Button { onOpen(entry.id) } label: { cover(entry) }
                         .buttonStyle(.plain).accessibilityLabel(entry.title)
                         .contextMenu { notebookMenuItems(entry) }
+                    RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)
+                        .fill(LinearGradient(colors: [ReleaseAppearance.border, ReleaseAppearance.tile,
+                                                      ReleaseAppearance.border], startPoint: .top, endPoint: .bottom))
+                        .frame(height: 6)
+                        .shadow(color: .black.opacity(0.12), radius: 3, y: 3)
+                        .accessibilityHidden(true)
                     notebookActions(entry, showsTitle: true)
                     notebookDetails(entry, centered: true)
                 }
@@ -510,7 +560,7 @@ import UIKit
                         .foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 6)
-                .frame(maxWidth: .infinity, minHeight: 36)
+                .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget)
                 .contentShape(Rectangle())
             } else {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44)
@@ -549,6 +599,7 @@ import UIKit
                 folderDraft = folders[entry.id.uuidString] ?? ""; assigning = entry.id
             }
             if !entry.hasCustomCover {
+                Button("Design cover", systemImage: "paintpalette") { designing = entry }
                 Menu("Cover") {
                     ForEach(["First page", "Lavender", "Forest", "Midnight", "Parchment"], id: \.self) { style in
                         Button(style) { setCover(style, id: entry.id) }
@@ -564,17 +615,23 @@ import UIKit
 
     private func cover(_ entry: GalleryEntry) -> some View {
         let favorite = favorites.contains(entry.id.uuidString)
+        let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id)
+        let design = entry.hasCustomCover ? nil : NotebookJacket.designed(style)
         return ZStack(alignment: .leading) {
             ReleaseAppearance.paper
-            if !entry.hasCustomCover, case let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
+            if let jacket = design {
+                NotebookJacketView(design: jacket, title: entry.title)
+            } else if !entry.hasCustomCover, style != "First page" {
                 legacyCover(style, title: entry.title)
             } else {
                 ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
             }
-            // The spine's shade, as on a bound book.
-            LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.10), .clear],
-                           startPoint: .leading, endPoint: .trailing)
-                .frame(width: showCovers ? 14 : 4)
+            // Only the image and classic covers need the additional spine.
+            if design == nil {
+                LinearGradient(colors: [.black.opacity(0.22), .white.opacity(0.10), .clear],
+                               startPoint: .leading, endPoint: .trailing)
+                    .frame(width: showCovers ? 14 : 4)
+            }
         }
         .aspectRatio(showCovers ? 0.75 : nil, contentMode: .fit)
         .frame(width: showCovers ? nil : 42, height: showCovers ? nil : 56)
@@ -626,17 +683,12 @@ import UIKit
     }
 
     static func clothColor(_ style: String) -> Color {
-        switch style {
-        case "Forest": return Color(red: 0.23, green: 0.39, blue: 0.32)
-        case "Midnight": return Color(red: 0.19, green: 0.22, blue: 0.36)
-        case "Parchment": return Color(red: 0.50, green: 0.39, blue: 0.27)
-        default: return Color(red: 0.49, green: 0.36, blue: 0.59)
-        }
+        (NotebookJacket.Shade(rawValue: style) ?? .lavender).color
     }
 
     /// The cover style chosen in the Library for a notebook, or its own default cloth.
     static func coverStyle(_ id: UUID) -> String {
-        let stored = UserDefaults.standard.string(forKey: "grimoire.gallery.covers") ?? "{}"
+        let stored = UserDefaults.standard.string(forKey: NotebookJacket.storageKey) ?? "{}"
         let covers = (try? JSONDecoder().decode([String: String].self, from: Data(stored.utf8))) ?? [:]
         return covers[id.uuidString] ?? defaultCover(id)
     }
@@ -715,9 +767,12 @@ import UIKit
     }
 
     private func sessionCover(_ entry: GalleryEntry) -> some View {
-        ZStack {
+        let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id)
+        return ZStack {
             ReleaseAppearance.paper
-            if !entry.hasCustomCover, case let style = covers[entry.id.uuidString] ?? Self.defaultCover(entry.id), style != "First page" {
+            if !entry.hasCustomCover, let jacket = NotebookJacket.designed(style) {
+                NotebookJacketView(design: jacket, title: entry.title)
+            } else if !entry.hasCustomCover, style != "First page" {
                 legacyCover(style, title: entry.title)
             } else {
                 ReleaseNotebookCover(model: model, id: entry.id, fillsCover: entry.hasCustomCover)
@@ -857,6 +912,8 @@ import UIKit
 
     /// Passages from inside the books (E10), a few per book, for searches of three letters or more.
     private func searchBooks() async {
+        let allowed = passageSearch.books
+        bookResults = []
         let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 3, onBookHit != nil else { bookResults = []; searchedBooks = nil; return }
         do { try await Task.sleep(nanoseconds: 350_000_000) } catch { return }
@@ -864,7 +921,8 @@ import UIKit
         let known = searchedBooks
         let (books, results) = await Task.detached(priority: .userInitiated) { () -> ([ReflowBook], [LibraryBookResult]) in
             let books = known ?? library.ids().compactMap { library.load($0) }
-            return (books, BookSearch.library(books, for: text))
+            let candidates = books.filter { allowed?.contains($0.id) ?? true }
+            return (books, BookSearch.library(candidates, for: text))
         }.value
         guard !Task.isCancelled else { return }
         searchedBooks = books
@@ -881,7 +939,10 @@ import UIKit
                             + Text(result.total > result.hits.count ? "  · \(result.total) places" : "").font(.caption).foregroundColor(.secondary)
                         ForEach(result.hits) { hit in
                             Button {
-                                let notebook = entries.first { $0.bookID == result.bookID }?.id
+                                let membership = spaces
+                                let notebook = entries.first {
+                                    $0.bookID == result.bookID && (currentSpace == nil || membership[$0.id] == currentSpace)
+                                }?.id
                                 onBookHit?(notebook, BookLink(bookID: result.bookID, start: hit.start, end: hit.end))
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {

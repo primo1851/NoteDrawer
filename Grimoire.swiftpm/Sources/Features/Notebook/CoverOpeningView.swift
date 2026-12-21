@@ -50,6 +50,8 @@ struct CoverOpeningView: View {
         ZStack {
             if let image = cover.image {
                 Image(uiImage: image).resizable().scaledToFill()
+            } else if let jacket = NotebookJacket.designed(cover.style) {
+                NotebookJacketView(design: jacket, title: cover.title)
             } else {
                 ReleaseGallery.clothColor(cover.style)
                 LinearGradient(colors: [.white.opacity(0.14), .clear, .black.opacity(0.14)], startPoint: .top, endPoint: .bottom)
@@ -64,10 +66,10 @@ struct CoverOpeningView: View {
                     .padding(60)
             }
             // The spine's hinge along the left edge.
-            HStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.35), .black.opacity(0.0)], startPoint: .leading, endPoint: .trailing)
+            if cover.image != nil || NotebookJacket.designed(cover.style) == nil {
+                LinearGradient(colors: [.black.opacity(0.35), .clear], startPoint: .leading, endPoint: .trailing)
                     .frame(width: 34)
-                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .clipped()

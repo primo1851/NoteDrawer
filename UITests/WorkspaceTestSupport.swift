@@ -237,7 +237,7 @@ class WorkspaceTestCase: XCTestCase {
 
     /// Sidebar rows outside the notebook, under All (KAN-129).
     static let sidebarItems: Set<String> = [
-        "Calendar", "Search", "Correspondences", "Actions", "Weekly review", "Now",
+        "Desks", "Calendar", "Search", "Correspondences", "Actions", "Weekly review", "Now",
         "Capture", "Focus timer",
     ]
 

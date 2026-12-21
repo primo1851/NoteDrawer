@@ -169,6 +169,21 @@ extension DomainWorkspace {
     var shell: some View {
         GrimoireShell(model: model, place: $shellPlace, spaceName: $shellSpaceName, library: AnyView(releaseGallery),
                       run: runPaletteCommand, openNotebook: openNotebookFromGallery,
+                      openDeskPage: { address in
+                          guard model.books.contains(address.notebookID) || address.notebookID == model.document.id,
+                                model.snapshot(address.notebookID)?.pages.contains(where: { $0.id == address.pageID }) == true else {
+                              model.status = "This page is unavailable. Its desk reference is still saved."
+                              statusAlert = true
+                              return
+                          }
+                          openNotebookFromGallery(address.notebookID)
+                          guard shellPlace == nil, model.document.id == address.notebookID else { return }
+                          if page.id != address.pageID {
+                              readingPosition.pending = nil
+                              selectPage(address.pageID)
+                              if continuous { scrollPage = address.pageID }
+                          }
+                      },
                       newNotebook: { space in openNotebookSetup(); newNotebookSpace = space },
                       resumeStudy: { id in
                           // A book kept open across notebooks stays open: just switch notebooks.
