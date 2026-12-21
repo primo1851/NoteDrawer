@@ -112,7 +112,11 @@ check_tokens() {
         DesignSystem/GrimoireControls.swift
         Features/Notebook/DomainWorkspace+Toolbar.swift Features/Notebook/DomainWorkspace+ToolIsland.swift
         Features/Notebook/WritingQuickControls.swift Features/Notebook/DomainWorkspace+Controls.swift
-        Features/Notebook/DomainWorkspace+Pencil.swift Features/Notebook/DomainWorkspace+HoverPreview.swift)
+        Features/Notebook/DomainWorkspace+Pencil.swift Features/Notebook/DomainWorkspace+HoverPreview.swift
+        Features/Notebook/WritingPresetViews.swift Features/Notebook/DomainWorkspace+Colors.swift
+        Features/Notebook/DomainWorkspace+Writing.swift Features/Notebook/DomainWorkspace+Brushes.swift
+        Features/Notebook/DomainWorkspace+Curves.swift Features/BrushStudio/BrushLibrary.swift
+        Features/BrushStudio/Workspace.swift Features/BrushStudio/StudioControls.swift Features/BrushStudio/BrushSwatch.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys

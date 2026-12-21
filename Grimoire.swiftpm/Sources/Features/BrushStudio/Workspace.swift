@@ -47,11 +47,11 @@ struct BrushWorkspace: View {
     private var drawingPad: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
-                Label("Drawing pad", systemImage: "scribble").font(.subheadline.weight(.semibold))
+                Label("Drawing pad", systemImage: "scribble").manuscriptText(.subheadline).fontWeight(.semibold)
                 Spacer(minLength: 4)
                 if !vectorMode {
                     Button { calibration += 1 } label: {
-                        Label("Test strokes", systemImage: "waveform.path").font(.subheadline)
+                        Label("Test strokes", systemImage: "waveform.path").manuscriptText(.subheadline)
                             .frame(minHeight: 44)
                     }.grimoireTip("Calibration strokes", detail: "Draw a repeatable set of light-to-firm strokes.")
                 }
@@ -87,13 +87,13 @@ struct BrushWorkspace: View {
         return Button { section = item } label: {
             HStack(spacing: 8) {
                 Image(systemName: item.symbol)
-                    .foregroundStyle(active ? ReleaseAppearance.accent : Color.secondary)
+                    .foregroundStyle(active ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                     .frame(width: 22).accessibilityHidden(true)
-                Text(item.rawValue).font(.subheadline).lineLimit(2)
+                Text(item.rawValue).manuscriptText(.subheadline).lineLimit(2)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .padding(.horizontal, 8)
+            .padding(.horizontal, ReleaseAppearance.Spacing.control)
             .background(active ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .contentShape(Rectangle())
         }
@@ -105,7 +105,7 @@ struct BrushWorkspace: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(StudioSection.allCases) { sectionButton($0) }
-            }.padding(6)
+            }.padding(ReleaseAppearance.Spacing.small)
         }
         .frame(width: 180)
         .background(ReleaseAppearance.shelf, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
@@ -117,8 +117,8 @@ struct BrushWorkspace: View {
                 ForEach(StudioSection.allCases) { item in
                     let active = section == item
                     Button { section = item } label: {
-                        Label(item.rawValue, systemImage: item.symbol).font(.subheadline)
-                            .padding(.horizontal, 12).frame(minHeight: 44)
+                        Label(item.rawValue, systemImage: item.symbol).manuscriptText(.subheadline)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: 44)
                             .background(active ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Capsule())
                             .overlay(Capsule().strokeBorder(active ? ReleaseAppearance.accent : ReleaseAppearance.border,
                                                             lineWidth: active ? 2 : 1))
@@ -238,13 +238,13 @@ struct BrushWorkspace: View {
                     if let image {
                         Image(uiImage: image).resizable().scaledToFit()
                     } else {
-                        Image(systemName: "plus").font(.title3).foregroundStyle(.secondary)
+                        Image(systemName: "plus").font(.grimoireSymbol(.title3)).foregroundStyle(ReleaseAppearance.inkMuted)
                     }
                 }
                 .frame(width: 72, height: 72)
-                .background(Color.black, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                .background(Color.black, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)) // content color
                 .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
-                Text(title).font(.caption)
+                Text(title).manuscriptText(.caption)
             }
         }
         .buttonStyle(.plain)
@@ -285,7 +285,7 @@ struct BrushWorkspace: View {
             }
             if advanced.documentedGrain == true {
                 Text("Zoom 0 follows the brush size; 1 keeps the grain fixed. Imported grain is an approximation.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
     }
@@ -328,7 +328,7 @@ struct BrushWorkspace: View {
                     }.onChange(of: renderingMethod) { _, _ in reset += 1 }
                     if renderingMethod == .solidVector {
                         Text(vectorNibNote)
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     }
                 }
                 Button("Restore original settings", systemImage: "arrow.uturn.backward") { restore() }
@@ -338,7 +338,7 @@ struct BrushWorkspace: View {
                 if let preview {
                     Image(uiImage: preview).resizable().scaledToFit()
                         .frame(maxWidth: .infinity).frame(height: 64)
-                        .background(Color.gray, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                        .background(Color.gray, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)) // content color
                         .accessibilityLabel("Original brush preview")
                 }
                 HStack {
@@ -353,7 +353,7 @@ struct BrushWorkspace: View {
             }
             if let notes = native?.sourceProperties?["kritaImportNotes"] {
                 StudioGroup(title: "Import notes") {
-                    Text(notes).font(.caption).foregroundStyle(.secondary)
+                    Text(notes).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
             }
             if let properties = archiveProperties, !BrushImportReport.procreate(properties).isEmpty {
@@ -362,8 +362,8 @@ struct BrushWorkspace: View {
                     VStack(alignment: .leading, spacing: 8) {
                         ForEach(BrushImportReport.procreate(properties), id: \.self) { item in
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(item.title).font(.subheadline.weight(.semibold))
-                                Text(item.detail).font(.caption).foregroundStyle(.secondary)
+                                Text(item.title).manuscriptText(.subheadline).fontWeight(.semibold)
+                                Text(item.detail).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                             }.accessibilityElement(children: .combine)
                         }
                     }
@@ -376,11 +376,11 @@ struct BrushWorkspace: View {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(Self.diagnosticKeys, id: \.self) { key in
                                 if let value = properties[key] {
-                                    HStack { Text(key); Spacer(); Text(value).monospacedDigit() }.font(.caption2)
+                                    HStack { Text(key); Spacer(); Text(value).monospacedDigit() }.manuscriptText(.caption)
                                 }
                             }
                         }
-                    }.font(.subheadline)
+                    }.manuscriptText(.subheadline)
                 }
             }
         }
@@ -400,7 +400,7 @@ struct BrushWorkspace: View {
 
     private var sectionScroll: some View {
         ScrollView {
-            sectionContent.padding(.horizontal, 4).padding(.vertical, 8)
+            sectionContent.padding(.horizontal, ReleaseAppearance.Spacing.small).padding(.vertical, ReleaseAppearance.Spacing.control)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -457,7 +457,7 @@ struct BrushWorkspace: View {
                 }
             }
         }
-        .padding(10).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+        .padding(ReleaseAppearance.Spacing.control).grimoireSheetSurface().tint(ReleaseAppearance.accent)
         .navigationTitle(name.isEmpty ? brush.name : name).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .primaryAction) { moreMenu }
@@ -667,5 +667,5 @@ struct BrushWorkspace: View {
             return opaque * 4 > total * 3 && light * 2 > opaque
         }
     }
-    func control(_ name: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View { HStack { Text(name).font(.caption).frame(width: 72, alignment: .leading); Slider(value: value, in: range).accessibilityLabel(Text(name)); Text(String(format: "%.2f", value.wrappedValue)).font(.caption.monospacedDigit()).frame(width: 42) } }
+    func control(_ name: String, _ value: Binding<Double>, _ range: ClosedRange<Double>) -> some View { HStack { Text(name).manuscriptText(.caption).frame(width: 72, alignment: .leading); Slider(value: value, in: range).accessibilityLabel(Text(name)); Text(String(format: "%.2f", value.wrappedValue)).manuscriptText(.caption).monospacedDigit().frame(width: 42) } }
 }

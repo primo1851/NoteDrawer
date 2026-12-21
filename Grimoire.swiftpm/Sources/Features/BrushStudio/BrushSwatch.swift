@@ -95,7 +95,7 @@ struct BrushSwatch<Placeholder: View>: View {
             if let image, imageKey == key {
                 Image(uiImage: image).resizable().scaledToFit()
                     .frame(maxWidth: .infinity)
-                    .background(Color(red: 0.96, green: 0.94, blue: 0.89))
+                    .background(Color(red: 0.96, green: 0.94, blue: 0.89)) // content color
                     .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
             } else {
                 placeholder

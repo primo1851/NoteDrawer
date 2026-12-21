@@ -33,13 +33,13 @@ struct StudioSlider: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title).font(.subheadline)
+                Text(title).manuscriptText(.subheadline)
                 Spacer(minLength: 8)
-                Text(String(format: format, value)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Text(String(format: format, value)).manuscriptText(.subheadline).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
             }
             Slider(value: $value, in: range).accessibilityLabel(title)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, ReleaseAppearance.Spacing.small)
     }
 }
 
@@ -51,14 +51,14 @@ struct StudioGroup<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).manuscriptText(.caption).fontWeight(.semibold).foregroundStyle(ReleaseAppearance.inkMuted)
                 .textCase(.uppercase).accessibilityAddTraits(.isHeader)
             VStack(alignment: .leading, spacing: 8) { content }
-                .padding(12)
+                .padding(ReleaseAppearance.Spacing.panel)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             if let footer {
-                Text(footer).font(.caption).foregroundStyle(.secondary)
+                Text(footer).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
     }
@@ -104,12 +104,12 @@ struct PressureCurveEditor: View {
                 if direction == .decrement { bend(by: -0.05) }
             }
             HStack {
-                Text("Light touch").font(.caption2).foregroundStyle(.secondary)
+                Text("Light touch").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                 Spacer()
                 Button("Reset to linear") { points = nil }
-                    .font(.caption).disabled(points == nil)
+                    .manuscriptText(.caption).disabled(points == nil)
                 Spacer()
-                Text("Firm press").font(.caption2).foregroundStyle(.secondary)
+                Text("Firm press").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
     }
@@ -145,7 +145,7 @@ struct PressureCurveEditor: View {
     private func handle(index: Int, point: BrushPressurePoint, width: CGFloat, height: CGFloat) -> some View {
         let active = dragging == index
         return Circle()
-            .fill(active ? ReleaseAppearance.accent : Color.white)
+            .fill(active ? ReleaseAppearance.accent : ReleaseAppearance.panel)
             .frame(width: 18, height: 18)
             .overlay(Circle().strokeBorder(ReleaseAppearance.accent, lineWidth: 2))
             .shadow(color: .black.opacity(0.25), radius: 2, y: 1)

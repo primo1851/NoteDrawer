@@ -222,7 +222,7 @@ extension DomainWorkspace {
 
     func swatchColor(hex: String) -> Color {
         let n = UInt32(hex, radix: 16) ?? 0
-        return Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255,
+        return Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255, // content color
                      blue: Double(n & 255) / 255)
     }
 
@@ -233,7 +233,7 @@ extension DomainWorkspace {
         let green = Double((n >> 8) & 255) / 255
         let blue = Double(n & 255) / 255
         let light = 0.299 * red + 0.587 * green + 0.114 * blue
-        return light > 0.6 ? Color.black.opacity(0.7) : Color.white.opacity(0.9)
+        return light > 0.6 ? Color.black.opacity(0.7) : Color.white.opacity(0.9) // content color
     }
 
     /// Previous colour on the left (tap to go back to it) and the current colour on the right.
@@ -248,7 +248,7 @@ extension DomainWorkspace {
                     Rectangle().fill(swatchColor(hex: previous))
                         .overlay {
                             Image(systemName: "arrow.uturn.backward")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.grimoireSymbol(size: 11, weight: .bold))
                                 .foregroundStyle(swatchMark(hex: previous))
                         }
                 }
@@ -259,7 +259,7 @@ extension DomainWorkspace {
             .frame(width: 96, height: 36)
             .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
-            Text("#" + current).font(.subheadline.monospaced().weight(.medium))
+            Text("#" + current).manuscriptText(.subheadline).monospaced().fontWeight(.medium)
                 .accessibilityLabel("Current color")
                 .accessibilityValue("#" + current)
             Spacer(minLength: 0)
@@ -270,10 +270,10 @@ extension DomainWorkspace {
         let recent = colorHistory.split(separator: ",").map(String.init)
         let current = currentHex()
         return VStack(alignment: .leading, spacing: 4) {
-            Text("Recent").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text("Recent").manuscriptText(.caption).fontWeight(.semibold).foregroundStyle(ReleaseAppearance.inkMuted)
                 .accessibilityAddTraits(.isHeader)
             if recent.isEmpty {
-                Text("Colors you use appear here.").font(.caption).foregroundStyle(.secondary)
+                Text("Colors you use appear here.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     .frame(minHeight: 34)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -281,7 +281,7 @@ extension DomainWorkspace {
                         ForEach(recent, id: \.self) { hex in
                             swatch(hex, selected: hex == current).frame(width: 34)
                         }
-                    }.padding(.vertical, 2)
+                    }.padding(.vertical, ReleaseAppearance.Spacing.small)
                 }
             }
         }
@@ -314,11 +314,11 @@ extension DomainWorkspace {
                     case .values: colorValueControls
                     case .palettes: savedPaletteControls
                     }
-                }.padding(.vertical, 6)
+                }.padding(.vertical, ReleaseAppearance.Spacing.small)
             }
             Divider()
             recentColorStrip
-        }.padding(12)
+        }.padding(ReleaseAppearance.Spacing.panel)
             .tint(ReleaseAppearance.accent)
             .onAppear {
                 colorAtOpen = currentHex()
@@ -329,10 +329,10 @@ extension DomainWorkspace {
     var colorWheelControls: some View {
         VStack(alignment: .leading, spacing: 10) {
             HueWheel(color: $inkColor)
-            Text("Starter palette").font(.subheadline.weight(.semibold)).padding(.top, 4)
+            Text("Starter palette").manuscriptText(.subheadline).fontWeight(.semibold).padding(.top, ReleaseAppearance.Spacing.small)
             colorSwatches(["000000", "FFFFFF", "777777", "B93D42", "DB8545", "E4C451",
                            "588B55", "378D91", "4277B8", "7353A6", "B46C99", "73513D"])
-            Text("Manuscript inks").font(.subheadline.weight(.semibold)).padding(.top, 4)
+            Text("Manuscript inks").manuscriptText(.subheadline).fontWeight(.semibold).padding(.top, ReleaseAppearance.Spacing.small)
             manuscriptInks
         }
     }
@@ -366,13 +366,13 @@ extension DomainWorkspace {
             }
             .onAppear { hexDraft = currentHex().map { "#" + $0 } ?? "" }
             .onChange(of: inkColor) { _, _ in hexDraft = currentHex().map { "#" + $0 } ?? "" }
-        if wideGamut { Text("Display P3 colors").font(.caption); HStack { ForEach(0..<3,id:\.self){i in let c=Color(.displayP3,red:i==0 ? 1:0,green:i==1 ? 1:0,blue:i==2 ? 1:0); Button{inkColor=c}label:{Circle().fill(c).frame(width:30,height:30)}.buttonStyle(.plain) } }; Text("Choose Display P3 output for wide-gamut PNG export.").font(.caption2) }
+        if wideGamut { Text("Display P3 colors").manuscriptText(.caption); HStack { ForEach(0..<3,id:\.self){i in let c=Color(.displayP3,red:i==0 ? 1:0,green:i==1 ? 1:0,blue:i==2 ? 1:0); Button{inkColor=c}label:{Circle().fill(c).frame(width:30,height:30)}.buttonStyle(.plain) } }; Text("Choose Display P3 output for wide-gamut PNG export.").manuscriptText(.caption) } // content color
         }
     }
 
     func applyHexColor() {
         guard let value = parsedHexDraft else { return }
-        inkColor = Color(red: Double((value >> 16) & 255) / 255,
+        inkColor = Color(red: Double((value >> 16) & 255) / 255, // content color
                          green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
     }
 
@@ -428,8 +428,8 @@ extension DomainWorkspace {
         Button { addCurrentColor(to: palette) } label: {
             Circle()
                 .strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
-                .foregroundStyle(.secondary)
-                .overlay(Image(systemName: "plus").font(.caption.weight(.semibold)).foregroundStyle(.secondary))
+                .foregroundStyle(ReleaseAppearance.inkMuted)
+                .overlay(Image(systemName: "plus").font(.grimoireSymbol(.caption, weight: .semibold)).foregroundStyle(ReleaseAppearance.inkMuted))
                 .frame(height: 34)
                 .contentShape(Circle())
         }
@@ -441,8 +441,8 @@ extension DomainWorkspace {
         let current = currentHex()
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(palette.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text("\(palette.colors.count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(palette.name).manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(1)
+                Text("\(palette.colors.count)").manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
                 Spacer(minLength: 4)
                 Menu {
                     Button("Rename to entered name", systemImage: "pencil") { renamePalette(palette) }
@@ -467,9 +467,9 @@ extension DomainWorkspace {
                 }
                 addSwatchTile(palette)
             }
-            Text("Touch and hold a swatch to remove it.").font(.caption2).foregroundStyle(.secondary)
+            Text("Touch and hold a swatch to remove it.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
         }
-        .padding(10)
+        .padding(ReleaseAppearance.Spacing.control)
         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
@@ -487,14 +487,14 @@ extension DomainWorkspace {
                 TextField("New palette name", text: $paletteName).textFieldStyle(.roundedBorder)
                     .onSubmit(createPalette)
                 Button(action: createPalette) {
-                    Image(systemName: "plus.circle.fill").font(.title3).frame(width: 44, height: 44)
+                    Image(systemName: "plus.circle.fill").font(.grimoireSymbol(.title3)).frame(width: 44, height: 44)
                 }
                 .grimoireTip("Create palette")
                 .disabled(trimmedPaletteName.isEmpty)
             }
             if palettes.isEmpty {
                 Text("Name a palette to start collecting colors for this project.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             } else {
                 Picker("Palette", selection: $paletteID) {
                     Text("Choose palette").tag("")
@@ -505,19 +505,19 @@ extension DomainWorkspace {
                 }
             }
             HStack {
-                Text("Saved colors").font(.subheadline.weight(.semibold))
+                Text("Saved colors").manuscriptText(.subheadline).fontWeight(.semibold)
                 Spacer()
-                Button("Save current", systemImage: "plus", action: saveCurrentColor).font(.subheadline)
+                Button("Save current", systemImage: "plus", action: saveCurrentColor).manuscriptText(.subheadline)
             }
             let saved = recentColors.split(separator: ",").map(String.init)
             if saved.isEmpty {
-                Text("Save a color to keep it here across notebooks.").font(.caption).foregroundStyle(.secondary)
+                Text("Save a color to keep it here across notebooks.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             } else {
                 colorSwatches(saved)
             }
             Button("Import Procreate palette…", systemImage: "square.and.arrow.down") { importingSwatches = true }
-                .font(.subheadline)
-            Text("Palettes store sRGB colors.").font(.caption2).foregroundStyle(.secondary)
+                .manuscriptText(.subheadline)
+            Text("Palettes store sRGB colors.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
         }
         .fileImporter(isPresented: $importingSwatches,
                       allowedContentTypes: [UTType(filenameExtension: "swatches") ?? .data, .json, .data]) { result in
