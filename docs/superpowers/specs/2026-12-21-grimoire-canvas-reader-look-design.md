@@ -74,9 +74,9 @@ the lint; `ReleaseAppearance.swift`, where the tokens themselves are defined, st
 - Symbols: `Image(systemName:)` sizes go through one helper, `.grimoireSymbol(size:weight:)`,
   defined in `ReleaseAppearance.swift`; each symbol keeps its present size (11, 13, 15 … 19 pt),
   so no frame changes. The lint keeps banning `.system(size:` in linted files.
-- Type: the set gains `caption2` (Garamond 13, relative to caption2) for the small labels under
-  tool icons; `title3` maps to `title2`. Garamond is set larger than the system face at each step
-  because of its smaller x-height, so the labels keep their `minimumScaleFactor` and frames.
+- Type: `caption2` maps to `caption` (Garamond 14, the smallest size KAN-128 allows, and a tested
+  rule); `title3` maps to `title2`. The small labels under tool icons keep their frames,
+  `lineLimit` and `minimumScaleFactor`, so they shrink to fit as they do today.
 - `ReleaseToolLabel`: label text in `.manuscriptText(.subheadline)`, unselected color
   `ReleaseAppearance.ink` (not `Color.primary`).
 - `ReleasePanelTitle`: `.manuscriptText(.title2)`-style heading in ink, symbol in `gilt`.
@@ -138,5 +138,5 @@ sizes and hit targets are left as they are (layout logic). Then the file joins `
 5. Reader selection uses the theme's own text color (ring, underline, weight), so no theme needs
    a new accent color to test.
 6. Symbols keep their sizes through a `.grimoireSymbol(size:weight:)` helper.
-7. The type set gains `caption2`; `title3` becomes `title2`.
+7. `caption2` becomes `caption` (14 pt is KAN-128's floor); `title3` becomes `title2`.
 8. Shared views move to `DesignSystem/GrimoireControls.swift`, which is linted.
