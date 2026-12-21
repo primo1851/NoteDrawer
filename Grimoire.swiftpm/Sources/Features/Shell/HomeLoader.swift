@@ -25,15 +25,18 @@ import Foundation
                 if let bookID = summary.bookID {
                     let state = books.state(bookID)
                     notebook.progress = state.progress
-                    if id == featured, bookID == featuredBook, let book = books.load(bookID) {
+                    let isFeatured = id == featured && bookID == featuredBook
+                    let book = isFeatured ? books.load(bookID) : nil
+                    if let book {
                         let source = StudyResumeSummary(book: book, state: state)
                         notebook.bookTitle = source.title
                         notebook.chapter = source.chapter
-                        notebook.bookAvailable = true
-                    } else {
-                        notebook.bookAvailable = FileManager.default.fileExists(
-                            atPath: books.directory(bookID).appendingPathComponent("book.json").path)
                     }
+                    // A featured book that will not load continues the writing instead.
+                    notebook.bookAvailable = HomeNotebook.bookIsAvailable(
+                        featured: isFeatured, loaded: book != nil,
+                        fileExists: !isFeatured && FileManager.default.fileExists(
+                            atPath: books.directory(bookID).appendingPathComponent("book.json").path))
                 }
                 result[id] = notebook
             }

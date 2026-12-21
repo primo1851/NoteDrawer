@@ -5,7 +5,8 @@ import SwiftUI
 @MainActor struct SkyCard: View {
     @AppStorage("grimoire.calendar.hemisphere") private var hemisphereName = Hemisphere.northern.rawValue
     @Environment(\.dynamicTypeSize) private var textSize
-    /// Bumped when the day or the time zone changes, so the card works the sky out again.
+    /// Bumped at the ingress, every ten minutes, and when the day or the time zone changes, so
+    /// the card works the sky out again.
     @State private var tick = 0
 
     var body: some View {
@@ -38,6 +39,12 @@ import SwiftUI
         .accessibilityIdentifier("Today's sky")
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
             tick += 1
+        }
+        // While Home stays open, work the sky out again at the ingress or every ten minutes.
+        .task(id: tick) {
+            let wait = max(sky.refreshDate(after: Date()).timeIntervalSinceNow, 1)
+            try? await Task.sleep(nanoseconds: UInt64(wait * 1_000_000_000))
+            if !Task.isCancelled { tick += 1 }
         }
     }
 

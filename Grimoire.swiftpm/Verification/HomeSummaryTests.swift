@@ -35,5 +35,10 @@ func homeSummaryTest() throws {
     let many = (0..<12).map { _ in UUID() }
     precondition(HomePinned.ids(stored: many.map(\.uuidString).joined(separator: ","), recent: [], available: many) == Array(many.prefix(8)))
     precondition(HomePinned.ids(stored: "\(a.uuidString),\(a.uuidString)", recent: [], available: [a]) == [a])
+    // The featured book is read whole: a file that will not load is not available, whatever is on disk.
+    precondition(!HomeNotebook.bookIsAvailable(featured: true, loaded: false, fileExists: true))
+    precondition(HomeNotebook.bookIsAvailable(featured: true, loaded: true, fileExists: true))
+    precondition(HomeNotebook.bookIsAvailable(featured: false, loaded: false, fileExists: true))
+    precondition(!HomeNotebook.bookIsAvailable(featured: false, loaded: false, fileExists: false))
     print("PASS: Home summaries: Continue study or writing, tile subtitles and the Pinned list")
 }

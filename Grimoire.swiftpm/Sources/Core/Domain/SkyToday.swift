@@ -65,6 +65,13 @@ struct SkyToday: Equatable {
                         ruler: DayRuler.of(moment, calendar: calendar))
     }
 
+    /// When an open card should work the sky out again: at the ingress, or ten minutes on so the
+    /// light and the countdowns stay current, whichever comes first.
+    func refreshDate(after now: Date) -> Date {
+        let soon = now.addingTimeInterval(600)
+        return ingress > now && ingress < soon ? ingress : soon
+    }
+
     /// "Moon in Gemini".
     var signLine: String { "Moon in \(sign.name)" }
 

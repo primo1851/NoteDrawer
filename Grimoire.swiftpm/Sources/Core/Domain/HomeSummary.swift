@@ -14,6 +14,12 @@ struct HomeNotebook: Equatable {
     var bookAvailable: Bool
     /// How far through the book, 0...1.
     var progress: Double?
+
+    /// The featured notebook's book is read whole, so it counts only if it loaded; any other
+    /// book counts when its file is on this iPad.
+    static func bookIsAvailable(featured: Bool, loaded: Bool, fileExists: Bool) -> Bool {
+        featured ? loaded : fileExists
+    }
 }
 
 /// Home's Continue card: resume a book with its notebook, continue writing, or nothing yet.
@@ -42,8 +48,8 @@ enum HomeTile {
 }
 
 enum HomePinned {
-    /// The pinned notebooks still in the library: the recently opened first, then in the order
-    /// they were pinned. `stored` is the Library's comma list (`grimoire.gallery.favorites`).
+    /// The pinned notebooks still in the library: the recently opened first, then in stored
+    /// order (the Library stores the list sorted by id). `stored` is the Library's comma list (`grimoire.gallery.favorites`).
     static func ids(stored: String, recent: [String], available: [UUID], limit: Int = 8) -> [UUID] {
         let present = Set(available)
         var pinned: [UUID] = []

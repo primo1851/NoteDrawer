@@ -74,6 +74,10 @@ func skyTodayTest() throws {
     precondition(sky.accessibilityText(now: now, calendar: calendar).hasPrefix("\(sky.moon.phaseName), "))
     precondition(sky.accessibilityText(now: now, calendar: calendar).contains("percent lit"))
 
+    // Home redraws the card at the ingress or every ten minutes, whichever comes first.
+    precondition(fixed.refreshDate(after: at(2026, 12, 22, 12)) == at(2026, 12, 22, 12, 10))
+    precondition(fixed.refreshDate(after: at(2026, 12, 22, 13)) == at(2026, 12, 22, 13, 5))
+    precondition(fixed.refreshDate(after: at(2026, 12, 22, 14)) == at(2026, 12, 22, 14, 10))
     precondition(SkyToday.heading(at(2026, 12, 21, 12), calendar: calendar) == "Monday, the 21st of December")
     precondition(SkyToday.heading(at(2026, 12, 2, 12), calendar: calendar) == "Wednesday, the 2nd of December")
     precondition(SkyToday.heading(at(2026, 12, 3, 12), calendar: calendar) == "Thursday, the 3rd of December")
