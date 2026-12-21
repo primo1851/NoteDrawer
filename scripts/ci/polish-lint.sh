@@ -135,8 +135,8 @@ PY
 }
 
 check_navigation() {
-    # Every palette id the navigation map names is a PaletteCommand, and no help text still
-    # points into the old More submenus (KAN-129).
+    # Every palette id the navigation map names is a PaletteCommand, no help text still points
+    # into the old More submenus (KAN-129), and notebook Favorites are called Pinned (KAN-130).
     local out
     out=$(python3 -I - "$sources" "$root" <<'PY'
 import pathlib, re, sys
@@ -153,6 +153,13 @@ for path in sources.rglob("*.swift"):
     for number, line in enumerate(text.splitlines(), 1):
         if pattern.search(line):
             old.append(f"{str(path).replace(root, '')}:{number}: old More path (use the navigation map's path)")
+# Notebook Favorites are Pinned, as on Home (KAN-130); the brush library keeps its Favorites.
+pinned = re.compile(r'Add to Favorites|Remove from Favorites|"Favorites"|Favorites in the|plus Favorites')
+for name in ("Features/Notebook/ReleaseGallery.swift", "Features/Notebook/HelpGuide.swift", "Core/Domain/FeatureTour.swift"):
+    path = sources / name
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if pinned.search(line):
+            old.append(f"{str(path).replace(root, '')}:{number}: notebook Favorites is now Pinned")
 for pid in sorted(set(wanted) - defined - exempt):
     print(f"{str(mapfile).replace(root, '')}: palette id '{pid}' has no PaletteCommand")
 print("\n".join(old)) if old else None

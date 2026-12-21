@@ -86,7 +86,7 @@ enum HoverHelp {
         "Return to notebook": "Close the library and return to the workspace.",
         "Sort notebooks": "Choose how notebook entries are ordered.", "Change gallery layout": "Switch between grid and list view.",
         "Import notebook": "Open a notebook or PDF from Files.", "Settings": "Configure appearance, drawing, Pencil and storage.",
-        "Toggle favorite": "Add or remove this notebook from Favorites.", "Notebook actions": "Manage the notebook's folder, cover and recovery.",
+        "Toggle favorite": "Pin or unpin this notebook; pinned notebooks show on Home.", "Notebook actions": "Manage the notebook's folder, cover and recovery.",
         "Expand folder": "Show this folder's subfolders.", "Collapse folder": "Hide this folder's subfolders.",
         "Remove link": "Remove this page connection without deleting its destination.", "Asset actions": "Manage the reusable asset.",
         "Pages and page settings": "Browse, rename, duplicate or configure notebook pages.",

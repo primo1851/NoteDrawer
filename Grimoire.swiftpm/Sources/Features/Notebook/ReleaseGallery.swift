@@ -102,7 +102,7 @@ import UIKit
         let folder = folders[entry.id.uuidString] ?? ""
         switch name {
         case "All notebooks": return true
-        case "Favorites": return favorites.contains(entry.id.uuidString)
+        case "Pinned": return favorites.contains(entry.id.uuidString)
         case "Open notebooks": return model.tabs.ids.contains(entry.id)
         case "Unfiled": return folder.isEmpty
         case "Recent": return recentIDs.contains(entry.id.uuidString)
@@ -384,7 +384,7 @@ import UIKit
     private var filterNames: [String] {
         var names: [String] = ["All notebooks"]
         names += LibrarySpace.allCases.map { "Space: " + $0.rawValue }
-        names += ["Favorites", "Recent", "Open notebooks", "Unfiled", "Recently Deleted"]
+        names += ["Pinned", "Recent", "Open notebooks", "Unfiled", "Recently Deleted"]
         names += folderNames.map { "Folder: " + $0 }
         names += tags.map { "Tag: " + $0 }
         return names
@@ -404,7 +404,7 @@ import UIKit
             filterRow(embeddedFilter, currentSpace?.symbol ?? "books.vertical")
         }
         sidebarHeading("Collections").padding(.top, 10)
-        filterRow("Favorites","star");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
+        filterRow("Pinned","pin");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
         if !folderNames.isEmpty { sidebarHeading("Folders").padding(.top, 10) }
         ForEach(folderNames.filter{path in !collapsedFolders.contains(where:{path.hasPrefix($0+"/")})},id:\.self){path in
             HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
@@ -528,8 +528,8 @@ import UIKit
             Button("Open in new window", systemImage: "rectangle.split.2x1") { onNewWindow(entry.id) }
         }
         Section {
-            Button(favorite ? "Remove from Favorites" : "Add to Favorites",
-                   systemImage: favorite ? "star.slash" : "star") { toggleFavorite(entry.id) }
+            Button(favorite ? "Unpin" : "Pin",
+                   systemImage: favorite ? "pin.slash" : "pin") { toggleFavorite(entry.id) }
             Button("Rename", systemImage: "pencil") {
                 nameDraft = entry.title; renaming = entry.id
             }
@@ -583,7 +583,7 @@ import UIKit
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08)))
         .overlay(alignment: .topTrailing) {
             if favorite && showCovers {
-                Image(systemName: "star.fill").font(.caption2.weight(.bold))
+                Image(systemName: "pin.fill").font(.caption2.weight(.bold))
                     .foregroundStyle(Color.white)
                     .padding(6)
                     .background(Color.black.opacity(0.28), in: Circle())

@@ -38,10 +38,10 @@ enum HelpGuide {
             Item(name: "Settings", place: "Library, gear icon (⌘,)", how: "Appearance, Drawing, Apple Pencil, Organizing and calm, Notebook, Storage, About and Help."),
         ]),
         Topic(title: "Library", symbol: "books.vertical", intro: "The Library holds every notebook and book. The × at the top right goes back to your notebook.", items: [
-            Item(name: "Spaces", place: "Library sidebar", how: "Work, Reading and Grimoire, plus Favorites, Recent, Open notebooks, Unfiled and Recently Deleted. The sidebar icon at the top left hides or shows it."),
+            Item(name: "Spaces", place: "Library sidebar", how: "Work, Reading and Grimoire, plus Pinned, Recent, Open notebooks, Unfiled and Recently Deleted. The sidebar icon at the top left hides or shows it."),
             Item(name: "Continue", place: "Library, top", how: "Resume the latest book and notebook together, with the saved chapter and notebook page. Open notebook only returns to writing. Older sessions appear below. If the source book is unavailable, open the notes separately and restore the original book from a backup."),
-            Item(name: "Notebook menu in the Library", place: "Tap a notebook's name under its cover, or touch and hold the cover", how: "Open, Open in new window, Add to Favorites, Rename, Duplicate, Space, Move to folder, Cover, Recover a separate copy, Move to Recently Deleted (with Undo)."),
-            Item(name: "Favorites", place: "A notebook's menu › Add to Favorites", how: "A small star marks the cover; Favorites in the sidebar lists them."),
+            Item(name: "Notebook menu in the Library", place: "Tap a notebook's name under its cover, or touch and hold the cover", how: "Open, Open in new window, Pin, Rename, Duplicate, Space, Move to folder, Cover, Recover a separate copy, Move to Recently Deleted (with Undo)."),
+            Item(name: "Pinned", place: "A notebook's menu in the Library › Pin", how: "A small pin marks the cover; Pinned in the Library sidebar lists them, and they show on Home under Pinned."),
             Item(name: "Search", place: "Library, search field", how: "Finds notebooks by name; In books also searches inside every book."),
             Item(name: "View and sort", place: "Library, the arrows icon at the top right", how: "Covers or a list, by recently opened, name or page count."),
             Item(name: "Restore", place: "Library › Recently Deleted", how: "Brings a deleted notebook back."),
