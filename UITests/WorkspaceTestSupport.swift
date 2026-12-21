@@ -48,7 +48,7 @@ class WorkspaceTestCase: XCTestCase {
         app.launch()
         self.app = app
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 60), "Grimoire did not reach the foreground")
-        XCTAssertTrue(waitOnScreen(atHome ? "Home" : "Back", timeout: 30), atHome ? "Home did not appear" : "Workspace toolbar did not appear")
+        XCTAssertTrue(waitOnScreen(atHome ? "Search notebooks, books, pages" : "Back", timeout: 30), atHome ? "Home did not appear" : "Workspace toolbar did not appear")
         settle(2)
         // The first launch after install shows What's new over the workspace; skip it as a person would.
         if app.staticTexts["What's new"].exists {
@@ -67,11 +67,10 @@ class WorkspaceTestCase: XCTestCase {
 
     /// Leaves the notebook for the Library: Back, then the sidebar's Library when Back lands on Home.
     func openLibraryScreen() {
-        tapWhenReady(back)
-        settle()
-        let row = onScreenButton("Library")
-        if row.waitForExistence(timeout: 5), !app.textFields["Search notebooks"].exists { tapWhenReady(row) }
-        _ = app.textFields["Search notebooks"].waitForExistence(timeout: 5)
+        let row = sidebarItem("Library", space: nil)
+        guard row.waitForExistence(timeout: 5) else { return XCTFail("Sidebar has no Library") }
+        if !row.isSelected || onScreenButton("Hide sidebar").exists || !app.textFields["Search notebooks"].exists { tapWhenReady(row) }
+        XCTAssertTrue(app.textFields["Search notebooks"].waitForExistence(timeout: 5), "Library did not open")
         settle()
     }
 
@@ -236,9 +235,9 @@ class WorkspaceTestCase: XCTestCase {
         "Knowledge panel", "Back to previous passage",
     ]
 
-    /// Sidebar rows outside the notebook, under All (KAN-129); "Moon calendar" is now "Calendar".
+    /// Sidebar rows outside the notebook, under All (KAN-129).
     static let sidebarItems: Set<String> = [
-        "Calendar", "Moon calendar", "Search", "Correspondences", "Actions", "Weekly review", "Now",
+        "Calendar", "Search", "Correspondences", "Actions", "Weekly review", "Now",
         "Capture", "Focus timer",
     ]
 
@@ -248,26 +247,39 @@ class WorkspaceTestCase: XCTestCase {
         settle(0.8)
     }
 
-    /// A sidebar row: Back to the shell, the All space, then the row.
-    func sidebarItem(_ name: String) -> XCUIElement {
-        if !onScreenButton("Return to notebook").exists {
+    /// Reach the sidebar from the notebook or either shell screen. A nil space keeps the
+    /// current filter. In a compact window, choosing a row collapses the sidebar again.
+    func sidebarItem(_ name: String, space requested: String? = "All") -> XCUIElement {
+        let show = onScreenButton("Show sidebar")
+        if !show.exists && !onScreenButton("Space").exists {
             tapWhenReady(back)
             settle()
         }
-        let space = onScreenButton("Space")
-        if space.waitForExistence(timeout: 3), (space.value as? String) != "All" {
-            tapCenter(space)
+        if show.exists && show.isHittable { show.tap(); settle() }
+        let picker = onScreenButton("Space")
+        if let requested, picker.waitForExistence(timeout: 3), (picker.value as? String) != requested {
+            tapCenter(picker)
             settle(0.6)
-            let all = onScreenButton("All")
-            if all.waitForExistence(timeout: 3) { tapCenter(all); settle(0.6) }
+            tapWhenReady(onScreenButton(requested), timeout: 3)
+            settle()
         }
-        return onScreenButton(name)
+        let row = onScreenButton(name)
+        // The rows scroll independently of the fixed Space picker and Settings footer.
+        if row.waitForExistence(timeout: 3), !row.isHittable {
+            let list = app.scrollViews.containing(.button, identifier: "Home").firstMatch
+            if list.exists {
+                for _ in 0..<5 where !row.isHittable {
+                    if row.frame.midY < list.frame.midY { list.swipeDown() } else { list.swipeUp() }
+                }
+            }
+        }
+        return row
     }
 
     /// Where an item lives since KAN-129: the sidebar, the notebook title menu, or the page
     /// menu (More), which is one level with Page, Tools and View sections.
     func moreItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
-        if Self.sidebarItems.contains(label) { return sidebarItem(label == "Moon calendar" ? "Calendar" : label) }
+        if Self.sidebarItems.contains(label) { return sidebarItem(label) }
         if Self.notebookMenuItems.contains(label) {
             openNotebookMenu()
             if !onScreenButton("Notebook outline").waitForExistence(timeout: 4) {
@@ -298,7 +310,12 @@ class WorkspaceTestCase: XCTestCase {
     /// fold out of the accessibility tree until they are scrolled to.
     func menuItem(_ label: String, startingWith: Bool = false) -> XCUIElement {
         // Found again each time: a menu can rebuild its rows while it opens.
-        func find() -> XCUIElement { startingWith ? button(startingWith: label) : onScreenButton(label) }
+        func find() -> XCUIElement {
+            if startingWith { return button(startingWith: label) }
+            // Search and Export can also be visible behind the notebook menu on wide iPads.
+            let matches = app.buttons.matching(identifier: label)
+            return matches.allElementsBoundByIndex.first { $0.exists && $0.isHittable } ?? onScreen(matches)
+        }
         var item = find()
         let window = app.windows.firstMatch
         var tries = 0

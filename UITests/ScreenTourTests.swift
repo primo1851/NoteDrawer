@@ -1,153 +1,151 @@
 import XCTest
 
-/// E17 polish: a tour of every main screen, light and dark, portrait and landscape, kept as
-/// screenshots to look over for clipped text, colours that do not suit dark mode, and controls
-/// out of place. It checks little itself: each screen is recorded as opened or not.
+/// KAN-132. Confirm each destination before saving its screenshot. A missing destination
+/// fails the test and keeps the accessibility tree alongside the screenshot for diagnosis.
 final class ScreenTourTests: WorkspaceTestCase {
-    /// More menu entries that open a screen or panel of their own.
-    private let moreScreens = ["Page setup", "Links and backlinks", "Contents", "Moon calendar", "Correspondences",
-                               "Actions", "Weekly review", "Tool controls", "Layers", "Command palette",
-                               "Search notebooks", "Go to notebook or page"]
+    private var opened: [String] = []
+    private var missing: [String] = []
 
-    // MARK: Helpers
-
-    /// Closes a sheet, popover or menu: its Done, Close or Cancel button, then Escape, then a
-    /// swipe down from the top of the sheet.
-    private func closeScreen() {
-        for name in ["Done", "Close", "Cancel", "Close colors"] {
-            let button = onScreenButton(name)
-            if button.exists && button.isHittable { button.tap(); settle(0.8); return }
+    @discardableResult
+    private func snapshot(_ tag: String, _ name: String, showing marker: XCUIElement) -> Bool {
+        let exists = marker.waitForExistence(timeout: 6)
+        let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
+        settle(0.5)
+        let visible = exists && marker.exists && !marker.frame.isEmpty && marker.frame.intersects(app.frame)
+        capture("1701-\(tag)-\(visible ? "" : "missing-")\(slug)", hierarchy: !visible)
+        if visible {
+            opened.append(name)
+        } else {
+            missing.append(name)
+            XCTFail("\(tag): missing destination \(name), expected \(marker)")
         }
+        return visible
+    }
+
+    private func close(_ label: String = "Done") {
+        tapWhenReady(onScreenButton(label), timeout: 4)
+        settle()
+    }
+
+    private func shellTour(_ tag: String) {
+        snapshot(tag, "Home", showing: app.buttons["Search notebooks, books, pages"])
+        tapWhenReady(sidebarItem("Library"))
+        snapshot(tag, "Library", showing: app.textFields["Search notebooks"])
+        for (space, row, title) in [
+            ("All", "Calendar", "Moon calendar"),
+            ("All", "Search", "Search"),
+            ("Grimoire", "Correspondences", "Correspondences"),
+            ("Work", "Actions", "Actions"),
+            ("Work", "Weekly review", "Weekly review"),
+            ("Work", "Now", "Now")
+        ] {
+            let item = sidebarItem(row, space: space)
+            XCTAssertEqual(onScreenButton("Space").value as? String, space, "Wrong space for \(row)")
+            tapWhenReady(item, timeout: 4)
+            if snapshot(tag, row, showing: app.navigationBars[title]) { close() }
+            else { dismissTransientUI() }
+        }
+
+        // Capture creates a page. Its round trip belongs to OrganisingTests.test1901.
+        XCTAssertTrue(sidebarItem("Capture", space: "Work").isHittable)
+        tapWhenReady(sidebarItem("Focus timer", space: "Work"))
+        if snapshot(tag, "Focus timer", showing: app.buttons["Close the timer"]) {
+            close("Close the timer")
+        }
+
+        tapWhenReady(sidebarItem("Settings"))
+        if snapshot(tag, "Settings", showing: app.navigationBars["Settings"]) {
+            let picker = onScreenButton("Settings category")
+            if picker.exists { tapCenter(picker); settle() }
+            tapWhenReady(onScreenButton("Help"))
+            snapshot(tag, "Help", showing: app.textFields["Search help"])
+            close()
+        }
+        tapWhenReady(sidebarItem("Return to notebook"))
+        snapshot(tag, "Page", showing: back)
+        XCTAssertTrue(back.isHittable, "The shell still covers the notebook")
+    }
+
+    private func notebookTour(_ tag: String) {
+        tapCenter(inkColor)
+        if snapshot(tag, "Colors", showing: app.buttons["Close colors"]) { close("Close colors") }
+        tapCenter(pages)
+        snapshot(tag, "Pages", showing: app.buttons["Page thumbnails"])
         dismissTransientUI()
-        if isOnScreen("More") { return }
-        let window = app.windows.firstMatch
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        settle(1)
-    }
 
-    /// The bare page: the toolbar is showing and no floating panel is left open over it.
-    private var onBarePage: Bool {
-        isOnScreen("More") && isOnScreen("Back") && !isOnScreen("Close colors")
-    }
+        openNotebookMenu()
+        snapshot(tag, "Notebook menu", showing: app.buttons["Notebook outline"])
+        dismissTransientUI()
+        openMore()
+        snapshot(tag, "More", showing: app.buttons["Tool controls"])
+        dismissTransientUI()
 
-    /// Back on the page with the toolbar, relaunching when a screen would not close.
-    /// A Settings category: a row in the sidebar on a wide sheet, else an entry in the
-    /// "Settings category" menu at the top (KAN-93: Help moved into Settings).
-    private func settingsCategory(_ name: String) -> XCUIElement? {
-        let row = onScreenButton(name)
-        if row.waitForExistence(timeout: 2) { return row }
-        let picker = app.buttons["Settings category"]
-        guard picker.waitForExistence(timeout: 2) else { return nil }
-        tapCenter(picker)
-        settle(0.8)
-        let entry = onScreenButton(name)
-        return entry.waitForExistence(timeout: 3) ? entry : nil
-    }
-
-    private func backToPage(_ arguments: [String], orientation: UIDeviceOrientation) {
-        for _ in 0..<3 where !onBarePage { closeScreen() }
-        if !onBarePage {
-            record("  - a screen would not close; relaunched")
-            relaunch(orientation: orientation, arguments: arguments)
+        // moreItem routes by the same notebook and page menu labels checked by polish-lint.
+        for (row, title) in [
+            ("Notebook outline", "Notebook outline"), ("Contents", "Contents"),
+            ("Search notebooks", "Search"), ("Page setup", "Page settings"),
+            ("Links and backlinks", "Connections"), ("Tool controls", "Tool controls")
+        ] {
+            tapWhenReady(moreItem(row), timeout: 4)
+            if snapshot(tag, row, showing: app.navigationBars[title]) { close() }
+            else { dismissTransientUI() }
         }
+        for (row, field) in [
+            ("Go to notebook or page", "Go to notebook or page"),
+            ("Command palette", "Type a command")
+        ] {
+            tapWhenReady(moreItem(row), timeout: 4)
+            if snapshot(tag, row, showing: app.textFields[field]) { close("Close") }
+            else { dismissTransientUI() }
+        }
+        tapWhenReady(moreItem("Layers"), timeout: 4)
+        if snapshot(tag, "Layers", showing: app.buttons["Close layers"]) { close("Close layers") }
     }
 
     private func tour(_ tag: String, appearance: String, orientation: UIDeviceOrientation, extra: [String] = []) {
-        let arguments = ["-grimoire.appearance", appearance] + extra
+        let arguments = ["-grimoire.appearance", appearance, "-grimoire.shell.startsAtHome", "YES",
+                         "-grimoire.shell.space", ""] + extra
         launch(orientation: orientation, arguments: arguments)
-        var opened: [String] = []
-        var missing: [String] = []
-
-        capture("1701-\(tag)-page")
-
-        tapCenter(inkColor)
-        settle(1.2)
-        capture("1701-\(tag)-colors")
-        backToPage(arguments, orientation: orientation)
-
-        if openPageMenu() { settle(0.6); capture("1701-\(tag)-pages"); opened.append("Pages") } else { missing.append("Pages") }
-        backToPage(arguments, orientation: orientation)
-
-        openMore()
-        capture("1701-\(tag)-more")
-        backToPage(arguments, orientation: orientation)
-
-        for name in moreScreens {
-            var item = moreItem(name)
-            // A screen still closing can swallow the tap on More, so every other item went
-            // missing (KAN-93): close what is left, wait, and try once more.
-            if !item.exists {
-                record("  - \(tag): \(name) not found at first; trying again")
-                backToPage(arguments, orientation: orientation)
-                settle(1.5)
-                item = moreItem(name)
+        shellTour(tag)
+        if extra.contains("-UIPreferredContentSizeCategoryName") {
+            for control in [back, pen, pages] {
+                XCTAssertTrue(control.isHittable, "\(control) cannot be reached at large text")
             }
-            guard item.exists else {
-                record("  - \(tag): \(name) not found in More")
-                missing.append(name)
-                backToPage(arguments, orientation: orientation)
-                continue
-            }
-            record("  - \(tag): opening \(name)")
-            if item.isHittable { item.tap() } else { tapCenter(item) }
-            settle(1.5)
-            let slug = name.lowercased().replacingOccurrences(of: " ", with: "-")
-            capture("1701-\(tag)-\(slug)")
-            opened.append(name)
-            backToPage(arguments, orientation: orientation)
         }
-
-        openLibraryScreen()
-        settle(1.5)
-        capture("1701-\(tag)-library")
-        let settings = onScreenButton("Settings")
-        if settings.waitForExistence(timeout: 5) {
-            tapCenter(settings)
-            settle(1.5)
-            capture("1701-\(tag)-settings")
-            opened.append("Settings")
-            if let help = settingsCategory("Help") {
-                tapCenter(help)
-                settle(1)
-                capture("1701-\(tag)-help")
-                opened.append("Help")
-            } else {
-                missing.append("Help")
-            }
-            let done = app.navigationBars["Settings"].buttons["Done"]
-            if done.exists { done.tap(); settle(1) }
-        } else {
-            missing.append("Settings")
-        }
-        let back = onScreenButton("Return to notebook")
-        if back.exists { tapCenter(back); settle(1) }
-
-        record("- 1701 tour \(tag): opened \(opened.count) screens" + (missing.isEmpty ? "" : "; could not open \(missing.joined(separator: ", "))"))
+        notebookTour(tag)
+        record("- 1701 tour \(tag): verified \(opened.count) screens. Missing: \(missing.isEmpty ? "none" : missing.joined(separator: ", "))")
     }
 
-    // MARK: Tests
-
-    func test1701_TourLightPortrait() throws {
+    func test1701_TourLightPortrait() {
         tour("light-portrait", appearance: "Light", orientation: .portrait)
     }
 
-    func test1701_TourDarkPortrait() throws {
+    func test1701_TourDarkPortrait() {
         tour("dark-portrait", appearance: "Dark", orientation: .portrait)
     }
 
-    func test1701_TourLightLandscape() throws {
+    func test1701_TourLightLandscape() {
         tour("light-landscape", appearance: "Light", orientation: .landscapeLeft)
     }
 
-    /// The tour at Accessibility XL text (KAN-5): the main controls stay reachable and the
-    /// screenshots show what grows and what clips.
-    func test1702_TourLargeText() throws {
-        let largeText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-        launch(orientation: .portrait, arguments: ["-grimoire.appearance", "Light"] + largeText)
-        XCTAssertTrue(back.waitForExistence(timeout: 10) && back.isHittable, "Back can't be reached at large text")
-        XCTAssertTrue(pen.isHittable, "The pen can't be reached at large text")
-        XCTAssertTrue(pages.isHittable, "Pages can't be reached at large text")
-        tour("large-text", appearance: "Light", orientation: .portrait, extra: largeText)
+    func test1701_TourDarkLandscape() {
+        tour("dark-landscape", appearance: "Dark", orientation: .landscapeLeft)
+    }
+
+    func test1702_TourLargeText() {
+        tour("large-text", appearance: "Light", orientation: .portrait,
+             extra: ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"])
+    }
+
+    func test1703_CompactSidebar() {
+        launch(arguments: ["-grimoire.shell.startsAtHome", "YES", "-grimoire.test.compactShell", "YES"])
+        snapshot("compact", "Home", showing: app.buttons["Show sidebar"])
+        let library = sidebarItem("Library")
+        snapshot("compact", "Sidebar", showing: library)
+        tapWhenReady(library)
+        snapshot("compact", "Library", showing: app.textFields["Search notebooks"])
+        XCTAssertFalse(app.buttons["Space"].exists, "Choosing a destination should collapse the sidebar")
+        tapWhenReady(sidebarItem("Return to notebook"))
+        snapshot("compact", "Page", showing: back)
     }
 }

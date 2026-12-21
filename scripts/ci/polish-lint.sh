@@ -189,6 +189,20 @@ for name in ("Features/Notebook/ReleaseGallery.swift", "Features/Notebook/HelpGu
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if pinned.search(line):
             old.append(f"{str(path).replace(root, '')}:{number}: notebook Favorites is now Pinned")
+# KAN-132: UI tests use the same menu and sidebar labels as the shipped navigation map.
+support = pathlib.Path(root) / "UITests/WorkspaceTestSupport.swift"
+helpers = support.read_text(encoding="utf-8")
+groups = {}
+for placement, rows in re.findall(r'group\(\.(\w+)[^,]*, \[(.*?)\]\)', mapfile.read_text(encoding="utf-8"), re.S):
+    groups.setdefault(placement, set()).update(re.findall(r'\("([^"]+)",', rows))
+for variable, expected in [
+    ("sidebarItems", (groups["shellPlace"] | groups["spacePlace"]) - {"Home", "Library"}),
+    ("notebookMenuItems", groups["notebookMenu"]),
+]:
+    block = re.search(r'\b' + variable + r': Set<String> = \[(.*?)\]', helpers, re.S)
+    actual = set(re.findall(r'"([^"]+)"', block.group(1))) if block else set()
+    for label in sorted(expected ^ actual):
+        print(f"UITests/WorkspaceTestSupport.swift: {variable} differs from NavigationMap for '{label}'")
 for pid in sorted(set(wanted) - defined - exempt):
     print(f"{str(mapfile).replace(root, '')}: palette id '{pid}' has no PaletteCommand")
 print("\n".join(old)) if old else None

@@ -295,16 +295,16 @@ final class FeaturePassTests: WorkspaceTestCase {
         check(pagePosition.total == before + 1, "Inserting the Stand-up adds a page", "pages \(before) → \(pagePosition.total)")
     }
 
-    // MARK: More
+    // MARK: Sidebar and notebook menus
 
-    /// Every item in More opens its screen or panel, and what opens fits on screen.
+    /// Check the sidebar, notebook title menu and More for panels that do not fit.
     func test2205_EveryMoreItemOpens() throws {
-        record("### Feature pass · More")
+        record("### Feature pass · Sidebar and notebook menus")
         launch()
         // Notebook, View and Knowledge are the tabs of the panel that the "View panel" row
         // (in the notebook title menu) opens.
         let viewPanel = moreItem("View panel")
-        check(viewPanel.exists, "More has View panel")
+        check(viewPanel.exists, "Notebook menu has View panel")
         if viewPanel.exists {
             if viewPanel.isHittable { viewPanel.tap() } else { tapCenter(viewPanel) }
             settle(1)
@@ -321,7 +321,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         // Left out: modes and actions covered elsewhere (Transform, Smudge, Paste, Capture,
         // Companion pad, Focus timer, Recognize handwriting, Today's page, Switch notebook).
         let items = ["Page setup", "Calligraphy guides", "Add sticky note", "Links and backlinks", "Contents", "Reference window",
-                     "Tool controls", "Layers", "Moon calendar", "Correspondences", "Actions", "Weekly review", "Now",
+                     "Tool controls", "Layers", "Calendar", "Correspondences", "Actions", "Weekly review", "Now",
                      "Go to notebook or page", "Search notebooks"]
         for name in items {
             var item = moreItem(name, startingWith: name.hasSuffix("window"))
@@ -330,7 +330,7 @@ final class FeaturePassTests: WorkspaceTestCase {
                 dismissTransientUI()
                 item = moreItem(name, startingWith: name.hasSuffix("window"))
             }
-            guard item.exists else { capture("2205-missing-\(slug(name))", hierarchy: true); check(false, "More has \(name)"); backToPage(); continue }
+            guard item.exists else { capture("2205-missing-\(slug(name))", hierarchy: true); check(false, "Navigation has \(name)"); backToPage(); continue }
             if item.isHittable { item.tap() } else { tapCenter(item) }
             settle(1.5)
             capture("2205-\(slug(name))")
@@ -360,17 +360,18 @@ final class FeaturePassTests: WorkspaceTestCase {
     func test2206_SearchAndExport() throws {
         record("### Feature pass · Search and export")
         launch()
-        let search = onScreenButton("Search notebooks")
-        check(search.exists, "Top bar has Search")
+        let search = moreItem("Search notebooks")
+        check(search.exists, "Notebook menu has Search")
         if search.exists {
             tapCenter(search)
             settle(1.2)
+            check(app.navigationBars["Search"].waitForExistence(timeout: 5), "Search opens its sheet")
             capture("2206-search")
             panelsFit("Search")
             backToPage()
         }
-        let export = onScreenButton("Export notebook")
-        check(export.exists, "Top bar has Export")
+        let export = moreItem("Export notebook")
+        check(export.exists, "Notebook menu has Export")
         if export.exists {
             tapCenter(export)
             settle(1.2)
@@ -435,8 +436,8 @@ final class FeaturePassTests: WorkspaceTestCase {
         launch()
         openLibraryScreen()
         settle(1.5)
-        let settings = onScreenButton("Settings")
-        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Library has Settings")
+        let settings = sidebarItem("Settings", space: nil)
+        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Sidebar has Settings")
         tapCenter(settings)
         settle(1.5)
         if !onScreenButton("Help").exists && !onScreenButton("Settings category").exists {
@@ -496,8 +497,8 @@ final class FeaturePassTests: WorkspaceTestCase {
         launch()
         openLibraryScreen()
         settle(1.5)
-        let settings = onScreenButton("Settings")
-        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Library has Settings")
+        let settings = sidebarItem("Settings", space: nil)
+        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Sidebar has Settings")
         tapCenter(settings)
         settle(1.5)
         if !onScreenButton("Appearance").exists && !onScreenButton("Settings category").exists {
@@ -567,8 +568,8 @@ final class FeaturePassTests: WorkspaceTestCase {
             }
             dismissTransientUI()
         }
-        let settings = onScreenButton("Settings")
-        check(settings.waitForExistence(timeout: 4), "Library has Settings")
+        let settings = sidebarItem("Settings", space: nil)
+        check(settings.waitForExistence(timeout: 4), "Sidebar has Settings")
         guard settings.exists else { return }
         tapCenter(settings)
         settle(1.5)
