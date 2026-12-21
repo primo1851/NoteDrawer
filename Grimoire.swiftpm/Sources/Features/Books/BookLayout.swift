@@ -54,21 +54,13 @@ enum BookTheme {
     }
 
     static func colors(_ theme: BookTypography.Theme) -> Colors {
-        switch theme {
-        case .paper: return (rgb(0xFAF2E6), rgb(0x2A2228), rgb(0x6B5E68))
-        case .white: return (rgb(0xFFFFFF), rgb(0x1C1A1D), rgb(0x66606A))
-        case .sepia: return (rgb(0xF4ECD8), rgb(0x4B3A2A), rgb(0x7A6650))
-        case .graphite: return (rgb(0x202124), rgb(0xE4DFD5), rgb(0xB0ABA2))
-        case .midnight: return (rgb(0x090A0C), rgb(0xC9C5BD), rgb(0xA49F98))
-        case .night: return (rgb(0x1E1B1F), rgb(0xDAD2CE), rgb(0x9C928F))
-        case .dusk: return (rgb(0x2A231F), rgb(0xE6D2BA), rgb(0xA8937C))
-        case .vellum: return (rgb(0xF0E3C8), rgb(0x2B2016), rgb(0x7A6249))
-        case .black: return (rgb(0x000000), rgb(0xCFCAC6), rgb(0x8E8985))
-        case .system:
+        guard theme != .system else {
             let light = colors(.paper), dark = colors(.night)
             return (dynamic(light: light.background, dark: dark.background), dynamic(light: light.text, dark: dark.text),
                     dynamic(light: light.secondary, dark: dark.secondary))
         }
+        let hex = ReaderThemePalette.hex(theme, dark: false)
+        return (rgb(hex.background), rgb(hex.text), rgb(hex.secondary))
     }
 
     /// A highlight soft enough to read through, lighter on a dark page.
@@ -648,5 +640,20 @@ struct BookTextView: UIViewRepresentable {
                 if end > start { parent?.onVisible(NSRange(location: start, length: end - start)) }
             }
         }
+    }
+}
+
+/// The reader's chrome colors from the book's theme (KAN-131): the bar, controls and sheets follow
+/// the page, not the app palette.
+struct ReaderChrome {
+    let background: Color
+    let text: Color
+    let secondary: Color
+
+    init(_ theme: BookTypography.Theme) {
+        let colors = BookTheme.colors(theme)
+        background = Color(uiColor: colors.background)
+        text = Color(uiColor: colors.text)
+        secondary = Color(uiColor: colors.secondary)
     }
 }
