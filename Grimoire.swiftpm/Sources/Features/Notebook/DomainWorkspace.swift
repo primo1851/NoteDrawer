@@ -270,6 +270,7 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.ink.drying") var inkDrying = true
     /// Ink that shades and ages (KAN-138); off, every stroke is one flat color.
     @AppStorage(InkLook.switchKey) var livingInk = true
+    @AppStorage(InkDryingPace.key) var ironGallPace = InkDryingPace.hours.rawValue
     @AppStorage("grimoire.dip.runsDry") var dipRunsDry = true
     @AppStorage("grimoire.ink.holdToStraighten") var holdToStraighten = true
     @AppStorage(CircleSelect.settingKey) var circleSelect = true

@@ -192,6 +192,21 @@ Use a fountain pen, a dip pen and a 3.8 mm Parallel pen, with Settings › Drawi
 | Turn Living ink off, then on. Do the same with Calm mode and with Increase Contrast | Every stroke is flat and dark while it is off or they are on, and shades again after | Pending |
 | Erase part of a shaded stroke, move it with the lasso and turn it | Each part keeps its shade | Pending |
 
+### Iron gall ink that darkens (KAN-148)
+
+Settings › Drawing › Iron gall ink darkens: Over minutes. Pick Iron gall under Ink color › Wheel.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Write a few lines and keep the page open for ten minutes | They go on pale brownish gray, darken in small steps and end nearly black. No flash when the Pencil lifts, and wet ink is easy to read | Pending |
+| Keep writing while older lines darken, on a full page | Writing stays smooth | Pending |
+| Write, close the notebook, and open it after ten minutes | The lines are dark. The Library thumbnail is too | Pending |
+| Write with carbon black, sepia and a color of your own | They don't change | Pending |
+| Export the page as PDF while the ink is wet, then again when it is dry | Each matches the page at that moment | Pending |
+| Choose At once, turn Living ink off, turn on Calm mode, or turn on Increase Contrast | Wet ink shows dark at once. It is pale again when set back, if still wet | Pending |
+| Set the iPad's date back a day, write, then set it right | The page opens and keeps every stroke. The ink is dark or still drying | Pending |
+| Open a notebook from before 1.0 written in iron gall | It is dark, as before | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

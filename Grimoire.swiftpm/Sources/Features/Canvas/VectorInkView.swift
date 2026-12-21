@@ -23,19 +23,21 @@ extension VectorInkStroke {
         var path:CGPath
         var rgb:[Double]
         var opacity:Double
+        /// Which of the stroke's tones it is; nil for flat ink.
+        var level:Int?
         var color:CGColor {VectorInkStroke.color(rgb,opacity:opacity)}
     }
     /// What to fill, in order, to draw the stroke: its whole outline in its lightest tone, then
     /// each darker part over it (KAN-147). Flat ink is the outline alone.
     func tones(_ look:InkLook)->[Tone] {
         let points=renderedSamples
-        let whole=swept(points)
-        guard look.shades, shades, let shade, let range=Self.toneRange(points,shade:shade) else {return [Tone(path:whole,rgb:rgba,opacity:rgba[3])]}
-        var result=[Tone(path:whole,rgb:shade.color(rgba,range.lowerBound),opacity:rgba[3]*shade.density(range.lowerBound))]
+        let whole=swept(points), ink=look.ink(self)
+        guard look.shades, shades, let shade, let range=Self.toneRange(points,shade:shade) else {return [Tone(path:whole,rgb:ink,opacity:ink[3])]}
+        var result=[Tone(path:whole,rgb:shade.color(ink,range.lowerBound),opacity:ink[3]*shade.density(range.lowerBound),level:range.lowerBound)]
         guard range.upperBound>range.lowerBound else {return result}
         let joins=brushProfile?.nib == nil ? Self.joinDiscs(points) : []
         for level in (range.lowerBound+1)...range.upperBound {
-            result.append(Tone(path:darkerPath(points,to:level,joins:joins),rgb:shade.color(rgba,level),opacity:shade.overlay(level,ink:rgba[3])))
+            result.append(Tone(path:darkerPath(points,to:level,joins:joins),rgb:shade.color(ink,level),opacity:shade.overlay(level,ink:ink[3]),level:level))
         }
         return result
     }
@@ -52,6 +54,8 @@ extension CGMutablePath {
 extension InkLook {
     /// A look for one drawing, such as an export, in place of the settings'.
     @MainActor private static var forced:InkLook?
+    /// Set when ink that is still drying is drawn, so that a kept picture of it is not kept too long.
+    @MainActor static var drewWetInk=false
     /// The look ink is drawn with now.
     @MainActor static var current:InkLook {
         forced ?? .chosen(calm:UserDefaults.standard.bool(forKey:ReleaseAppearance.calmKey),highContrast:UIAccessibility.isDarkerSystemColorsEnabled)
@@ -149,9 +153,18 @@ final class VectorInkView:UIView {
     /// The lightest tone the live stroke has reached.
     private var lightest=0
     /// How ink is shown: settings, Calm mode and Increase Contrast can change it while a page is open.
-    var look=InkLook.current {didSet {if look != drawnLook, !writing {rebuild()}}}
+    var look=InkLook.current {
+        didSet {
+            guard look != drawnLook, !writing else {return}
+            // Time alone changes only the ink that is still drying, and only its color.
+            if let drawnLook, look.settings == drawnLook.settings {dryFurther()} else {rebuild()}
+        }
+    }
     /// The look the finished strokes were last drawn with.
     private var drawnLook:InkLook?
+    private var dryingTimer:Timer?
+    /// The stroke being written, in the color it goes on in.
+    private var liveColor:[Double]=[0,0,0,1]
     /// Grain the live stroke shows through when writing with the pencil.
     private let liveGrain=CALayer()
     /// Pencil strokes, one grain layer per colour masked by its strokes.
@@ -252,8 +265,23 @@ final class VectorInkView:UIView {
         let whole=parts.removeFirst()
         let l=filled(whole.path,whole.color)
         l.name=s.id.uuidString
-        for part in parts {l.addSublayer(filled(part.path,part.color))}
+        l.setValue(whole.level,forKey:Self.toneKey)
+        for part in parts {
+            let layer=filled(part.path,part.color)
+            layer.setValue(part.level,forKey:Self.toneKey)
+            l.addSublayer(layer)
+        }
         return l
+    }
+    private static let toneKey="grimoireTone"
+    /// Gives a finished stroke the color its ink has now, keeping its paths.
+    private func recolor(_ drawn:CALayer,_ s:VectorInkStroke){
+        let ink=look.ink(s)
+        for case let part as CAShapeLayer in [drawn]+(drawn.sublayers ?? []) {
+            let level=part.value(forKey:Self.toneKey) as? Int
+            let rgb=level.flatMap {tone in s.shade?.color(ink,tone)} ?? ink
+            part.fillColor=VectorInkStroke.color(rgb,opacity:Double(part.fillColor?.alpha ?? 1))
+        }
     }
     private func filled(_ path:CGPath?,_ color:CGColor)->CAShapeLayer {let l=CAShapeLayer();l.frame=bounds;l.path=path;l.fillColor=color;l.fillRule = .nonZero;return l}
     private static func isPencil(_ s:VectorInkStroke)->Bool {s.brushProfile?.pen == .pencil}
@@ -281,6 +309,44 @@ final class VectorInkView:UIView {
         committed.sublayers=nil;pencils.sublayers=nil;pencilGroups=[:];drawnLook=look
         for s in artwork.strokes {place(s)}
         CATransaction.commit()
+        watchDrying()
+    }
+    /// Colors the strokes that are still drying, or just finished drying, as they are now. Only the
+    /// colors change, so a full page costs little.
+    private func dryFurther(){
+        guard let before=drawnLook else {return}
+        drawnLook=look
+        let wet=artwork.strokes.filter {before.isWet($0) || look.isWet($0)}
+        if !wet.isEmpty {
+            let layers=Dictionary((committed.sublayers ?? []).compactMap {layer in layer.name.map {($0,layer)}},uniquingKeysWith:{first,_ in first})
+            CATransaction.begin();CATransaction.setDisableActions(true)
+            for s in wet {
+                if let drawn=layers[s.id.uuidString] {recolor(drawn,s)}
+            }
+            CATransaction.commit()
+        }
+        watchDrying()
+    }
+    /// Looks again when the next shade is due, while any ink here is still drying.
+    private func watchDrying(){
+        dryingTimer?.invalidate();dryingTimer=nil
+        guard window != nil, let pace=look.drying, artwork.strokes.contains(where:look.isWet) else {return}
+        let timer=Timer(timeInterval:max(5,pace.step),repeats:false) {[weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else {return}
+                self.dryingTimer=nil
+                self.look = .current
+                // Under a moving nib, or a moment too early, nothing was redrawn: look again later.
+                if self.dryingTimer == nil {self.watchDrying()}
+            }
+        }
+        timer.tolerance=pace.step/4
+        RunLoop.main.add(timer,forMode:.common)
+        dryingTimer=timer
+    }
+    override func didMoveToWindow(){
+        super.didMoveToWindow()
+        if window == nil {dryingTimer?.invalidate();dryingTimer=nil} else {look = .current;watchDrying()}
     }
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
@@ -405,7 +471,7 @@ final class VectorInkView:UIView {
     /// reached, and only the darker ones over it. `ahead` is the predicted part.
     private func refreshTones(_ stroke:VectorInkStroke,ahead:[VectorInkSample]){
         guard !tones.isEmpty, let shade=stroke.shade, let tip=stroke.samples.last else {return}
-        let base=VectorInkStroke.color(shade.color(stroke.rgba,lightest),opacity:1)
+        let base=VectorInkStroke.color(shade.color(liveColor,lightest),opacity:1)
         preview.fillColor=base;predicted.fillColor=base
         let density=Float(shade.density(lightest))
         if liveBase.opacity != density {
@@ -453,8 +519,8 @@ final class VectorInkView:UIView {
     /// The live stroke's parts are filled solid and the whole live layer carries the ink's
     /// opacity, so where parts meet, and under the prediction, see-through ink does not
     /// darken in spots.
-    private func liveInk(_ a:VectorInkStroke)->CGColor {UIColor(red:CGFloat(a.rgba[0]),green:CGFloat(a.rgba[1]),blue:CGFloat(a.rgba[2]),alpha:1).cgColor}
-    private func toneInk(_ a:VectorInkStroke,_ level:Int)->CGColor {VectorInkStroke.color(a.shade?.color(a.rgba,level) ?? a.rgba,opacity:1)}
+    private func liveInk(_ a:VectorInkStroke)->CGColor {VectorInkStroke.color(liveColor,opacity:1)}
+    private func toneInk(_ a:VectorInkStroke,_ level:Int)->CGColor {VectorInkStroke.color(a.shade?.color(liveColor,level) ?? liveColor,opacity:1)}
     /// A correction at the shared endpoint also affects the preceding section.
     private func rebuildPreview(firstChanged: Int = 0) {
         guard let stroke = active else { return }
@@ -580,6 +646,7 @@ final class VectorInkView:UIView {
             if brushProfile == nil || brushProfile?.pen != nil {
                 active?.shade=StrokeShade(strength:InkShading.strength(for:brushProfile?.pen),width:diameter)
             }
+            liveColor=active.map(look.ink) ?? [0,0,0,1]
             flow=InkFlow(width:diameter,zoom:zoom)
             prepareTones(active)
             CATransaction.begin();CATransaction.setDisableActions(true);live.opacity=Float(active?.rgba[3] ?? 1);CATransaction.commit()
@@ -748,7 +815,10 @@ final class VectorInkView:UIView {
         }
         clear()
         CATransaction.commit()
-        if let wet { settle(wet.stroke, path: wet.path) }
+        if let wet {
+            settle(wet.stroke, path: wet.path)
+            if dryingTimer == nil, look.isWet(wet.stroke) { watchDrying() }
+        }
 
         guard testSession == nil else { return }
         let saveStarted = CACurrentMediaTime()
@@ -767,8 +837,9 @@ final class VectorInkView:UIView {
     private func encodedArtwork()->Data? {artwork.encoded(reusing:&encodedStrokes)}
     /// Fresh ink looks a little darker and fuller, as wet ink does, then settles as it dries.
     private func settle(_ stroke: VectorInkStroke, path: CGPath) {
+        // Iron gall that is still pale darkens by itself; a dark flash first would be wrong.
         guard UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true,
-              !UIAccessibility.isReduceMotionEnabled,
+              !UIAccessibility.isReduceMotionEnabled, !look.isWet(stroke),
               stroke.rgba.count >= 4, stroke.rgba[3] > 0.6 else { return }
         let ink = stroke.rgba.map { CGFloat($0) }
         let darker = UIColor(red: ink[0] * 0.72, green: ink[1] * 0.72, blue: ink[2] * 0.72, alpha: 1).cgColor
@@ -933,6 +1004,7 @@ final class VectorInkView:UIView {
     static func draw(_ a:VectorInkArtwork,in c:CGContext){
         let look = InkLook.current
         for s in a.strokes {
+            if look.isWet(s) { InkLook.drewWetInk = true }
             guard isPencil(s), s.rgba.count >= 4 else {
                 for part in s.tones(look) {
                     c.addPath(part.path)

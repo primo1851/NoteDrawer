@@ -960,8 +960,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         updateRuling(p.ruling)
         guides.frame=paper.bounds; guides.path=path.cgPath
         let effectSource=LayerEffects.needsComposite(p.layers) ? p:nil
-        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLook != InkLook.current || effectsLiveMasks != liveMasks || effectsSelected != selected
-        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLook=InkLook.current;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
+        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLook != InkLook.current.settings || effectsLiveMasks != liveMasks || effectsSelected != selected
+        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLook=InkLook.current.settings;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
         if changedEffects{refreshEffectsPreview()}
         let expanded = HybridCompositionPlan.supportsLiveMasks(page: p, selected: selected, enabled: liveMasks,
                                                                transforming: transforming)

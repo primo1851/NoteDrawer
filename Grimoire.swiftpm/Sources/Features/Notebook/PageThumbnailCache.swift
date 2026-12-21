@@ -25,16 +25,19 @@ import UIKit
     /// A thumbnail already drawn for exactly this page, or nil.
     static func cached(_ page: DomainPage, maxDimension: Int, variant: String = "") -> UIImage? {
         guard let entry = images.object(forKey: key(page, maxDimension, variant)),
-              entry.look == InkLook.current, entry.page == page else { return nil }
+              entry.look == (entry.look.moment.isFinite ? InkLook.current : InkLook.current.settings), entry.page == page else { return nil }
         return entry.image
     }
 
     /// The cached thumbnail, or a newly drawn one that is then remembered.
     static func image(_ page: DomainPage, maxDimension: Int, variant: String = "") -> UIImage? {
         if let hit = cached(page, maxDimension: maxDimension, variant: variant) { return hit }
+        InkLook.drewWetInk = false
         guard let image = ProofExport.thumbnail(page, maxDimension: maxDimension) else { return nil }
+        // A page whose ink is still drying is drawn again when its shade changes.
+        let look = InkLook.drewWetInk ? InkLook.current : InkLook.current.settings
         let pixels = image.size.width * image.size.height * image.scale * image.scale
-        images.setObject(Entry(page: page, look: InkLook.current, image: image), forKey: key(page, maxDimension, variant), cost: Int(pixels * 4))
+        images.setObject(Entry(page: page, look: look, image: image), forKey: key(page, maxDimension, variant), cost: Int(pixels * 4))
         return image
     }
 

@@ -17,6 +17,7 @@ LIVING INK
 - Ink is lighter where the pen is quick and darker where it slows. Try a fountain pen, a dip pen and a broad Parallel pen. Tap the pen to choose None, Light, Medium or Strong for each.
 - The shade should not change when you lift the Pencil. Tell me if writing on a full page feels slower.
 - Pages from before stay flat. Notebook panel › Shade older ink shades one page, and Undo puts it back.
+- Iron gall ink goes on pale and turns nearly black over hours, from when each stroke was written. Settings › Drawing › Iron gall ink darkens has At once, minutes, hours and days. Is wet ink always easy to read?
 - Settings › Drawing › Living ink turns it all off. Calm mode and Increase Contrast always show plain, dark ink.
 ```
 

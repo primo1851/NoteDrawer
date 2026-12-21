@@ -460,10 +460,17 @@ extension DomainWorkspace {
             .listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Living ink", isOn: $livingInk)
+                Picker("Iron gall ink darkens", selection: $ironGallPace) {
+                    Text("At once").tag(InkDryingPace.atOnce)
+                    ForEach(InkDryingPace.allCases) { pace in
+                        Text(pace == .minutes ? "Over minutes" : pace == .hours ? "Over hours" : "Over days").tag(pace.rawValue)
+                    }
+                }
+                .disabled(!livingInk)
             } header: {
                 Text("Ink").rubricHeading()
             } footer: {
-                Text("Ink is lighter where the pen moved quickly and darker where it slowed. Choose how much for each pen in Pen and brushes. This changes how pages look, never what is saved. Calm mode and Increase Contrast always show ink plain and dark.").manuscriptNote()
+                Text("Ink is lighter where the pen moved quickly and darker where it slowed. Choose how much for each pen in Pen and brushes. Iron gall ink goes on pale and turns nearly black as it dries: \(InkDryingPace(rawValue: ironGallPace)?.detail ?? "Yours is dark from the start.") Living ink changes how pages look, never what is saved. Calm mode and Increase Contrast always show ink plain and dark.").manuscriptNote()
             }
             .listRowBackground(ReleaseAppearance.panel)
             Section {

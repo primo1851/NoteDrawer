@@ -192,7 +192,7 @@ func inkShadingKeptTest() {
     layer.payload = bytes
     page.layers = [layer]
     let svg = String(decoding: try! VectorInkSVG.data(page), as: UTF8.self)
-    let flat = String(decoding: try! VectorInkSVG.data(page, flat: true), as: UTF8.self)
+    let flat = String(decoding: try! VectorInkSVG.data(page, look: .plain), as: UTF8.self)
     let range = VectorInkStroke.toneRange(stroke.renderedSamples, shade: shade)!
     precondition(range.count > 1 && svg.components(separatedBy: "<path").count - 1 == range.count)
     precondition(flat.components(separatedBy: "<path").count == 2 && flat.contains("fill-opacity=\"1.00000\""))
@@ -236,4 +236,94 @@ func inkShadingSettingsTest() {
     precondition(page.strokes[2].samples.map(\.x) == dip.samples.map(\.x), "only the look is added")
     precondition(page.shadeOlderInk { _ in 1 } == 0)
     print("PASS: each pen keeps its own shading, and older ink is shaded only when asked")
+}
+
+func inkDryingTest() {
+    let name = "ink-drying-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defer { defaults.removePersistentDomain(forName: name) }
+    func color(_ ink: ManuscriptInk, opacity: Double = 1) -> [Double] {
+        let n = Int(ink.hex, radix: 16)!
+        return [16, 8, 0].map { Double((n >> $0) & 255) / 255 } + [opacity]
+    }
+    let start = Date(timeIntervalSinceReferenceDate: 800_000_000)
+    let samples = [VectorInkSample(x: 1, y: 1, radius: 1), VectorInkSample(x: 20, y: 1, radius: 1)]
+    let gall = VectorInkStroke(samples: samples, rgba: color(.ironGall, opacity: 0.8), written: start)
+
+    // An ink is known by its exact color, through saving and rounding, and only its own color.
+    for ink in ManuscriptInk.allCases {
+        precondition(ManuscriptInk.matching(color(ink)) == ink)
+        precondition(ManuscriptInk.matching(color(ink).map { Double(Float($0)) }) == ink)
+    }
+    precondition(ManuscriptInk.matching([0, 0, 0, 1]) == nil && ManuscriptInk.matching([]) == nil)
+    precondition(ManuscriptInk.matching([.nan, 0, 0, 1]) == nil && ManuscriptInk.matching([.infinity, 0, 0]) == nil)
+
+    // It starts pale, darkens steadily and ends in exactly the chosen color, never touching opacity.
+    for pace in InkDryingPace.allCases {
+        func look(_ seconds: Double) -> InkLook { InkLook(drying: pace, moment: start.timeIntervalSinceReferenceDate + seconds) }
+        precondition(look(0).ink(gall) == InkLook.freshIronGall + [0.8] && look(0).isWet(gall))
+        var last = 2.0
+        for i in 0...20 {
+            let now = look(pace.duration * Double(i) / 20).ink(gall)
+            precondition(now[0] < last && now[3] == 0.8)
+            last = now[0]
+        }
+        precondition(look(pace.duration).ink(gall) == gall.rgba && !look(pace.duration).isWet(gall))
+        precondition(look(1e12).ink(gall) == gall.rgba)
+        // Written just now, a little after the moment shown: still wet. Dated well ahead, because the
+        // iPad's clock was changed: dry, whatever the clock says.
+        precondition(look(-pace.step).dryness(gall) == 0 && look(-pace.step - 3600).dryness(gall) == 1)
+        precondition(look(-1e12).ink(gall) == gall.rgba)
+        // Two shades in a row are too close to tell apart.
+        let step = look(0).ink(gall)[0] - look(pace.step).ink(gall)[0]
+        precondition(step > 0 && step * 255 < 2)
+    }
+
+    // Undated ink, other inks and graphite are always dry; so is everything in plain ink.
+    let wet = InkLook(drying: .hours, moment: start.timeIntervalSinceReferenceDate)
+    var undated = gall; undated.written = nil
+    var pencil = gall; pencil.brushProfile = PenFeel.profile(.pencil, width: 2)
+    precondition(wet.ink(undated) == gall.rgba && wet.ink(pencil) == gall.rgba)
+    for ink in ManuscriptInk.allCases where ink != .ironGall {
+        precondition(!wet.isWet(VectorInkStroke(samples: samples, rgba: color(ink), written: start)))
+    }
+    precondition(InkLook.plain.ink(gall) == gall.rgba && InkLook().ink(gall) == gall.rgba && wet.settings.ink(gall) == gall.rgba)
+
+    // Even fresh, it reads clearly on every paper.
+    func light(_ c: [Double]) -> Double {
+        zip([0.2126, 0.7152, 0.0722], c).reduce(0) { $0 + $1.0 * ($1.1 <= 0.04045 ? $1.1 / 12.92 : pow(($1.1 + 0.055) / 1.055, 2.4)) }
+    }
+    for paper in PaperFinish.allCases {
+        let tint = [paper.tint.red, paper.tint.green, paper.tint.blue]
+        let contrast = (light(tint) + 0.05) / (light(InkLook.freshIronGall) + 0.05)
+        precondition(contrast > (paper == .kraft ? 3 : 4.5), "\(paper) \(contrast)")
+    }
+
+    // Settings: hours unless chosen; dark at once; nothing dries in Calm mode or with the switch off.
+    let now = start.addingTimeInterval(1234)
+    func chosen(calm: Bool = false, highContrast: Bool = false) -> InkLook { .chosen(calm: calm, highContrast: highContrast, now: now, in: defaults) }
+    precondition(chosen().drying == .hours && chosen().isWet(gall))
+    precondition(chosen().moment <= now.timeIntervalSinceReferenceDate && chosen().moment > now.timeIntervalSinceReferenceDate - InkDryingPace.hours.step)
+    precondition(chosen() == .chosen(calm: false, highContrast: false, now: Date(timeIntervalSinceReferenceDate: chosen().moment + 1), in: defaults))
+    precondition(chosen(calm: true) == .plain && chosen(highContrast: true) == .plain)
+    defaults.set(InkDryingPace.days.rawValue, forKey: InkDryingPace.key)
+    precondition(chosen().drying == .days)
+    for value in [InkDryingPace.atOnce, "something else"] {
+        defaults.set(value, forKey: InkDryingPace.key)
+        precondition(chosen() == InkLook() && !chosen().isWet(gall))
+    }
+    defaults.removeObject(forKey: InkDryingPace.key)
+    defaults.set(false, forKey: InkLook.switchKey)
+    precondition(chosen() == .plain)
+
+    // An export takes the shade of its moment, and the page itself is not changed.
+    var page = DomainPage()
+    var layer = DomainLayer.vectorInk()
+    layer.payload = try! JSONEncoder().encode(VectorInkArtwork(strokes: [gall]))
+    page.layers = [layer]
+    let fresh = String(decoding: try! VectorInkSVG.data(page, look: wet), as: UTF8.self)
+    let dry = String(decoding: try! VectorInkSVG.data(page), as: UTF8.self)
+    precondition(fresh != dry && fresh.replacingOccurrences(of: "rgb(92,87,89)", with: "rgb(42,39,51)") == dry, fresh)
+    precondition(try! VectorInkArtwork.decode(page.layers[0].payload).strokes == [gall])
+    print("PASS: iron gall goes on pale and darkens with time, and nothing else does")
 }

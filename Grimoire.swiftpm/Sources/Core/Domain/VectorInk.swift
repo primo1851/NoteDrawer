@@ -203,8 +203,8 @@ extension DomainLayer {
 
 // Explicit ink-only export; no rasterization, no silent mask/blend approximation.
 enum VectorInkSVG {
-    /// `flat` leaves out the light and dark within strokes.
-    static func data(_ page:DomainPage,flat:Bool=false)throws->Data {
+    /// `look` is how ink is shown: its light and dark, and how dry it is.
+    static func data(_ page:DomainPage,look:InkLook=InkLook())throws->Data {
         func n(_ x:Double)->String{String(format:"%.5f",locale:Locale(identifier:"en_US_POSIX"),x)}
         func point(_ p:LassoPoint)->String{"\(n(p.x)) \(n(p.y))"}
         var out="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(n(page.width/72*25.4))mm\" height=\"\(n(page.height/72*25.4))mm\" viewBox=\"0 0 \(n(page.width)) \(n(page.height))\">\n"
@@ -237,17 +237,18 @@ enum VectorInkSVG {
                 else {VectorInkStroke.quads(rendered){d += polygon($0)}}
                 for i in joins {d += circle(rendered[i])}
                 func rgb(_ color:[Double])->String{color.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")}
-                let shade=stroke.shades && !flat ? stroke.shade : nil
+                let ink=look.ink(stroke)
+                let shade=stroke.shades && look.shades ? stroke.shade : nil
                 let tones=shade.flatMap{VectorInkStroke.toneRange(rendered,shade:$0)}
-                let base=stroke.rgba[3]*(tones.flatMap{t in shade?.density(t.lowerBound)} ?? 1)
-                let whole=tones.flatMap{t in shade?.color(stroke.rgba,t.lowerBound)} ?? stroke.rgba
+                let base=ink[3]*(tones.flatMap{t in shade?.density(t.lowerBound)} ?? 1)
+                let whole=tones.flatMap{t in shade?.color(ink,t.lowerBound)} ?? ink
                 out += "<path id=\"stroke-\(stroke.id.uuidString)\" fill=\"rgb(\(rgb(whole)))\" fill-opacity=\"\(n(base))\" fill-rule=\"nonzero\" d=\"\(d)\"/>\n";count += 1
                 // The darker parts of the ink, each laid over the tone below it.
                 if let shade, let tones, tones.upperBound > tones.lowerBound {
                     for level in (tones.lowerBound+1)...tones.upperBound {
                         var darker=""
                         stroke.darken(rendered,to:level,joins:joins,polygon:{darker += polygon($0)},disc:{darker += circle($0)})
-                        if !darker.isEmpty {out += "<path fill=\"rgb(\(rgb(shade.color(stroke.rgba,level))))\" fill-opacity=\"\(n(shade.overlay(level,ink:stroke.rgba[3])))\" fill-rule=\"nonzero\" d=\"\(darker)\"/>\n"}
+                        if !darker.isEmpty {out += "<path fill=\"rgb(\(rgb(shade.color(ink,level))))\" fill-opacity=\"\(n(shade.overlay(level,ink:ink[3])))\" fill-rule=\"nonzero\" d=\"\(darker)\"/>\n"}
                     }
                 }
             };out += "</g>\n"
