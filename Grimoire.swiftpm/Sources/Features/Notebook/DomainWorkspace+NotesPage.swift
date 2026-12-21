@@ -21,18 +21,18 @@ extension DomainWorkspace {
         let vertical = geometry.axis == .vertical
         let edge: Alignment = vertical ? .bottom : (notesLeading ? .leading : .trailing)
         let share = CGFloat(geometry.panelShare)
-        return RoundedRectangle(cornerRadius: 4)
-            .fill(Color.secondary.opacity(0.25))
+        return RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
+            .fill(ReleaseAppearance.inkMuted.opacity(0.25))
             .frame(width: 52, height: 30)
             .overlay(alignment: edge) {
-                RoundedRectangle(cornerRadius: 4)
+                RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
                     .fill(ReleaseAppearance.accent)
                     .frame(width: vertical ? 52 : 52 * share, height: vertical ? 30 * share : 30)
             }
             .overlay {
                 if chosen {
-                    RoundedRectangle(cornerRadius: 5).inset(by: -3)
-                        .stroke(Color.primary, lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).inset(by: -3)
+                        .stroke(ReleaseAppearance.ink, lineWidth: 1.5)
                 }
             }
             .accessibilityHidden(true)
@@ -50,10 +50,10 @@ extension DomainWorkspace {
         } label: {
             VStack(spacing: 6) {
                 splitPreview(geometry, chosen: chosen)
-                Text(layout.rawValue).font(.subheadline.weight(chosen ? .semibold : .regular))
-                Text("\(extent) pt").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(layout.rawValue).manuscriptText(.subheadline).fontWeight(chosen ? .semibold : .regular)
+                Text("\(extent) pt").manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, ReleaseAppearance.Spacing.control)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(chosen ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                         in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
@@ -69,7 +69,7 @@ extension DomainWorkspace {
     @ViewBuilder private var writingSpaceOptions: some View {
         let current = layoutGeometry()
         if current.axis == .overlay {
-            Text("Notes already fill this window.").font(.subheadline)
+            Text("Notes already fill this window.").manuscriptText(.subheadline)
         } else {
             let limited = layoutGeometry(.study).contentExtent.rounded() == layoutGeometry(.write).contentExtent.rounded()
             let row = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
@@ -80,7 +80,7 @@ extension DomainWorkspace {
             }
             if limited {
                 Text("Study and Write use the same space in this window.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                 if !notesExpanded && notesOpen {
                     Button("Expand notes", systemImage: "arrow.up.left.and.arrow.down.right") {
                         editingPageSettings = false
@@ -93,7 +93,7 @@ extension DomainWorkspace {
             } else {
                 Text(current.axis == .vertical ? "Notebook height below the book, excluding the divider." :
                         "Notebook width beside the book, excluding the divider.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
     }
@@ -101,7 +101,7 @@ extension DomainWorkspace {
     var readingLayoutControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             if readingBookID != nil {
-                Text("Writing space").font(.subheadline.weight(.semibold))
+                Text("Writing space").manuscriptText(.subheadline).fontWeight(.semibold)
                 if readingAreaSize != .zero { writingSpaceOptions }
                 LabeledContent("Notes side") {
                     Picker("Notes side", selection: $notesLeading) {
@@ -123,14 +123,14 @@ extension DomainWorkspace {
                 }.buttonStyle(.borderless).frame(minHeight: 44)
                 Toggle("Notes follow the book", isOn: $notesFollowBook)
                 Text("When the book reaches a passage you quoted, the notes turn to its page. Not while you are writing.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
     }
 
     var notesZoomRow: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Zoom").font(.subheadline.weight(.semibold))
+            Text("Zoom").manuscriptText(.subheadline).fontWeight(.semibold)
             HStack(spacing: 10) {
                 notesStepButton("minus.magnifyingglass", "Zoom out") { zoomNotes(0.8) }
                 Button { NotificationCenter.default.post(name: DynamicSurface.fitPage, object: nil) } label: {
@@ -141,7 +141,7 @@ extension DomainWorkspace {
                 notesStepButton("plus.magnifyingglass", "Zoom in") { zoomNotes(1.25) }
             }
             Text("Pinch with two fingers to zoom too.")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
         }
     }
 
@@ -149,11 +149,11 @@ extension DomainWorkspace {
         let spacing = page.guideSpacing
         let millimetres = String(format: "%.1f mm", spacing / 72 * 25.4)
         return VStack(alignment: .leading, spacing: 8) {
-            Text("Line size").font(.subheadline.weight(.semibold))
+            Text("Line size").manuscriptText(.subheadline).fontWeight(.semibold)
             HStack(spacing: 10) {
                 notesStepButton("minus", "Smaller lines") { stepNotesLines(-2) }
                 Text(millimetres)
-                    .font(.body.monospacedDigit())
+                    .manuscriptText(.body).monospacedDigit()
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Line size \(millimetres)")
                 notesStepButton("plus", "Larger lines") { stepNotesLines(2) }
@@ -166,7 +166,7 @@ extension DomainWorkspace {
     func notesStepButton(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 18, weight: .medium))
+                .font(.grimoireSymbol(size: 18, weight: .medium))
                 .frame(width: 52, height: 44)
         }
         .buttonStyle(.bordered)
@@ -181,9 +181,9 @@ extension DomainWorkspace {
             Button("Endless page", systemImage: "arrow.down.doc") { newEndlessPage() }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 19, weight: .medium))
+                .font(.grimoireSymbol(size: 19, weight: .medium))
                 .frame(width: 44, height: 44)
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(ReleaseAppearance.ink)
                 .contentShape(Rectangle())
         }
         .grimoireTip("Add page")
@@ -224,9 +224,9 @@ extension DomainWorkspace {
                 }
             } label: {
                 Image(systemName: "text.quote")
-                    .font(.system(size: 19, weight: .medium))
+                    .font(.grimoireSymbol(size: 19, weight: .medium))
                     .frame(width: 44, height: 44)
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(ReleaseAppearance.ink)
                     .contentShape(Rectangle())
             }
             .grimoireTip("Quotes on this page")

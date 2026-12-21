@@ -70,7 +70,7 @@ extension DomainWorkspace {
         AnyView(pageCard)
             .frame(width: min(Self.pageCardWidth, max(1, size.width - 24)), height: min(560, max(1, size.height - 24)))
             .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
-            .padding(12)
+            .padding(ReleaseAppearance.Spacing.panel)
     }
 
     /// Applies a change to one page of the open notebook as one undo step, and only if it changed anything.

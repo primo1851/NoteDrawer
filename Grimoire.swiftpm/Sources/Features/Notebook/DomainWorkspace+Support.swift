@@ -31,7 +31,7 @@ struct WorkspaceFloatingPanel<Content: View>: View {
             .clipShape(shape)
             .contentShape(Rectangle())
             .overlay(shape.strokeBorder(ReleaseAppearance.border).allowsHitTesting(false))
-            .shadow(color: .black.opacity(0.15), radius: 12, y: 5)
+            .shadow(color: ReleaseAppearance.ink.opacity(0.15), radius: 12, y: 5)
     }
 }
 
@@ -59,7 +59,7 @@ struct WelcomeCard: View {
     var onTour: () -> Void = {}
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Welcome to Grimoire").font(.system(.title3, design: .serif, weight: .semibold))
+            Text("Welcome to Grimoire").manuscriptText(.title2).fontWeight(.semibold)
                 .accessibilityAddTraits(.isHeader)
             tip("Apple Pencil writes and draws. Your finger never leaves ink.", "applepencil")
             tip("Pinch to zoom. Double-tap with a finger to fit the page.", "hand.tap")
@@ -76,12 +76,12 @@ struct WelcomeCard: View {
                     .grimoirePrimaryButton()
             }
         }
-        .font(.subheadline)
-        .padding(16)
+        .manuscriptText(.subheadline)
+        .padding(ReleaseAppearance.Spacing.inset)
         .frame(maxWidth: 420, alignment: .leading)
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
-        .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
+        .shadow(color: ReleaseAppearance.ink.opacity(0.12), radius: 10, y: 4)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Welcome to Grimoire")
     }

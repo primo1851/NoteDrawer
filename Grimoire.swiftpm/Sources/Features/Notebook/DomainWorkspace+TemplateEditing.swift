@@ -86,21 +86,21 @@ extension DomainWorkspace {
         HStack(spacing: 10) {
             Image(systemName: "doc.badge.gearshape").foregroundStyle(ReleaseAppearance.accent)
             VStack(alignment: .leading, spacing: 1) {
-                Text("Editing “\(editingTemplate?.name ?? "")”").font(.headline).lineLimit(1)
-                Text("Write {{Name}} for a field. Changes apply to new pages.").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text("Editing “\(editingTemplate?.name ?? "")”").manuscriptText(.headline).lineLimit(1)
+                Text("Write {{Name}} for a field. Changes apply to new pages.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted).lineLimit(1)
             }
             Spacer(minLength: 8)
             if let id = editingTemplatePageID, page.id != id, model.document.pages.contains(where: { $0.id == id }) {
-                Button("Show page") { model.execute([.selectPage(id)]) }.font(.callout)
+                Button("Show page") { model.execute([.selectPage(id)]) }.manuscriptText(.callout)
             }
-            Button("Cancel") { finishTemplateEdit(save: false) }.font(.callout)
-            Button("Save template") { finishTemplateEdit(save: true) }.font(.callout.weight(.semibold))
+            Button("Cancel") { finishTemplateEdit(save: false) }.manuscriptText(.callout)
+            Button("Save template") { finishTemplateEdit(save: true) }.manuscriptText(.callout).fontWeight(.semibold)
                 .disabled(!model.document.pages.contains { $0.id == editingTemplatePageID })
         }
-        .padding(12)
+        .padding(ReleaseAppearance.Spacing.panel)
         .frame(maxWidth: 620)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
-        .shadow(color: .black.opacity(0.14), radius: 14, y: 4)
-        .padding(.horizontal, 16).padding(.top, 10)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
+        .shadow(color: ReleaseAppearance.ink.opacity(0.14), radius: 14, y: 4)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.top, ReleaseAppearance.Spacing.control)
     }
 }

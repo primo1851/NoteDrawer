@@ -23,8 +23,8 @@ extension DomainWorkspace {
                             Button{selectPage(entry.id)}label:{
                                 VStack(spacing:4){
                                     PagePreview23(page:entry,maxWidth:78,maxDimension:160).overlay(RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.small).strokeBorder(entry.id==page.id ? ReleaseAppearance.accent:Color.clear,lineWidth:2))
-                                    HStack(spacing:4){Text("\(index + 1)");if entry.hasBookmark{Image(systemName:"bookmark.fill")}}.font(.caption2)
-                                }.padding(5).background(entry.id == page.id ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                                    HStack(spacing:4){Text("\(index + 1)");if entry.hasBookmark{Image(systemName:"bookmark.fill")}}.manuscriptText(.caption)
+                                }.padding(ReleaseAppearance.Spacing.small).background(entry.id == page.id ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                             }.buttonStyle(.plain)
                                 .accessibilityLabel("Page \(index + 1), \(entry.name)")
                                 .accessibilityValue(entry.hasBookmark ? "Bookmarked" : "")
@@ -40,11 +40,11 @@ extension DomainWorkspace {
                                 }
                                 .contentShape(Rectangle())
                         }.buttonStyle(.plain).grimoireTip("Add page")
-                    }.padding(.bottom,8)
+                    }.padding(.bottom,ReleaseAppearance.Spacing.control)
                 }.onAppear{reader.scrollTo(page.id)}.onChange(of:page.id){_,id in reader.scrollTo(id)}
             }
         }.frame(width: 96).background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-            .padding(5).background(Color(uiColor: ReleaseAppearance.desk))
+            .padding(ReleaseAppearance.Spacing.small).background(Color(uiColor: ReleaseAppearance.desk)) // content color
     }
     var overviewPanel:some View {
         NavigationStack {
@@ -65,8 +65,8 @@ extension DomainWorkspace {
                             .accessibilityLabel("Page \((model.document.pages.firstIndex(where:{$0.id==entry.id}) ?? 0)+1), \(entry.name)")
                             .accessibilityAddTraits(sortingSelection.contains(entry.id) ? .isSelected : [])
                             HStack{Text("\((model.document.pages.firstIndex(where:{$0.id==entry.id}) ?? 0)+1) · \(entry.name)").lineLimit(1);Spacer();if entry.hasBookmark{Image(systemName:"bookmark.fill")}}
-                                .font(.caption)
-                        }.padding(8).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control)).id(entry.id)
+                                .manuscriptText(.caption)
+                        }.padding(ReleaseAppearance.Spacing.control).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control)).id(entry.id)
                         .draggable(entry.id.uuidString).dropDestination(for:String.self){items,_ in
                             guard let raw=items.first,let source=UUID(uuidString:raw),source != entry.id,model.document.pages.contains(where:{$0.id==source}) else{return false}
                             // Dragging one of several chosen pages takes them all along.
@@ -76,8 +76,8 @@ extension DomainWorkspace {
                             model.execute([.reorderPages(source,entry.id)]);return true
                         }
                     }
-                    Button{newPage()}label:{VStack{Image(systemName:"plus").font(.title);Text("Add page")}.frame(maxWidth:.infinity,minHeight:160).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)
-                }.padding(20)}.onAppear{proxy.scrollTo(page.id,anchor:.top)}
+                    Button{newPage()}label:{VStack{Image(systemName:"plus").manuscriptText(.title);Text("Add page")}.frame(maxWidth:.infinity,minHeight:160).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)
+                }.padding(ReleaseAppearance.Spacing.inset)}.onAppear{proxy.scrollTo(page.id,anchor:.top)}
             }.grimoireSheetSurface().navigationTitle(sortingPages ? "Choose pages" : "Page overview")
             .toolbar{
                 ToolbarItem(placement:.topBarLeading){
@@ -98,10 +98,10 @@ extension DomainWorkspace {
 
     private func overviewCheck(_ on: Bool) -> some View {
         Image(systemName: on ? "checkmark.circle.fill" : "circle")
-            .font(.title2)
+            .manuscriptText(.title2)
             .symbolRenderingMode(.palette)
-            .foregroundStyle(on ? Color.white : Color.secondary, on ? ReleaseAppearance.accent : Color.white.opacity(0.85))
-            .padding(8)
+            .foregroundStyle(on ? ReleaseAppearance.onPrimary : ReleaseAppearance.inkMuted, on ? ReleaseAppearance.primaryFill : ReleaseAppearance.panel.opacity(0.85))
+            .padding(ReleaseAppearance.Spacing.control)
             .accessibilityHidden(true)
     }
     var filteredPageEntries: [DomainPage] {
@@ -153,8 +153,8 @@ extension DomainWorkspace {
                     addPageButton
                     addPageTemplateMenu
                 }
-            }.font(.subheadline)
-        }.padding(.horizontal, 12)
+            }.manuscriptText(.subheadline)
+        }.padding(.horizontal, ReleaseAppearance.Spacing.panel)
     }
 
     var addPageButton: some View {
@@ -180,7 +180,7 @@ extension DomainWorkspace {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 125), spacing: 12)], spacing: 12) {
                 ForEach(filteredPageEntries) { entry in pageBrowserCard(entry) }
-            }.padding(.horizontal, 12)
+            }.padding(.horizontal, ReleaseAppearance.Spacing.panel)
         }
     }
 
@@ -197,18 +197,18 @@ extension DomainWorkspace {
                     .overlay(alignment: .bottomLeading) {
                         // The page number sits on the page, as in a printed book's margin.
                         Text("\(index + 1)")
-                            .font(.caption2.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(selected ? Color.white : Color.primary)
-                            .padding(.horizontal, 6).padding(.vertical, 2)
-                            .background(selected ? ReleaseAppearance.accent : ReleaseAppearance.panel.opacity(0.92), in: Capsule())
-                            .padding(5)
+                            .manuscriptText(.caption).fontWeight(.semibold).monospacedDigit()
+                            .foregroundStyle(selected ? ReleaseAppearance.onPrimary : ReleaseAppearance.ink)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.small).padding(.vertical, ReleaseAppearance.Spacing.small)
+                            .background(selected ? ReleaseAppearance.primaryFill : ReleaseAppearance.panel.opacity(0.92), in: Capsule())
+                            .padding(ReleaseAppearance.Spacing.small)
                     }
                     .overlay(alignment: .topTrailing) {
                         if entry.hasBookmark {
                             Image(systemName: "bookmark.fill")
-                                .font(.caption)
+                                .manuscriptText(.caption)
                                 .foregroundStyle(ReleaseAppearance.accent)
-                                .padding(.trailing, 6)
+                                .padding(.trailing, ReleaseAppearance.Spacing.small)
                                 .offset(y: -1)
                         }
                     }
@@ -216,18 +216,18 @@ extension DomainWorkspace {
                         // The ribbon lies across the page it marks, as on the canvas.
                         if model.document.ribbonPageID == entry.id {
                             Rectangle()
-                                .fill(Color(red: 0.55, green: 0.12, blue: 0.17))
+                                .fill(Color(red: 0.55, green: 0.12, blue: 0.17)) // content color
                                 .frame(width: 5, height: 30)
-                                .padding(.trailing, 22)
+                                .padding(.trailing, ReleaseAppearance.Spacing.section)
                                 .accessibilityLabel("Ribbon bookmark")
                         }
                     }
                     .overlay {
-                        RoundedRectangle(cornerRadius: 3)
+                        RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
                             .strokeBorder(selected ? ReleaseAppearance.accent : ReleaseAppearance.border,
                                           lineWidth: selected ? 2 : 1)
                     }
-                    .shadow(color: .black.opacity(0.10), radius: 3, y: 2)
+                    .shadow(color: ReleaseAppearance.ink.opacity(0.10), radius: 3, y: 2)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
             }
@@ -237,8 +237,8 @@ extension DomainWorkspace {
             .accessibilityValue(entry.hasBookmark ? "Bookmarked" : "")
             .accessibilityAddTraits(selected ? .isSelected : [])
             HStack(spacing: 0) {
-                Text(entry.name).font(.caption).lineLimit(1)
-                    .foregroundStyle(selected ? ReleaseAppearance.accent : Color.primary)
+                Text(entry.name).manuscriptText(.caption).lineLimit(1)
+                    .foregroundStyle(selected ? ReleaseAppearance.accent : ReleaseAppearance.ink)
                     .accessibilityHidden(true)
                 Spacer(minLength: 2)
                 Menu {
@@ -294,7 +294,7 @@ extension DomainWorkspace {
                 .grimoireTip("Page options", detail: entry.name)
             }
         }
-        .padding(6)
+        .padding(ReleaseAppearance.Spacing.small)
         .background(selected ? ReleaseAppearance.selection : Color.clear,
                     in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
@@ -366,10 +366,10 @@ extension DomainWorkspace {
                     }
                 }
                 .padding(.horizontal)
-                .padding(.vertical, 8)
+                .padding(.vertical, ReleaseAppearance.Spacing.control)
                 Form {
                     Section {
-                        Text(pageSettingsScope.explanation).font(.subheadline).foregroundStyle(.secondary)
+                        Text(pageSettingsScope.explanation).manuscriptText(.subheadline).foregroundStyle(ReleaseAppearance.inkMuted)
                     }.listRowBackground(Color.clear)
                     switch pageSettingsScope {
                     case .page: currentPageControls
@@ -415,7 +415,7 @@ extension DomainWorkspace {
             pageSizeMenu
                 .disabled(page.pdfBackground != nil)
             if page.pdfBackground != nil {
-                Text("Imported PDF pages keep their original size.").font(.caption).foregroundStyle(.secondary)
+                Text("Imported PDF pages keep their original size.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite },
                 set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
@@ -446,7 +446,7 @@ extension DomainWorkspace {
             }
             if page.pdfBackground != nil || page.paperBackground != nil {
                 Text("The PDF or paper image sits above the texture and may cover it.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
         Section("Templates and setups") {
@@ -471,7 +471,7 @@ extension DomainWorkspace {
                 ForEach(RasterLimits.supportedDPI, id: \.self) { Text("\($0)").tag($0) }
             }
             Text(page.rasterPixels.map { "\($0.width) × \($0.height) px" } ?? "Too large")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
         }
         Section("Page order") {
             Button("Move page earlier") { movePage(-1) }.disabled(pageIndex == 0)
@@ -511,7 +511,7 @@ extension DomainWorkspace {
             VStack(alignment: .leading, spacing: 4) {
                 LabeledContent("Size and orientation", value: (current?.size.rawValue ?? "Custom") + (width > height ? " · Landscape" : " · Portrait"))
                 Text("\(width / 72 * 25.4, specifier: "%.1f") × \(height / 72 * 25.4, specifier: "%.1f") mm")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }.frame(minHeight: 44)
         }
     }
@@ -527,9 +527,9 @@ extension DomainWorkspace {
         Section("Paper for new pages") {
             defaultPaperMenu
             if model.document.defaultSetup != nil {
-                Text("New pages use the saved paper, guides and pen.").font(.caption).foregroundStyle(.secondary)
+                Text("New pages use the saved paper, guides and pen.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             } else if model.document.newPagePaper == nil {
-                Text("New pages inherit the previous page’s pattern, spacing, image and guides.").font(.caption).foregroundStyle(.secondary)
+                Text("New pages inherit the previous page’s pattern, spacing, image and guides.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             if let paper = model.document.newPagePaper, model.document.defaultSetup == nil {
                 PaperStylePicker(selection: Binding(get: { NotebookPaperStyle(stored: paper.style) },
@@ -738,9 +738,9 @@ extension DomainWorkspace {
     func layerBadge(_ title: String, symbol: String) -> some View {
         Label(title, systemImage: symbol)
             .labelStyle(.titleAndIcon)
-            .font(.caption2.weight(.medium))
+            .manuscriptText(.caption).fontWeight(.medium)
             .foregroundStyle(ReleaseAppearance.accent)
-            .padding(.horizontal, 5).padding(.vertical, 1)
+            .padding(.horizontal, ReleaseAppearance.Spacing.small).padding(.vertical, ReleaseAppearance.Spacing.small)
             .background(ReleaseAppearance.selection, in: Capsule())
             .lineLimit(1)
             .fixedSize()
@@ -756,13 +756,13 @@ extension DomainWorkspace {
                 Button {
                     if !collapsedGroups.insert(layer.id).inserted { collapsedGroups.remove(layer.id) }
                 } label: {
-                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").font(.caption)
+                    Image(systemName: collapsed ? "chevron.right" : "chevron.down").manuscriptText(.caption)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }.buttonStyle(.plain).grimoireTip(collapsed ? "Expand group" : "Collapse group", detail: layer.name)
             }
             Button { updateLayer(layer.id) { $0.visible.toggle() } } label: {
                 Image(systemName: layer.visible ? "eye" : "eye.slash")
-                    .foregroundStyle(layer.visible ? Color.primary : Color.secondary)
+                    .foregroundStyle(layer.visible ? ReleaseAppearance.ink : ReleaseAppearance.inkMuted)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain)
                 .grimoireTip(layer.visible ? "Hide layer" : "Show layer", detail: layer.name)
@@ -785,11 +785,11 @@ extension DomainWorkspace {
                         ReleaseLayerThumbnail(page: page, layer: layer)
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(layer.name).font(.subheadline.weight(highlighted ? .semibold : .regular))
+                        Text(layer.name).manuscriptText(.subheadline).fontWeight(highlighted ? .semibold : .regular)
                             .lineLimit(3)
                         let detail = layer.opacity < 0.995
                             ? layer.representation + " · \(Int((layer.opacity * 100).rounded()))%" : layer.representation
-                        Text(detail).font(.caption).foregroundStyle(.secondary)
+                        Text(detail).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                         layerBadges(layer)
                     }
                     // Hidden layers read as hidden at a glance.
@@ -846,17 +846,17 @@ extension DomainWorkspace {
             } label: {
                 Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(Rectangle())
             }.grimoireTip("Layer actions", detail: layer.name)
-        }.padding(.vertical, 4)
+        }.padding(.vertical, ReleaseAppearance.Spacing.small)
             .padding(.leading, CGFloat(min(row.depth, 3)) * 12)
             .background(highlighted ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                         in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .overlay(alignment: .leading) {
                 // Layers inside a group hang from a thin guide, like a folder tree.
                 if row.depth > 0 {
-                    RoundedRectangle(cornerRadius: 1)
+                    RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)
                         .fill(ReleaseAppearance.accent.opacity(0.35))
                         .frame(width: 2)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, ReleaseAppearance.Spacing.small)
                         .padding(.leading, CGFloat(min(row.depth, 3)) * 12 - 6)
                         .allowsHitTesting(false)
                 }
@@ -879,11 +879,11 @@ extension DomainWorkspace {
                 selectingLayers.toggle()
                 selectedLayers = []
             } label: {
-                Text(selectingLayers ? "Cancel" : "Select").font(.subheadline).frame(minWidth: 44, minHeight: 44)
+                Text(selectingLayers ? "Cancel" : "Select").manuscriptText(.subheadline).frame(minWidth: 44, minHeight: 44)
             }
             layerAddMenu
             tool("xmark", "Close layers") { closePanels() }
-        }.buttonStyle(.plain).padding(.horizontal, 12)
+        }.buttonStyle(.plain).padding(.horizontal, ReleaseAppearance.Spacing.panel)
     }
 
     var layerAddMenu: some View {
@@ -910,27 +910,27 @@ extension DomainWorkspace {
         return VStack(alignment:.leading,spacing:0){
             layerPanelHeader
             Divider()
-            if soloLayer != nil {Button("Exit layer isolation",systemImage:"eye.circle"){soloLayer=nil}.font(.caption).padding(8)}
+            if soloLayer != nil {Button("Exit layer isolation",systemImage:"eye.circle"){soloLayer=nil}.manuscriptText(.caption).padding(ReleaseAppearance.Spacing.control)}
             ScrollView {VStack(spacing:4){
                 ForEach(LayerTree.rows(page.layers, collapsed: collapsedGroups)) { row in
                     layerRow(row, groups: groups)
                 }
-                HStack{Image(systemName:"doc");Text("Paper");Spacer();Image(systemName:"lock.fill").font(.caption)}.font(.caption).foregroundStyle(.secondary).padding(12)
-            }.padding(8)}
+                HStack{Image(systemName:"doc");Text("Paper");Spacer();Image(systemName:"lock.fill").manuscriptText(.caption)}.manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted).padding(ReleaseAppearance.Spacing.panel)
+            }.padding(ReleaseAppearance.Spacing.control)}
             if selectingLayers {
-                Divider();HStack{Text("\(selectedLayers.count) selected").font(.caption);Spacer();Button("Group"){groupSelected()}.disabled(selectedLayers.count<2);Button("Show"){bulkVisibility(true)};Button("Hide"){bulkVisibility(false)}}.font(.subheadline).padding(12).disabled(selectedLayers.isEmpty)
+                Divider();HStack{Text("\(selectedLayers.count) selected").manuscriptText(.caption);Spacer();Button("Group"){groupSelected()}.disabled(selectedLayers.count<2);Button("Show"){bulkVisibility(true)};Button("Hide"){bulkVisibility(false)}}.manuscriptText(.subheadline).padding(ReleaseAppearance.Spacing.panel).disabled(selectedLayers.isEmpty)
             }else if let l=currentLayer {
                 Divider()
                 DisclosureGroup("Layer properties",isExpanded:$layerDetails){ScrollView{VStack(alignment:.leading,spacing:10){
                     linkedAssetStatus(l); TextField("Layer name",text:Binding(get:{currentLayer?.name ?? l.name},set:{v in updateLayer(l.id){$0.name=v}})).textFieldStyle(.roundedBorder)
-                    HStack{Text("Opacity");Spacer();Text("\(Int(l.opacity*100))%").monospacedDigit()}.font(.caption)
+                    HStack{Text("Opacity");Spacer();Text("\(Int(l.opacity*100))%").monospacedDigit()}.manuscriptText(.caption)
                     Slider(value:Binding(get:{currentLayer?.opacity ?? l.opacity},set:{v in updateLayer(l.id){$0.opacity=v}}),in:0...1).accessibilityLabel(Text("Opacity"))
                     Picker("Blend mode",selection:Binding(get:{LayerBlend.resolve(currentLayer?.blendMode) ?? .normal},set:{mode in updateLayer(l.id){$0.blendMode=mode.rawValue}})){ForEach(LayerBlend.allCases,id:\.self){mode in Text(mode.title).tag(mode)}}
                     Toggle("Clip to layer below",isOn:Binding(get:{currentLayer?.clippedToBelow == true},set:{v in updateLayer(l.id){$0.clippedToBelow=v}})).disabled(l.clippedToBelow != true && !LayerEffects.canClip(page.layers,id:l.id))
-                    if LayerEffects.needsComposite(page.layers){Text("Blend and clipping preview settles after Pencil lift. Drawing remains responsive.").font(.caption2).foregroundStyle(.secondary)}
-                    if l.kind == .raster && l.brushDefinition != nil {Toggle("Alpha lock",isOn:Binding(get:{currentLayer?.alphaLocked == true},set:{v in updateLayer(l.id){$0.alphaLocked=v}}));if l.alphaLocked == true {Text("Paint and smudge preserve existing transparency. Erasing is disabled.").font(.caption2).foregroundStyle(.secondary)}}
-                    if l.kind == .group {Text("Group changes affect all child layers. Select a child to draw, or use + to add to this group.").font(.caption2).foregroundStyle(.secondary)}
-                    Group {Button("Paint mask"){maskEditor=l};PhotosPicker(l.maskPNG == nil ? "Import grayscale mask" : "Replace grayscale mask",selection:$maskPhoto,matching:.images);if l.maskPNG != nil {Button("Remove mask",role:.destructive){updateLayer(l.id){$0.maskPNG=nil}}};Text("White reveals, black hides; mask fills the layer.").font(.caption2).foregroundStyle(.secondary)}
+                    if LayerEffects.needsComposite(page.layers){Text("Blend and clipping preview settles after Pencil lift. Drawing remains responsive.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)}
+                    if l.kind == .raster && l.brushDefinition != nil {Toggle("Alpha lock",isOn:Binding(get:{currentLayer?.alphaLocked == true},set:{v in updateLayer(l.id){$0.alphaLocked=v}}));if l.alphaLocked == true {Text("Paint and smudge preserve existing transparency. Erasing is disabled.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)}}
+                    if l.kind == .group {Text("Group changes affect all child layers. Select a child to draw, or use + to add to this group.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)}
+                    Group {Button("Paint mask"){maskEditor=l};PhotosPicker(l.maskPNG == nil ? "Import grayscale mask" : "Replace grayscale mask",selection:$maskPhoto,matching:.images);if l.maskPNG != nil {Button("Remove mask",role:.destructive){updateLayer(l.id){$0.maskPNG=nil}}};Text("White reveals, black hides; mask fills the layer.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)}
                     VectorMaskControls(mask:l.vectorMask,onChange:{mask in updateLayer(l.id){$0.vectorMask=mask}})
                     if l.kind == .text {
                         Button(l.textBox == nil ? "Make a text box…" : "Edit text box…", systemImage: "textformat") {
@@ -940,7 +940,7 @@ extension DomainWorkspace {
                     }
                     if l.kind == .geometry {geometryControls(l)}
                     if l.kind == .image {PhotosPicker("Choose image",selection:$photo,matching:.images)}
-                }.padding(.vertical,8)}.frame(maxHeight:300)}.padding(12)
+                }.padding(.vertical,ReleaseAppearance.Spacing.control)}.frame(maxHeight:300)}.padding(ReleaseAppearance.Spacing.panel)
             }
         }.alert("Layer action",isPresented:Binding(get:{layerActionMessage != nil},set:{if !$0{layerActionMessage=nil}})){Button("OK",role:.cancel){layerActionMessage=nil}}message:{Text(layerActionMessage ?? "")}
         .confirmationDialog("Flatten to image?",isPresented:Binding(get:{flatteningLayer != nil},set:{if !$0{flatteningLayer=nil}}),titleVisibility:.visible){Button("Flatten at page DPI",role:.destructive){if let id=flatteningLayer{flattenLayer(id)};flatteningLayer=nil};Button("Cancel",role:.cancel){flatteningLayer=nil}}message:{Text("Replaces this layer or group with a transparent bitmap at the page resolution. Vector and brush editability will be lost in this layer. Content outside the local page bounds is cropped. Undo restores the original.")}

@@ -116,7 +116,15 @@ check_tokens() {
         Features/Notebook/WritingPresetViews.swift Features/Notebook/DomainWorkspace+Colors.swift
         Features/Notebook/DomainWorkspace+Writing.swift Features/Notebook/DomainWorkspace+Brushes.swift
         Features/Notebook/DomainWorkspace+Curves.swift Features/BrushStudio/BrushLibrary.swift
-        Features/BrushStudio/Workspace.swift Features/BrushStudio/StudioControls.swift Features/BrushStudio/BrushSwatch.swift)
+        Features/BrushStudio/Workspace.swift Features/BrushStudio/StudioControls.swift Features/BrushStudio/BrushSwatch.swift
+        Features/Notebook/DomainWorkspace+PagesLayers.swift
+        Features/Notebook/DomainWorkspace+NotesPage.swift
+        Features/Notebook/DomainWorkspace+Canvas.swift
+        Features/Notebook/DomainWorkspace+Sigils.swift
+        Features/Notebook/DomainWorkspace+TemplateEditing.swift
+        Features/Notebook/DomainWorkspace+Sorting.swift
+        Features/Notebook/DomainWorkspace+Support.swift
+        Features/Notebook/DomainWorkspace+PageCard.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys

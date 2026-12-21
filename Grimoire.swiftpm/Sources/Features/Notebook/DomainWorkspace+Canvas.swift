@@ -125,7 +125,7 @@ extension DomainWorkspace {
             holdToPick: holdToPickColor && !partner,
             onHoldPickedColor: { color in
                 guard model.document.id == documentID else { return }
-                inkColor = Color(uiColor: color)
+                inkColor = Color(uiColor: color) // content color
                 rememberColor()
             },
             palmGuard: palmGuard,
@@ -209,25 +209,25 @@ extension DomainWorkspace {
                             Button{selectPage(entry.id);scrollPage=entry.id}label:{PagePreview23(page:entry,maxWidth:width,maxDimension:1024).frame(width:width,height:width*CGFloat(entry.height/entry.width))}.buttonStyle(.plain).accessibilityLabel("Edit \(entry.name)")
                         }
                         // A fixed height: a stroke across the gap below lands where it was written (KAN-21).
-                        Text(entry.name).font(.caption2).lineLimit(1).minimumScaleFactor(0.6)
+                        Text(entry.name).manuscriptText(.caption).lineLimit(1).minimumScaleFactor(0.6)
                             .frame(height:PageBreak.nameHeight)
-                            .foregroundStyle(entry.id==page.id ? ReleaseAppearance.accent : Color.secondary)
+                            .foregroundStyle(entry.id==page.id ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                     }.id(entry.id)
                 }
                 // A blank page always waits after the last (KAN-21). It is not a page until it is
                 // used: tapped, or written onto from the page above.
                 if let last = model.document.pages.last {
                     Button{newPage()}label:{
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(uiColor: UIColor(red:0.96,green:0.94,blue:0.89,alpha:1)).opacity(0.55))
-                            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [6, 5])))
+                        RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)
+                            .fill(Color(uiColor: UIColor(red:0.96,green:0.94,blue:0.89,alpha:1)).opacity(0.55)) // content color
+                            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(ReleaseAppearance.inkMuted.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [6, 5])))
                             .overlay(alignment: .top) {
-                                Label("New page", systemImage: "plus").font(.callout).foregroundStyle(.secondary).padding(.top, 24)
+                                Label("New page", systemImage: "plus").manuscriptText(.callout).foregroundStyle(ReleaseAppearance.inkMuted).padding(.top, ReleaseAppearance.Spacing.section)
                             }
                             .frame(width:width,height:width*CGFloat(last.height/last.width))
                     }.buttonStyle(.plain).accessibilityLabel("Add page")
                 }
-            }.scrollTargetLayout().padding(.vertical,12).frame(maxWidth:.infinity)}
+            }.scrollTargetLayout().padding(.vertical,ReleaseAppearance.Spacing.panel).frame(maxWidth:.infinity)}
             .scrollPosition(id:$scrollPage,anchor:.center)
             .onAppear{scrollPage=page.id}
             .onChange(of:scrollPage){_,id in if let id=id,id != page.id {selectPage(id)}}

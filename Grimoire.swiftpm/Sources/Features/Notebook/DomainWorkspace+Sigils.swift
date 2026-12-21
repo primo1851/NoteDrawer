@@ -99,26 +99,26 @@ extension DomainWorkspace {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
                 Image(systemName: "scribble.variable").foregroundStyle(ReleaseAppearance.accent)
-                Text("Draw a command").font(.headline)
+                Text("Draw a command").manuscriptText(.headline)
                 Spacer(minLength: 8)
-                Button("Sigils…") { drawingCommand = false; editingSigils = true }.font(.callout)
-                Button("Cancel") { drawingCommand = false }.font(.callout.weight(.semibold))
+                Button("Sigils…") { drawingCommand = false; editingSigils = true }.manuscriptText(.callout)
+                Button("Cancel") { drawingCommand = false }.manuscriptText(.callout).fontWeight(.semibold)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 6) {
                     ForEach(ShortcutStroke.allCases) { kind in
                         Label("\(kind.shape.prefix(1).uppercased() + kind.shape.dropFirst()) · \(kind.title)", systemImage: kind.symbol)
-                            .font(.caption)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
+                            .manuscriptText(.caption)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.control).padding(.vertical, ReleaseAppearance.Spacing.small)
                             .background(ReleaseAppearance.tile, in: Capsule())
                     }
                 }
             }
         }
-        .padding(12)
+        .padding(ReleaseAppearance.Spacing.panel)
         .frame(maxWidth: 560)
         .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.card))
-        .padding(.horizontal, 16).padding(.top, 10)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.top, ReleaseAppearance.Spacing.control)
     }
 
     /// Saved templates, then starter ones not saved over.

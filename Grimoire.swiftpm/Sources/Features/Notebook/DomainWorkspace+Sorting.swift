@@ -112,7 +112,7 @@ extension DomainWorkspace {
                 }
                 Section {
                     if sendChoices.isEmpty {
-                        Text("No other notebooks yet").foregroundStyle(.secondary)
+                        Text("No other notebooks yet").foregroundStyle(ReleaseAppearance.inkMuted)
                     }
                     ForEach(sendChoices, id: \.id) { choice in
                         Button { finish(choice.id) } label: {
@@ -144,7 +144,7 @@ extension DomainWorkspace {
         let count = sortingSelection.count
         return HStack(spacing: 10) {
             Text(count == 0 ? "Tap pages to choose them" : "\(pageCountText(count)) chosen")
-                .font(.subheadline.weight(.semibold))
+                .manuscriptText(.subheadline).fontWeight(.semibold)
                 .foregroundStyle(count == 0 ? .secondary : .primary)
             Spacer(minLength: 8)
             Button { movePagesToStart(sortingSelection) } label: { Label("To the start", systemImage: "arrow.up.to.line") }
@@ -159,8 +159,8 @@ extension DomainWorkspace {
         }
         .buttonStyle(.bordered)
         .labelStyle(.titleAndIcon)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.regularMaterial)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .padding(.vertical, ReleaseAppearance.Spacing.control)
+        .background(ReleaseAppearance.panel)
     }
 }
