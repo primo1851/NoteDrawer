@@ -216,6 +216,7 @@ extension DomainWorkspace {
         let toggles: Set<String> = ["panel.layers", "tool.transform", "tool.smudge", "view.page-card",
                                     "view.companion-pad", "tool.round-eraser"]
         if !toggles.contains(id) { closePanels() }
+        if shellPlace != nil && NavigationMap.closesShell(id) { closeShell() }
         command.run()
     }
 

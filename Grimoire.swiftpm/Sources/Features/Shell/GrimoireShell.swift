@@ -30,13 +30,27 @@ import SwiftUI
             }
             .overlay(alignment: .leading) {
                 if compact && sidebarShown {
-                    sidebar
-                        .transition(.move(edge: .leading))
-                        .accessibilityAddTraits(.isModal)
+                    ZStack(alignment: .leading) {
+                        // A tap beside the sidebar closes it.
+                        ReleaseAppearance.ink.opacity(0.2)
+                            .ignoresSafeArea()
+                            .contentShape(Rectangle())
+                            .onTapGesture { hideSidebar() }
+                            .accessibilityHidden(true)
+                        sidebar
+                            .transition(.move(edge: .leading))
+                            .accessibilityAddTraits(.isModal)
+                            // VoiceOver's two-finger scrub closes it.
+                            .accessibilityAction(.escape) { hideSidebar() }
+                    }
                 }
             }
         }
         .background(ReleaseAppearance.shelf)
+    }
+
+    private func hideSidebar() {
+        withAnimation(.calm(ReleaseAppearance.Motion.standard, reduceMotion: reduceMotion)) { sidebarShown = false }
     }
 
     // MARK: Sidebar
@@ -140,7 +154,7 @@ import SwiftUI
     }
 
     private func choose(_ row: NavigationDestination) {
-        withAnimation(.calm(ReleaseAppearance.Motion.standard, reduceMotion: reduceMotion)) { sidebarShown = false }
+        hideSidebar()
         switch row.paletteID {
         case "shell.home": place = .home
         case "notebook.library": place = .library

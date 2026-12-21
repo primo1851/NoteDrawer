@@ -39,5 +39,26 @@ func navigationMapTest() throws {
     precondition(keys.count == 19)
     precondition(Set(keys.map { "\($0.key)|\($0.modifiers.map { "\($0)" }.sorted())" }).count == keys.count)
     precondition(keys.filter { $0.title == "Command palette" }.map(\.key).sorted() == ["k", "p"])
+    // The launch switch reads a launch argument's "NO" as off (review fix 1).
+    precondition(ShellPlace.startsAtHome(nil) == true)
+    precondition(ShellPlace.startsAtHome("NO") == false && ShellPlace.startsAtHome("YES") == true)
+    precondition(ShellPlace.startsAtHome(false) == false && ShellPlace.startsAtHome(true) == true)
+    precondition(ShellPlace.startsAtHome("0") == false && ShellPlace.startsAtHome(0) == false)
+    // Commands that act on the notebook close the shell first; the shell's own places don't
+    // (review fix 3).
+    for id in ["panel.layers", "page.add", "page.today", "view.page-card", "tool.pen"] {
+        precondition(NavigationMap.closesShell(id), id)
+    }
+    for id in ["notebook.calendar", "work.focus-timer", "app.settings", "notebook.search", "shell.home",
+               "notebook.library", "library.themes", "app.palette"] {
+        precondition(!NavigationMap.closesShell(id), id)
+    }
+    // Keys that change the page do nothing while the shell covers it.
+    for id in ["page.next", "page.previous", "page.add", "page.today", "edit.undo", "edit.paste", "page.only"] {
+        precondition(!KeyCommandMap.worksInShell(id), id)
+    }
+    for id in ["app.palette", "app.palette-k", "notebook.goto", "notebook.search", "app.settings", "notebook.library"] {
+        precondition(KeyCommandMap.worksInShell(id), id)
+    }
     print("PASS: navigation map: two taps, every former More item placed, spaces, Home and key commands")
 }

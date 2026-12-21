@@ -10,6 +10,18 @@ enum ShellPlace: String, CaseIterable {
 
     /// Home at launch, unless the owner (or a UI test) turned that off.
     static func atLaunch(startsAtHome: Bool) -> ShellPlace? { startsAtHome ? .home : nil }
+
+    /// The stored switch, which a launch argument delivers as the string "NO" or "YES"; unset
+    /// means Home.
+    static func startsAtHome(_ stored: Any?) -> Bool {
+        switch stored {
+        case let value as Bool: return value
+        case let value as NSNumber: return value.boolValue
+        case let value as Int: return value != 0
+        case let value as String: return !["NO", "no", "false", "0"].contains(value)
+        default: return true
+        }
+    }
 }
 
 /// Where taps are counted from.
@@ -138,6 +150,13 @@ enum NavigationMap {
             + spaces.flatMap { space in destinations.filter { $0.placement == .spacePlace(space) } }
     }
 
+    /// Whether running a palette command from Home or the Library should first close the shell:
+    /// everything but the shell's own places, which open over it.
+    static func closesShell(_ paletteID: String) -> Bool {
+        if paletteExempt.contains(paletteID) { return false }
+        return !destinations.contains { $0.paletteID == paletteID && $0.placement.root == .home }
+    }
+
     static var footer: [NavigationDestination] { destinations.filter { $0.placement == .shellFooter } }
 
     static func pageMenu(_ section: PageMenuSection) -> [NavigationDestination] {
@@ -188,6 +207,12 @@ struct KeyCommand: Equatable {
 
 /// The workspace's key commands: the keys the hidden shortcut buttons had (KAN-92), and ⌘K.
 enum KeyCommandMap {
+    /// Whether a key works while Home or the Library covers the notebook: keys that change the
+    /// page or its ink wait for the notebook.
+    static func worksInShell(_ id: String) -> Bool {
+        !(id.hasPrefix("page.") || id.hasPrefix("edit."))
+    }
+
     static let commands: [KeyCommand] = [
         KeyCommand(id: "edit.undo", title: "Undo", key: "z", modifiers: [.command], menu: .edit),
         KeyCommand(id: "edit.redo", title: "Redo", key: "z", modifiers: [.command, .shift], menu: .edit),

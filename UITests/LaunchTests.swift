@@ -73,6 +73,11 @@ final class LaunchTests: XCTestCase {
         show.tap()
         XCTAssertTrue(app.buttons["Library"].waitForExistence(timeout: 5), "The collapsed sidebar did not open")
         capture(app, named: "5-home-compact")
+        // A tap beside the open sidebar closes it without choosing a row.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.buttons["Show sidebar"].exists && !app.buttons["Library"].exists,
+                      "A tap beside the sidebar did not close it")
         XCUIDevice.shared.orientation = .portrait
     }
 

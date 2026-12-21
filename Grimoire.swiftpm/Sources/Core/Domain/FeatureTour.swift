@@ -27,9 +27,9 @@ enum FeatureTour {
 
     static let chapters: [Chapter] = [
         Chapter(id: "start", title: "Finding your way", steps: [
-            Step(id: "start.library", symbol: "books.vertical", title: "The Library",
-                 text: "Every notebook and book lives here, in spaces such as Work, Reading and Grimoire. + New makes a notebook or imports a book.",
-                 place: "Top bar, far left (shelf icon)"),
+            Step(id: "start.library", symbol: "books.vertical", title: "Home and the Library",
+                 text: "Home has the notebook to continue and recent ones. The sidebar has the Library, where every notebook and book lives, and a switcher for spaces such as Work, Reading and Grimoire. + New makes a notebook or imports a book.",
+                 place: "Back, top bar far left; then the sidebar"),
             Step(id: "start.topbar", symbol: "menubar.rectangle", title: "One top bar",
                  text: "The notebook's title opens its menu. Undo and Redo sit in the middle; the pages pill, search, export and More are on the right.",
                  place: "Top bar"),

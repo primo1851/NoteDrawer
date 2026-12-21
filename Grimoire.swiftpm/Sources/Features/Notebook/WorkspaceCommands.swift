@@ -27,11 +27,17 @@ extension FocusedValues {
 
     var body: some Commands {
         CommandGroup(replacing: .undoRedo) { items(.edit, ids: ["edit.undo", "edit.redo"]) }
-        CommandGroup(replacing: .pasteboard) { items(.edit, ids: ["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"]) }
+        CommandGroup(replacing: .pasteboard) {
+            items(.edit, ids: ["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"])
+            // The group replaced held Select All for text fields; it stays theirs.
+            Button("Select All") {
+                UIApplication.shared.sendAction(#selector(UIResponderStandardEditActions.selectAll(_:)), to: nil, from: nil, for: nil)
+            }
+            .keyboardShortcut("a", modifiers: .command)
+        }
         CommandMenu(KeyCommandMenu.go.rawValue) { items(.go) }
         CommandMenu(KeyCommandMenu.notebook.rawValue) { items(.notebook) }
-        // The system's own View menu takes the view commands.
-        CommandGroup(after: .toolbar) { items(.view) }
+        CommandMenu(KeyCommandMenu.view.rawValue) { items(.view) }
     }
 
     @ViewBuilder private func items(_ menu: KeyCommandMenu, ids: [String]? = nil) -> some View {

@@ -353,7 +353,9 @@ extension DomainWorkspace {
                 action?()
             }) {
                 CommandPaletteView(commands: paletteCommands) { command in
-                    pendingCommand = command.run
+                    // A notebook command from Home or the Library shows the notebook it acts on.
+                    let closes = shellPlace != nil && NavigationMap.closesShell(command.id)
+                    pendingCommand = { if closes { closeShell() }; command.run() }
                     commandPaletteOpen = false
                 }
             }
@@ -363,6 +365,7 @@ extension DomainWorkspace {
                 QuickSwitcherView(model: model, onOpen: { item in
                     guard model.open(item.notebookID) else { return false }
                     if let pageID = item.pageID { model.execute([.selectPage(pageID)]) }
+                    closeShell()
                     return true
                 }, onSearchEverything: { text in
                     searchSeed = text
@@ -528,6 +531,8 @@ extension DomainWorkspace {
     }
 
     func keyCommandEnabled(_ id: String) -> Bool {
+        // Keys that change the page wait while Home or the Library covers it.
+        if shellPlace != nil && !KeyCommandMap.worksInShell(id) { return false }
         switch id {
         case "edit.undo": return model.history.canUndo && !hasWorkspacePanel
         case "edit.redo": return model.history.canRedo && !hasWorkspacePanel

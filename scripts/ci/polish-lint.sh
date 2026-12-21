@@ -145,7 +145,8 @@ exempt = {"app.palette"}
 mapfile = sources / "Core/Domain/NavigationMap.swift"
 wanted = re.findall(r'\("[^"]*",\s*[^,]+,\s*"([a-z][\w.-]*)"\)', mapfile.read_text(encoding="utf-8"))
 defined, old = set(), []
-pattern = re.compile(r"More › (Page|Tools|Grimoire|Work|Notebook|Correspondences|Actions)\b")
+pattern = re.compile(r"More › (Page|Tools|Grimoire|Work|Notebook|Correspondences|Actions)\b"
+                     r"|Grimoire, Work and Notebook groups|shelf icon|place: \"More\"")
 for path in sources.rglob("*.swift"):
     text = path.read_text(encoding="utf-8")
     defined.update(re.findall(r'PaletteCommand\(\s*"([^"]+)"', text))

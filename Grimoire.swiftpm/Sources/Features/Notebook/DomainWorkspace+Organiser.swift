@@ -111,7 +111,8 @@ extension DomainWorkspace {
     // MARK: Focus timer
 
     @ViewBuilder var focusTimerLayer: some View {
-        if organiser.timerShown && !library && !focus {
+        // Drawn over Home and the Library too, so the sidebar's Focus timer shows (KAN-129).
+        if organiser.timerShown && !focus {
             FocusTimerView(organiser: organiser)
                 .padding(16)
         }

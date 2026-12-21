@@ -106,7 +106,7 @@ struct DomainWorkspace: View {
     @State var clipPhoto: PhotosPickerItem?
     // The shell (KAN-129): Home or the Library over the notebook, nil for the notebook itself.
     @State var shellPlace: ShellPlace? = ShellPlace.atLaunch(
-        startsAtHome: UserDefaults.standard.object(forKey: "grimoire.shell.startsAtHome") as? Bool ?? true)
+        startsAtHome: ShellPlace.startsAtHome(UserDefaults.standard.object(forKey: "grimoire.shell.startsAtHome")))
     /// Where Back goes: the place the notebook was opened from.
     @State var returnPlace: ShellPlace = .home
     @AppStorage("grimoire.shell.space") var shellSpaceName = ""
