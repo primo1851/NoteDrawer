@@ -108,7 +108,8 @@ PY
 
 check_tokens() {
     # Screens that use only design tokens; each redesign story appends its screens.
-    local token_files=(Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift Features/Shell/SkyCard.swift)
+    local token_files=(Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift Features/Shell/SkyCard.swift
+        DesignSystem/GrimoireControls.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys
@@ -126,8 +127,14 @@ for name in files:
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.lstrip().startswith("//"):
             continue
+        # A color that shows the owner's content (ink, paper, swatches, the reader page) is not
+        # chrome: a trailing "// content color" marker lets it keep its value (KAN-131).
+        content = "// content color" in line
+        checked = line.replace("Color.clear", "")
         for rule, label in rules:
-            if rule.search(line):
+            if content and label == "literal color":
+                continue
+            if rule.search(checked):
                 print(f"{str(path).replace(root, '')}:{number}: {label} (use a ReleaseAppearance token)")
 PY
 )
