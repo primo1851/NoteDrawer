@@ -184,7 +184,7 @@ enum NaturalLemmas {
                 }
             }
         } else {
-            ContentUnavailableView("No such theme", systemImage: "number", description: Text("It may have been renamed or merged."))
+            ManuscriptEmptyState("No such theme", symbol: "number", note: "It may have been renamed or merged.")
         }
     }
 

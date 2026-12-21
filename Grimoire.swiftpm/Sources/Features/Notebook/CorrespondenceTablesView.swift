@@ -41,7 +41,7 @@ struct CorrespondenceTablesView: View {
             List {
                 let here = linkedHere
                 if !here.isEmpty {
-                    Section("Linked to this page") {
+                    ManuscriptSection("Linked to this page") {
                         ForEach(here) { item in
                             Button { path = [item.tableID] } label: {
                                 LabeledContent(item.entry.name, value: item.tableName)
@@ -52,17 +52,18 @@ struct CorrespondenceTablesView: View {
                 Section {
                     ForEach(tables) { table in
                         NavigationLink(value: table.id) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(table.name).font(.headline)
-                                Text(summary(table)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                Text(table.name).manuscriptText(.headline)
+                                Text(summary(table)).manuscriptNote(.caption).lineLimit(1)
                             }
                         }
                     }
                     .onDelete { offsets in tables.remove(atOffsets: offsets); persist() }
                     .onMove { from, to in tables.move(fromOffsets: from, toOffset: to); persist() }
                 } footer: {
-                    Text("A template's choice field can offer a table's entries, and an index page can list the pages whose field names an entry, with that entry's columns.")
+                    Text("A template's choice field can offer a table's entries, and an index page can list the pages whose field names an entry, with that entry's columns.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 if !missingStarters.isEmpty {
                     Section {
                         Button("Add the starter tables back", systemImage: "arrow.uturn.backward") {
@@ -70,8 +71,10 @@ struct CorrespondenceTablesView: View {
                             persist()
                         }
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
             }
+            .manuscriptList()
             .navigationTitle("Correspondences")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: UUID.self) { id in
@@ -185,10 +188,11 @@ struct CorrespondenceTableDetail: View {
                 Button("Add column", systemImage: "plus") { columnName = ""; addingColumn = true }
                     .disabled(table.columns.count >= CorrespondenceTable.maxColumns)
             } header: {
-                Text("Columns")
+                Text("Columns").rubricHeading()
             } footer: {
-                Text("Touch and hold a column to rename it.")
+                Text("Touch and hold a column to rename it.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
             Section {
                 ForEach(shown) { entry in
                     Button { editing = entry } label: { row(entry) }
@@ -203,9 +207,11 @@ struct CorrespondenceTableDetail: View {
                         .disabled(table.entries.count >= CorrespondenceTable.maxEntries)
                 }
             } header: {
-                Text(search.isEmpty ? "\(table.entries.count) \(table.entries.count == 1 ? "entry" : "entries")" : "\(shown.count) found")
+                Text(search.isEmpty ? "\(table.entries.count) \(table.entries.count == 1 ? "entry" : "entries")" : "\(shown.count) found").rubricHeading()
             }
+            .listRowBackground(ReleaseAppearance.panel)
         }
+        .manuscriptList()
         .searchable(text: $search, prompt: "Search \(table.name)")
         .navigationTitle(table.name)
         .toolbar {
@@ -257,18 +263,19 @@ struct CorrespondenceTableDetail: View {
     private func row(_ entry: CorrespondenceEntry) -> some View {
         let details = table.columns.compactMap { entry.value($0) }.filter { !$0.isEmpty }
         return HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(entry.name).font(.body.weight(.medium))
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                Text(entry.name).manuscriptText(.headline)
                 if !details.isEmpty {
-                    Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(details.joined(separator: " · ")).manuscriptNote(.caption).lineLimit(2)
                 }
             }
-            Spacer()
+            Spacer(minLength: ReleaseAppearance.Spacing.control)
             if !entry.pages.isEmpty {
-                Label("\(entry.pages.count)", systemImage: "link").font(.caption).foregroundStyle(.secondary)
+                Label("\(entry.pages.count)", systemImage: "link").manuscriptNote(.caption)
                     .accessibilityLabel("\(entry.pages.count) linked pages")
             }
         }
+        .frame(minHeight: ReleaseAppearance.touchTarget)
         .contentShape(Rectangle())
     }
 
@@ -337,13 +344,14 @@ struct CorrespondenceEntryEditor: View {
             Form {
                 Section {
                     TextField("Name", text: $entry.name)
-                        .font(.system(.title3, design: .serif))
+                        .manuscriptText(.title2)
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 if !columns.isEmpty {
-                    Section("Correspondences") {
+                    ManuscriptSection("Correspondences") {
                         ForEach(columns, id: \.self) { column in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(column).font(.caption).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                Text(column).manuscriptNote(.caption)
                                 TextField(column, text: value(column), axis: .vertical)
                             }
                         }
@@ -365,11 +373,13 @@ struct CorrespondenceEntryEditor: View {
                             .disabled(entry.pages.count >= 200)
                     }
                 } header: {
-                    Text("Pages")
+                    Text("Pages").rubricHeading()
                 } footer: {
-                    Text("Linked pages open from here, from any notebook.")
+                    Text("Linked pages open from here, from any notebook.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
             }
+            .manuscriptList()
             .navigationTitle(isNew ? "New entry" : entry.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

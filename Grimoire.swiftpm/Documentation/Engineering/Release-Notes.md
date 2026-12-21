@@ -4,7 +4,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 
 ## 1.0 · What to Test (draft)
 
-For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar and reading handwriting from Search. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,555 of the 4,000 characters.
+For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,820 of the 4,000 characters.
 
 ```text
 Before you update, make a portable backup and save it outside the iPad. Grimoire has no sync, so a backup is the only other copy.
@@ -35,6 +35,10 @@ READING AND WRITING
 - Highlight across both pages. Quote a passage into your notes and return to the book.
 - Change a pen's width and opacity in Pen adjustments. Marks already on the page must stay the same.
 - Settings › Storage › What takes space lists sizes. Grimoire warns when under 200 MB is free.
+
+THE LOOK
+- Calendar, Correspondences, Search, Now, Settings and the smaller sheets now have the parchment look. Tell me about any still in the plain iPad lettering.
+- The widgets match the app. Add each size, try light, dark and tinted Home Screens, and tap them.
 
 PLEASE REPORT
 - With a keyboard, choose Page only and press Escape. Does the toolbar come back? ⌃⌘F should always bring it back.

@@ -39,10 +39,10 @@ struct CommandPaletteView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                 Image(systemName: "command").foregroundStyle(ReleaseAppearance.accent).accessibilityHidden(true)
                 TextField("Type a command", text: $query)
-                    .font(.title3)
+                    .manuscriptText(.title2)
                     .textFieldStyle(.plain)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -54,21 +54,22 @@ struct CommandPaletteView: View {
                     .onKeyPress(.escape) { dismiss(); return .handled }
                 Button("Close") { dismiss() }
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, ReleaseAppearance.Spacing.inset)
             .frame(minHeight: 60)
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             list
-            Divider()
-            HStack(spacing: 16) {
+            Divider().overlay(ReleaseAppearance.border)
+            HStack(spacing: ReleaseAppearance.Spacing.inset) {
                 Label("Move", systemImage: "arrow.up.arrow.down")
                 Label("Run", systemImage: "return")
                 Label("Close", systemImage: "escape")
                 Spacer()
             }
-            .font(.caption).foregroundStyle(.secondary)
-            .padding(.horizontal, 16).frame(minHeight: 40)
+            .manuscriptNote(.caption)
+            .padding(.horizontal, ReleaseAppearance.Spacing.inset).frame(minHeight: ReleaseAppearance.touchTarget)
         }
         .frame(minWidth: 320, idealWidth: 520, minHeight: 360, idealHeight: 540)
+        .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
         .grimoireSheetSurface()
         .tint(ReleaseAppearance.accent)
         .onAppear { fieldFocused = true }
@@ -79,16 +80,13 @@ struct CommandPaletteView: View {
     private var list: some View {
         let items = results
         if items.isEmpty {
-            ContentUnavailableView {
-                Label("No command for “\(query)”", systemImage: "command")
-            } description: {
-                Text("Try another word, such as page, paper, export or layers.")
-            }
+            ManuscriptEmptyState("No command for “\(query)”", symbol: "command",
+                                 note: "Try another word, such as page, paper, export or layers.")
         } else {
             ScrollViewReader { proxy in
                 List {
                     if query.isEmpty && !recent.isEmpty {
-                        Text("Recent commands first").font(.caption).foregroundStyle(.secondary)
+                        Text("Recent commands first").manuscriptNote(.caption).listRowBackground(Color.clear)
                     }
                     ForEach(Array(items.enumerated()), id: \.element.id) { item in
                         row(item.element, active: item.offset == highlighted).id(item.element.id)
@@ -105,7 +103,7 @@ struct CommandPaletteView: View {
 
     private func row(_ command: PaletteCommand, active: Bool) -> some View {
         Button { run(command) } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                 Image(systemName: command.symbol)
                     .foregroundStyle(ReleaseAppearance.accent)
                     .frame(width: 28, height: 28)
@@ -113,16 +111,16 @@ struct CommandPaletteView: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(MatchHighlight.fuzzy(command.entry.title, query: query)).lineLimit(1)
-                    Text(command.entry.section).font(.caption).foregroundStyle(.secondary)
+                    Text(command.entry.section).manuscriptNote(.caption)
                 }
                 Spacer(minLength: 4)
                 if let shortcut = command.shortcut {
-                    Text(shortcut).font(.caption.monospaced()).foregroundStyle(.secondary)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
+                    Text(shortcut).font(.manuscript(.caption)).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
+                        .padding(.horizontal, ReleaseAppearance.Spacing.control).padding(.vertical, ReleaseAppearance.Spacing.small)
                         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                 }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

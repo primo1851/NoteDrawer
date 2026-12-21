@@ -60,7 +60,7 @@ import PencilKit
     @State private var failed=false
     var body:some View {
         NavigationStack{VStack(spacing:12){
-            Text("White reveals · black conceals").font(.caption)
+            Text("White reveals · black conceals").manuscriptText(.caption)
             Picker("Mode",selection:$reveal){Text("Conceal").tag(false);Text("Reveal").tag(true)}.pickerStyle(.segmented)
             HStack{Text("Size");Slider(value:$diameter,in:2...100).accessibilityLabel(Text("Size"));Text("\(Int(diameter)) pt")}
             HStack{Text("Strength");Slider(value:$strength,in:0.05...1).accessibilityLabel(Text("Strength"));Text("\(Int(strength*100))%")}
@@ -68,16 +68,16 @@ import PencilKit
                 let factor=min(g.size.width/CGFloat(page.width),g.size.height/CGFloat(page.height))
                 let size=CGSize(width:CGFloat(page.width)*factor,height:CGFloat(page.height)*factor)
                 ZStack{
-                    Color.black
+                    Color.black // content color
                     if let image{Image(uiImage:image).resizable().frame(width:size.width,height:size.height)}
-                    if !points.isEmpty {Path{p in p.move(to:points[0]);if points.count==1{p.addLine(to:CGPoint(x:points[0].x+0.01,y:points[0].y))}else{p.addLines(points)}}.stroke(reveal ? Color.white.opacity(strength):Color.black.opacity(strength),style:SwiftUI.StrokeStyle(lineWidth:CGFloat(diameter)*factor,lineCap:.round,lineJoin:.round))}
+                    if !points.isEmpty {Path{p in p.move(to:points[0]);if points.count==1{p.addLine(to:CGPoint(x:points[0].x+0.01,y:points[0].y))}else{p.addLines(points)}}.stroke(reveal ? Color.white.opacity(strength):Color.black.opacity(strength),style:SwiftUI.StrokeStyle(lineWidth:CGFloat(diameter)*factor,lineCap:.round,lineJoin:.round))} // content color
                 }.frame(width:size.width,height:size.height).clipped().contentShape(Rectangle()).gesture(DragGesture(minimumDistance:0).onChanged{v in points.append(v.location)}.onEnded{v in
                     points.append(v.location);let local=points.map{CGPoint(x:$0.x/factor,y:$0.y/factor)};points=[];paint(local)
                 }).frame(maxWidth:.infinity,maxHeight:.infinity)
             }
             HStack{Button("Reveal all"){reset(true)};Spacer();Button("Conceal all"){reset(false)}}
-            if failed{Text("Mask could not be created at this resolution.").foregroundStyle(.red)}
-        }.padding().navigationTitle("Paint layer mask").toolbar{ToolbarItem(placement:.cancellationAction){Button("Cancel"){dismiss()}};ToolbarItem(placement:.confirmationAction){Button("Apply"){if let data=image?.pngData(){onSave(data);dismiss()}else{failed=true}}.disabled(image==nil)}}}
+            if failed{Text("Mask could not be created at this resolution.").foregroundStyle(ReleaseAppearance.accent)}
+        }.padding(ReleaseAppearance.Spacing.inset).manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).grimoireSheetSurface().tint(ReleaseAppearance.accent).navigationTitle("Paint layer mask").toolbar{ToolbarItem(placement:.cancellationAction){Button("Cancel"){dismiss()}};ToolbarItem(placement:.confirmationAction){Button("Apply"){if let data=image?.pngData(){onSave(data);dismiss()}else{failed=true}}.disabled(image==nil)}}}
         .onAppear{if let d=original.maskPNG,let im=UIImage(data:d){image=im}else{reset(true)}}
     }
     private func reset(_ visible:Bool){guard let px=page.rasterPixels else{failed=true;return};let bounds=CGRect(x:0,y:0,width:page.width,height:page.height);image=PixelArtwork.raster(pixels:px,bounds:bounds){c in if visible{c.setFillColor(UIColor.white.cgColor);c.fill(bounds)}}}

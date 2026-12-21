@@ -154,6 +154,9 @@ extension Font {
     static func grimoireSymbol(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
         .system(style, weight: weight)
     }
+
+    /// Measurement reports, whose columns line up only in a fixed-width face.
+    static var grimoireReport: Font { .caption.monospaced() }
 }
 
 extension ReleaseAppearance {

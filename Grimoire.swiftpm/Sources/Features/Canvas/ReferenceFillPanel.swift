@@ -29,7 +29,7 @@ import UIKit
                     let scale = min(geometry.size.width / CGFloat(page.width), geometry.size.height / CGFloat(page.height))
                     let size = CGSize(width: CGFloat(page.width) * scale, height: CGFloat(page.height) * scale)
                     ZStack {
-                        Color.white
+                        Color.white // content color
                         if let fill { Image(uiImage: fill).resizable() }
                         if let preview { Image(uiImage: preview).resizable() }
                     }.frame(width: size.width, height: size.height)
@@ -55,8 +55,10 @@ import UIKit
                     Text("Beneath " + reference.name).tag(false)
                     Text("Above " + reference.name).tag(true)
                 }.pickerStyle(.segmented)
-                if failed { Text("The fill could not be rendered at this resolution.").foregroundStyle(.red) }
-            }.padding().navigationTitle("Fill")
+                if failed { Text("The fill could not be rendered at this resolution.").foregroundStyle(ReleaseAppearance.accent) }
+            }.padding(ReleaseAppearance.Spacing.inset)
+                .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+                .navigationTitle("Fill")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Add fill layer", action: commit).disabled(fill == nil) }

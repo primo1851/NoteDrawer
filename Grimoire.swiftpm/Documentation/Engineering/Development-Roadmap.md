@@ -38,8 +38,8 @@ Each release has one theme. Jira labels say which release a ticket is in.
 | 1.4 | Work and reading (KAN-121) | Meeting notes (KAN-123), people and projects (KAN-124), book summaries (KAN-125), handwriting as typed text (KAN-126), close the book with a thought (KAN-162) |
 | 1.5 | The bound book (KAN-116) | Choosing pages (KAN-117), cover, contents and index (KAN-118), book preview (KAN-119), print-ready PDF (KAN-120) |
 
-KAN-141, KAN-142, KAN-143 and KAN-146 are built in source, with iPad acceptance pending. An
-inkwell to dip the Pencil in was considered and left out.
+KAN-141 to KAN-146 are built in source, with iPad acceptance pending. An inkwell to dip the Pencil
+in was considered and left out.
 
 ## Phase 1 · Finish 1.0
 

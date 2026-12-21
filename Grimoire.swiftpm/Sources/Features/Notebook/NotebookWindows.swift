@@ -132,14 +132,16 @@ struct FollowingBanner: View {
         HStack(spacing: 12) {
             Image(systemName: "rectangle.split.2x1")
             Text("Open in another window. Changes there appear here.")
-                .font(.subheadline)
+                .manuscriptText(.subheadline)
             Spacer(minLength: 8)
             Button("Edit here", action: onEditHere)
-                .buttonStyle(.borderedProminent)
+                .grimoirePrimaryButton()
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
-        .padding(.horizontal, 12)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.panel)
+        .foregroundStyle(ReleaseAppearance.ink)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel)
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Edit here", onEditHere)
     }

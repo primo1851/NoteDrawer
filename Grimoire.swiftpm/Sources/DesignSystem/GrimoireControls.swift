@@ -55,6 +55,75 @@ struct ReleasePanelTitle: View {
     }
 }
 
+/// A label with its symbol in gilt, for the moon and the sabbats.
+struct GiltIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
+            configuration.icon.foregroundStyle(ReleaseAppearance.gilt)
+            configuration.title
+        }
+    }
+}
+
+/// An empty list or a search that found nothing: the system's layout in the manuscript lettering.
+struct ManuscriptEmptyState<Actions: View>: View {
+    let title: String
+    let symbol: String
+    var note: String?
+    let actions: Actions
+
+    init(_ title: String, symbol: String, note: String? = nil, @ViewBuilder actions: () -> Actions) {
+        self.title = title
+        self.symbol = symbol
+        self.note = note
+        self.actions = actions()
+    }
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text(title).manuscriptText(.title2).foregroundStyle(ReleaseAppearance.ink)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(ReleaseAppearance.gilt)
+            }
+        } description: {
+            if let note { Text(note).manuscriptNote(.callout) }
+        } actions: {
+            actions.manuscriptText(.callout)
+        }
+    }
+}
+
+extension ManuscriptEmptyState where Actions == EmptyView {
+    init(_ title: String, symbol: String, note: String? = nil) {
+        self.init(title, symbol: symbol, note: note) { EmptyView() }
+    }
+}
+
+/// A titled section of a `manuscriptList()`: a rubric heading, vellum rows and, when given, a note.
+struct ManuscriptSection<Content: View>: View {
+    let title: String
+    var footer: String?
+    let content: Content
+
+    init(_ title: String, footer: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.footer = footer
+        self.content = content()
+    }
+
+    var body: some View {
+        Section {
+            content
+        } header: {
+            Text(title).rubricHeading()
+        } footer: {
+            if let footer { Text(footer).manuscriptNote() }
+        }
+        .listRowBackground(ReleaseAppearance.panel)
+    }
+}
+
 /// The outlined button for a screen's other actions, beside `grimoirePrimaryButton()`.
 struct GrimoireSecondaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -96,6 +165,23 @@ struct GrimoireSwatchRing: View {
 }
 
 extension View {
+    /// A list or form in the manuscript look (KAN-144): its lettering, ink, sheet surface and tint.
+    /// Give its sections `.listRowBackground(ReleaseAppearance.panel)`.
+    func manuscriptList() -> some View {
+        manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+    }
+
+    /// A section's heading, as in "Today's sky".
+    func rubricHeading() -> some View {
+        manuscriptText(.rubric).foregroundStyle(ReleaseAppearance.accent).textCase(nil)
+    }
+
+    /// Muted supporting text: section footers, hints and details.
+    func manuscriptNote(_ style: ManuscriptTextStyle = .footnote) -> some View {
+        manuscriptText(style).foregroundStyle(ReleaseAppearance.inkMuted)
+    }
+
     func grimoireSecondaryButton() -> some View { buttonStyle(GrimoireSecondaryButtonStyle()) }
 
     /// A panel or popover body: the panel fill, a hairline and card corners.

@@ -14,7 +14,7 @@ struct DockedPassage<Actions: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 4) {
-                Text(title).font(.subheadline.weight(.semibold))
+                Text(title).manuscriptText(.subheadline).fontWeight(.semibold)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 Button { folded.toggle() } label: {
                     Image(systemName: folded ? "chevron.down" : "chevron.up")
@@ -28,18 +28,18 @@ struct DockedPassage<Actions: View>: View {
                     Image(systemName: "book").frame(width: 44, height: 44)
                 }.accessibilityLabel("Return to passage")
             }
-            .padding(.leading, 12).padding(.trailing, 4)
+            .padding(.leading, ReleaseAppearance.Spacing.panel).padding(.trailing, ReleaseAppearance.Spacing.small)
             if !folded {
                 ScrollView {
-                    Text(text).font(.system(.body, design: .serif))
+                    Text(text).manuscriptText(.body)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12).padding(.bottom, 8)
+                        .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.bottom, ReleaseAppearance.Spacing.control)
                 }
                 .id(text)
                 .frame(height: tall ? tallHeight : shortHeight)
             }
         }
-        .foregroundStyle(Color.primary)
+        .foregroundStyle(ReleaseAppearance.ink)
         .tint(ReleaseAppearance.accent)
         .background(ReleaseAppearance.panel)
         .accessibilityElement(children: .contain)

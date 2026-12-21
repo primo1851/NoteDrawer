@@ -79,21 +79,27 @@ extension View {
 }
 
 enum ManuscriptFonts {
-    /// Whether a face is installed; looked up once per face, after `registerIfNeeded` ran at launch.
-    static func isInstalled(_ name: String) -> Bool {
-        if let known = installed[name] { return known }
-        let found = UIFont(name: name, size: 12) != nil
-        installed[name] = found
-        return found
+    /// Whether a face is installed; looked up once, after `registerIfNeeded` ran at launch.
+    static func isInstalled(_ name: String) -> Bool { installed.contains(name) }
+    private static let faces: [ManuscriptFace] = [.fellRoman, .fellItalic, .garamond, .garamondItalic]
+    private static let installed = Set(faces.map(\.rawValue).filter { UIFont(name: $0, size: 12) != nil })
+
+    /// The lettering of the parts UIKit draws for SwiftUI: sheet titles and segmented controls.
+    /// They keep one size, as the system's own do. A face that is missing leaves the system's.
+    @MainActor static func styleSystemControls() {
+        if let title = UIFont(name: ManuscriptFace.fellRoman.rawValue, size: 20) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: title]
+        }
+        if let segment = UIFont(name: ManuscriptFace.garamond.rawValue, size: 16) {
+            UISegmentedControl.appearance().setTitleTextAttributes([.font: segment], for: .normal)
+        }
     }
-    nonisolated(unsafe) private static var installed: [String: Bool] = [:]
 
     private static let files = ["IMFellEnglish-Roman", "IMFellEnglish-Italic", "EBGaramond-Variable", "EBGaramond-Italic-Variable"]
 
     /// Registers the bundled faces when the app's Info.plist did not (the Swift Playgrounds
     /// build). A face that still fails falls back to the system serif in `Font.manuscript`.
     static func registerIfNeeded() {
-        let faces: [ManuscriptFace] = [.fellRoman, .fellItalic, .garamond, .garamondItalic]
         guard faces.contains(where: { UIFont(name: $0.rawValue, size: 12) == nil }) else { return }
         var bundles = [Bundle.main]
         #if SWIFT_PACKAGE

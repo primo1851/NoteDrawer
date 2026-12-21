@@ -7,5 +7,10 @@
 		<key>NSExtensionPointIdentifier</key>
 		<string>com.apple.widgetkit-extension</string>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>IMFellEnglish-Roman.ttf</string>
+		<string>EBGaramond-Variable.ttf</string>
+	</array>
 </dict>
 </plist>

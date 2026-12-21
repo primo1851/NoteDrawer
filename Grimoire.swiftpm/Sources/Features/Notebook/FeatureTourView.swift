@@ -15,20 +15,20 @@ struct FeatureTourView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 ScrollView {
-                    VStack(spacing: 16) {
+                    VStack(spacing: ReleaseAppearance.Spacing.inset) {
                         Text("\(FeatureTour.ordinal(at)) of \(FeatureTour.stepCount)")
-                            .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                            .manuscriptNote(.caption).monospacedDigit()
                         Image(systemName: step.symbol)
-                            .font(.system(size: 54))
-                            .foregroundStyle(ReleaseAppearance.accent)
+                            .font(.grimoireSymbol(size: 54))
+                            .foregroundStyle(ReleaseAppearance.gilt)
                             .frame(minHeight: 64)
                             .accessibilityHidden(true)
                         Text(step.title)
-                            .font(.system(.title2, design: .serif).weight(.semibold))
+                            .manuscriptText(.title)
                             .multilineTextAlignment(.center)
                             .accessibilityAddTraits(.isHeader)
                         Text(step.text)
-                            .font(.body).foregroundStyle(.secondary)
+                            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.inkMuted)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: 460)
                             .fixedSize(horizontal: false, vertical: true)
@@ -37,38 +37,40 @@ struct FeatureTourView: View {
                         } icon: {
                             Image(systemName: "mappin.and.ellipse")
                         }
-                        .font(.callout)
-                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        .manuscriptText(.callout)
+                        .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.panel)
                         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                     }
-                    .padding(24)
+                    .padding(ReleaseAppearance.Spacing.section)
                     .frame(maxWidth: .infinity)
                     .id(step.id)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                                                      removal: .opacity))
                 }
-                Divider()
-                HStack(spacing: 12) {
+                Divider().overlay(ReleaseAppearance.border)
+                HStack(spacing: ReleaseAppearance.Spacing.panel) {
                     Button { move(FeatureTour.previous(at)) } label: {
-                        Label("Back", systemImage: "chevron.left").frame(minWidth: 80, minHeight: 44)
+                        Label("Back", systemImage: "chevron.left").frame(minWidth: 80, minHeight: ReleaseAppearance.touchTarget)
                     }
-                    .buttonStyle(.bordered)
+                    .grimoireSecondaryButton()
                     .disabled(FeatureTour.previous(at) == nil)
                     Spacer()
                     if FeatureTour.next(at) != nil {
                         Button { move(FeatureTour.next(at)) } label: {
-                            Text("Next").frame(minWidth: 80, minHeight: 44)
+                            Text("Next").frame(minWidth: 80, minHeight: ReleaseAppearance.touchTarget)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .grimoirePrimaryButton()
                     } else {
                         Button { progress = ""; dismiss() } label: {
-                            Text("Finish").frame(minWidth: 80, minHeight: 44)
+                            Text("Finish").frame(minWidth: 80, minHeight: ReleaseAppearance.touchTarget)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .grimoirePrimaryButton()
                     }
                 }
-                .padding(.horizontal, 24).padding(.vertical, 14)
+                .padding(.horizontal, ReleaseAppearance.Spacing.section).padding(.vertical, ReleaseAppearance.Spacing.inset)
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle(chapter.title)
             .navigationBarTitleDisplayMode(.large)
             .toolbar {

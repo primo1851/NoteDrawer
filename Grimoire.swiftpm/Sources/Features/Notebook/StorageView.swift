@@ -18,10 +18,10 @@ struct StorageView: View {
                 row("Recently Deleted", "trash", usage?.recentlyDeleted, "Notebooks you deleted, kept until you empty it.")
                 row("Other", "folder", usage?.other, "Brushes, indexes and settings files.")
                 LabeledContent("Total", value: usage.map { StorageGuard.size($0.total) } ?? "Measuring…")
-                    .font(.headline)
+                    .manuscriptText(.headline)
                 LabeledContent("Free on this iPad", value: model.availableCapacity.map(StorageGuard.size) ?? "Unknown")
             } header: {
-                Text("What takes space")
+                Text("What takes space").rubricHeading()
             }.listRowBackground(ReleaseAppearance.panel)
 
             Section {
@@ -31,14 +31,14 @@ struct StorageView: View {
                     .disabled(working || (usage?.recentlyDeleted ?? 0) == 0)
                 Button("Clean unused page files", systemImage: "internaldrive") { model.cleanStorage(); measure() }
                     .disabled(working)
-                if let result { Text(result).foregroundStyle(.secondary) }
+                if let result { Text(result).foregroundStyle(ReleaseAppearance.inkMuted) }
             } header: {
-                Text("Clean up")
+                Text("Clean up").rubricHeading()
             } footer: {
-                Text("Clearing version history keeps the current version of every notebook. Changes from the last five minutes are kept.")
+                Text("Clearing version history keeps the current version of every notebook. Changes from the last five minutes are kept.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
         }
-        .scrollContentBackground(.hidden)
+        .manuscriptList()
         .navigationTitle("Storage")
         .task { measure() }
         .confirmationDialog("Clear version history?", isPresented: $confirmingHistory, titleVisibility: .visible) {
@@ -58,9 +58,9 @@ struct StorageView: View {
             Text(bytes.map(StorageGuard.size) ?? "Measuring…")
         } label: {
             Label {
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                     Text(title)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary)
+                    Text(detail).manuscriptNote()
                 }
             } icon: { Image(systemName: symbol) }
         }

@@ -69,19 +69,19 @@ struct GestureCheatSheet: View {
             ForEach(Self.groups) { group in
                 Section {
                     ForEach(group.entries) { entry in
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.gesture).font(.callout.weight(.semibold))
-                            Text(entry.does).font(.callout).foregroundStyle(.secondary)
+                        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                            Text(entry.gesture).manuscriptText(.headline)
+                            Text(entry.does).manuscriptNote(.callout)
                         }
                         .accessibilityElement(children: .combine)
                     }
                 } header: {
-                    Label(group.title, systemImage: group.symbol)
+                    Label(group.title, systemImage: group.symbol).rubricHeading()
                 }
                 .listRowBackground(ReleaseAppearance.panel)
             }
         }
-        .scrollContentBackground(.hidden)
+        .manuscriptList()
         .navigationTitle("Gesture cheat sheet")
     }
 }
@@ -158,14 +158,14 @@ struct WhatsNewList: View {
     var body: some View {
         List(WhatsNew.pages) { page in
             Label {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(page.title).font(.callout.weight(.semibold))
-                    Text(page.text).font(.callout).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                    Text(page.title).manuscriptText(.headline)
+                    Text(page.text).manuscriptNote(.callout)
                 }
             } icon: { Image(systemName: page.symbol).foregroundStyle(ReleaseAppearance.accent) }
             .listRowBackground(ReleaseAppearance.panel)
         }
-        .scrollContentBackground(.hidden)
+        .manuscriptList()
         .navigationTitle("What's new")
     }
 }
@@ -177,20 +177,20 @@ struct WhatsNewView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
+            VStack(spacing: ReleaseAppearance.Spacing.inset) {
                 TabView(selection: $index) {
                     ForEach(Array(WhatsNew.pages.enumerated()), id: \.offset) { offset, page in
-                        VStack(spacing: 16) {
+                        VStack(spacing: ReleaseAppearance.Spacing.inset) {
                             Image(systemName: page.symbol)
-                                .font(.system(size: 54))
-                                .foregroundStyle(ReleaseAppearance.accent)
+                                .font(.grimoireSymbol(size: 54))
+                                .foregroundStyle(ReleaseAppearance.gilt)
                                 .accessibilityHidden(true)
-                            Text(page.title).font(.system(.title2, design: .serif).weight(.semibold))
+                            Text(page.title).manuscriptText(.title)
                                 .multilineTextAlignment(.center)
-                            Text(page.text).font(.body).foregroundStyle(.secondary)
+                            Text(page.text).manuscriptText(.body).foregroundStyle(ReleaseAppearance.inkMuted)
                                 .multilineTextAlignment(.center).frame(maxWidth: 460)
                         }
-                        .padding(24)
+                        .padding(ReleaseAppearance.Spacing.section)
                         .tag(offset)
                     }
                 }
@@ -200,13 +200,15 @@ struct WhatsNewView: View {
                     Button("Skip") { dismiss() }
                     Spacer()
                     if index + 1 < WhatsNew.pages.count {
-                        Button("Next") { withAnimation(.calm(.default, reduceMotion: reduceMotion)) { index += 1 } }.buttonStyle(.borderedProminent)
+                        Button("Next") { withAnimation(.calm(.default, reduceMotion: reduceMotion)) { index += 1 } }.grimoirePrimaryButton()
                     } else {
-                        Button("Done") { dismiss() }.buttonStyle(.borderedProminent)
+                        Button("Done") { dismiss() }.grimoirePrimaryButton()
                     }
                 }
-                .padding(.horizontal, 24).padding(.bottom, 20)
+                .padding(.horizontal, ReleaseAppearance.Spacing.section).padding(.bottom, ReleaseAppearance.Spacing.section)
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("What's new")
             .navigationBarTitleDisplayMode(.inline)
         }

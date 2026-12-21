@@ -31,10 +31,9 @@ extension BookReaderView {
             .scrollContentBackground(.hidden)
             .overlay {
                 if searchText.trimmingCharacters(in: .whitespaces).count < 2 {
-                    ContentUnavailableView("Search this book", systemImage: "magnifyingglass",
-                                           description: Text("Type at least two letters. Case and accents are ignored."))
+                    ManuscriptEmptyState("Search this book", symbol: "magnifyingglass", note: "Type at least two letters. Case and accents are ignored.")
                 } else if searchHits.isEmpty && !searching {
-                    ContentUnavailableView.search(text: searchText)
+                    ManuscriptEmptyState("No results for “\(searchText)”", symbol: "magnifyingglass", note: "Check the spelling or try another word.")
                 }
             }
             .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this book")

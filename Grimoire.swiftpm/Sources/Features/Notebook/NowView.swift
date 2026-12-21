@@ -24,26 +24,28 @@ import SwiftUI
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                         Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                            .font(.system(.title2, design: .serif).weight(.semibold))
+                            .manuscriptText(.title2)
                         Text("Only what matters today. Everything else waits quietly below.")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .manuscriptNote(.subheadline)
                     }
                     .listRowBackground(Color.clear)
                     Button(action: { dismiss(); capture() }) {
                         Label("Capture a thought", systemImage: "square.and.pencil")
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
                 if loading {
                     HStack { Spacer(); ProgressView(); Spacer() }
+                        .listRowBackground(ReleaseAppearance.panel)
                 } else {
                     routineSections
-                    Section("Today") {
+                    ManuscriptSection("Today") {
                         if summary.today.isEmpty {
                             Text("Nothing for today. Tasks you remind yourself of today, and tasks on today's pages, appear here.")
-                                .font(.callout).foregroundStyle(.secondary)
+                                .manuscriptNote(.callout)
                         }
                         ForEach(summary.today) { row($0) }
                     }
@@ -52,21 +54,24 @@ import SwiftUI
                             DisclosureGroup(isExpanded: $showOpen) {
                                 ForEach(summary.open) { row($0) }
                             } label: {
-                                Text("Still open · \(summary.open.count)").font(.headline)
+                                Text("Still open · \(summary.open.count)").manuscriptText(.headline)
                             }
                         }
+                        .listRowBackground(ReleaseAppearance.panel)
                     }
                     if !summary.later.isEmpty {
                         Section {
                             DisclosureGroup(isExpanded: $showLater) {
                                 ForEach(summary.later) { row($0) }
                             } label: {
-                                Text("Later · \(summary.later.count)").font(.headline)
+                                Text("Later · \(summary.later.count)").manuscriptText(.headline)
                             }
                         }
+                        .listRowBackground(ReleaseAppearance.panel)
                     }
                 }
             }
+            .manuscriptList()
             .navigationTitle("Now")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -96,14 +101,14 @@ import SwiftUI
                         organiser.change { $0.toggleTick(item.id, on: Date()) }
                         Haptics.selection()
                     } label: {
-                        HStack(spacing: 12) {
+                        HStack(spacing: ReleaseAppearance.Spacing.panel) {
                             Image(systemName: ticked ? "checkmark.circle.fill" : "circle")
-                                .font(.title2).foregroundStyle(ReleaseAppearance.accent)
+                                .font(.grimoireSymbol(.title2)).foregroundStyle(ReleaseAppearance.accent)
                             Text(item.text).strikethrough(ticked)
-                                .foregroundStyle(ticked ? Color.secondary : Color.primary)
+                                .foregroundStyle(ticked ? ReleaseAppearance.inkMuted : ReleaseAppearance.ink)
                             Spacer(minLength: 0)
                         }
-                        .frame(minHeight: 44)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -111,8 +116,9 @@ import SwiftUI
                     .accessibilityValue(ticked ? "Done" : "Open")
                 }
             } header: {
-                Label(routine.name, systemImage: routine.time.symbol)
+                Label(routine.name, systemImage: routine.time.symbol).rubricHeading()
             }
+            .listRowBackground(ReleaseAppearance.panel)
         }
     }
 
@@ -120,47 +126,49 @@ import SwiftUI
 
     private func row(_ item: ActionItem) -> some View {
         let detail = organiser.state.detail(for: item)
-        return HStack(alignment: .top, spacing: 12) {
+        return HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.panel) {
             Button { toggle(item) } label: {
                 Image(systemName: item.done ? "checkmark.square.fill" : "square")
-                    .font(.title2).foregroundStyle(ReleaseAppearance.accent)
-                    .frame(width: 44, height: 44)
+                    .font(.grimoireSymbol(.title2)).foregroundStyle(ReleaseAppearance.accent)
+                    .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.done ? "Mark as not done" : "Mark as done")
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.text).font(.body)
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                Text(item.text).manuscriptText(.body)
                 if let steps = detail?.steps, !steps.isEmpty {
                     if oneStepAtATime {
                         if let next = detail?.nextStep {
                             Button { tickStep(item, next) } label: {
                                 Label("Next: " + next.text, systemImage: "circle")
-                                    .font(.callout).foregroundStyle(Color.primary)
+                                    .manuscriptText(.callout).foregroundStyle(ReleaseAppearance.ink)
+                                    .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         } else {
-                            Label("All steps done", systemImage: "checkmark.circle").font(.callout).foregroundStyle(.secondary)
+                            Label("All steps done", systemImage: "checkmark.circle").manuscriptNote(.callout)
                         }
                     } else {
                         ForEach(steps) { step in
                             Button { tickStep(item, step) } label: {
                                 Label(step.text, systemImage: step.done ? "checkmark.circle.fill" : "circle")
-                                    .font(.callout).foregroundStyle(step.done ? Color.secondary : Color.primary)
+                                    .manuscriptText(.callout).foregroundStyle(step.done ? ReleaseAppearance.inkMuted : ReleaseAppearance.ink)
+                                    .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                         }
                     }
                 }
-                HStack(spacing: 8) {
+                HStack(spacing: ReleaseAppearance.Spacing.control) {
                     if let remind = detail?.remindAt {
                         Label(remind.formatted(.dateTime.weekday(.abbreviated).hour().minute()), systemImage: "bell")
                     }
                     Text(item.notebookTitle + " · " + item.pageName).lineLimit(1)
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptNote(.caption)
             }
-            .padding(.top, 10)
+            .padding(.top, ReleaseAppearance.Spacing.panel)
             Spacer(minLength: 0)
             taskMenu(item, detail: detail)
         }
@@ -185,8 +193,8 @@ import SwiftUI
             Button("Steps…", systemImage: "list.bullet.indent") { stepsFor = item }
             Button("Open the page", systemImage: "arrow.up.right.square") { dismiss(); open(item.address) }
         } label: {
-            Image(systemName: "ellipsis.circle").font(.title3)
-                .frame(width: 44, height: 44)
+            Image(systemName: "ellipsis.circle").font(.grimoireSymbol(.title3))
+                .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                 .contentShape(Rectangle())
         }
         .accessibilityLabel("Options for \(item.text)")
@@ -242,12 +250,13 @@ import SwiftUI
         NavigationStack {
             List {
                 Section {
-                    Text(item.text).font(.headline)
+                    Text(item.text).manuscriptText(.headline)
                     Toggle("Show one step at a time", isOn: $oneStepAtATime)
                 } footer: {
-                    Text("Small steps make a big task easier to start. Now shows the next one.")
+                    Text("Small steps make a big task easier to start. Now shows the next one.").manuscriptNote()
                 }
-                Section("Steps") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("Steps") {
                     ForEach(steps) { step in
                         Button {
                             change { list in
@@ -255,8 +264,8 @@ import SwiftUI
                             }
                         } label: {
                             Label(step.text, systemImage: step.done ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(step.done ? Color.secondary : Color.primary)
-                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .foregroundStyle(step.done ? ReleaseAppearance.inkMuted : ReleaseAppearance.ink)
+                                .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
                         }
                         .buttonStyle(.plain)
                     }
@@ -265,11 +274,12 @@ import SwiftUI
                     HStack {
                         TextField("Write a step", text: $draft)
                             .onSubmit(add)
-                            .frame(minHeight: 44)
+                            .frame(minHeight: ReleaseAppearance.touchTarget)
                         Button("Add", action: add).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
             }
+            .manuscriptList()
             .navigationTitle("Steps")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -312,7 +322,8 @@ import SwiftUI
                     DatePicker("Day", selection: $day, in: Date()..., displayedComponents: .date)
                         .datePickerStyle(.graphical)
                 }
-                Section("Time") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("Time") {
                     Picker("Time", selection: $hour) {
                         Text("Morning").tag(ReminderChoice.morningHour)
                         Text("Afternoon").tag(ReminderChoice.afternoonHour)
@@ -321,6 +332,7 @@ import SwiftUI
                     .pickerStyle(.segmented)
                 }
             }
+            .manuscriptList()
             .navigationTitle("Remind me")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -357,16 +369,17 @@ import SwiftUI
                                 VStack(alignment: .leading) {
                                     Text(routine.name)
                                     Text(daysText(routine) + " · " + routine.time.rawValue)
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .manuscriptNote(.caption)
                                 }
                             } icon: { Image(systemName: routine.time.symbol) }
-                            .frame(minHeight: 44)
+                            .frame(minHeight: ReleaseAppearance.touchTarget)
                         }
                     }
                     .onDelete { offsets in organiser.change { $0.routines.remove(atOffsets: offsets) } }
                 } footer: {
-                    Text("A routine shows on Now on the days it is due, and starts fresh each day.")
+                    Text("A routine shows on Now on the days it is due, and starts fresh each day.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 Section {
                     Button("New routine", systemImage: "plus") {
                         organiser.change { $0.routines.append(Routine(name: "Routine", items: [])) }
@@ -377,7 +390,9 @@ import SwiftUI
                         }
                     }
                 }
+                .listRowBackground(ReleaseAppearance.panel)
             }
+            .manuscriptList()
             .navigationTitle("Routines")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) } }
@@ -401,28 +416,29 @@ import SwiftUI
     var body: some View {
         Form {
             if let routine {
-                Section("Name") {
+                ManuscriptSection("Name") {
                     TextField("Name", text: Binding(get: { routine.name }, set: { value in edit { $0.name = String(value.prefix(60)) } }))
-                        .frame(minHeight: 44)
+                        .frame(minHeight: ReleaseAppearance.touchTarget)
                 }
-                Section("When") {
+                ManuscriptSection("When") {
                     Picker("Part of the day", selection: Binding(get: { routine.time }, set: { value in edit { $0.time = value } })) {
                         ForEach(RoutineTime.allCases) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     weekdayChips(routine)
                 }
-                Section("Checklist") {
-                    ForEach(routine.items) { item in Text(item.text).frame(minHeight: 44, alignment: .leading) }
+                ManuscriptSection("Checklist") {
+                    ForEach(routine.items) { item in Text(item.text).frame(minHeight: ReleaseAppearance.touchTarget, alignment: .leading) }
                         .onDelete { offsets in edit { $0.items.remove(atOffsets: offsets) } }
                         .onMove { from, to in edit { $0.items.move(fromOffsets: from, toOffset: to) } }
                     HStack {
-                        TextField("Write an item", text: $draft).onSubmit(add).frame(minHeight: 44)
+                        TextField("Write an item", text: $draft).onSubmit(add).frame(minHeight: ReleaseAppearance.touchTarget)
                         Button("Add", action: add).disabled(draft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                 }
             }
         }
+        .manuscriptList()
         .navigationTitle(routine?.name ?? "Routine")
         .toolbar { EditButton() }
         .onDisappear(perform: add)
@@ -430,7 +446,7 @@ import SwiftUI
 
     private func weekdayChips(_ routine: Routine) -> some View {
         let symbols = Calendar.current.veryShortWeekdaySymbols
-        return HStack(spacing: 6) {
+        return HStack(spacing: ReleaseAppearance.Spacing.small) {
             ForEach(1...7, id: \.self) { day in
                 let on = routine.days.isEmpty || routine.days.contains(day)
                 Button {
@@ -441,10 +457,10 @@ import SwiftUI
                     }
                 } label: {
                     Text(symbols.indices.contains(day - 1) ? symbols[day - 1] : "\(day)")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(width: 40, height: 40)
+                        .manuscriptText(.subheadline).fontWeight(.semibold)
+                        .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                         .background(on ? ReleaseAppearance.selection : ReleaseAppearance.tile, in: Circle())
-                        .foregroundStyle(on ? ReleaseAppearance.accent : Color.secondary)
+                        .foregroundStyle(on ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])

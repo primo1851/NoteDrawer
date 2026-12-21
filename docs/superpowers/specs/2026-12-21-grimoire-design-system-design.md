@@ -29,7 +29,7 @@ Dark mode is the same design with other colors: no layout, ornament or type chan
   This story only changes the shared values and converts one sample screen.
 - Ink rendering, pens, paper templates, reader themes (Paper, Sepia, Graphite, Midnight) and the
   page color stored with notebooks: KAN-131 checks those against the new palette.
-- Widgets (they have their own look; revisit after 1.0).
+- Widgets: not in this story. KAN-145 gave them the palette, lettering and drawn moon later, in 1.0.
 - Renaming the existing tokens.
 
 ## Anti-goals (a failure even if it works)

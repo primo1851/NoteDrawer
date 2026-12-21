@@ -113,7 +113,7 @@ extension DomainWorkspace {
             VStack(spacing: 8) {
                 pageBrowserControls
                 if filteredPageEntries.isEmpty {
-                    ContentUnavailableView("No bookmarked pages", systemImage: "bookmark")
+                    ManuscriptEmptyState("No bookmarked pages", symbol: "bookmark")
                 } else {
                     pageBrowserGrid
                 }

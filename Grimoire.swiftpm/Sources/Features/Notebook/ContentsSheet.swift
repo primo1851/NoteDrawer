@@ -12,32 +12,32 @@ struct ContentsSheet: View {
         NavigationStack {
             Group {
                 if contents.entries.isEmpty {
-                    ContentUnavailableView {
-                        Label("No chapters yet", systemImage: "list.bullet.indent")
-                    } description: {
-                        Text("In the Pages panel, open a page's menu and choose In contents > Chapter or Section. Page names become the titles.")
-                    }
+                    ManuscriptEmptyState("No chapters yet", symbol: "list.bullet.indent",
+                                         note: "In the Pages panel, open a page's menu and choose In contents > Chapter or Section. Page names become the titles.")
                 } else {
                     List(contents.entries, id: \.pageID) { entry in
                         Button { open(entry.pageID) } label: {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(entry.title)
-                                    .font(entry.level == 1 ? .headline : .body)
-                                    .padding(.leading, entry.level == 1 ? 0 : 20)
+                                    .manuscriptText(entry.level == 1 ? .headline : .body)
+                                    .padding(.leading, entry.level == 1 ? 0 : ReleaseAppearance.Spacing.section)
                                 Spacer()
                                 Text("\(entry.pageIndex + 1)")
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(ReleaseAppearance.inkMuted)
                             }
+                            .frame(minHeight: ReleaseAppearance.touchTarget)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .listRowBackground(entry.pageID == current ? ReleaseAppearance.accent.opacity(0.12) : nil)
+                        .listRowBackground(entry.pageID == current ? ReleaseAppearance.selection : ReleaseAppearance.panel)
                         .accessibilityLabel("\(entry.level == 1 ? "Chapter" : "Section") \(entry.title), page \(entry.pageIndex + 1)")
                     }
-                    .listStyle(.plain)
+                    .listStyle(.plain).scrollContentBackground(.hidden)
                 }
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("Contents")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -49,7 +49,6 @@ struct ContentsSheet: View {
                 }
             }
         }
-        .grimoireSheetSurface()
         .presentationDetents([.medium, .large])
     }
 }

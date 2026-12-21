@@ -51,7 +51,7 @@ enum HelpGuide {
             Item(name: "Search", place: "Library, search field", how: "Finds notebooks by name; In books also searches inside every book."),
             Item(name: "View and sort", place: "Library, the arrows icon at the top right", how: "Choose Covers and adjust Cover size, or use List. Sort by recently opened, name or page count. Accessibility text sizes use List."),
             Item(name: "Restore", place: "Library › Recently Deleted", how: "Brings a deleted notebook back."),
-            Item(name: "New", place: "Library, the purple + New button", how: "Blank notebook (in the space you are viewing, with its cover, paper and pen), Daily log, Read a book, Moon journal, or Import."),
+            Item(name: "New", place: "Library, the + New button", how: "Blank notebook (in the space you are viewing, with its cover, paper and pen), Daily log, Read a book, Moon journal, or Import."),
             Item(name: "Import", place: "Library › + New › Import…", how: "Editable notebook, Book to read (EPUB or PDF), PDF pages to write on, SVG paths, or a Portable backup."),
             Item(name: "Export notebook", place: "Top bar, share icon (⌘E)", how: "PDF of the notebook or a page range, PNG of the page (also transparent or 16-bit), SVG, Markdown with artwork, or an editable notebook. Each shows the page and what the format leaves out before you export."),
         ]),
@@ -159,7 +159,7 @@ enum HelpGuide {
             Item(name: "Routines", place: "Settings › Organizing and calm › Routines", how: "Short lists for chosen weekdays and a time of day (morning, afternoon, evening). Ticks start fresh each day."),
             Item(name: "Focus timer", place: "Sidebar › Work › Focus timer, or a Pencil shortcut", how: "Drag round the ring or tap 10, 25 or 45 minutes, then Start. The ring empties as time passes; a notification says when it ends."),
             Item(name: "Where did you stop?", place: "Going back to the Library from a notebook", how: "Write a line about where you stopped; it is shown on the notebook's Continue card in the Library and when you open it again. Skip, or Don't ask again, in the same alert."),
-            Item(name: "Calm mode", place: "Settings › Organizing and calm", how: "Hides the extra tools on the island and in the top bar, softens the purple, and turns off animations, sounds, the cover and tips."),
+            Item(name: "Calm mode", place: "Settings › Organizing and calm", how: "Hides the extra tools on the island and in the top bar, softens the red and gold, and turns off animations, sounds, the cover and tips."),
             Item(name: "Capture and Now widget", place: "Home Screen or Lock Screen, Grimoire › Capture and Now", how: "The small widget opens a blank Inbox page; the medium one adds Now."),
             Item(name: "Lock the layout", place: "Settings › Organizing and calm, or touch and hold the island's or pad's handle", how: "The tool island and companion pad stay where they are; the handle shows a lock."),
         ]),
@@ -230,16 +230,16 @@ struct HelpItemRow: View {
     let item: HelpGuide.Item
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.name).font(.body.weight(.semibold))
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+            Text(item.name).manuscriptText(.headline)
             Label(item.place, systemImage: "location")
-                .font(.subheadline)
+                .manuscriptText(.subheadline)
                 .foregroundStyle(ReleaseAppearance.accent)
             if !item.how.isEmpty {
-                Text(item.how).font(.subheadline).foregroundStyle(.secondary)
+                Text(item.how).manuscriptNote(.subheadline)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, ReleaseAppearance.Spacing.small)
         .accessibilityElement(children: .combine)
     }
 }
@@ -252,12 +252,11 @@ struct HelpTopicView: View {
             Section {
                 ForEach(topic.items) { item in HelpItemRow(item: item) }
             } header: {
-                Text(topic.intro).textCase(nil).font(.subheadline)
+                Text(topic.intro).textCase(nil).manuscriptNote(.subheadline)
             }
             .listRowBackground(ReleaseAppearance.panel)
         }
-        .scrollContentBackground(.hidden)
-        .background(ReleaseAppearance.shelf)
+        .manuscriptList()
         .navigationTitle(topic.title)
     }
 }

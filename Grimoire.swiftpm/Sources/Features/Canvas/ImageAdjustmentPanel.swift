@@ -11,8 +11,8 @@ import UIKit
     let apply: (Data) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var values = ColorAdjustment()
-    @State private var gradientStart = Color(red: 0.12, green: 0.08, blue: 0.3)
-    @State private var gradientEnd = Color(red: 1, green: 0.86, blue: 0.55)
+    @State private var gradientStart = Color(red: 0.12, green: 0.08, blue: 0.3) // content color
+    @State private var gradientEnd = Color(red: 1, green: 0.86, blue: 0.55) // content color
     @State private var source: CIImage?
     @State private var preview: UIImage?
     @State private var failed = false
@@ -23,7 +23,7 @@ import UIKit
             VStack(spacing: 10) {
                 if let preview {
                     Image(uiImage: preview).resizable().scaledToFit().frame(maxHeight: .infinity)
-                        .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+                        .background(Color.white.opacity(0.9), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)) // content color
                         .accessibilityLabel("Adjusted preview")
                 }
                 ScrollView {
@@ -60,14 +60,16 @@ import UIKit
                 }.frame(maxHeight: 360)
                 if convertsLayer {
                     Text("Applying turns this layer into an image at page resolution. Undo restores it.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptNote(.caption)
                 }
-                if failed { Text("This layer could not be processed.").foregroundStyle(.red) }
+                if failed { Text("This layer could not be processed.").foregroundStyle(ReleaseAppearance.accent) }
                 Button("Reset adjustments") {
                     values = ColorAdjustment()
                     updatePreview()
                 }.disabled(!values.changed)
-            }.padding().navigationTitle("Adjust colors")
+            }.padding(ReleaseAppearance.Spacing.inset)
+                .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+                .navigationTitle("Adjust colors")
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -86,9 +88,9 @@ import UIKit
 
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).rubricHeading()
             content()
-        }.padding(.vertical, 4)
+        }.padding(.vertical, ReleaseAppearance.Spacing.small)
     }
 
     private func adjustment(_ title: String, _ value: Binding<Double>, _ range: ClosedRange<Double>, format: String = "%.2f") -> some View {

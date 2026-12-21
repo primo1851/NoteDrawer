@@ -190,13 +190,13 @@ struct PencilCheckView: View {
                 .frame(minHeight: 260, maxHeight: .infinity)
                 .overlay(alignment: .topLeading) {
                     Text(model.lastEvent)
-                        .font(.caption)
-                        .padding(6)
-                        .background(.regularMaterial, in: Capsule())
-                        .padding(8)
+                        .manuscriptText(.caption)
+                        .padding(ReleaseAppearance.Spacing.control)
+                        .background(ReleaseAppearance.chrome, in: Capsule())
+                        .padding(ReleaseAppearance.Spacing.control)
                         .allowsHitTesting(false)
                 }
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             List {
                 Section {
                     ForEach(model.report.items) { item in
@@ -204,20 +204,22 @@ struct PencilCheckView: View {
                             Image(systemName: Self.symbol(item.result))
                                 .foregroundStyle(Self.color(item.result))
                                 .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                                 Text(item.name)
-                                Text(item.result.detail).font(.caption).foregroundStyle(.secondary)
+                                Text(item.result.detail).manuscriptNote(.caption)
                             }
                         }
                         .accessibilityElement(children: .combine)
                     }
                 } footer: {
-                    Text("Light and dark paper check that the line appears under the tip on both. Fingers never leave ink. Nothing here is saved.")
+                    Text("Light and dark paper check that the line appears under the tip on both. Fingers never leave ink. Nothing here is saved.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
             }
             .listStyle(.insetGrouped)
             .frame(maxHeight: 360)
         }
+        .manuscriptList()
         .navigationTitle("Apple Pencil check")
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
@@ -241,9 +243,9 @@ struct PencilCheckView: View {
 
     private static func color(_ result: PencilCapabilityReport.Result) -> Color {
         switch result {
-        case .passed: .green
-        case .notSeen: .secondary
-        case .unsupported: .secondary
+        case .passed: ReleaseAppearance.ink
+        case .notSeen: ReleaseAppearance.inkMuted
+        case .unsupported: ReleaseAppearance.inkMuted
         }
     }
 }

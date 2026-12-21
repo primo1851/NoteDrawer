@@ -9,7 +9,9 @@
 #   tokens   screens converted to the design system (KAN-128) use only its tokens: no literal
 #            colors, system fonts, padding or corner numbers (token_files lists the screens)
 #   widget   the Core/Domain files the widget compiles need no others: Xcode builds them without
-#            the rest of the app, which the harness does not show. Needs swiftc; says so if missing
+#            the rest of the app, which the harness does not show. Needs swiftc; says so if missing.
+#            The SwiftUI files it shares may not name the app's own tokens, since Linux cannot
+#            compile those
 # Prints path:line for each violation and exits 1 if there are any.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -133,7 +135,56 @@ check_tokens() {
         Features/Books/BookTypographySheet.swift
         Features/Books/BookReaderSearch.swift
         Features/Notebook/DomainWorkspace+Reading.swift
-        Features/Notebook/DomainWorkspace+BooksIndex.swift)
+        Features/Notebook/DomainWorkspace+BooksIndex.swift
+        Features/Notebook/MoonCalendarView.swift
+        Features/Notebook/CorrespondenceTablesView.swift
+        Features/Notebook/UnifiedSearchView.swift
+        Features/Notebook/NowView.swift
+        Features/Notebook/PageCardView.swift
+        Features/Notebook/ConnectionsPanel.swift
+        Features/Notebook/LocalConnectionsView.swift
+        Features/Notebook/KnowledgeGraphView.swift
+        Features/Notebook/ThemeGraphCard.swift
+        Features/Notebook/ReleaseGallery.swift
+        Features/Notebook/WorkViews.swift
+        Features/Notebook/PageTemplateViews.swift
+        Features/Notebook/PageIndexViews.swift
+        Features/Notebook/NotebookExportSheet.swift
+        Features/Notebook/QuickSwitcher.swift
+        Features/Notebook/CommandPaletteView.swift
+        Features/Notebook/FeatureTourView.swift
+        Features/Canvas/PencilPractice.swift Features/Canvas/PencilCheck.swift
+        Features/Notebook/DomainWorkspace+Organiser.swift
+        Features/Notebook/DomainWorkspace+Settings.swift
+        Features/Notebook/GestureGuide.swift
+        Features/Notebook/HelpGuide.swift
+        Features/Notebook/StorageView.swift
+        Features/Notebook/SigilViews.swift
+        Features/Notebook/ContentsSheet.swift
+        Features/Notebook/InkReplaySheet.swift
+        Features/Notebook/TextBoxEditor.swift
+        Features/Notebook/NotebookSetupViews.swift
+        Features/Notebook/NotebookCoverDesigner.swift
+        Features/Notebook/ManuscriptPanels.swift
+        Features/Notebook/IntelligentNotebook.swift
+        Features/Shell/DeskView.swift
+        Features/Canvas/ImageAdjustmentPanel.swift
+        Features/Canvas/PixelArtwork.swift
+        Features/Canvas/ReferenceFillPanel.swift
+        Features/Canvas/ReferenceWindow.swift
+        Features/Canvas/VectorHandleEditor.swift
+        Features/Canvas/VectorMaskControls.swift
+        Features/Notebook/AttachmentEditor.swift
+        Features/Notebook/CalligraphyGuidePanel.swift
+        Features/Notebook/CoverOpeningView.swift
+        Features/Notebook/DeviceBenchmark.swift
+        Features/Notebook/DockedPassage.swift
+        Features/Notebook/FloatingPassage.swift
+        Features/Notebook/DomainWorkspace+CompanionPad.swift
+        Features/Notebook/NotebookWindows.swift
+        Features/Notebook/PaperFinishPicker.swift
+        Features/Notebook/PressureCalibrationView.swift
+        Features/Notebook/SmoothnessCheck.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys
@@ -217,7 +268,12 @@ check_widget() {
     local compiler="${SWIFTC:-swiftc}" files=() file out
     command -v "$compiler" >/dev/null || { echo "polish-lint: no swiftc, widget check skipped" >&2; return 0; }
     # The Swift files listed under GrimoireWidgets in project.yml.
-    while IFS= read -r file; do files+=("$root/$file"); done < <(
+    while IFS= read -r file; do
+        if [[ "$file" == */Core/Domain/* ]]; then files+=("$root/$file")
+        elif grep -nE 'ReleaseAppearance|grimoireSymbol|manuscriptList' "$root/$file" | sed "s|^|$file:|" | grep .; then
+            echo "$file: the widget compiles this file without the app's own styles"; failed=1
+        fi
+    done < <(
         awk '/^  [A-Za-z]+:/ { inside = ($1 == "GrimoireWidgets:") } inside && $1 == "-" && $2 == "path:" && $3 ~ /\.swift$/ { print $3 }' "$root/project.yml")
     if [ ${#files[@]} -eq 0 ]; then echo "project.yml: no shared Swift files found for GrimoireWidgets"; failed=1; return 0; fi
     if ! out=$("$compiler" -swift-version 5 -typecheck -application-extension "${files[@]}" 2>&1); then

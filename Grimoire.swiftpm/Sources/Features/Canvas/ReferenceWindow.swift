@@ -33,9 +33,9 @@ struct ReferenceWindow: View {
                 titleBar(bounds: bounds, width: width, height: height, base: base)
                 imageArea
             }
-            .padding(8)
+            .padding(ReleaseAppearance.Spacing.control)
             .frame(width: width, height: height)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+            .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
             .overlay(alignment: .bottomTrailing) { resizeHandle(bounds: bounds) }
@@ -46,7 +46,7 @@ struct ReferenceWindow: View {
     private func titleBar(bounds: CGSize, width: CGFloat, height: CGFloat, base: CGPoint) -> some View {
         HStack(spacing: 2) {
             Label("Reference", systemImage: "line.3.horizontal")
-                .font(.caption.weight(.semibold))
+                .manuscriptText(.caption).fontWeight(.semibold)
                 .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
                 .contentShape(Rectangle())
                 .gesture(DragGesture(coordinateSpace: .global)
@@ -59,7 +59,7 @@ struct ReferenceWindow: View {
                 .accessibilityHint("Drag to move the reference window")
             Button { picking.toggle(); Haptics.selection() } label: {
                 Image(systemName: "eyedropper")
-                    .foregroundStyle(picking ? ReleaseAppearance.accent : Color.primary)
+                    .foregroundStyle(picking ? ReleaseAppearance.accent : ReleaseAppearance.ink)
                     .frame(width: 36, height: 36)
                     .background(picking ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             }
@@ -106,14 +106,14 @@ struct ReferenceWindow: View {
                 .accessibilityLabel("Reference image")
                 .accessibilityHint(picking ? "Tap to pick a color from the image." : "Pinch to zoom.")
         }
-        .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+        .background(Color.black.opacity(0.04), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small)) // content color
         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
     }
 
     private func resizeHandle(bounds: CGSize) -> some View {
         Image(systemName: "arrow.up.left.and.arrow.down.right")
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(.secondary)
+            .font(.grimoireSymbol(.caption2, weight: .bold))
+            .foregroundStyle(ReleaseAppearance.inkMuted)
             .rotationEffect(.degrees(90))
             .frame(width: 32, height: 32)
             .contentShape(Rectangle())

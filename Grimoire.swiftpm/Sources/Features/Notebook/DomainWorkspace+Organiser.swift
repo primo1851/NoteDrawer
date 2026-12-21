@@ -66,12 +66,12 @@ extension DomainWorkspace {
         if organiser.captureReturn != nil, model.document.id == organiser.state.inboxID, !library {
             Button(action: returnFromCapture) {
                 Label("Done · back to " + organiser.captureReturnTitle, systemImage: "arrow.uturn.backward")
-                    .font(.headline)
+                    .manuscriptText(.headline)
                     .lineLimit(1)
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, ReleaseAppearance.Spacing.inset)
                     .frame(minHeight: 48)
-                    .background(ReleaseAppearance.accent, in: Capsule())
-                    .foregroundStyle(Color.white)
+                    .background(ReleaseAppearance.primaryFill, in: Capsule())
+                    .foregroundStyle(ReleaseAppearance.onPrimary)
                     .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
             }
             .buttonStyle(.plain)
@@ -114,7 +114,7 @@ extension DomainWorkspace {
         // Drawn over Home and the Library too, so the sidebar's Focus timer shows (KAN-129).
         if organiser.timerShown && !focus {
             FocusTimerView(organiser: organiser)
-                .padding(16)
+                .padding(ReleaseAppearance.Spacing.inset)
         }
     }
 
@@ -158,15 +158,15 @@ struct FocusTimerView: View {
     @ScaledMetric(relativeTo: .largeTitle) private var runningDigits: CGFloat = 34
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: ReleaseAppearance.Spacing.panel) {
             HStack {
-                Text("Focus").font(.headline)
+                ReleasePanelTitle(title: "Focus", symbol: "timer")
                 Spacer()
                 Button {
                     organiser.stopTimer()
                     organiser.timerShown = false
                 } label: {
-                    Image(systemName: "xmark").font(.body.weight(.semibold)).frame(width: 44, height: 44)
+                    Image(systemName: "xmark").font(.grimoireSymbol(.body, weight: .semibold)).frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Close the timer")
@@ -179,15 +179,15 @@ struct FocusTimerView: View {
                 setting
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 14)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .padding(.bottom, ReleaseAppearance.Spacing.inset)
         .frame(width: size + 40)
         .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .onAppear { minutes = max(1, Int(organiser.timerLength / 60)) }
     }
 
     private var setting: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: ReleaseAppearance.Spacing.panel) {
             ZStack {
                 Circle().stroke(ReleaseAppearance.tile, lineWidth: 18)
                 Circle()
@@ -195,9 +195,9 @@ struct FocusTimerView: View {
                     .stroke(ReleaseAppearance.accent.opacity(0.75), style: StrokeStyle(lineWidth: 18, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
-                    Text("\(minutes)").font(.system(size: min(setDigits, 64), weight: .semibold, design: .rounded)).monospacedDigit()
+                    Text("\(minutes)").font(.custom(ManuscriptFace.garamond.rawValue, fixedSize: min(setDigits, 64))).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.5)
-                    Text("minutes").font(.caption).foregroundStyle(.secondary)
+                    Text("minutes").manuscriptNote(.caption)
                 }
             }
             .frame(width: size, height: size)
@@ -213,11 +213,10 @@ struct FocusTimerView: View {
             .accessibilityAdjustableAction { direction in
                 minutes = min(FocusTimer.maximumMinutes, max(1, minutes + (direction == .increment ? 5 : -5)))
             }
-            HStack(spacing: 8) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 ForEach([10, 25, 45], id: \.self) { choice in
                     Button("\(choice)") { minutes = choice }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
+                        .grimoireSecondaryButton()
                 }
             }
             Button {
@@ -225,16 +224,16 @@ struct FocusTimerView: View {
                 organiser.startTimer(minutes: minutes)
                 Haptics.tap()
             } label: {
-                Text("Start").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                Text("Start").manuscriptText(.headline).frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget)
             }
-            .buttonStyle(.borderedProminent)
+            .grimoirePrimaryButton()
         }
     }
 
     private func running(end: Date, now: Date) -> some View {
         let fraction = FocusTimer.remainingFraction(end: end, length: organiser.timerLength, now: now)
         let finished = end <= now
-        return VStack(spacing: 10) {
+        return VStack(spacing: ReleaseAppearance.Spacing.panel) {
             ZStack {
                 Circle().stroke(ReleaseAppearance.tile, lineWidth: 18)
                 Circle()
@@ -243,13 +242,13 @@ struct FocusTimerView: View {
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 0) {
                     if finished {
-                        Image(systemName: "checkmark").font(.system(size: min(runningDigits, 56), weight: .semibold))
-                        Text("Done").font(.caption).foregroundStyle(.secondary)
+                        Image(systemName: "checkmark").font(.grimoireSymbol(size: min(runningDigits, 56), weight: .semibold))
+                        Text("Done").manuscriptNote(.caption)
                     } else {
                         Text(FocusTimer.label(end: end, now: now))
-                            .font(.system(size: min(runningDigits, 56), weight: .semibold, design: .rounded)).monospacedDigit()
+                            .font(.custom(ManuscriptFace.garamond.rawValue, fixedSize: min(runningDigits, 56))).monospacedDigit()
                             .lineLimit(1).minimumScaleFactor(0.5)
-                        Text("left").font(.caption).foregroundStyle(.secondary)
+                        Text("left").manuscriptNote(.caption)
                     }
                 }
             }
@@ -263,9 +262,9 @@ struct FocusTimerView: View {
             Button {
                 organiser.stopTimer()
             } label: {
-                Text(finished ? "Again" : "Stop").font(.headline).frame(maxWidth: .infinity, minHeight: 44)
+                Text(finished ? "Again" : "Stop").manuscriptText(.headline).frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget)
             }
-            .buttonStyle(.bordered)
+            .grimoireSecondaryButton()
         }
     }
 }
@@ -279,9 +278,9 @@ extension DomainWorkspace {
                 Toggle("Calm mode", isOn: $calmMode)
                 Toggle("Lock the layout", isOn: $layoutLocked)
             } header: {
-                Text("Calm")
+                Text("Calm").rubricHeading()
             } footer: {
-                Text("Calm mode: no animation, sounds or tips, and fewer buttons (pen, eraser, Capture and ink on the tools; Search and Export move to More). Lock the layout keeps the tools and the companion pad where they are.")
+                Text("Calm mode: no animation, sounds or tips, and fewer buttons (pen, eraser, Capture and ink on the tools; Search and Export move to More). Lock the layout keeps the tools and the companion pad where they are.").manuscriptNote()
             }
             .listRowBackground(ReleaseAppearance.panel)
             Section {
@@ -289,9 +288,9 @@ extension DomainWorkspace {
                 Button("Open Now", systemImage: "checklist.checked") { settingsOpen = false; showingNow = true }
                 Button("Routines", systemImage: "repeat") { settingsOpen = false; showingNow = true }
             } header: {
-                Text("Organizing")
+                Text("Organizing").rubricHeading()
             } footer: {
-                Text("Leaving a notebook for the Library asks for one line about where you stopped; it is shown when you come back. Now lists today's tasks and routines; its Routines button sets them up. Reminders arrive as iPad notifications.")
+                Text("Leaving a notebook for the Library asks for one line about where you stopped; it is shown when you come back. Now lists today's tasks and routines; its Routines button sets them up. Reminders arrive as iPad notifications.").manuscriptNote()
             }
             .listRowBackground(ReleaseAppearance.panel)
             companionPadSettings

@@ -88,7 +88,7 @@ import UIKit
             if let image = thumbnails[target] {
                 Image(uiImage: image).resizable().scaledToFit()
             } else {
-                Image(systemName: "doc.text").foregroundStyle(.secondary)
+                Image(systemName: "doc.text").foregroundStyle(ReleaseAppearance.inkMuted)
             }
         }
         .frame(width: 44, height: 60)
@@ -101,11 +101,11 @@ import UIKit
 
     private func cardText(_ target: PageAddress, detail: String?) -> some View {
         let node = graph.resolve(target)
-        return VStack(alignment: .leading, spacing: 2) {
-            Text(node?.title ?? "Unavailable page").font(.body.weight(.medium)).lineLimit(1)
-            Text(node?.notebook ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+            Text(node?.title ?? "Unavailable page").manuscriptText(.headline).lineLimit(1)
+            Text(node?.notebook ?? "").manuscriptNote(.caption).lineLimit(1)
             if let detail {
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(detail).manuscriptNote(.caption).lineLimit(2)
             }
         }
     }
@@ -113,11 +113,11 @@ import UIKit
     /// One linked page as a card: thumbnail, title and notebook; tap to open.
     private func pageCard(_ target: PageAddress, detail: String? = nil) -> some View {
         Button { open(target) } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                 thumbnail(target)
                 cardText(target, detail: detail)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.grimoireSymbol(.caption)).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             .frame(minHeight: 64)
             .contentShape(Rectangle())
@@ -127,10 +127,10 @@ import UIKit
     }
 
     private func sectionHeader(_ title: String, count: Int, symbol: String) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol).foregroundStyle(ReleaseAppearance.accent)
-            Text(title)
-            Text("\(count)").monospacedDigit().foregroundStyle(.secondary)
+        HStack(spacing: ReleaseAppearance.Spacing.control) {
+            Image(systemName: symbol).foregroundStyle(ReleaseAppearance.gilt)
+            Text(title).rubricHeading()
+            Text("\(count)").monospacedDigit().manuscriptNote(.subheadline)
         }
     }
 
@@ -159,7 +159,7 @@ import UIKit
         Section {
             if outgoing.isEmpty {
                 Text("Link this page to another one to jump between them. Find a page below.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .manuscriptNote(.subheadline)
             }
             ForEach(outgoing) { target in
                 if state(target) == .available {
@@ -181,38 +181,41 @@ import UIKit
         } header: {
             sectionHeader("Links", count: outgoing.count, symbol: "arrow.up.right")
         }
+        .listRowBackground(ReleaseAppearance.panel)
         Section {
             if incoming.isEmpty {
-                Text("Pages that link here will appear here.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Pages that link here will appear here.").manuscriptNote(.subheadline)
             }
             ForEach(incoming) { node in pageCard(node.address) }
         } header: {
             sectionHeader("Backlinks", count: incoming.count, symbol: "arrow.down.left")
         }
+        .listRowBackground(ReleaseAppearance.panel)
         Section {
             if !UnlinkedMentions.searchable(page?.name ?? "") {
-                Text("Name this page to find other pages that mention it.").font(.subheadline).foregroundStyle(.secondary)
+                Text("Name this page to find other pages that mention it.").manuscriptNote(.subheadline)
             } else if mentions.isEmpty {
                 Text("No other page mentions “\(page?.name ?? "")” in typed text or recognized handwriting.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .manuscriptNote(.subheadline)
             }
             ForEach(mentions) { mention in
-                HStack(spacing: 8) {
+                HStack(spacing: ReleaseAppearance.Spacing.control) {
                     pageCard(mention.address, detail: mention.snippet)
                     Button {
                         edit { $0.links = ($0.links ?? []) + [mention.address] }
                         mentions.removeAll { $0.id == mention.id }
                         Haptics.tap()
                     } label: {
-                        Label("Link", systemImage: "link.badge.plus").font(.subheadline)
+                        Label("Link", systemImage: "link.badge.plus")
                     }
-                    .buttonStyle(.bordered)
+                    .grimoireSecondaryButton()
                     .accessibilityLabel("Link to " + mention.page)
                 }
             }
         } header: {
             sectionHeader("Unlinked mentions", count: mentions.count, symbol: "text.quote")
         }
+        .listRowBackground(ReleaseAppearance.panel)
         .onAppear(perform: loadMentions)
     }
 
@@ -223,9 +226,9 @@ import UIKit
             if status == .available {
                 Button(name(target)) { open(target) }
             } else {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name(target)).foregroundStyle(.secondary)
-                    Text(status.explanation).font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                    Text(name(target)).foregroundStyle(ReleaseAppearance.inkMuted)
+                    Text(status.explanation).manuscriptNote(.caption)
                     if status == .recentlyDeleted {
                         Button("Restore notebook", systemImage: "arrow.uturn.backward") {
                             model.restoreTrashedNotebook(target.notebookID)
@@ -237,7 +240,7 @@ import UIKit
             }
             Spacer()
             Button(role: .destructive) { edit { $0.links = ($0.links ?? []).filter { $0 != target } } } label: {
-                Image(systemName: "link.badge.minus").frame(width: 44, height: 44)
+                Image(systemName: "link.badge.minus").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
             }
             .buttonStyle(.borderless).grimoireTip("Remove link")
         }
@@ -249,7 +252,7 @@ import UIKit
     }
 
     @ViewBuilder private var objectsSection: some View {
-        Section("Linked objects") {
+        ManuscriptSection("Linked objects") {
             ForEach(page?.objectLinks ?? []) { link in
                 HStack {
                     Button("\(name(link.page)) · \(link.title)") {
@@ -258,14 +261,17 @@ import UIKit
                     Spacer()
                     Button(role: .destructive) {
                         edit { $0.objectLinks = ($0.objectLinks ?? []).filter { $0.id != link.id } }
-                    } label: { Image(systemName: "link.badge.minus") }
+                    } label: {
+                        Image(systemName: "link.badge.minus")
+                            .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                    }
                     .buttonStyle(.borderless)
                     .accessibilityLabel("Remove object link")
                 }
             }
-            if (page?.objectLinks ?? []).isEmpty { Text("No object links").foregroundStyle(.secondary) }
+            if (page?.objectLinks ?? []).isEmpty { Text("No object links").foregroundStyle(ReleaseAppearance.inkMuted) }
         }
-        Section("Link to an object") {
+        ManuscriptSection("Link to an object") {
             if let target = objectPage {
                 Button("Choose another page") { objectPage = nil; query = "" }
                 TextField("Find an object", text: $query)
@@ -277,7 +283,7 @@ import UIKit
                         edit { $0.objectLinks = ($0.objectLinks ?? []) + [link] }
                     }.disabled(existing.contains(link.id))
                 }
-                if matches.isEmpty { Text("No matching objects").foregroundStyle(.secondary) }
+                if matches.isEmpty { Text("No matching objects").foregroundStyle(ReleaseAppearance.inkMuted) }
             } else {
                 TextField("Find a page", text: $query)
                 ForEach(graph.pages.filter { query.isEmpty || "\($0.notebook) \($0.title)".localizedCaseInsensitiveContains(query) }.prefix(80)) { node in
@@ -310,26 +316,27 @@ import UIKit
     }
 
     var body: some View {
-        NavigationStack { VStack(spacing:0){Picker("Connections",selection:$category){ForEach(["Links","Objects","Tags","Graph"],id:\.self){Text($0)}}.pickerStyle(.segmented).padding(12);List {
+        NavigationStack { VStack(spacing:0){Picker("Connections",selection:$category){ForEach(["Links","Objects","Tags","Graph"],id:\.self){Text($0)}}.pickerStyle(.segmented).padding(ReleaseAppearance.Spacing.panel);List {
             if category == "Objects" { objectsSection }
-            if category=="Tags" { Section("Tags") { TextField("Tags separated by commas",text:$tagText);Button("Save tags"){edit{$0.tags=KnowledgeGraph.tags(tagText)};tagText=(page?.tags ?? []).joined(separator:", ")};Text((page?.tags ?? []).map{"#"+$0}.joined(separator:"  ")).foregroundStyle(.secondary) }
+            if category=="Tags" { ManuscriptSection("Tags") { TextField("Tags separated by commas",text:$tagText);Button("Save tags"){edit{$0.tags=KnowledgeGraph.tags(tagText)};tagText=(page?.tags ?? []).joined(separator:", ")};Text((page?.tags ?? []).map{"#"+$0}.joined(separator:"  ")).foregroundStyle(ReleaseAppearance.inkMuted) }
             };if category=="Links" { linksSections
             };if category=="Graph" {
                 Picker("Graph scope", selection: $showLibraryGraph) {
                     Text("Local map").tag(false)
                     Text("Library graph").tag(true)
                 }.pickerStyle(.segmented)
+                .listRowBackground(ReleaseAppearance.panel)
                 if showLibraryGraph {
-                    Section("Graph") {
+                    ManuscriptSection("Graph") {
                         KnowledgeGraphView(graph: graph, center: address, onOpen: open, pageImage: graphImage)
                     }
                 } else if let page {
                     LocalConnectionsView(graph: graph, address: address, page: page, onOpen: openConnection)
                 }
             }
-            if category=="Links" { Section { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]};Haptics.tap()}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(.secondary)} } header: { Text("Link to another page") }
-            };if !message.isEmpty {Text(message).foregroundStyle(.orange)}
-        }.scrollContentBackground(.hidden)
+            if category=="Links" { Section { TextField("Find a page",text:$query);ForEach(candidates.prefix(80)){node in Button{edit{$0.links=($0.links ?? [])+[node.address]};Haptics.tap()}label:{Label("\(node.notebook) · \(node.title)",systemImage:"link.badge.plus")}};if candidates.isEmpty{Text("No matching pages").foregroundStyle(ReleaseAppearance.inkMuted)} } header: { Text("Link to another page").rubricHeading() }.listRowBackground(ReleaseAppearance.panel)
+            };if !message.isEmpty {Text(message).foregroundStyle(ReleaseAppearance.accent).listRowBackground(ReleaseAppearance.panel)}
+        }.manuscriptList()
         .alert("Unable to open connection", isPresented: Binding(
             get: { graphError != nil }, set: { if !$0 { graphError = nil } }
         )) { Button("OK", role: .cancel) {} } message: { Text(graphError ?? "") }
@@ -368,10 +375,10 @@ import UIKit
         } catch { message = "Could not insert this asset. \(error.localizedDescription)" }
     }
     var body:some View { NavigationStack{ScrollView{VStack(alignment:.leading,spacing:16){
-        if let source {VStack(alignment:.leading,spacing:8){Text("Save selected layer").font(.headline);Text(source.name).foregroundStyle(.secondary);TextField("Asset name",text:$assetName).textFieldStyle(.roundedBorder);Button("Save reusable copy"){let name=assetName.trimmingCharacters(in:.whitespacesAndNewlines);commit(assets+[ReusableAsset(name:name.isEmpty ? source.name:name,layer:source)])}.disabled(!available || source.kind == .group)}.padding(12).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}
+        if let source {VStack(alignment:.leading,spacing:8){Text("Save selected layer").manuscriptText(.headline);Text(source.name).foregroundStyle(ReleaseAppearance.inkMuted);TextField("Asset name",text:$assetName).textFieldStyle(.roundedBorder);Button("Save reusable copy"){let name=assetName.trimmingCharacters(in:.whitespacesAndNewlines);commit(assets+[ReusableAsset(name:name.isEmpty ? source.name:name,layer:source)])}.disabled(!available || source.kind == .group)}.padding(ReleaseAppearance.Spacing.panel).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}
         TextField("Search assets",text:$query).textFieldStyle(.roundedBorder)
         LazyVGrid(columns:[GridItem(.adaptive(minimum:120,maximum:180),spacing:12)],spacing:12){ForEach(assets.filter{$0.paperPreset == nil && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query))}){asset in
-            VStack(spacing:8){Button{insert(asset, linked: false)}label:{VStack{if let page=model.document.pages.first(where:{$0.id==pageID}){ReleaseLayerThumbnail(page:page,layer:asset.layer).scaleEffect(1.5).frame(height:80)};Text(asset.name).lineLimit(2).font(.caption)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)
+            VStack(spacing:8){Button{insert(asset, linked: false)}label:{VStack{if let page=model.document.pages.first(where:{$0.id==pageID}){ReleaseLayerThumbnail(page:page,layer:asset.layer).scaleEffect(1.5).frame(height:80)};Text(asset.name).lineLimit(2).manuscriptText(.caption)}.frame(maxWidth:.infinity)}.buttonStyle(.plain)
                 Menu {
                     Button("Insert linked", systemImage: "link") { insert(asset, linked: true) }
                         .disabled(asset.layer.kind == .group)
@@ -385,8 +392,8 @@ import UIKit
                     }
                     Button("Delete asset",role:.destructive){commit(assets.filter{$0.id != asset.id})}
                 } label: {Image(systemName:"ellipsis").frame(maxWidth:.infinity,alignment:.trailing)}.grimoireTip("Asset actions")
-            }.padding(10).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
+            }.padding(ReleaseAppearance.Spacing.panel).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
         }}
-        if !assets.contains(where: { $0.paperPreset == nil }){ContentUnavailableView("No saved assets",systemImage:"square.on.square")};if !message.isEmpty{Text(message).font(.caption)}
-    }.padding(16)}.grimoireSheetSurface().navigationTitle("Reusable assets").toolbar{Button("Done"){dismiss()}}.onAppear{do{assets=try store.load();available=true}catch{message="Couldn\u{2019}t open the asset library. Your files are safe; try again after restarting Grimoire."}}} }
+        if !assets.contains(where: { $0.paperPreset == nil }){ManuscriptEmptyState("No saved assets", symbol: "square.on.square")};if !message.isEmpty{Text(message).manuscriptText(.caption)}
+    }.padding(ReleaseAppearance.Spacing.inset)}.manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).tint(ReleaseAppearance.accent).grimoireSheetSurface().navigationTitle("Reusable assets").toolbar{Button("Done"){dismiss()}}.onAppear{do{assets=try store.load();available=true}catch{message="Couldn\u{2019}t open the asset library. Your files are safe; try again after restarting Grimoire."}}} }
 }

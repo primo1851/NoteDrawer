@@ -25,7 +25,40 @@ Desks, the moon calendar, a correspondence table and Spaces. Each has eight vari
 and dark, portrait and landscape, at the default text size and at Accessibility XXXL. At the
 largest size they also run Apple's accessibility audit and list clipped text and small
 targets in `results.md`. Those lines don't fail the test. Fix each one or file it as a bug.
-Widgets are not in the tour. Check them by hand on the Home Screen in light and dark.
+Widgets are not in the tour. Check them by hand, as listed under the new look below.
+
+### The new look on the remaining screens and the widgets (KAN-144, KAN-145)
+
+`scripts/ci/polish-lint.sh` finds literal colors and system fonts in the converted screens. It
+cannot see how they look, so check these on an iPad, in light, dark, Increase Contrast and the
+largest text size:
+
+1. Calendar and Correspondences, then Search, Now, the Page card, and Links and backlinks.
+2. Library details, Actions, Weekly review, templates, index pages, export, Quick switcher,
+   the command palette, the feature tour and Pencil practice.
+3. Settings and its pages, Help, New notebook, Design cover, Contents, Replay page, Sigils,
+   Desks, the text box and sticky note editors, and the image, fill and mask panels.
+
+On each screen:
+
+- All text is in the manuscript faces. Sheet titles and segmented controls are too: UIKit draws
+  those, so look at them closely. Measurement reports in Settings stay in a fixed-width face.
+- Nothing is cut off or overlaps, and the selected item is marked by more than its color.
+- Menus and alerts keep the system's own look.
+- Every control does what it did before.
+
+Widgets, each in light, dark and a tinted Home Screen, and once with Increase Contrast:
+
+| Widget | Sizes | Opens |
+|---|---|---|
+| Moon | small, medium; round, rectangular and inline on the Lock Screen | Moon calendar |
+| Continue | small, medium; round | The last page; the medium size also has Moon calendar |
+| Capture and Now | small, medium; round, rectangular | A blank Inbox page; the medium size also has Now |
+
+- The drawn moon matches the one on Home: same share lit, same side.
+- The lettering is the app's. A plain serif means the font files did not reach the widget.
+- On a tinted Home Screen the words on the medium buttons stay readable.
+- Tap each one with the app closed and with a notebook open.
 
 ### VoiceOver and Split View (KAN-30)
 

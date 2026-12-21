@@ -12,6 +12,7 @@ import UserNotifications
         UNUserNotificationCenter.current().delegate = ReminderNotificationDelegate.shared
         // The manuscript faces (KAN-128), when Info.plist did not load them.
         ManuscriptFonts.registerIfNeeded()
+        MainActor.assumeIsolated { ManuscriptFonts.styleSystemControls() }
     }
     // Each window can show its own notebook (E3); Open in new window passes the notebook's ID.
     var body: some Scene { WindowGroup(for: UUID.self) { $notebook in DomainWorkspace(requestedNotebook: notebook).tint(ReleaseAppearance.accent) }

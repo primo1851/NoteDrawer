@@ -55,7 +55,7 @@ struct PaperPreview: View {
             guard size.height > 0 else { return }
             let scale = size.height / CGFloat(dimensions.height)
             let step = CGFloat(spacing) * (format == nil ? 9 * size.height / 112 / 32 : scale)
-            let ink = Color(red: 0.50, green: 0.40, blue: 0.36).opacity(0.7)
+            let ink = Color(red: 0.50, green: 0.40, blue: 0.36).opacity(0.7) // content color
             var path = Path()
             switch style {
             case .blank:
@@ -77,7 +77,7 @@ struct PaperPreview: View {
                     var margin = Path()
                     margin.move(to: CGPoint(x: size.width * 0.18, y: 0))
                     margin.addLine(to: CGPoint(x: size.width * 0.18, y: size.height))
-                    context.stroke(margin, with: .color(Color(red: 0.78, green: 0.36, blue: 0.36).opacity(0.65)), lineWidth: 0.75)
+                    context.stroke(margin, with: .color(Color(red: 0.78, green: 0.36, blue: 0.36).opacity(0.65)), lineWidth: 0.75) // content color
                 }
             case .dotted:
                 for x in stride(from: step, to: size.width, by: step) {
@@ -100,7 +100,7 @@ struct PaperPreview: View {
         .frame(width: height * CGFloat(dimensions.width / dimensions.height), height: height)
         .background(ReleaseAppearance.paper)
         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5)) // content color
         .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
         .accessibilityHidden(true)
     }
@@ -116,9 +116,9 @@ struct PaperCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 6) {
+            VStack(spacing: ReleaseAppearance.Spacing.control) {
                 preview
-                    .padding(8)
+                    .padding(ReleaseAppearance.Spacing.control)
                     .frame(maxWidth: .infinity)
                     .background(selected ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                                 in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
@@ -130,13 +130,13 @@ struct PaperCard: View {
                     .overlay(alignment: .topTrailing) {
                         if selected {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.white, ReleaseAppearance.accent)
-                                .font(.title3).padding(5)
+                                .foregroundStyle(ReleaseAppearance.onPrimary, ReleaseAppearance.accent)
+                                .font(.grimoireSymbol(.title3)).padding(ReleaseAppearance.Spacing.small)
                         }
                     }
-                Text(title).font(.subheadline.weight(selected ? .semibold : .regular)).lineLimit(1)
+                Text(title).manuscriptText(.subheadline).fontWeight(selected ? .semibold : .regular).lineLimit(1)
                 if let subtitle {
-                    Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    Text(subtitle).manuscriptNote(.caption).lineLimit(2)
                         .multilineTextAlignment(.center)
                 }
             }
@@ -162,7 +162,7 @@ struct PaperStylePicker: View {
                 }
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, ReleaseAppearance.Spacing.small)
     }
 }
 
@@ -224,7 +224,7 @@ struct CreateNotebookSheet: View {
                 .overlay {
                     if let profile = chosenPen, let kind = profile.pen {
                         PenStrokeSample(kind: kind, width: profile.size, angle: PenFeel.blackletterAngle)
-                            .fill(Color.black).frame(width: 74, height: 26)
+                            .fill(Color.black).frame(width: 74, height: 26) // content color
                     }
                 }
                 .accessibilityHidden(true)
@@ -235,7 +235,7 @@ struct CreateNotebookSheet: View {
     }
 
     private var coverOptions: some View {
-        Section("Cover") {
+        ManuscriptSection("Cover") {
             Button { designing = true } label: {
                 HStack {
                     if let jacket {
@@ -247,7 +247,7 @@ struct CreateNotebookSheet: View {
                         Label("Design cover", systemImage: "paintpalette")
                         if let jacket {
                             Text("\(jacket.shade.rawValue) · \(jacket.material.rawValue) · \(jacket.binding.rawValue)")
-                                .font(.caption).foregroundStyle(.secondary)
+                                .manuscriptNote(.caption)
                         }
                     }
                 }
@@ -269,7 +269,7 @@ struct CreateNotebookSheet: View {
     }
 
     private var pageOptions: some View {
-        Section("Inside pages") {
+        ManuscriptSection("Inside pages") {
             inside
             Picker("Page size", selection: $draft.format.size) {
                 ForEach(NotebookPageFormat.Size.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -313,17 +313,16 @@ struct CreateNotebookSheet: View {
                         ForEach(folders, id: \.self) { Text($0).tag($0) }
                     }
                 } header: {
-                    Text("Notebook details")
+                    Text("Notebook details").rubricHeading()
                 } footer: {
                     if let space = draft.space, spaceList.start(space) != NotebookStart() {
-                        Text("\(spaceList.name(space)) suggests a cover, paper and pen. You can change them below.")
+                        Text("\(spaceList.name(space)) suggests a cover, paper and pen. You can change them below.").manuscriptNote()
                     }
                 }.listRowBackground(ReleaseAppearance.panel)
                 coverOptions
                 pageOptions
             }
-            .scrollContentBackground(.hidden)
-            .grimoireSheetSurface()
+            .manuscriptList()
             .navigationTitle("New notebook")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -359,12 +358,18 @@ struct CreateNotebookSheet: View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 105), spacing: 10)], spacing: 10) {
             ForEach(IllustratedCover.allCases) { item in
                 Button { cover = item } label: {
-                    VStack(spacing: 5) {
+                    VStack(spacing: ReleaseAppearance.Spacing.small) {
                         IllustratedCoverPreview(cover: item).frame(height: 76)
-                        Text(item.title).font(.subheadline)
-                    }.padding(6)
+                        Text(item.title).manuscriptText(.subheadline)
+                    }.padding(ReleaseAppearance.Spacing.control)
                     .background(cover == item ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                                 in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                    .overlay {
+                        if cover == item {
+                            RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
+                                .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
+                        }
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(cover == item ? .isSelected : [])
@@ -402,7 +407,7 @@ struct AddPaperTemplateSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.section) {
                     section("Continue with") {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 12)], spacing: 14) {
                             PaperCard(title: "Same as this page",
@@ -424,7 +429,7 @@ struct AddPaperTemplateSheet: View {
                             }
                         }
                         if showsSpacing {
-                            PaperSpacingPicker(spacing: $spacing).padding(.top, 6)
+                            PaperSpacingPicker(spacing: $spacing).padding(.top, ReleaseAppearance.Spacing.control)
                         }
                     }
                     if !presets.isEmpty {
@@ -442,8 +447,9 @@ struct AddPaperTemplateSheet: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(ReleaseAppearance.Spacing.inset)
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
             .grimoireSheetSurface()
             .tint(ReleaseAppearance.accent)
             .navigationTitle("New page")
@@ -458,8 +464,8 @@ struct AddPaperTemplateSheet: View {
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+            Text(title).rubricHeading().accessibilityAddTraits(.isHeader)
             content()
         }
     }

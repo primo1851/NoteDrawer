@@ -21,9 +21,9 @@ struct FloatingPassage<Actions: View>: View {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.up.and.down.and.arrow.left.and.right")
                         Text(passage.chapter.isEmpty ? passage.title : passage.chapter)
-                            .font(.caption.weight(.semibold)).lineLimit(1)
+                            .manuscriptText(.caption).fontWeight(.semibold).lineLimit(1)
                     }
-                    .padding(.leading, 10)
+                    .padding(.leading, ReleaseAppearance.Spacing.panel)
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(coordinateSpace: .global)
@@ -54,14 +54,14 @@ struct FloatingPassage<Actions: View>: View {
                 }
                 .frame(height: 44)
                 if !compact {
-                    Divider()
+                    Divider().overlay(ReleaseAppearance.border)
                     ScrollView {
-                        Text(passage.text).font(.system(.body, design: .serif))
+                        Text(passage.text).manuscriptText(.body)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 14).padding(.vertical, 8)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.inset).padding(.vertical, ReleaseAppearance.Spacing.control)
                     }
                     .id(passage.text)
-                    .padding(.trailing, 44)
+                    .padding(.trailing, ReleaseAppearance.touchTarget)
                     .background(ReleaseAppearance.panel)
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
@@ -78,7 +78,7 @@ struct FloatingPassage<Actions: View>: View {
                     }
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).foregroundStyle(ReleaseAppearance.ink)
             .frame(width: rect.width, height: rect.height, alignment: .top)
             .modifier(WorkspacePanelStyle(radius: 16))
             .position(x: rect.midX, y: rect.midY)

@@ -44,7 +44,7 @@ import SwiftUI
                     if showsList { list(snapshot.graph) } else { graph(snapshot) }
                     if snapshot.graph.hidden > 0 {
                         Text("\(snapshot.graph.hidden) more themes are left out. Open Themes to see them all.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptNote(.caption)
                     }
                 } else if snapshot != nil || !building {
                     emptyState
@@ -53,7 +53,7 @@ import SwiftUI
                 }
             }
         }
-        .padding(16)
+        .padding(ReleaseAppearance.Spacing.inset)
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card, style: .continuous).strokeBorder(ReleaseAppearance.border))
         .task(id: "\(periodRaw)|\(showSuggested)|\(model.books.count)") { await reload() }
@@ -62,7 +62,7 @@ import SwiftUI
     private var header: some View {
         HStack(spacing: 10) {
             Button { collapsed.toggle() } label: {
-                Label("Themes", systemImage: collapsed ? "chevron.right" : "chevron.down").font(.headline)
+                Label("Themes", systemImage: collapsed ? "chevron.right" : "chevron.down").manuscriptText(.headline)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(collapsed ? "Show themes" : "Hide themes")
@@ -77,19 +77,19 @@ import SwiftUI
                     Toggle("Show suggested themes", isOn: $showSuggested)
                     if !voiceOver { Toggle("Show as a list", isOn: $asList) }
                     Button("All themes…", systemImage: "number") { onTheme(nil) }
-                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: 44, minHeight: 44) }
+                } label: { Image(systemName: "ellipsis.circle").frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget) }
                 .accessibilityLabel("Theme graph options")
             }
         }
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
             Text("Themes gather pages, books and highlights about one subject, such as Moon, Mercury or protection, and show here how they connect.")
-                .font(.callout).foregroundStyle(.secondary)
+                .manuscriptNote(.callout)
             Text("Tag a page on its card, write #theme by hand, give a highlight a theme while reading, or accept one Grimoire suggests.")
-                .font(.footnote).foregroundStyle(.secondary)
-            Button("See suggested themes", systemImage: "sparkles") { onTheme(nil) }.buttonStyle(.bordered)
+                .manuscriptNote()
+            Button("See suggested themes", systemImage: "sparkles") { onTheme(nil) }.grimoireSecondaryButton()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -130,8 +130,8 @@ import SwiftUI
                     } else {
                         context.fill(circle, with: .color(ReleaseAppearance.accent.opacity(faded ? 0.15 : highlighted == i ? 1 : 0.8)))
                     }
-                    let label = Text(node.name).font(.caption.weight(highlighted == i ? .bold : .regular))
-                        .foregroundColor(.primary.opacity(faded ? 0.3 : node.suggested ? 0.6 : 1))
+                    let label = Text(node.name).font(.manuscript(.caption).weight(highlighted == i ? .bold : .regular))
+                        .foregroundColor(ReleaseAppearance.ink.opacity(faded ? 0.3 : node.suggested ? 0.6 : 1))
                     context.draw(label, at: CGPoint(x: p.x, y: p.y + r + 8), anchor: .top)
                 }
             }
@@ -172,22 +172,22 @@ import SwiftUI
                 Button { onTheme(row.node.suggested ? nil : row.node.name) } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
-                            Text("#" + row.node.name).font(.body.weight(.medium))
-                            if row.node.suggested { Text("suggested").font(.caption).foregroundStyle(.secondary) }
+                            Text("#" + row.node.name).manuscriptText(.headline)
+                            if row.node.suggested { Text("suggested").manuscriptNote(.caption) }
                             Spacer()
-                            Text("\(row.node.count)").foregroundStyle(.secondary).monospacedDigit()
+                            Text("\(row.node.count)").foregroundStyle(ReleaseAppearance.inkMuted).monospacedDigit()
                         }
                         if !row.connected.isEmpty {
-                            Text("Connected to " + row.connected.prefix(6).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            Text("Connected to " + row.connected.prefix(6).joined(separator: ", ")).manuscriptNote(.caption).lineLimit(2)
                         }
                     }
-                    .frame(minHeight: 44).contentShape(Rectangle())
+                    .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("\(row.node.name), \(row.node.count) \(row.node.count == 1 ? "item" : "items")\(row.node.suggested ? ", suggested" : "")"
                                     + (row.connected.isEmpty ? "" : ", connected to " + row.connected.joined(separator: ", ")))
-                Divider()
+                Divider().overlay(ReleaseAppearance.border)
             }
         }
     }

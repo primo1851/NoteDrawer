@@ -111,25 +111,26 @@ struct NotebookExportSheet: View {
                         }
                     }) { format in
                         Button { options = format } label: {
-                            HStack(spacing: 12) {
+                            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                                 Image(systemName: format.symbol).frame(width: 24)
                                     .foregroundStyle(ReleaseAppearance.accent)
                                     .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(format.title).font(.headline)
-                                    Text(format.detail(dpi: page.effectiveDPI)).font(.subheadline).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                    Text(format.title).manuscriptText(.headline)
+                                    Text(format.detail(dpi: page.effectiveDPI)).manuscriptNote(.subheadline)
                                 }
                                 Spacer(minLength: 0)
-                                Image(systemName: "chevron.right").font(.caption)
-                                    .foregroundStyle(.secondary).accessibilityHidden(true)
-                            }.frame(minHeight: 44).contentShape(Rectangle())
+                                Image(systemName: "chevron.right").font(.grimoireSymbol(.caption))
+                                    .foregroundStyle(ReleaseAppearance.inkMuted).accessibilityHidden(true)
+                            }.frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                         }.buttonStyle(.plain)
                     }
                 } header: {
-                    Text(document.title)
-                }.listRowBackground(ReleaseAppearance.panel)
+                    Text(document.title).rubricHeading()
+                }
+                .listRowBackground(ReleaseAppearance.panel)
             }
-            .scrollContentBackground(.hidden).grimoireSheetSurface()
+            .manuscriptList()
             .task(id: page.id) {
                 // Use the exporters themselves to reject empty and incompatible SVGs.
                 let source = page
@@ -204,7 +205,7 @@ private struct NotebookExportOptions: View {
 
     var body: some View {
         Form {
-            Section("Source page \(previewIndex + 1) of \(pageCount)") {
+            ManuscriptSection("Source page \(previewIndex + 1) of \(pageCount)") {
                 if let thumbnail {
                     Image(uiImage: thumbnail).resizable().scaledToFit()
                         .frame(maxWidth: .infinity, maxHeight: 150)
@@ -216,15 +217,16 @@ private struct NotebookExportOptions: View {
                 } else {
                     Text("Page size \(previewPage.width, specifier: "%.1f") × \(previewPage.height, specifier: "%.1f") pt")
                 }
-                Label(format.warning, systemImage: "info.circle").font(.subheadline)
-                Text("Choose a folder in Files after tapping Export.").foregroundStyle(.secondary)
-            }.listRowBackground(ReleaseAppearance.panel)
+                Label(format.warning, systemImage: "info.circle").manuscriptText(.subheadline)
+                Text("Choose a folder in Files after tapping Export.").foregroundStyle(ReleaseAppearance.inkMuted)
+            }
             .task(id: previewPage.id) { thumbnail = ProofExport.thumbnail(previewPage, maxDimension: 320) }
             if format == .pdf || format == .png {
                 Toggle("Include calligraphy guides", isOn: $includeGuides)
+                    .listRowBackground(ReleaseAppearance.panel)
             }
             if format == .pdf {
-                Section("Pages") {
+                ManuscriptSection("Pages") {
                     Picker("Export", selection: $allPages) {
                         Text("All pages").tag(true)
                         Text("Page range").tag(false)
@@ -233,19 +235,19 @@ private struct NotebookExportOptions: View {
                         Stepper("From page \(startPage)", value: $startPage, in: 1...endPage)
                         Stepper("Through page \(endPage)", value: $endPage, in: startPage...pageCount)
                     }
-                }.listRowBackground(ReleaseAppearance.panel)
+                }
             } else if format.usesPixels {
-                Section("Image") {
+                ManuscriptSection("Image") {
                     LabeledContent("Page", value: "Current page")
                     Picker("Resolution", selection: $resolution) {
                         ForEach(resolutions, id: \.self) { dpi in
                             Text("\(dpi) DPI").tag(dpi)
                         }
                     }
-                }.listRowBackground(ReleaseAppearance.panel)
+                }
             }
         }
-        .scrollContentBackground(.hidden).grimoireSheetSurface()
+        .manuscriptList()
         .navigationTitle(format.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -316,7 +318,7 @@ struct NotebookImportSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("When a backup notebook already exists") {
+                ManuscriptSection("When a backup notebook already exists") {
                     Picker("Notebook conflicts", selection: $conflict) {
                         ForEach(BackupNotebookConflict.allCases) { choice in Text(choice.rawValue).tag(choice) }
                     }
@@ -324,19 +326,19 @@ struct NotebookImportSheet: View {
                 ForEach(NotebookImportFormat.allCases) { format in
                     Button { onSelect(format) } label: {
                         Label {
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(format.title).font(.headline)
-                                Text(format.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                Text(format.title).manuscriptText(.headline)
+                                Text(format.subtitle).manuscriptNote(.subheadline)
                             }
                         } icon: {
                             Image(systemName: format.symbol).foregroundStyle(ReleaseAppearance.accent)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
                         .contentShape(Rectangle())
                     }.buttonStyle(.plain).listRowBackground(ReleaseAppearance.panel)
                 }
             }
-            .scrollContentBackground(.hidden).grimoireSheetSurface()
+            .manuscriptList()
             .navigationTitle("Import from Files")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Cancel") { dismiss() } }

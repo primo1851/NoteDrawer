@@ -71,8 +71,7 @@ extension BookReaderView {
             .scrollContentBackground(.hidden)
             .overlay {
                 if state.annotations.isEmpty && (state.bookmarks ?? []).isEmpty && (state.orphans ?? []).isEmpty {
-                    ContentUnavailableView("No highlights yet", systemImage: "highlighter",
-                                           description: Text("Select text in the book to highlight, underline or quote it to your notes. Bookmarks you add are listed here too."))
+                    ManuscriptEmptyState("No highlights yet", symbol: "highlighter", note: "Select text in the book to highlight, underline or quote it to your notes. Bookmarks you add are listed here too.")
                 }
             }
             .navigationTitle("Highlights and bookmarks")

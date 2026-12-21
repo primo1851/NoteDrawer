@@ -224,21 +224,22 @@ struct SmoothnessCheckView: View {
                 }
             } footer: {
                 if activity == "Reading and writing" {
-                    Text("Write with a vector pen and open notes linked to passages. Results include processing time for Pencil moves, lifts and note lookups. Display delay is separate. The p95 value covers 95% of samples.")
+                    Text("Write with a vector pen and open notes linked to passages. Results include processing time for Pencil moves, lifts and note lookups. Display delay is separate. The p95 value covers 95% of samples.").manuscriptNote()
                 } else {
-                    Text("Settings closes while Grimoire checks frame timing. Keep going until the pill at the top says it’s done, or tap it to stop early.")
+                    Text("Settings closes while Grimoire checks frame timing. Keep going until the pill at the top says it’s done, or tap it to stop early.").manuscriptNote()
                 }
             }
+            .listRowBackground(ReleaseAppearance.panel)
             if !monitor.results.isEmpty {
-                Section("Results") {
+                ManuscriptSection("Results") {
                     ForEach(monitor.results) { result in
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("\(result.activity) · \(FrameMonitor.verdict(result.stats))").font(.subheadline.weight(.semibold))
-                            Text(result.text).font(.caption.monospaced()).textSelection(.enabled)
+                            Text("\(result.activity) · \(FrameMonitor.verdict(result.stats))").manuscriptText(.subheadline).fontWeight(.semibold)
+                            Text(result.text).font(.grimoireReport).textSelection(.enabled)
                             Button(copied == result.id ? "Copied" : "Copy", systemImage: "doc.on.doc") {
                                 UIPasteboard.general.string = result.text
                                 copied = result.id
-                            }.font(.caption)
+                            }.manuscriptText(.caption)
                         }
                     }
                     if monitor.results.count > 1 {
@@ -250,6 +251,7 @@ struct SmoothnessCheckView: View {
                 }
             }
         }
+        .manuscriptList()
         .navigationTitle("Smoothness check")
     }
 }
@@ -267,7 +269,7 @@ struct SmoothnessPill: View {
                         Image(systemName: "waveform.path.ecg").symbolEffect(.pulse)
                         Text(monitor.waiting ? "Smoothness check starting…" : "Measuring smoothness · \(monitor.remaining) s")
                             .monospacedDigit()
-                        Image(systemName: "stop.circle.fill").foregroundStyle(.secondary)
+                        Image(systemName: "stop.circle.fill").foregroundStyle(ReleaseAppearance.inkMuted)
                     }
                 }
                 .accessibilityHint("Stops the check")
@@ -280,26 +282,29 @@ struct SmoothnessPill: View {
                                 .monospacedDigit()
                         }
                     }
-                    Button { monitor.unseen = nil } label: { Image(systemName: "xmark").foregroundStyle(.secondary) }
+                    Button { monitor.unseen = nil } label: { Image(systemName: "xmark").foregroundStyle(ReleaseAppearance.inkMuted) }
                         .accessibilityLabel("Dismiss")
                 }
             }
         }
-        .font(.footnote.weight(.semibold))
+        .manuscriptText(.footnote).fontWeight(.semibold)
         .buttonStyle(.plain)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.regularMaterial, in: Capsule())
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .padding(.vertical, ReleaseAppearance.Spacing.control)
+        .foregroundStyle(ReleaseAppearance.ink)
+        .background(ReleaseAppearance.panel, in: Capsule())
+        .overlay(Capsule().strokeBorder(ReleaseAppearance.border))
         .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
-        .padding(.top, 6)
+        .padding(.top, ReleaseAppearance.Spacing.control)
         .opacity(monitor.recording || monitor.waiting || monitor.unseen != nil ? 1 : 0)
         .allowsHitTesting(monitor.recording || monitor.waiting || monitor.unseen != nil)
         .sheet(item: $showing) { result in
             NavigationStack {
                 ScrollView {
-                    Text(result.text).font(.caption.monospaced()).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding()
+                    Text(result.text).font(.grimoireReport).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(ReleaseAppearance.Spacing.inset)
                 }
+                .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).grimoireSheetSurface().tint(ReleaseAppearance.accent)
                 .navigationTitle("Smoothness · \(result.activity)")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

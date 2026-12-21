@@ -13,7 +13,7 @@ extension DomainWorkspace {
                 HStack(spacing: 0) {
                     if sidebar {
                         settingsSidebar
-                        Divider()
+                        Divider().overlay(ReleaseAppearance.border)
                     }
                     VStack(spacing: 0) {
                         if !sidebar {
@@ -23,12 +23,13 @@ extension DomainWorkspace {
                                 }
                             }
                             .accessibilityIdentifier("Settings category")
-                            .padding(8)
+                            .padding(ReleaseAppearance.Spacing.control)
                         }
                         settingsForm
                     }
                 }
             }
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
             .grimoireSheetSurface()
             .tint(ReleaseAppearance.accent)
             .navigationTitle("Settings")
@@ -39,30 +40,30 @@ extension DomainWorkspace {
 
     var settingsSidebar: some View {
         ScrollView {
-            VStack(spacing: 6) {
+            VStack(spacing: ReleaseAppearance.Spacing.control) {
                 ForEach(SettingsCategory.allCases) { category in
                     Button { settingsCategory = category } label: {
                         Label {
                             Text(category.rawValue)
                         } icon: {
                             Image(systemName: category.symbol)
-                                .foregroundStyle(settingsCategory == category ? ReleaseAppearance.accent : Color.secondary)
+                                .foregroundStyle(settingsCategory == category ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                                 .frame(width: 24)
                         }
-                            .font(.subheadline.weight(settingsCategory == category ? .semibold : .regular))
-                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                            .padding(.horizontal, 10)
+                            .manuscriptText(.subheadline).fontWeight(settingsCategory == category ? .semibold : .regular)
+                            .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
+                            .padding(.horizontal, ReleaseAppearance.Spacing.panel)
                             .background(settingsCategory == category ? ReleaseAppearance.selection : Color.clear,
                                         in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                     }.buttonStyle(.plain).accessibilityAddTraits(settingsCategory == category ? .isSelected : [])
                 }
-            }.padding(12)
+            }.padding(ReleaseAppearance.Spacing.panel)
         }.frame(width: 211).background(ReleaseAppearance.chrome)
     }
 
     var settingsForm: some View {
         Form {
-            Text(settingsCategory.rawValue).font(.system(.largeTitle, design: .serif))
+            Text(settingsCategory.rawValue).manuscriptText(.display)
                 .accessibilityAddTraits(.isHeader).listRowBackground(Color.clear)
             switch settingsCategory {
             case .appearance: appearanceSettings
@@ -87,7 +88,7 @@ extension DomainWorkspace {
                 .autocorrectionDisabled()
                 .accessibilityLabel("Search help")
         } footer: {
-            Text("Type what you are looking for, such as eraser, backup or page number.")
+            Text("Type what you are looking for, such as eraser, backup or page number.").manuscriptNote()
         }
         .listRowBackground(ReleaseAppearance.panel)
         if helpQuery.trimmingCharacters(in: .whitespaces).isEmpty {
@@ -100,7 +101,7 @@ extension DomainWorkspace {
                     Label("Take the tour", systemImage: "signpost.right")
                 }
             } footer: {
-                Text("A step-by-step walk through the main features. It picks up where you left it.")
+                Text("A step-by-step walk through the main features. It picks up where you left it.").manuscriptNote()
             }
             .listRowBackground(ReleaseAppearance.panel)
             Section {
@@ -127,13 +128,13 @@ extension DomainWorkspace {
             let found = HelpGuide.matches(helpQuery)
             Section {
                 if found.isEmpty {
-                    Text("Nothing matches. Try another word, or browse the topics.").foregroundStyle(.secondary)
+                    Text("Nothing matches. Try another word, or browse the topics.").foregroundStyle(ReleaseAppearance.inkMuted)
                 }
                 ForEach(found, id: \.item.id) { hit in
                     HelpItemRow(item: hit.item)
                 }
             } header: {
-                Text(found.count == 1 ? "1 result" : "\(found.count) results")
+                Text(found.count == 1 ? "1 result" : "\(found.count) results").rubricHeading()
             }
             .listRowBackground(ReleaseAppearance.panel)
         }
@@ -141,21 +142,21 @@ extension DomainWorkspace {
 
     var appearanceSettings: some View {
         Group {
-            Section("Theme") {
+            ManuscriptSection("Theme") {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: ReleaseAppearance.Spacing.panel) {
                         themeTile("System", limited: true)
                         themeTile("Light", limited: true)
                         themeTile("Dark", limited: true)
                     }
-                    VStack(spacing: 8) {
+                    VStack(spacing: ReleaseAppearance.Spacing.control) {
                         themeTile("System")
                         themeTile("Light")
                         themeTile("Dark")
                     }
                 }
             }.listRowBackground(ReleaseAppearance.panel)
-            Section("Workspace") {
+            ManuscriptSection("Workspace") {
                 Toggle("Floating tools", isOn: $floatingTools)
                 Toggle("Hide tools while writing", isOn: $hideToolsWhileWriting)
                 Toggle("Vertical drawing controls", isOn: $showSidebar)
@@ -170,7 +171,7 @@ extension DomainWorkspace {
                 Button("Reset menu opacity") { menuOpacity = ToolInteraction.defaultMenuOpacity }
                     .disabled(reduceTransparency)
                 if reduceTransparency {
-                    Text("Reduce Transparency is enabled in iPad settings.").font(.caption).foregroundStyle(.secondary)
+                    Text("Reduce Transparency is enabled in iPad settings.").manuscriptNote(.caption)
                 }
             }.listRowBackground(ReleaseAppearance.panel)
         }
@@ -178,23 +179,29 @@ extension DomainWorkspace {
 
     func themeTile(_ label: String, limited: Bool = false) -> some View {
         Button { appearance = label } label: {
-            VStack(spacing: 6) {
+            VStack(spacing: ReleaseAppearance.Spacing.control) {
                 HStack(spacing: 0) {
-                    Rectangle().fill(label == "Dark" ? Color(white: 0.19) : ReleaseAppearance.paper)
-                    if label == "System" { Rectangle().fill(Color(white: 0.19)) }
+                    Rectangle().fill(label == "Dark" ? Color(white: 0.19) : ReleaseAppearance.paper) // content color
+                    if label == "System" { Rectangle().fill(Color(white: 0.19)) } // content color
                 }
                 .frame(height: 36)
                 .overlay(alignment: .topLeading) {
-                    Capsule().fill(Color(red: 0.73, green: 0.59, blue: 0.78))
-                        .frame(width: 20, height: 7).padding(6)
+                    Capsule().fill(ReleaseAppearance.accent)
+                        .frame(width: 20, height: 7).padding(ReleaseAppearance.Spacing.control)
                 }
                 .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                 .accessibilityHidden(true)
-                Text(label).font(.subheadline.weight(.medium))
-            }.padding(7)
+                Text(label).manuscriptText(.subheadline).fontWeight(.medium)
+            }.padding(ReleaseAppearance.Spacing.control)
                 .frame(minWidth: limited ? 90 : 0, maxWidth: .infinity)
                 .background(appearance == label ? ReleaseAppearance.selection : ReleaseAppearance.tile,
                             in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                .overlay {
+                    if appearance == label {
+                        RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
+                            .strokeBorder(ReleaseAppearance.accent, lineWidth: 1)
+                    }
+                }
         }.buttonStyle(.plain).accessibilityAddTraits(appearance == label ? .isSelected : [])
     }
 
@@ -220,9 +227,9 @@ extension DomainWorkspace {
                 Toggle("Pencil cursor (hover and contact)", isOn: $hoverOutline)
                 Toggle("Circle and hold to select", isOn: $circleSelect)
             } header: {
-                Text("Apple Pencil")
+                Text("Apple Pencil").rubricHeading()
             } footer: {
-                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip. Circle and hold: draw a large closed loop with the pen, lift, then hold the Pencil inside it to select what it encloses. Not with the broad nib.")
+                Text("Pressure sets how hard you press for a full-width line; Find my pressure sets it from your own writing. The cursor shows the brush size under the tip. Circle and hold: draw a large closed loop with the pen, lift, then hold the Pencil inside it to select what it encloses. Not with the broad nib.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Picker("Menu for", selection: $editingPencilContext) {
@@ -240,9 +247,9 @@ extension DomainWorkspace {
                     setSqueezeSlots(editingPencilContext, PencilQuickMenu.encode(editingPencilContext.defaults))
                 }
             } header: {
-                Text("Squeeze shortcuts")
+                Text("Squeeze shortcuts").rubricHeading()
             } footer: {
-                Text("Squeeze while hovering over the canvas to open quick actions at the Pencil tip. Writing, drawing and reading a book each have their own six.")
+                Text("Squeeze while hovering over the canvas to open quick actions at the Pencil tip. Writing, drawing and reading a book each have their own six.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Picker("Roll while squeezing", selection: $squeezeDial) {
@@ -250,18 +257,18 @@ extension DomainWorkspace {
                 }
                 Toggle("Sweep sideways while squeezing to turn the page", isOn: $squeezeFlick)
             } header: {
-                Text("Squeeze and hold")
+                Text("Squeeze and hold").rubricHeading()
             } footer: {
-                Text("Keep squeezing and roll the Pencil to step through the choice, or sweep sideways to turn the page.")
+                Text("Keep squeezing and roll the Pencil to step through the choice, or sweep sideways to turn the page.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Hold the Pencil flat to see the guides", isOn: $flatPencilGuides)
                 Toggle("Preview quotes and index rows on hover", isOn: $hoverPreviews)
                 Toggle("Air gestures held high over the page", isOn: $airGestures)
             } header: {
-                Text("Hover")
+                Text("Hover").rubricHeading()
             } footer: {
-                Text("Hold the Pencil flat to show the guides. Hover over a quote or an index row to preview it. Air gestures work only held high above the page.")
+                Text("Hold the Pencil flat to show the guides. Hover over a quote or an index row to preview it. Air gestures work only held high above the page.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 NavigationLink {
@@ -275,9 +282,9 @@ extension DomainWorkspace {
                     Label("Gesture cheat sheet", systemImage: "list.bullet.rectangle")
                 }
             } header: {
-                Text("Practice")
+                Text("Practice").rubricHeading()
             } footer: {
-                Text("Practice shows what each gesture did, with its sensitivity. The cheat sheet lists them all.")
+                Text("Practice shows what each gesture did, with its sensitivity. The cheat sheet lists them all.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Shortcut strokes and sigils…", systemImage: "scribble.variable") {
@@ -285,9 +292,9 @@ extension DomainWorkspace {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { editingSigils = true }
                 }
             } header: {
-                Text("Draw a command")
+                Text("Draw a command").rubricHeading()
             } footer: {
-                Text("In command mode one stroke runs a command, such as a square for a checkbox. Add your own sigils too.")
+                Text("In command mode one stroke runs a command, such as a square for a checkbox. Add your own sigils too.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Picker("While writing", selection: $doubleTapWrite) {
@@ -297,7 +304,7 @@ extension DomainWorkspace {
                     ForEach(Self.doubleTapChoices, id: \.self) { Text($0) }
                 }
             } header: {
-                Text("Double-tap")
+                Text("Double-tap").rubricHeading()
             }.listRowBackground(ReleaseAppearance.panel)
         }
     }
@@ -314,18 +321,18 @@ extension DomainWorkspace {
             Toggle("Page edges", isOn: $showPageEdges)
             Toggle("Open the cover", isOn: $coverOpening)
         } header: {
-            Text("Layout")
+            Text("Layout").rubricHeading()
         } footer: {
-            Text("Reduce Motion skips the cover.")
+            Text("Reduce Motion skips the cover.").manuscriptNote()
         }.listRowBackground(ReleaseAppearance.panel)
     }
 
     var storageSettings: some View {
         Section {
-            Text(model.status).foregroundStyle(.secondary)
+            Text(model.status).foregroundStyle(ReleaseAppearance.inkMuted)
             LabeledContent("Free on this iPad", value: model.availableCapacity.map(StorageGuard.size) ?? "Unknown")
             if let warning = StorageGuard.warning(available: model.availableCapacity, for: .save) {
-                Label(warning, systemImage: "externaldrive.badge.exclamationmark").foregroundStyle(.orange)
+                Label(warning, systemImage: "externaldrive.badge.exclamationmark").foregroundStyle(ReleaseAppearance.accent)
             }
             NavigationLink {
                 StorageView(model: model)
@@ -335,9 +342,9 @@ extension DomainWorkspace {
             Button("Save now", systemImage: "checkmark.circle") { model.save() }
             Button("Clean unused page files", systemImage: "internaldrive") { model.cleanStorage() }
         } header: {
-            Text("On this iPad")
+            Text("On this iPad").rubricHeading()
         } footer: {
-            Text("Portable backup and export are available in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.")
+            Text("Portable backup and export are available in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.").manuscriptNote()
         }.listRowBackground(ReleaseAppearance.panel)
     }
 
@@ -364,9 +371,9 @@ extension DomainWorkspace {
                 LabeledContent("iPadOS", value: summary.system)
                 LabeledContent("Library on this iPad", value: libraryBytes.map(DiagnosticSummary.size) ?? "Measuring…")
             } header: {
-                Text("Grimoire")
+                Text("Grimoire").rubricHeading()
             } footer: {
-                Text("Notebooks, brushes and settings stay on this iPad. Grimoire has no account and sends nothing over the network.")
+                Text("Notebooks, brushes and settings stay on this iPad. Grimoire has no account and sends nothing over the network.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 NavigationLink {
@@ -385,9 +392,9 @@ extension DomainWorkspace {
                     Label("Apple Pencil check", systemImage: "applepencil")
                 }
             } header: {
-                Text("Performance")
+                Text("Performance").rubricHeading()
             } footer: {
-                Text("Times saving, opening, drawing and reading, and what this iPad's Pencil reports, so builds can be compared.")
+                Text("Times saving, opening, drawing and reading, and what this iPad's Pencil reports, so builds can be compared.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Copy diagnostic summary", systemImage: "doc.on.doc") {
@@ -395,9 +402,9 @@ extension DomainWorkspace {
                     model.status = "Diagnostic summary copied"
                 }
             } header: {
-                Text("Report a problem")
+                Text("Report a problem").rubricHeading()
             } footer: {
-                Text("Take a screenshot and choose Share Beta Feedback. The summary has no titles or notes; paste it into your report.")
+                Text("Take a screenshot and choose Share Beta Feedback. The summary has no titles or notes; paste it into your report.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
             Section {
                 Button("Create drawing test notebook", systemImage: "testtube.2") {
@@ -405,9 +412,9 @@ extension DomainWorkspace {
                     else { statusAlert = true }
                 }
             } header: {
-                Text("Testing")
+                Text("Testing").rubricHeading()
             } footer: {
-                Text("Adds a notebook of fixed strokes and layers for checking ink and export on this iPad.")
+                Text("Adds a notebook of fixed strokes and layers for checking ink and export on this iPad.").manuscriptNote()
             }.listRowBackground(ReleaseAppearance.panel)
         }
         .task {
@@ -423,29 +430,31 @@ extension DomainWorkspace {
                     Slider(value: $inkSteadiness, in: 0...1, step: 0.05) {
                         Text("Steadiness")
                     } minimumValueLabel: {
-                        Text("Light").font(.caption)
+                        Text("Light").manuscriptText(.caption)
                     } maximumValueLabel: {
-                        Text("Steady").font(.caption)
+                        Text("Steady").manuscriptText(.caption)
                     }
                     .frame(maxWidth: 260)
                 }
                 Toggle("Predictive preview", isOn: $predictivePreview)
                 Toggle("Responsive stroke tracking", isOn: $limitStrokeLag)
             } header: {
-                Text("Stroke")
+                Text("Stroke").rubricHeading()
             } footer: {
-                Text("Steadiness smooths the shake out of slow, careful lines; less of it keeps every small movement. It feels the same at any zoom. Predictive preview draws slightly ahead of the tip to hide latency; the stroke settles to the real path when you lift.")
+                Text("Steadiness smooths the shake out of slow, careful lines; less of it keeps every small movement. It feels the same at any zoom. Predictive preview draws slightly ahead of the tip to hide latency; the stroke settles to the real path when you lift.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Two- and three-finger tap to undo and redo", isOn: $touchUndo)
                 Toggle("Touch and hold to pick a color", isOn: $holdToPickColor)
                 Toggle("Ignore my palm while writing", isOn: $palmGuard)
                 Toggle("One finger moves and turns pages", isOn: $fingerPages)
             } header: {
-                Text("Touch")
+                Text("Touch").rubricHeading()
             } footer: {
-                Text("Only Apple Pencil writes; your palm and resting fingers are ignored. Gestures are listed in Settings › Help.")
+                Text("Only Apple Pencil writes; your palm and resting fingers are ignored. Gestures are listed in Settings › Help.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Ink settles as it dries", isOn: $inkDrying)
                 Toggle("Dip pen runs dry", isOn: $dipRunsDry)
@@ -454,18 +463,20 @@ extension DomainWorkspace {
                 Toggle("Erase whole strokes", isOn: $eraserWhole)
                 Toggle("Writing sounds", isOn: $writingSounds)
             } header: {
-                Text("Notebook feel")
+                Text("Notebook feel").rubricHeading()
             } footer: {
-                Text("A dip pen fades as its ink runs low; lift it for two seconds to dip again. Rest the nib at the end of a line to straighten it. After erasing in your writing, lift the Pencil for half a second and the pen comes back; touch and hold the eraser to keep it on. Writing sounds follow the silent switch.")
+                Text("A dip pen fades as its ink runs low; lift it for two seconds to dip again. Rest the nib at the end of a line to straighten it. After erasing in your writing, lift the Pencil for half a second and the pen comes back; touch and hold the eraser to keep it on. Writing sounds follow the silent switch.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
             Section {
                 Toggle("Wide-gamut high-precision preview", isOn: $wideGamut)
                 Toggle("Live masks and clipping", isOn: $liveMasks)
             } header: {
-                Text("Display")
+                Text("Display").rubricHeading()
             } footer: {
-                Text("Live masks and clipping is experimental and uses more power while drawing.")
+                Text("Live masks and clipping is experimental and uses more power while drawing.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
         }
     }
 

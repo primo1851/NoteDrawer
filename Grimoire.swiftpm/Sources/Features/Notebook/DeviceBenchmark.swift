@@ -230,7 +230,7 @@ struct DeviceBenchmarkView: View {
         Form {
             Section {
                 if benchmark.running {
-                    ProgressView(value: benchmark.fraction) { Text(benchmark.progress).font(.subheadline) }
+                    ProgressView(value: benchmark.fraction) { Text(benchmark.progress).manuscriptText(.subheadline) }
                     Button("Stop", role: .destructive) { benchmark.stop() }
                 } else {
                     Button(benchmark.report.isEmpty ? "Run benchmark" : "Run again", systemImage: "stopwatch") {
@@ -239,12 +239,13 @@ struct DeviceBenchmarkView: View {
                     }
                 }
             } footer: {
-                Text("Builds test notebooks of \(DeviceBenchmark.sizes.map(String.init).joined(separator: ", ")) pages in a temporary folder, then times saving, opening and drawing pages \(DeviceBenchmark.runs) times each. A long test book is then set, laid out and searched as the reader does. Your notebooks are not touched. It takes a few minutes; keep Grimoire open and the iPad unplugged for a typical result.")
+                Text("Builds test notebooks of \(DeviceBenchmark.sizes.map(String.init).joined(separator: ", ")) pages in a temporary folder, then times saving, opening and drawing pages \(DeviceBenchmark.runs) times each. A long test book is then set, laid out and searched as the reader does. Your notebooks are not touched. It takes a few minutes; keep Grimoire open and the iPad unplugged for a typical result.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
             if !benchmark.report.isEmpty {
-                Section("Results") {
+                ManuscriptSection("Results") {
                     Text(benchmark.report)
-                        .font(.caption.monospaced())
+                        .font(.grimoireReport)
                         .textSelection(.enabled)
                     Button(copied ? "Copied" : "Copy results", systemImage: "doc.on.doc") {
                         UIPasteboard.general.string = benchmark.report
@@ -253,6 +254,7 @@ struct DeviceBenchmarkView: View {
                 }
             }
         }
+        .manuscriptList()
         .navigationTitle("Performance benchmark")
         .onDisappear {
             benchmark.stop()
