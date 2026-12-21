@@ -113,7 +113,8 @@ iPad build, UI tests, simulator and physical device checks remain pending.
 - Collections and spaces are the same thing. They can be renamed, added and removed, and each
   suggests a cover, paper and pen for new notebooks ([ADR 012](../../../Grimoire.swiftpm/Documentation/Engineering/ADR/012.md)).
 - Jira: epic KAN-133 with KAN-134 to KAN-137, plus KAN-122 for spaces. Symbol tools, page
-  stamps, sky events, the compiled Book of Shadows and KAN-123 to KAN-126 moved to 1.1.
+  stamps, sky events, the compiled Book of Shadows and KAN-123 to KAN-126 come after 1.0; the
+  [roadmap](../../../Grimoire.swiftpm/Documentation/Engineering/Development-Roadmap.md) says in which release.
 - Still pending Apple SDK compilation, native UI execution, physical iPad checks,
   external PDF and PNG comparison, and device backup and relaunch acceptance.
   Layered PSD follows the first release formats. Keep main unchanged.

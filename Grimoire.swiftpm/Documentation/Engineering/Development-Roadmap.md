@@ -25,17 +25,21 @@ sequence and decisions. Built in source, with iPad acceptance pending:
 
 The checks are in [TEST_PLAN.md](TEST_PLAN.md), under Personal notebook acceptance.
 
-### Moved to 1.1 · owner decision, 21 December 2026
+## Release plan · owner decision, 21 December 2026
 
-These eleven stories wait until 1.0 is accepted on the iPad:
+Each release has one theme. Jira labels say which release a ticket is in.
 
-- Grimoire craft (KAN-107): symbol tools (KAN-108), automatic page stamps (KAN-109) and sky
-  events (KAN-110).
-- Compile a Book of Shadows (KAN-116): choosing pages (KAN-117), cover, contents and index
-  (KAN-118), book preview (KAN-119) and print-ready PDF (KAN-120).
-- Work and reading: meeting notes (KAN-123), people and projects (KAN-124), book summaries
-  (KAN-125) and handwriting as typed text (KAN-126). Their epic, KAN-121, stays in 1.0 for
-  spaces.
+| Release | Theme | What's in it |
+|---|---|---|
+| 1.0 | Finish what's there | Backup reminder on Home (KAN-141), Calendar across every notebook (KAN-142), search that says which handwriting it can't see (KAN-143), the new look on the remaining screens (KAN-144), matching widgets (KAN-145), the day each stroke was written (KAN-146) |
+| 1.1 | Safe and living ink | Automatic backups (KAN-59). Living ink (KAN-138): light and dark within a stroke (KAN-147), iron gall that darkens as it dries (KAN-148), the years slider (KAN-149), writing that shows through (KAN-150), paper that changes the ink (KAN-151), the scribe's knife (KAN-152), a swatch book (KAN-153) |
+| 1.2 | Illumination (KAN-139) | Gold ink (KAN-154), decorated first letters (KAN-155), cover emblems (KAN-156), the drawn moon in the Calendar (KAN-157), symbol tools (KAN-108) |
+| 1.3 | The practice (KAN-140) | Ask your own library (KAN-158), the complete ritual (KAN-159), moon reminders (KAN-160), sealed pages (KAN-161), page stamps (KAN-109), sky events (KAN-110) |
+| 1.4 | Work and reading (KAN-121) | Meeting notes (KAN-123), people and projects (KAN-124), book summaries (KAN-125), handwriting as typed text (KAN-126), close the book with a thought (KAN-162) |
+| 1.5 | The bound book (KAN-116) | Choosing pages (KAN-117), cover, contents and index (KAN-118), book preview (KAN-119), print-ready PDF (KAN-120) |
+
+KAN-141, KAN-142, KAN-143 and KAN-146 are built in source, with iPad acceptance pending. An
+inkwell to dip the Pencil in was considered and left out.
 
 ## Phase 1 · Finish 1.0
 
@@ -59,11 +63,12 @@ These eleven stories wait until 1.0 is accepted on the iPad:
 
 ## Phase 2 · After 1.0 (owner decision: out of 1.0)
 
+What comes in 1.1 to 1.5 is in the release plan above. These have no release yet:
+
 - iCloud sync between devices.
 - The iPad app on an Apple silicon Mac: a Mac has no Pencil, so writing and drawing there need the pointer to act as a pen (owner decision, 15 December 2026).
 - Text recognition for scanned PDFs, so they can be reflowed too.
 - Audio recording tied to the page; time-lapse replay and video export; presenting mode.
-- Grimoire craft (KAN-107), Compile a Book of Shadows (KAN-116) and the work and reading stories KAN-123 to KAN-126, all labeled 1.1.
 
 Better search and the theme graph (KAN-111) were planned for after 1.0 and are now part of it. They are built in source, with device acceptance pending. See [ADR 010](ADR/010.md).
 
