@@ -25,11 +25,11 @@ struct SigilPageChoice: Identifiable {
                 Section {
                     ForEach(sigils) { sigil in
                         Button { editing = sigil } label: {
-                            HStack(spacing: 12) {
-                                SigilThumbnail(points: sigil.samples.first ?? []).frame(width: 44, height: 44)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(sigil.name).font(.body.weight(.medium))
-                                    Text(describe(sigil.action)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            HStack(spacing: ReleaseAppearance.Spacing.panel) {
+                                SigilThumbnail(points: sigil.samples.first ?? []).frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                    Text(sigil.name).manuscriptText(.headline)
+                                    Text(describe(sigil.action)).manuscriptNote(.caption).lineLimit(1)
                                 }
                             }
                         }
@@ -43,21 +43,23 @@ struct SigilPageChoice: Identifiable {
                     }
                     .disabled(sigils.count >= SigilLibrary.maxSigils)
                 } footer: {
-                    Text("Draw a sigil in command mode (squeeze for Draw a command, or set it on double-tap) to run its action. Your sigils are matched before the built-in shapes.")
+                    Text("Draw a sigil in command mode (squeeze for Draw a command, or set it on double-tap) to run its action. Your sigils are matched before the built-in shapes.").manuscriptNote()
                 }
-                Section("Built-in shapes") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("Built-in shapes") {
                     ForEach(ShortcutStroke.allCases) { kind in
-                        HStack(spacing: 12) {
+                        HStack(spacing: ReleaseAppearance.Spacing.panel) {
                             SigilThumbnail(points: kind.templates[0]).frame(width: 36, height: 36)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(kind.title)
-                                Text("Draw " + kind.shape).font(.caption).foregroundStyle(.secondary)
+                                Text("Draw " + kind.shape).manuscriptNote(.caption)
                             }
                         }
                     }
                 }
-                if !message.isEmpty { Text(message).foregroundStyle(.red) }
+                if !message.isEmpty { Text(message).foregroundStyle(ReleaseAppearance.accent).listRowBackground(ReleaseAppearance.panel) }
             }
+            .manuscriptList()
             .navigationTitle("Sigils")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
@@ -129,7 +131,7 @@ struct SigilPageChoice: Identifiable {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Name") { TextField("Protection, Ritual, Moon index…", text: $sigil.name) }
+                ManuscriptSection("Name") { TextField("Protection, Ritual, Moon index…", text: $sigil.name) }
                 Section {
                     SigilPad(token: padToken) { points in
                         guard StrokeMatcher.usable(points) else { return }
@@ -145,13 +147,14 @@ struct SigilPageChoice: Identifiable {
                         Spacer()
                         Button("Clear") { sigil.samples = []; padToken += 1 }.disabled(sigil.samples.isEmpty)
                     }
-                    if let clash { Text(clash).font(.caption).foregroundStyle(.orange) }
+                    if let clash { Text(clash).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.accent) }
                 } header: {
-                    Text("Draw it \(max(0, 3 - sigil.samples.count)) more time\(3 - sigil.samples.count == 1 ? "" : "s")")
+                    Text("Draw it \(max(0, 3 - sigil.samples.count)) more time\(3 - sigil.samples.count == 1 ? "" : "s")").rubricHeading()
                 } footer: {
-                    Text("Draw the symbol the way you will draw it on a page, in one stroke, two or three times.")
+                    Text("Draw the symbol the way you will draw it on a page, in one stroke, two or three times.").manuscriptNote()
                 }
-                Section("When drawn") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("When drawn") {
                     Picker("Action", selection: $kind) {
                         Text("Page from template").tag("Template")
                         Text("Open a page").tag("Page")
@@ -163,7 +166,7 @@ struct SigilPageChoice: Identifiable {
                             ForEach(templates) { Text("\($0.collection) · \($0.name)").tag(Optional($0.id)) }
                         }
                     case "Page":
-                        if pages.isEmpty { Text("This notebook has no pages to open.").foregroundStyle(.secondary) }
+                        if pages.isEmpty { Text("This notebook has no pages to open.").foregroundStyle(ReleaseAppearance.inkMuted) }
                         else {
                             Picker("Page", selection: Binding(get: { pageID.isEmpty ? (pages.first?.address.id ?? "") : pageID }, set: { pageID = $0 })) {
                                 ForEach(pages) { Text($0.title).tag($0.address.id) }
@@ -178,6 +181,7 @@ struct SigilPageChoice: Identifiable {
                     }
                 }
             }
+            .manuscriptList()
             .navigationTitle(sigil.name.isEmpty ? "New sigil" : sigil.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

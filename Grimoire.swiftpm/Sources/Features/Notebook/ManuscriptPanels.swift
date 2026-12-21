@@ -14,7 +14,7 @@ import PhotosUI
     var body: some View {
         NavigationStack {
             Form {
-                Section("Save this page’s paper, guides and nib") {
+                ManuscriptSection("Save this page’s paper, guides and nib") {
                     TextField("Setup name", text: $name)
                     Button("Save current setup") {
                         var doc = model.document
@@ -23,7 +23,7 @@ import PhotosUI
                         name = ""
                     }.disabled(cleanName.isEmpty)
                 }
-                Section("Saved setups") {
+                ManuscriptSection("Saved setups") {
                     ForEach(model.document.setups ?? []) { setup in
                         DisclosureGroup {
                             Canvas { context, size in
@@ -51,6 +51,7 @@ import PhotosUI
                     }
                 }
             }
+                .manuscriptList()
                 .navigationTitle("Saved setups").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { dismiss() } }
                 .alert("Rename setup", isPresented: Binding(get: { rename != nil }, set: { if !$0 { rename = nil } })) {
                     TextField("Name", text: $newName)
@@ -91,14 +92,14 @@ import PhotosUI
             let number = (model.document.pages.firstIndex { $0.id == page.id } ?? 0) + 1
             HStack {
                 Button { open(page.id); dismiss() } label: {
-                    HStack(spacing: 10) {
+                    HStack(spacing: ReleaseAppearance.Spacing.panel) {
                         Text("\(number)")
-                            .font(.subheadline.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .manuscriptText(.subheadline).monospacedDigit()
+                            .foregroundStyle(ReleaseAppearance.inkMuted)
                             .frame(minWidth: 28, alignment: .trailing)
                         Label(page.name, systemImage: page.hasBookmark ? "bookmark.fill" : "doc")
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -139,7 +140,8 @@ import PhotosUI
                             name = ""
                         }.disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
-                    Section("Unfiled") { rows(in: nil) }
+                    .listRowBackground(ReleaseAppearance.panel)
+                    ManuscriptSection("Unfiled") { rows(in: nil) }
                     ForEach(model.document.sections ?? []) { section in
                         Section {
                             if !collapsed.contains(section.id) { rows(in: section.id) }
@@ -147,19 +149,20 @@ import PhotosUI
                             HStack {
                                 Button {
                                     if !collapsed.insert(section.id).inserted { collapsed.remove(section.id) }
-                                } label: { Label(section.name, systemImage: collapsed.contains(section.id) ? "chevron.right" : "chevron.down") }
+                                } label: { Label(section.name, systemImage: collapsed.contains(section.id) ? "chevron.right" : "chevron.down").rubricHeading() }
                                 Spacer()
                                 Menu {
                                     Button("Rename") { renaming = section.id; newName = section.name }
                                     Button("Move up") { shift(section.id, by: -1) }.disabled(model.document.sections?.first?.id == section.id)
                                     Button("Move down") { shift(section.id, by: 1) }.disabled(model.document.sections?.last?.id == section.id)
                                     Button("Remove section; keep pages", role: .destructive) { change { $0.removeSection(section.id) } }
-                                } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+                                } label: { Image(systemName: "ellipsis").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
                             }
                         }
+                        .listRowBackground(ReleaseAppearance.panel)
                     }
                 }.onAppear { proxy.scrollTo(current, anchor: .center) }
-            }.navigationTitle("Notebook outline").toolbar {
+            }.manuscriptList().navigationTitle("Notebook outline").toolbar {
                 ToolbarItemGroup(placement: .topBarLeading) {
                     if let backToPassage {
                         Button("Back to previous passage", systemImage: "arrow.uturn.left") { dismiss(); backToPassage() }

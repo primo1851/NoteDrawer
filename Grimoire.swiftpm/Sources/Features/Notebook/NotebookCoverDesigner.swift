@@ -3,12 +3,12 @@ import SwiftUI
 extension NotebookJacket.Shade {
     var color: Color {
         switch self {
-        case .forest: return Color(red: 0.23, green: 0.39, blue: 0.32)
-        case .midnight: return Color(red: 0.19, green: 0.22, blue: 0.36)
-        case .parchment: return Color(red: 0.50, green: 0.39, blue: 0.27)
-        case .lavender: return Color(red: 0.49, green: 0.36, blue: 0.59)
-        case .lagoon: return Color(red: 0.04, green: 0.28, blue: 0.29)
-        case .oxblood: return Color(red: 0.45, green: 0.14, blue: 0.13)
+        case .forest: return Color(red: 0.23, green: 0.39, blue: 0.32) // content color
+        case .midnight: return Color(red: 0.19, green: 0.22, blue: 0.36) // content color
+        case .parchment: return Color(red: 0.50, green: 0.39, blue: 0.27) // content color
+        case .lavender: return Color(red: 0.49, green: 0.36, blue: 0.59) // content color
+        case .lagoon: return Color(red: 0.04, green: 0.28, blue: 0.29) // content color
+        case .oxblood: return Color(red: 0.45, green: 0.14, blue: 0.13) // content color
         }
     }
 }
@@ -36,7 +36,7 @@ struct NotebookJacketView: View {
                     VStack(spacing: edge * 0.07) {
                         Image(systemName: "leaf")
                             .font(.grimoireSymbol(size: min(edge * 0.18, 54), weight: .light))
-                            .foregroundStyle(Color(red: 1, green: 0.85, blue: 0.54))
+                            .foregroundStyle(Color(red: 1, green: 0.85, blue: 0.54)) // content color
                         Text(title)
                             .manuscriptText(edge >= 200 ? .title2 : .headline)
                             .multilineTextAlignment(.center)
@@ -126,20 +126,21 @@ struct NotebookCoverDesigner: View {
         NavigationStack {
             GeometryReader { proxy in
                 let wide = proxy.size.width >= 560 && !typeSize.isAccessibilitySize
-                let layout = wide ? AnyLayout(HStackLayout(spacing: 24)) : AnyLayout(VStackLayout(spacing: 24))
+                let layout = wide ? AnyLayout(HStackLayout(spacing: ReleaseAppearance.Spacing.section)) : AnyLayout(VStackLayout(spacing: ReleaseAppearance.Spacing.section))
                 ScrollView {
                     layout {
                         NotebookJacketView(design: draft, title: title)
                             .aspectRatio(0.75, contentMode: .fit)
                             .frame(maxWidth: wide ? 232 : 150)
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                             .shadow(color: .black.opacity(0.18), radius: 8, y: 5)
                         options
                     }
                     .padding(ReleaseAppearance.Spacing.section)
                 }
             }
-            .grimoireSheetSurface()
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("Design cover")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -160,7 +161,7 @@ struct NotebookCoverDesigner: View {
     private var options: some View {
         VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
             Text(title).manuscriptText(.title2).fixedSize(horizontal: false, vertical: true)
-            Text("Cover color · \(draft.shade.rawValue)").manuscriptText(.body)
+            Text("Cover color · \(draft.shade.rawValue)").rubricHeading()
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 44))], alignment: .leading) {
                 ForEach(NotebookJacket.Shade.allCases, id: \.self) { shade in
                     Button { draft.shade = shade } label: {
@@ -170,16 +171,16 @@ struct NotebookCoverDesigner: View {
                                     Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(.white)
                                 }
                             }
-                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                            .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(shade.rawValue)
                     .accessibilityAddTraits(draft.shade == shade ? .isSelected : [])
                 }
             }
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             choices("Material", values: NotebookJacket.Material.allCases, selection: $draft.material)
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             choices("Binding", values: NotebookJacket.Binding.allCases, selection: $draft.binding)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -188,7 +189,7 @@ struct NotebookCoverDesigner: View {
     private func choices<T: RawRepresentable & Hashable>(_ label: String, values: [T],
                                                           selection: Binding<T>) -> some View where T.RawValue == String {
         VStack(alignment: .leading, spacing: 0) {
-            Text(label).manuscriptText(.headline).accessibilityAddTraits(.isHeader)
+            Text(label).rubricHeading().accessibilityAddTraits(.isHeader)
             ForEach(values, id: \.self) { value in
                 Button { selection.wrappedValue = value } label: {
                     HStack {

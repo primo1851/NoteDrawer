@@ -20,7 +20,7 @@ import UIKit
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 16) {
+            VStack(spacing: ReleaseAppearance.Spacing.inset) {
                 if replay.entries.isEmpty {
                     ManuscriptEmptyState("Nothing to replay", symbol: "scribble", note: "Replay shows pen strokes as they were written. This page has none yet.")
                 } else {
@@ -28,7 +28,9 @@ import UIKit
                     controls
                 }
             }
-            .padding()
+            .padding(ReleaseAppearance.Spacing.inset)
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("Replay page")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -47,28 +49,28 @@ import UIKit
             if let frame {
                 Image(uiImage: frame).resizable().aspectRatio(contentMode: .fit)
             } else {
-                Rectangle().fill(Color(white: 0.93))
+                Rectangle().fill(Color(white: 0.93)) // content color
                     .aspectRatio(CGFloat(replay.page.width / replay.page.height), contentMode: .fit)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .shadow(radius: 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityLabel("Page replay")
     }
 
     private var controls: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 12) {
+        VStack(spacing: ReleaseAppearance.Spacing.panel) {
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                 Button(playing ? "Pause" : "Play", systemImage: playing ? "pause.fill" : "play.fill") {
                     playing ? stop() : play()
                 }
-                .labelStyle(.iconOnly).font(.title2).frame(minWidth: 44, minHeight: 44)
+                .labelStyle(.iconOnly).font(.grimoireSymbol(.title2)).frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
                 Slider(value: Binding(get: { time }, set: { stop(); time = $0; render() }),
                        in: 0...max(replay.duration, 0.01))
                     .accessibilityLabel("Replay position")
                 Text(clock(time / speed) + " / " + clock(replay.duration / speed))
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
             }
             HStack {
                 Picker("Speed", selection: $speed) {
@@ -89,7 +91,7 @@ import UIKit
                 }
             }
             Text("Long pauses are shortened. Strokes from imported brushes appear with the rest of the page.")
-                .font(.caption2).foregroundStyle(.secondary)
+                .manuscriptNote(.caption)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

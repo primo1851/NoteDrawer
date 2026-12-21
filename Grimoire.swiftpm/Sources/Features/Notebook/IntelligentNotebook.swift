@@ -212,28 +212,29 @@ private enum HandwritingVision {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Recognition") {
+                ManuscriptSection("Recognition") {
                     Toggle("Automatically index handwriting", isOn: $automatic)
                     Picker("Language",selection:$language) { ForEach(["English + Portuguese","English","Portuguese"],id:\.self) { Text($0) } }
                     Button("Recognize this page",systemImage:"text.viewfinder") { start(all:false) }.disabled(running)
                     Button("Index all pages in this notebook",systemImage:"doc.text.magnifyingglass") { start(all:true) }.disabled(running)
                     if running { ProgressView(); Button("Cancel",role:.cancel) { work?.cancel() } }
-                    Text(message).font(.caption).foregroundStyle(.secondary)
+                    Text(message).manuscriptNote(.caption)
                 }
                 if let page {
-                    Section("Source page") {
+                    ManuscriptSection("Source page") {
                         PagePreview23(page: page, maxWidth: 190, maxDimension: 330)
                             .frame(maxWidth: .infinity).accessibilityLabel(page.name)
                     }.listRowBackground(ReleaseAppearance.panel)
                 }
-                Section("Recognized text · editable") {
+                ManuscriptSection("Recognized text · editable") {
                     TextEditor(text:$text).frame(minHeight:180).disabled(running)
                     Button("Save corrected text to search index") { saveText() }.disabled(running || fingerprint == nil)
                     Button("Copy text",systemImage:"doc.on.doc") { UIPasteboard.general.string = text }.disabled(text.isEmpty || running)
                     Button("Add as editable text layer",systemImage:"textformat") { convert() }.disabled(text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || running || fingerprint == nil)
                 }
-                Section { Text("Recognition stays on your device. Original strokes are kept. Edited handwriting needs to be recognized again. Printed PDF backgrounds and images are not recognized here.").font(.caption) }
-            }.scrollContentBackground(.hidden).grimoireSheetSurface().navigationTitle("Handwriting recognition").toolbar { Button("Done") { dismiss() } }
+                Section { Text("Recognition stays on your device. Original strokes are kept. Edited handwriting needs to be recognized again. Printed PDF backgrounds and images are not recognized here.").manuscriptNote() }
+                .listRowBackground(ReleaseAppearance.panel)
+            }.manuscriptList().navigationTitle("Handwriting recognition").toolbar { Button("Done") { dismiss() } }
             .onAppear { load() }.onDisappear { work?.cancel() }
         }
     }

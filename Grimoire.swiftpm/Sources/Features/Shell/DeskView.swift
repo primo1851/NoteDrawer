@@ -99,7 +99,7 @@ import SwiftUI
                 }
             } else {
                 toolbar
-                Divider()
+                Divider().overlay(ReleaseAppearance.border)
                 GeometryReader { proxy in
                     if desk.items.isEmpty {
                         ManuscriptEmptyState("Your desk is ready", symbol: "rectangle.on.rectangle",
@@ -109,15 +109,17 @@ import SwiftUI
                     } else if listing || typeSize.isAccessibilitySize || proxy.size.height < 280 {
                         List(desk.items) { item in
                             header(item)
+                                .listRowBackground(ReleaseAppearance.panel)
                         }
+                        .scrollContentBackground(.hidden)
                     } else if desk.sideBySide {
                         let width = max(246, (proxy.size.width - 36) / 2)
                         ScrollView(.horizontal) {
-                            LazyHStack(spacing: 12) {
+                            LazyHStack(spacing: ReleaseAppearance.Spacing.panel) {
                                 ForEach(desk.items) { item in
                                     card(item).frame(width: width, height: proxy.size.height - 24)
                                 }
-                            }.padding(12)
+                            }.padding(ReleaseAppearance.Spacing.panel)
                         }
                     } else {
                         surface(proxy.size)
@@ -156,7 +158,7 @@ import SwiftUI
     }
 
     private var toolbar: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
             Menu {
                 ForEach(store.state.desks) { option in
                     Button { store.update { $0.select(option.id) } } label: {
@@ -181,7 +183,7 @@ import SwiftUI
                 }
             } label: {
                 HStack { Text(desk.name).manuscriptText(.headline).lineLimit(1); Image(systemName: "chevron.down") }
-                    .frame(minWidth: 44, minHeight: 44)
+                    .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
             }.accessibilityLabel("Switch desk").accessibilityValue(desk.name)
             Spacer(minLength: 0)
             Button {
@@ -189,9 +191,9 @@ import SwiftUI
                 if let id = doc.selectedPageID ?? doc.pages.first?.id {
                     edit { $0.pin(PageAddress(notebookID: doc.id, pageID: id)) }
                 }
-            } label: { Image(systemName: "pin").frame(width: 44, height: 44) }
+            } label: { Image(systemName: "pin").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
             .accessibilityLabel("Pin current page")
-            Button(action: library) { Image(systemName: "books.vertical").frame(width: 44, height: 44) }
+            Button(action: library) { Image(systemName: "books.vertical").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
                 .accessibilityLabel("Browse library")
             Menu {
                 Button("Arrange freely", systemImage: "rectangle.on.rectangle") { listing = false; edit { $0.sideBySide = false } }
@@ -203,11 +205,11 @@ import SwiftUI
                 }))
                 Button("Reset view", systemImage: "scope") { edit { $0.zoom = 1; $0.offset = .zero } }
                 Button("Undo desk change", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
-            } label: { Image(systemName: "slider.horizontal.3").frame(width: 44, height: 44) }
+            } label: { Image(systemName: "slider.horizontal.3").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
             .accessibilityLabel("Desk options")
         }
         .foregroundStyle(ReleaseAppearance.ink)
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
         .background(ReleaseAppearance.chrome)
     }
 
@@ -246,14 +248,14 @@ import SwiftUI
 
     private func card(_ item: PersonalDesk.Item) -> some View {
         VStack(spacing: 0) {
-            header(item).padding(.leading, 10)
+            header(item).padding(.leading, ReleaseAppearance.Spacing.panel)
             Button { open(item.id) } label: {
                 DeskPage(model: model, address: item.id)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("Focus page")
         }
-        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: 8))
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .shadow(color: .black.opacity(0.15), radius: 6, y: 4)
     }
 
@@ -295,7 +297,7 @@ import SwiftUI
             Button("Remove reference", systemImage: "pin.slash", role: .destructive) {
                 edit { $0.items.removeAll { $0.id == item.id } }
             }
-        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }
+        } label: { Image(systemName: "ellipsis").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
         .accessibilityLabel("Page options")
     }
 
@@ -382,13 +384,12 @@ private struct SheetProblem {
                     }
                 } footer: {
                     if !shown.isEmpty {
-                        Text("The page goes to the end of that notebook. Desks and links follow it, and the empty sheet goes to Recently Deleted.")
+                        Text("The page goes to the end of that notebook. Desks and links follow it, and the empty sheet goes to Recently Deleted.").manuscriptNote()
                     }
                 }
                 .listRowBackground(ReleaseAppearance.panel)
             }
-            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
-            .scrollContentBackground(.hidden).grimoireSheetSurface().tint(ReleaseAppearance.accent)
+            .manuscriptList()
             .overlay {
                 if notebooks == nil { ProgressView() }
                 else if shown.isEmpty { Text(query.isEmpty ? "No other notebooks yet" : "No notebooks match") }
@@ -431,10 +432,10 @@ private struct DeskPlacement<Content: View>: View {
     @State private var loose = false
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
             Button(action: focus) {
                 Text(caption).manuscriptText(.callout).foregroundStyle(ReleaseAppearance.ink)
-                    .lineLimit(2).frame(minHeight: 44, alignment: .leading)
+                    .lineLimit(2).frame(minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
             }.buttonStyle(.borderless)
             Spacer(minLength: 0)
             options(hasBook, loose)

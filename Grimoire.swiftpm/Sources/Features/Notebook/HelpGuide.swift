@@ -230,16 +230,16 @@ struct HelpItemRow: View {
     let item: HelpGuide.Item
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(item.name).font(.body.weight(.semibold))
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+            Text(item.name).manuscriptText(.headline)
             Label(item.place, systemImage: "location")
-                .font(.subheadline)
+                .manuscriptText(.subheadline)
                 .foregroundStyle(ReleaseAppearance.accent)
             if !item.how.isEmpty {
-                Text(item.how).font(.subheadline).foregroundStyle(.secondary)
+                Text(item.how).manuscriptNote(.subheadline)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, ReleaseAppearance.Spacing.small)
         .accessibilityElement(children: .combine)
     }
 }
@@ -252,12 +252,11 @@ struct HelpTopicView: View {
             Section {
                 ForEach(topic.items) { item in HelpItemRow(item: item) }
             } header: {
-                Text(topic.intro).textCase(nil).font(.subheadline)
+                Text(topic.intro).textCase(nil).manuscriptNote(.subheadline)
             }
             .listRowBackground(ReleaseAppearance.panel)
         }
-        .scrollContentBackground(.hidden)
-        .background(ReleaseAppearance.shelf)
+        .manuscriptList()
         .navigationTitle(topic.title)
     }
 }

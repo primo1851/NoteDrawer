@@ -39,22 +39,24 @@ struct TextBoxEditor: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
                 if let note {
-                    Label(note, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
+                    Label(note, systemImage: "info.circle").manuscriptNote(.callout)
                 }
                 formatBar
                 MarkupTextView(text: $text, selection: $selection, style: style)
-                    .padding(10)
-                    .background(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).fill(Color(red: 0.99, green: 0.98, blue: 0.95)))
+                    .padding(ReleaseAppearance.Spacing.panel)
+                    .background(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).fill(Color(red: 0.99, green: 0.98, blue: 0.95))) // content color
                     .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border))
                     .environment(\.colorScheme, .light)
                     .frame(minHeight: 220)
                 Text("# Heading   **bold**   *italic*   - bullet   1. numbered")
-                    .font(.caption.monospaced()).foregroundStyle(.secondary)
+                    .manuscriptNote(.caption)
                 styleControls
             }
-            .padding(20)
+            .padding(ReleaseAppearance.Spacing.section)
+            .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+            .grimoireSheetSurface().tint(ReleaseAppearance.accent)
             .navigationTitle("Text box")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -66,7 +68,6 @@ struct TextBoxEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
             }
         }
-        .grimoireSheetSurface()
         .presentationDetents([.large])
         .onDisappear {
             let trimmed = String(text.prefix(20_000))
@@ -75,21 +76,27 @@ struct TextBoxEditor: View {
     }
 
     private var formatBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: ReleaseAppearance.Spacing.control) {
             formatButton("Bold", "bold") { wrap("**") }
             formatButton("Italic", "italic") { wrap("*") }
-            Divider().frame(height: 24)
+            Divider().overlay(ReleaseAppearance.border).frame(height: 24)
             formatButton("Heading", "textformat.size.larger") { lines(.heading(1)) }
             formatButton("Subheading", "textformat.size") { lines(.heading(2)) }
             formatButton("Bulleted list", "list.bullet") { lines(.bullet) }
             formatButton("Numbered list", "list.number") { lines(.numbered(1)) }
             formatButton("Plain text", "text.alignleft") { lines(.paragraph) }
         }
-        .buttonStyle(.bordered)
+        .buttonStyle(.plain).foregroundStyle(ReleaseAppearance.accent)
     }
 
     private func formatButton(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(action: { Haptics.selection(); action() }) { Image(systemName: symbol).frame(width: 22, height: 22) }
+        Button(action: { Haptics.selection(); action() }) {
+            Image(systemName: symbol).font(.grimoireSymbol(size: ReleaseAppearance.iconSize))
+                .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                .background(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).fill(ReleaseAppearance.panel))
+                .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.controlBorder))
+                .contentShape(Rectangle())
+        }
             .grimoireTip(title)
             .accessibilityLabel(title)
     }
@@ -103,7 +110,7 @@ struct TextBoxEditor: View {
     }
 
     private var styleControls: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
             HStack {
                 Picker("Typeface", selection: Binding(get: { style.face ?? .serif }, set: { style.face = $0 })) {
                     Text("Serif").tag(TextBoxStyle.Face.serif)
@@ -119,7 +126,7 @@ struct TextBoxEditor: View {
                 }
                 .pickerStyle(.segmented)
                 .frame(maxWidth: 160)
-                ColorPicker("Color", selection: Binding(get: { Color(uiColor: TextBoxRenderer.color(style)) }, set: { color in
+                ColorPicker("Color", selection: Binding(get: { Color(uiColor: TextBoxRenderer.color(style)) }, set: { color in // content color
                     var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 1
                     if UIColor(color).getRed(&r, green: &g, blue: &b, alpha: &a) {
                         style.rgba = [r, g, b, a].map { max(0, min(1, Double($0))) }
@@ -137,9 +144,9 @@ struct TextBoxEditor: View {
                 Slider(value: $style.width, in: 80...max(81, max(pageWidth, style.width))).accessibilityLabel("Box width")
             }
             Text("Move a text box with Transform; it keeps its place on the page.")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptNote(.caption)
         }
-        .font(.subheadline)
+        .manuscriptText(.subheadline)
     }
 }
 
