@@ -12,11 +12,8 @@ struct ContentsSheet: View {
         NavigationStack {
             Group {
                 if contents.entries.isEmpty {
-                    ContentUnavailableView {
-                        Label("No chapters yet", systemImage: "list.bullet.indent")
-                    } description: {
-                        Text("In the Pages panel, open a page's menu and choose In contents > Chapter or Section. Page names become the titles.")
-                    }
+                    ManuscriptEmptyState("No chapters yet", symbol: "list.bullet.indent",
+                                         note: "In the Pages panel, open a page's menu and choose In contents > Chapter or Section. Page names become the titles.")
                 } else {
                     List(contents.entries, id: \.pageID) { entry in
                         Button { open(entry.pageID) } label: {

@@ -88,6 +88,17 @@ enum ManuscriptFonts {
     }
     nonisolated(unsafe) private static var installed: [String: Bool] = [:]
 
+    /// The lettering of the parts UIKit draws for SwiftUI: sheet titles and segmented controls.
+    /// They keep one size, as the system's own do. A face that is missing leaves the system's.
+    @MainActor static func styleSystemControls() {
+        if let title = UIFont(name: ManuscriptFace.fellRoman.rawValue, size: 20) {
+            UINavigationBar.appearance().titleTextAttributes = [.font: title]
+        }
+        if let segment = UIFont(name: ManuscriptFace.garamond.rawValue, size: 16) {
+            UISegmentedControl.appearance().setTitleTextAttributes([.font: segment], for: .normal)
+        }
+    }
+
     private static let files = ["IMFellEnglish-Roman", "IMFellEnglish-Italic", "EBGaramond-Variable", "EBGaramond-Italic-Variable"]
 
     /// Registers the bundled faces when the app's Info.plist did not (the Swift Playgrounds

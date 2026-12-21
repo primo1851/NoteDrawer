@@ -52,8 +52,7 @@ enum TemplateClock {
             Group {
                 if let chosen { fieldsForm(chosen) } else { list }
             }
-            .grimoireSheetSurface()
-            .tint(ReleaseAppearance.accent)
+            .manuscriptList()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -77,18 +76,15 @@ enum TemplateClock {
 
     private var list: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.section) {
                 TextField("Search templates", text: $query).textFieldStyle(.roundedBorder)
                 if templates.isEmpty {
-                    ContentUnavailableView {
-                        Label("No page templates yet", systemImage: "doc.on.doc")
-                    } description: {
-                        Text("Design a page, then choose Save as template in its menu in the Pages panel. Or start from the starter set for work, reading and a book of shadows.")
-                    }
+                    ManuscriptEmptyState("No page templates yet", symbol: "doc.on.doc",
+                                         note: "Design a page, then choose Save as template in its menu in the Pages panel. Or start from the starter set for work, reading and a book of shadows.")
                 }
                 ForEach(collections, id: \.self) { collection in
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(collection).font(.headline).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+                        Text(collection).rubricHeading().accessibilityAddTraits(.isHeader)
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 12)], spacing: 14) {
                             ForEach(shown.filter { $0.collection == collection }) { card($0) }
                         }
@@ -102,12 +98,12 @@ enum TemplateClock {
                             reload()
                         }
                         catch { message = "The starter templates could not be saved." }
-                    }.buttonStyle(.bordered)
+                    }.grimoireSecondaryButton()
                     Text("Meeting, stand-up, daily log, weekly plan, brain dump, one thing today, habit tracker, book card, chapter notes, quote, spell or ritual, correspondence, divination and moon journal. Only ones you don't have yet are added; restyle them, then save over them.")
-                        .font(.caption).foregroundStyle(.secondary)
+                        .manuscriptNote(.caption)
                 }
-                if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.red) }
-            }.padding(16)
+                if !message.isEmpty { Text(message).manuscriptText(.caption).foregroundStyle(ReleaseAppearance.accent) }
+            }.padding(ReleaseAppearance.Spacing.inset)
         }.navigationTitle("Page templates")
     }
 
@@ -117,11 +113,11 @@ enum TemplateClock {
             chosen = template
             if template.fields.isEmpty { insert(template, [:]); dismiss() }
         } label: {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                 TemplateThumbnail(template: template).frame(height: 150)
-                Text(template.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(template.name).manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(1)
                 if !template.fields.isEmpty {
-                    Text(template.fields.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    Text(template.fields.joined(separator: ", ")).manuscriptNote(.caption).lineLimit(2)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
@@ -157,10 +153,11 @@ enum TemplateClock {
                     fieldInput(field, template.field(field))
                 }
             } header: {
-                Text(template.name)
+                Text(template.name).rubricHeading()
             } footer: {
-                Text("Filled in automatically: date \(context.dateText), \(context.weekdayText), \(MoonPhase.name(at: context.date).lowercased()), page \(context.pageNumber). Values from the page before are offered again; each is saved on the new page and can be searched.")
+                Text("Filled in automatically: date \(context.dateText), \(context.weekdayText), \(MoonPhase.name(at: context.date).lowercased()), page \(context.pageNumber). Values from the page before are offered again; each is saved on the new page and can be searched.").manuscriptNote()
             }
+            .listRowBackground(ReleaseAppearance.panel)
         }.navigationTitle("New page")
     }
 
@@ -170,8 +167,8 @@ enum TemplateClock {
         case .text:
             TextField(name, text: binding, axis: .vertical).accessibilityLabel(name)
         case .longText:
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                Text(name).manuscriptNote(.caption)
                 TextField(name, text: binding, axis: .vertical).lineLimit(4...12).accessibilityLabel(name)
             }
         case .choice:
@@ -247,12 +244,13 @@ struct ChoiceFieldMenu: View {
         } label: {
             HStack {
                 Text(value.isEmpty ? "Choose" : value)
-                    .foregroundStyle(value.isEmpty ? Color.secondary : Color.primary)
+                    .foregroundStyle(value.isEmpty ? ReleaseAppearance.inkMuted : ReleaseAppearance.ink)
                     .lineLimit(1)
                 if framed { Spacer() }
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.up.chevron.down").font(.grimoireSymbol(.caption)).foregroundStyle(ReleaseAppearance.inkMuted)
             }
-            .padding(.horizontal, framed ? 10 : 0).padding(.vertical, framed ? 7 : 0)
+            .padding(.horizontal, framed ? ReleaseAppearance.Spacing.panel : 0)
+            .frame(minHeight: ReleaseAppearance.touchTarget).contentShape(Rectangle())
             .background(framed ? ReleaseAppearance.tile : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }
         .accessibilityLabel(name)
@@ -296,8 +294,8 @@ struct TemplateThumbnail: View {
                 }
             }
             .frame(width: CGFloat(page.width) * scale, height: CGFloat(page.height) * scale)
-            .clipShape(RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(ReleaseAppearance.border))
+            .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
+            .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(ReleaseAppearance.border))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityHidden(true)
@@ -319,7 +317,7 @@ struct TemplateThumbnail: View {
 
     private func sketch(_ page: DomainPage, scale: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
-            Rectangle().fill(Color.white)
+            Rectangle().fill(Color.white) // content color
             if let data = page.paperBackground, let image = UIImage(data: data) {
                 Image(uiImage: image).resizable().scaledToFill()
             }
@@ -327,7 +325,7 @@ struct TemplateThumbnail: View {
                 let box = layer.textBox!
                 let text = layer.payload.flatMap { String(data: $0, encoding: .utf8) } ?? ""
                 Text(text.split(separator: "\n").first.map(String.init)?.replacingOccurrences(of: "#", with: "").trimmingCharacters(in: .whitespaces) ?? "")
-                    .font(.system(size: max(4, CGFloat(box.size) * scale), design: .serif))
+                    .font(.grimoireSymbol(size: max(4, CGFloat(box.size) * scale)))
                     .foregroundStyle(.black.opacity(0.75))
                     .lineLimit(1)
                     .frame(width: CGFloat(box.width) * scale, alignment: .leading)
@@ -369,13 +367,14 @@ struct TemplateThumbnail: View {
                     }
                     TextField("Or a new collection", text: $collection)
                 } footer: {
-                    Text("Text written as {{Name}} becomes a field asked for each time; {{date}}, {{time}}, {{weekday}}, {{moon}}, {{page}} and {{notebook}} fill themselves in. Linked components stay linked.")
+                    Text("Text written as {{Name}} becomes a field asked for each time; {{date}}, {{time}}, {{weekday}}, {{moon}}, {{page}} and {{notebook}} fill themselves in. Linked components stay linked.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 let fields = PageTemplate(name: "Template", collection: "Template", from: PageTemplate.restoringFields(in: page, from: existing.first { $0.id == page.templateID })).fields
                 if !fields.isEmpty {
                     Section {
                         ForEach(fields, id: \.self) { field in
-                            VStack(alignment: .leading, spacing: 6) {
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                                 Picker(field, selection: Binding(get: { kinds[field] ?? .text }, set: { kinds[field] = $0 })) {
                                     Text("Line").tag(TemplateField.Kind.text)
                                     Text("Long text").tag(TemplateField.Kind.longText)
@@ -383,32 +382,35 @@ struct TemplateThumbnail: View {
                                 }
                                 if kinds[field] == .choice {
                                     TextField("Choices, separated by commas", text: Binding(get: { choiceText[field] ?? "" }, set: { choiceText[field] = $0 }), axis: .vertical)
-                                        .font(.callout)
+                                        .manuscriptText(.callout)
                                     if !Correspondences.current.isEmpty {
                                         Picker("And from a table", selection: Binding(get: { choiceTables[field] }, set: { choiceTables[field] = $0 })) {
                                             Text("No table").tag(UUID?.none)
                                             ForEach(Correspondences.current) { Text($0.name).tag(Optional($0.id)) }
                                         }
-                                        .font(.callout)
+                                        .manuscriptText(.callout)
                                     }
                                 }
                             }
                         }
                     } header: {
-                        Text("Fields")
+                        Text("Fields").rubricHeading()
                     } footer: {
-                        Text("A line or a long text is typed each time; a choice is picked from its list, such as Tarot, Runes or Pendulum, or from the entries of a correspondence table.")
+                        Text("A line or a long text is typed each time; a choice is picked from its list, such as Tarot, Runes or Pendulum, or from the entries of a correspondence table.").manuscriptNote()
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
                 if let source = existing.first(where: { $0.id == page.templateID }) {
                     Section {
                         Toggle("Replace “\(source.name)”", isOn: Binding(get: { replacing == source.id }, set: { replacing = $0 ? source.id : nil }))
                     } footer: {
-                        Text("This page was made from that template. Replacing it changes pages made from now on; you can then bring the pages already made in this notebook up to date.")
+                        Text("This page was made from that template. Replacing it changes pages made from now on; you can then bring the pages already made in this notebook up to date.").manuscriptNote()
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
-                if !message.isEmpty { Text(message).foregroundStyle(.red) }
+                if !message.isEmpty { Text(message).foregroundStyle(ReleaseAppearance.accent).listRowBackground(ReleaseAppearance.panel) }
             }
+            .manuscriptList()
             .navigationTitle("Save as template")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -469,7 +471,7 @@ struct TemplateThumbnail: View {
                 Section {
                     ForEach(rows.indices, id: \.self) { i in
                         HStack {
-                            Text(rows[i].key).frame(width: 120, alignment: .leading).foregroundStyle(.secondary)
+                            Text(rows[i].key).frame(width: 120, alignment: .leading).foregroundStyle(ReleaseAppearance.inkMuted)
                             TextField(rows[i].key, text: Binding(get: { rows[i].value }, set: { rows[i].value = $0 }), axis: .vertical)
                         }
                     }.onDelete { rows.remove(atOffsets: $0) }
@@ -482,9 +484,11 @@ struct TemplateThumbnail: View {
                         }.disabled(!TemplatePlaceholders.validName(newKey.trimmingCharacters(in: .whitespaces)))
                     }
                 } footer: {
-                    Text("Properties such as Book, Chapter or Intent are found by search and carried to the next page made from a template with the same fields.")
+                    Text("Properties such as Book, Chapter or Intent are found by search and carried to the next page made from a template with the same fields.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
             }
+            .manuscriptList()
             .navigationTitle("Properties")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

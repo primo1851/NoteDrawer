@@ -142,7 +142,16 @@ check_tokens() {
         Features/Notebook/ConnectionsPanel.swift
         Features/Notebook/LocalConnectionsView.swift
         Features/Notebook/KnowledgeGraphView.swift
-        Features/Notebook/ThemeGraphCard.swift)
+        Features/Notebook/ThemeGraphCard.swift
+        Features/Notebook/ReleaseGallery.swift
+        Features/Notebook/WorkViews.swift
+        Features/Notebook/PageTemplateViews.swift
+        Features/Notebook/PageIndexViews.swift
+        Features/Notebook/NotebookExportSheet.swift
+        Features/Notebook/QuickSwitcher.swift
+        Features/Notebook/CommandPaletteView.swift
+        Features/Notebook/FeatureTourView.swift
+        Features/Canvas/PencilPractice.swift Features/Canvas/PencilCheck.swift)
     local out
     out=$(python3 -I - "$sources" "$root" "${token_files[@]}" <<'PY'
 import pathlib, re, sys

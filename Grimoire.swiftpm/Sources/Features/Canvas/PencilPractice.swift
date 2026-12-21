@@ -226,54 +226,55 @@ struct PencilPracticeView: View {
     var body: some View {
         GeometryReader { geometry in
             let wide = geometry.size.width > 760
-            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: 16)) : AnyLayout(VStackLayout(spacing: 16))
+            let layout = wide ? AnyLayout(HStackLayout(alignment: .top, spacing: ReleaseAppearance.Spacing.inset)) : AnyLayout(VStackLayout(spacing: ReleaseAppearance.Spacing.inset))
             layout {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                     PencilPracticePadView(model: model, sigils: sigils)
                         .frame(minHeight: 320)
                         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
                         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
                     HStack {
                         Text("Draw a shape or sigil, squeeze and roll or sweep, or gesture held high above the pad.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptNote(.caption)
                         Spacer()
                         Button("Clear") { model.clearRequest += 1; model.events = [] }
                     }
                 }
                 .frame(maxWidth: .infinity)
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
                     recognised
                     sliders
                 }
                 .frame(width: wide ? 340 : nil)
             }
-            .padding(16)
+            .padding(ReleaseAppearance.Spacing.inset)
         }
+        .manuscriptList()
         .navigationTitle("Pencil practice")
         .onAppear { PencilSensitivity.current = sensitivity }
     }
 
     private var recognised: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Recognized").font(.headline)
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            Text("Recognized").rubricHeading().accessibilityAddTraits(.isHeader)
             if model.events.isEmpty {
-                Text("Nothing yet.").font(.callout).foregroundStyle(.secondary)
+                Text("Nothing yet.").manuscriptNote(.callout)
             }
             ForEach(model.events) { event in
                 Label(event.text, systemImage: event.symbol)
-                    .font(.callout)
-                    .foregroundStyle(event.recognised ? Color.primary : Color.secondary)
+                    .manuscriptText(.callout)
+                    .foregroundStyle(event.recognised ? ReleaseAppearance.ink : ReleaseAppearance.inkMuted)
                     .lineLimit(2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .padding(ReleaseAppearance.Spacing.panel)
         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
     private var sliders: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Sensitivity").font(.headline)
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+            Text("Sensitivity").rubricHeading().accessibilityAddTraits(.isHeader)
             slider("Squeeze dial", detail: "\(Int((sensitivity.dialStep * 180 / .pi).rounded()))° of roll a step", \.dial)
             slider("Squeeze sweep", detail: "\(Int(sensitivity.sweepDistance)) pt sideways", \.sweep)
             slider("Air sweep", detail: "\(Int(sensitivity.airSweepDistance)) pt held high", \.airSweep)
@@ -283,25 +284,26 @@ struct PencilPracticeView: View {
                 stored = PencilSensitivity().encoded
                 PencilSensitivity.current = PencilSensitivity()
             }
-            .font(.callout)
+            .manuscriptText(.callout)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
             Text("Further right takes a slighter gesture, and may catch ones you did not mean.")
-                .font(.caption).foregroundStyle(.secondary)
+                .manuscriptNote(.caption)
         }
-        .padding(12)
+        .padding(ReleaseAppearance.Spacing.panel)
         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
     private func slider(_ title: String, detail: String, _ key: WritableKeyPath<PencilSensitivity, Double>) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
             HStack {
-                Text(title).font(.callout)
+                Text(title).manuscriptText(.callout)
                 Spacer()
-                Text(detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                Text(detail).manuscriptNote(.caption).monospacedDigit()
             }
-            HStack(spacing: 6) {
-                Text("Clear").font(.caption2).foregroundStyle(.secondary)
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
+                Text("Clear").manuscriptNote(.caption)
                 Slider(value: binding(key), in: 0...1).accessibilityLabel(title + " sensitivity")
-                Text("Slight").font(.caption2).foregroundStyle(.secondary)
+                Text("Slight").manuscriptNote(.caption)
             }
         }
     }

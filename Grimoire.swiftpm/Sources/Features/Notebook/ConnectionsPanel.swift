@@ -394,6 +394,6 @@ import UIKit
                 } label: {Image(systemName:"ellipsis").frame(maxWidth:.infinity,alignment:.trailing)}.grimoireTip("Asset actions")
             }.padding(ReleaseAppearance.Spacing.panel).background(ReleaseAppearance.tile,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))
         }}
-        if !assets.contains(where: { $0.paperPreset == nil }){ContentUnavailableView("No saved assets",systemImage:"square.on.square")};if !message.isEmpty{Text(message).manuscriptText(.caption)}
+        if !assets.contains(where: { $0.paperPreset == nil }){ManuscriptEmptyState("No saved assets", symbol: "square.on.square")};if !message.isEmpty{Text(message).manuscriptText(.caption)}
     }.padding(ReleaseAppearance.Spacing.inset)}.manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink).tint(ReleaseAppearance.accent).grimoireSheetSurface().navigationTitle("Reusable assets").toolbar{Button("Done"){dismiss()}}.onAppear{do{assets=try store.load();available=true}catch{message="Couldn\u{2019}t open the asset library. Your files are safe; try again after restarting Grimoire."}}} }
 }

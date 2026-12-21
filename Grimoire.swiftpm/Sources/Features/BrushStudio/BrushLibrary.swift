@@ -486,19 +486,13 @@ struct BrushLibraryView: View {
             if busy { ProgressView("Reading brush archive…") }
             if !busy && count == 0 {
                 if !searchTerm.isEmpty {
-                    ContentUnavailableView {
-                        Label("No matching brushes", systemImage: "magnifyingglass")
-                    } description: {
-                        Text("Try another name, or look in All brushes.")
-                    } actions: {
+                    ManuscriptEmptyState("No matching brushes", symbol: "magnifyingglass",
+                                         note: "Try another name, or look in All brushes.") {
                         Button("Clear search") { search = "" }
                     }
                 } else {
-                    ContentUnavailableView {
-                        Label("No brushes here", systemImage: "paintbrush")
-                    } description: {
-                        Text(emptyCollectionHint)
-                    } actions: {
+                    ManuscriptEmptyState("No brushes here", symbol: "paintbrush",
+                                         note: emptyCollectionHint) {
                         Button("Import brushes") { importing = true }.grimoirePrimaryButton()
                     }
                 }
@@ -651,7 +645,7 @@ struct BrushLibraryView: View {
             else if let b = saved.first(where: { $0.id.uuidString == selected }) { BrushWorkspace(zip: nil, brush: Brush(id: b.id.uuidString, name: b.name, properties: [:], shape: true, grain: b.grain != nil, preview: false), native: b, onSave: save, onUse: use,allowsVector:onVectorInk != nil).id(b.id) }
             else if let b=krita?.brushes.first(where:{$0.id.uuidString==selected}) { BrushWorkspace(zip:nil,brush:Brush(id:b.id.uuidString,name:b.name,properties:[:],shape:true,grain:false,preview:true),native:b,onSave:save,onUse:use,allowsVector:onVectorInk != nil).id(b.id) }
             else if let library, let b=library.brushes.first(where:{$0.id==selected}) { BrushWorkspace(zip:library.zip,brush:b,onSave:save,onUse:use,autoUse:autoUse,allowsVector:onVectorInk != nil).id(b.id) }
-            else { ContentUnavailableView("Import a brush",systemImage:"paintbrush",description:Text(error.isEmpty ? "Choose a .brush, .brushset, .kpp or .bundle from Files." : error)) }
+            else { ManuscriptEmptyState("Import a brush", symbol: "paintbrush", note: error.isEmpty ? "Choose a .brush, .brushset, .kpp or .bundle from Files." : error) }
                     }.toolbar{ToolbarItem(placement:.topBarLeading){Button{selected=nil;autoUse=false;pendingKey=nil}label:{Label("Brushes",systemImage:"chevron.left")}}}
                 }
             }

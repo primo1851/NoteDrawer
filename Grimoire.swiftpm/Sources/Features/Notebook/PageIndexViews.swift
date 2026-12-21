@@ -42,11 +42,12 @@ import SwiftUI
                         ForEach(templateChoices) { Text($0.name).tag(Optional($0.id)) }
                     }
                 } footer: {
-                    Text("An index lists pages of this notebook. Its list is written on the page as text and refreshed each time you open it; write and draw around it freely.")
+                    Text("An index lists pages of this notebook. Its list is written on the page as text and refreshed each time you open it; write and draw around it freely.").manuscriptNote()
                 }
-                Section("Where") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("Where") {
                     ForEach($query.conditions) { $condition in
-                        HStack(spacing: 8) {
+                        HStack(spacing: ReleaseAppearance.Spacing.control) {
                             Menu {
                                 ForEach(keys, id: \.self) { key in Button(key) { condition.key = key } }
                             } label: {
@@ -117,11 +118,12 @@ import SwiftUI
                         } label: { Label("Add a column from a table", systemImage: "tablecells") }
                     }
                 } header: {
-                    Text("Show")
+                    Text("Show").rubricHeading()
                 } footer: {
-                    Text("Each page is listed by its name, followed by these properties in the order you switch them on. A column from a table, such as Herb › Planet, shows that column of the entry the page's field names.")
+                    Text("Each page is listed by its name, followed by these properties in the order you switch them on. A column from a table, such as Herb › Planet, shows that column of the entry the page's field names.").manuscriptNote()
                 }
-                Section("Order") {
+                .listRowBackground(ReleaseAppearance.panel)
+                ManuscriptSection("Order") {
                     Picker("Sort by", selection: $query.sortBy) {
                         Text("Notebook order").tag(String?.none)
                         ForEach(keys, id: \.self) { Text($0).tag(Optional($0)) }
@@ -132,24 +134,25 @@ import SwiftUI
                         ForEach(keys, id: \.self) { Text($0).tag(Optional($0)) }
                     }
                 }
-                Section("Preview") {
+                ManuscriptSection("Preview") {
                     let rows = matching
                     if !canSave {
-                        Text("Choose a template or add a condition.").foregroundStyle(.secondary)
+                        Text("Choose a template or add a condition.").foregroundStyle(ReleaseAppearance.inkMuted)
                     } else if rows.isEmpty {
-                        Text("No pages match yet. The index fills in as you add pages.").foregroundStyle(.secondary)
+                        Text("No pages match yet. The index fills in as you add pages.").foregroundStyle(ReleaseAppearance.inkMuted)
                     } else {
                         ForEach(rows.prefix(8), id: \.pageID) { row in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(row.name).font(.subheadline.weight(.semibold))
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                Text(row.name).manuscriptText(.subheadline).fontWeight(.semibold)
                                 let details = row.values.filter { !$0.isEmpty }
-                                if !details.isEmpty { Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
+                                if !details.isEmpty { Text(details.joined(separator: " · ")).manuscriptNote(.caption) }
                             }
                         }
-                        if rows.count > 8 { Text("and \(rows.count - 8) more").font(.caption).foregroundStyle(.secondary) }
+                        if rows.count > 8 { Text("and \(rows.count - 8) more").manuscriptNote(.caption) }
                     }
                 }
             }
+            .manuscriptList()
             .navigationTitle(indexPageID == nil ? "New index page" : "Index")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -183,21 +186,24 @@ import SwiftUI
     var body: some View {
         NavigationStack {
             List {
-                if rows.isEmpty { Text("No pages match yet.").foregroundStyle(.secondary) }
+                if rows.isEmpty { Text("No pages match yet.").foregroundStyle(ReleaseAppearance.inkMuted).listRowBackground(ReleaseAppearance.panel) }
                 ForEach(Array(rows.enumerated()), id: \.element.pageID) { index, row in
                     if let key = query.groupBy, index == 0 || rows[index - 1].group != row.group {
                         Text((row.group ?? "").isEmpty ? "No \(key)" : row.group!)
-                            .font(.headline).foregroundStyle(.secondary).padding(.top, 6)
+                            .rubricHeading().padding(.top, ReleaseAppearance.Spacing.control)
+                            .accessibilityAddTraits(.isHeader)
+                            .listRowBackground(Color.clear)
                     }
                     Button { open(row.pageID); dismiss() } label: {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(row.name).font(.body.weight(.semibold))
+                        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                            Text(row.name).manuscriptText(.headline)
                             let details = zip(query.columns, row.values).filter { !$0.1.isEmpty }.map { "\($0.0): \($0.1)" }
-                            if !details.isEmpty { Text(details.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary) }
-                        }.frame(maxWidth: .infinity, minHeight: 44, alignment: .leading).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
+                            if !details.isEmpty { Text(details.joined(separator: " · ")).manuscriptNote(.caption) }
+                        }.frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading).contentShape(Rectangle())
+                    }.buttonStyle(.plain).listRowBackground(ReleaseAppearance.panel)
                 }
             }
+            .manuscriptList()
             .navigationTitle(query.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -214,14 +220,16 @@ struct PageIndexBanner: View {
     let open: () -> Void
     let edit: () -> Void
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: ReleaseAppearance.Spacing.panel) {
             Image(systemName: "list.bullet.rectangle").foregroundStyle(ReleaseAppearance.accent)
-            Text("Index · \(count) page\(count == 1 ? "" : "s")").font(.subheadline.weight(.semibold))
-            Button("Open a page", action: open).buttonStyle(.bordered)
-            Button("Edit", action: edit).buttonStyle(.bordered)
+            Text("Index · \(count) page\(count == 1 ? "" : "s")").manuscriptText(.subheadline).fontWeight(.semibold)
+            Button("Open a page", action: open).grimoireSecondaryButton()
+            Button("Edit", action: edit).grimoireSecondaryButton()
         }
-        .padding(.horizontal, 12).padding(.vertical, 6)
-        .background(.regularMaterial, in: Capsule())
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
+        .background(ReleaseAppearance.chrome, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border).allowsHitTesting(false))
+        .foregroundStyle(ReleaseAppearance.ink)
         .accessibilityElement(children: .contain)
     }
 }

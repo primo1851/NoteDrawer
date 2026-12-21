@@ -93,11 +93,8 @@ import SwiftUI
     var body: some View {
         VStack(spacing: 0) {
             if store.damaged {
-                ContentUnavailableView {
-                    Label("Desk layout unavailable", systemImage: "exclamationmark.triangle")
-                } description: {
-                    Text("Your notebooks are still available in the Library. Reset desks to start with an empty desk. A copy of the old layout is kept.")
-                } actions: {
+                ManuscriptEmptyState("Desk layout unavailable", symbol: "exclamationmark.triangle",
+                                     note: "Your notebooks are still available in the Library. Reset desks to start with an empty desk. A copy of the old layout is kept.") {
                     Button("Reset desks") { store.reset() }.grimoirePrimaryButton()
                 }
             } else {
@@ -105,11 +102,8 @@ import SwiftUI
                 Divider()
                 GeometryReader { proxy in
                     if desk.items.isEmpty {
-                        ContentUnavailableView {
-                            Label("Your desk is ready", systemImage: "rectangle.on.rectangle")
-                        } description: {
-                            Text("Open a notebook and choose Pages › Pin to desk. The original stays in its notebook.")
-                        } actions: {
+                        ManuscriptEmptyState("Your desk is ready", symbol: "rectangle.on.rectangle",
+                                             note: "Open a notebook and choose Pages › Pin to desk. The original stays in its notebook.") {
                             Button("Open Library", action: library).grimoirePrimaryButton()
                         }
                     } else if listing || typeSize.isAccessibilitySize || proxy.size.height < 280 {

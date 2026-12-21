@@ -283,11 +283,8 @@ extension MatchHighlight {
 
     @ViewBuilder private var resultsList: some View {
         if groups.isEmpty {
-            ContentUnavailableView {
-                Label("Nothing found", systemImage: "magnifyingglass")
-            } description: {
-                Text(filters.isDefault && dates == .any ? unread.isEmpty ? "Try fewer words." : "Try fewer words, or read the rest of your handwriting below." : "Try clearing the filters.")
-            } actions: {
+            ManuscriptEmptyState("Nothing found", symbol: "magnifyingglass",
+                                 note: filters.isDefault && dates == .any ? unread.isEmpty ? "Try fewer words." : "Try fewer words, or read the rest of your handwriting below." : "Try clearing the filters.") {
                 if !filters.isDefault || dates != .any { Button("Clear filters") { filters = SearchFilters(); dates = .any }.grimoirePrimaryButton() }
                 Button("Clear search") { query = "" }
             }.listRowBackground(Color.clear)

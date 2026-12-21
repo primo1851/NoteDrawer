@@ -55,6 +55,51 @@ struct ReleasePanelTitle: View {
     }
 }
 
+/// A label with its symbol in gilt, for the moon and the sabbats.
+struct GiltIconLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
+            configuration.icon.foregroundStyle(ReleaseAppearance.gilt)
+            configuration.title
+        }
+    }
+}
+
+/// An empty list or a search that found nothing: the system's layout in the manuscript lettering.
+struct ManuscriptEmptyState<Actions: View>: View {
+    let title: String
+    let symbol: String
+    var note: String?
+    let actions: Actions
+
+    init(_ title: String, symbol: String, note: String? = nil, @ViewBuilder actions: () -> Actions) {
+        self.title = title
+        self.symbol = symbol
+        self.note = note
+        self.actions = actions()
+    }
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text(title).manuscriptText(.title2).foregroundStyle(ReleaseAppearance.ink)
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(ReleaseAppearance.gilt)
+            }
+        } description: {
+            if let note { Text(note).manuscriptNote(.callout) }
+        } actions: {
+            actions.manuscriptText(.callout)
+        }
+    }
+}
+
+extension ManuscriptEmptyState where Actions == EmptyView {
+    init(_ title: String, symbol: String, note: String? = nil) {
+        self.init(title, symbol: symbol, note: note) { EmptyView() }
+    }
+}
+
 /// A titled section of a `manuscriptList()`: a rubric heading, vellum rows and, when given, a note.
 struct ManuscriptSection<Content: View>: View {
     let title: String

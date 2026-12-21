@@ -57,12 +57,13 @@ enum MatchHighlight {
     var body: some View {
         VStack(spacing: 0) {
             searchField
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             resultList
-            Divider()
+            Divider().overlay(ReleaseAppearance.border)
             footer
         }
         .frame(minWidth: 320, idealWidth: 520, minHeight: 360, idealHeight: 520)
+        .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
         .grimoireSheetSurface()
         .tint(ReleaseAppearance.accent)
         .task { await load() }
@@ -71,11 +72,11 @@ enum MatchHighlight {
     }
 
     private var searchField: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: ReleaseAppearance.Spacing.panel) {
             Image(systemName: "arrow.right.circle").foregroundStyle(ReleaseAppearance.accent)
                 .accessibilityHidden(true)
             TextField("Go to notebook or page", text: $query)
-                .font(.title3)
+                .manuscriptText(.title2)
                 .textFieldStyle(.plain)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -87,12 +88,12 @@ enum MatchHighlight {
                 .onKeyPress(.escape) { dismiss(); return .handled }
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).frame(width: 44, height: 44)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(ReleaseAppearance.inkMuted).frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                 }.buttonStyle(.plain).grimoireTip("Clear")
             }
             Button("Close") { dismiss() }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
         .frame(minHeight: 60)
     }
 
@@ -101,11 +102,8 @@ enum MatchHighlight {
         if loading {
             ProgressView("Reading notebooks…").frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if results.isEmpty {
-            ContentUnavailableView {
-                Label("Nothing called “\(query)”", systemImage: "magnifyingglass")
-            } description: {
-                Text("The switcher looks at notebook and page names. Search also looks inside notes and handwriting.")
-            } actions: {
+            ManuscriptEmptyState("Nothing called “\(query)”", symbol: "magnifyingglass",
+                                 note: "The switcher looks at notebook and page names. Search also looks inside notes and handwriting.") {
                 if let onSearchEverything {
                     Button("Search inside notes") { onSearchEverything(query) }.grimoirePrimaryButton()
                 }
@@ -113,8 +111,8 @@ enum MatchHighlight {
         } else {
             ScrollViewReader { proxy in
                 List {
-                    if query.isEmpty { Text("Recent notebooks and pages in this notebook").font(.caption).foregroundStyle(.secondary) }
-                    if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+                    if query.isEmpty { Text("Recent notebooks and pages in this notebook").manuscriptNote(.caption).listRowBackground(Color.clear) }
+                    if !message.isEmpty { Text(message).manuscriptNote(.caption).listRowBackground(Color.clear) }
                     ForEach(Array(results.enumerated()), id: \.element.id) { entry in
                         row(entry.element, index: entry.offset).id(entry.element.id)
                     }
@@ -132,24 +130,24 @@ enum MatchHighlight {
         let active = index == highlighted
         let isCurrent = item.notebookID == model.document.id && (item.pageID == nil || item.pageID == model.document.selectedPageID)
         return Button { open(item) } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                 Image(systemName: item.kind == .notebook ? "book.closed" : "doc.text")
-                    .foregroundStyle(item.kind == .notebook ? ReleaseAppearance.accent : Color.secondary)
+                    .foregroundStyle(item.kind == .notebook ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                     .frame(width: 28)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                     Text(MatchHighlight.fuzzy(item.title, query: query)).lineLimit(1)
-                    Text(item.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(item.subtitle).manuscriptNote(.caption).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if isCurrent {
-                    Text("Open").font(.caption).foregroundStyle(.secondary)
+                    Text("Open").manuscriptNote(.caption)
                 }
                 if active {
-                    Image(systemName: "return").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "return").font(.grimoireSymbol(.caption)).foregroundStyle(ReleaseAppearance.inkMuted).accessibilityHidden(true)
                 }
             }
-            .frame(minHeight: 44)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -159,19 +157,19 @@ enum MatchHighlight {
     }
 
     private var footer: some View {
-        HStack(spacing: 16) {
+        HStack(spacing: ReleaseAppearance.Spacing.inset) {
             Label("Move", systemImage: "arrow.up.arrow.down")
             Label("Open", systemImage: "return")
             Label("Close", systemImage: "escape")
             Spacer()
             if let onSearchEverything, !query.isEmpty {
-                Button("Search inside notes") { onSearchEverything(query) }.font(.caption)
+                Button("Search inside notes") { onSearchEverything(query) }.manuscriptText(.caption)
             }
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 40)
+        .manuscriptText(.caption)
+        .foregroundStyle(ReleaseAppearance.inkMuted)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .frame(minHeight: ReleaseAppearance.touchTarget)
         .accessibilityElement(children: .contain)
     }
 

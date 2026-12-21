@@ -49,13 +49,15 @@ import SwiftUI
                     }
                     .pickerStyle(.segmented)
                 } footer: {
-                    Text("Checkboxes from every notebook: “- [ ]” lines in text, and the box the square stroke adds. Ticking one here ticks it on its page.")
+                    Text("Checkboxes from every notebook: “- [ ]” lines in text, and the box the square stroke adds. Ticking one here ticks it on its page.").manuscriptNote()
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 if loading {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 } else if shown.isEmpty {
                     Text(showing == "Open" ? "Nothing open. Well done." : "No actions here yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(ReleaseAppearance.inkMuted)
+                        .listRowBackground(ReleaseAppearance.panel)
                 }
                 ForEach(groups) { group in
                     Section {
@@ -65,9 +67,9 @@ import SwiftUI
                             dismiss()
                             open(group.address)
                         } label: {
-                            HStack(spacing: 6) {
-                                Text(group.page).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
-                                Text(group.notebook).font(.caption)
+                            HStack(spacing: ReleaseAppearance.Spacing.control) {
+                                Text(group.page).manuscriptText(.subheadline).fontWeight(.semibold).foregroundStyle(ReleaseAppearance.ink)
+                                Text(group.notebook).manuscriptNote(.caption)
                                 Spacer()
                                 Image(systemName: "arrow.up.right.square")
                             }
@@ -75,8 +77,10 @@ import SwiftUI
                         }
                         .accessibilityLabel("Open \(group.page) in \(group.notebook)")
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 }
             }
+            .manuscriptList()
             .navigationTitle("Actions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -97,13 +101,13 @@ import SwiftUI
 
     private func row(_ item: ActionItem) -> some View {
         Button { toggle(item) } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
+            HStack(alignment: .firstTextBaseline, spacing: ReleaseAppearance.Spacing.panel) {
                 Image(systemName: item.done ? "checkmark.square.fill" : "square")
-                    .font(.title3)
+                    .font(.grimoireSymbol(.title3))
                     .foregroundStyle(ReleaseAppearance.accent)
                 Text(item.text)
                     .strikethrough(item.done)
-                    .foregroundStyle(item.done ? Color.secondary : Color.primary)
+                    .foregroundStyle(item.done ? ReleaseAppearance.inkMuted : ReleaseAppearance.ink)
                 Spacer(minLength: 0)
             }
             .contentShape(Rectangle())
@@ -156,27 +160,28 @@ import SwiftUI
             List {
                 Section {
                     HStack {
-                        Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
+                        Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
                             .accessibilityLabel("Previous week")
                         Spacer()
-                        VStack(spacing: 2) {
+                        VStack(spacing: ReleaseAppearance.Spacing.small) {
                             Text("Week of " + week.start.formatted(.dateTime.day().month(.wide)))
-                                .font(.system(.title3, design: .serif).weight(.semibold))
+                                .manuscriptText(.title2)
                             if !calendar.isDate(anchor, equalTo: Date(), toGranularity: .weekOfYear) {
-                                Button("This week") { anchor = Date() }.font(.caption)
+                                Button("This week") { anchor = Date() }.manuscriptText(.caption)
                             }
                         }
                         Spacer()
-                        Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
+                        Button { shift(1) } label: { Image(systemName: "chevron.right").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
                             .accessibilityLabel("Next week")
                     }
                     .buttonStyle(.borderless)
                 }
+                .listRowBackground(ReleaseAppearance.panel)
                 if let review {
-                    Section("Moon") {
+                    ManuscriptSection("Moon") {
                         ForEach(review.days) { day in
-                            HStack(spacing: 10) {
-                                Image(systemName: MoonCalendar.symbol(day.phaseName)).frame(width: 24)
+                            HStack(spacing: ReleaseAppearance.Spacing.panel) {
+                                Image(systemName: MoonCalendar.symbol(day.phaseName)).foregroundStyle(ReleaseAppearance.gilt).frame(width: 24)
                                     .accessibilityHidden(true)
                                 Text(day.day.formatted(.dateTime.weekday(.abbreviated).day()))
                                     .frame(width: 70, alignment: .leading)
@@ -184,52 +189,55 @@ import SwiftUI
                                     .fontWeight(day.principal != nil || day.sabbat != nil ? .semibold : .regular)
                                 Spacer()
                             }
-                            .font(.callout)
+                            .manuscriptText(.callout)
                         }
                     }
                     Section {
                         if review.pages.isEmpty {
                             Text("No pages made this week. Pages record the day they were made from this version on.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(ReleaseAppearance.inkMuted)
                         }
                         ForEach(review.pages) { page in
                             Button {
                                 dismiss()
                                 open(page.address)
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(page.title).foregroundStyle(Color.primary)
+                                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                    Text(page.title).foregroundStyle(ReleaseAppearance.ink)
                                     Text(page.notebookTitle + " · " + page.created.formatted(.dateTime.weekday(.wide).hour().minute()))
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .manuscriptNote(.caption)
                                 }
                             }
                         }
                     } header: {
-                        Text("Pages made (\(review.pages.count))")
+                        Text("Pages made (\(review.pages.count))").rubricHeading()
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                     Section {
-                        if review.openActions.isEmpty { Text("Nothing open.").foregroundStyle(.secondary) }
+                        if review.openActions.isEmpty { Text("Nothing open.").foregroundStyle(ReleaseAppearance.inkMuted) }
                         ForEach(Array(review.openActions.prefix(100))) { item in
                             Button {
                                 dismiss()
                                 open(item.address)
                             } label: {
-                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                HStack(alignment: .firstTextBaseline, spacing: ReleaseAppearance.Spacing.panel) {
                                     Image(systemName: "square").foregroundStyle(ReleaseAppearance.accent)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(item.text).foregroundStyle(Color.primary)
-                                        Text(item.pageName + " · " + item.notebookTitle).font(.caption).foregroundStyle(.secondary)
+                                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                        Text(item.text).foregroundStyle(ReleaseAppearance.ink)
+                                        Text(item.pageName + " · " + item.notebookTitle).manuscriptNote(.caption)
                                     }
                                 }
                             }
                         }
                     } header: {
-                        Text("Open actions (\(review.openActions.count))" + (review.doneActions > 0 ? " · \(review.doneActions) done this week" : ""))
+                        Text("Open actions (\(review.openActions.count))" + (review.doneActions > 0 ? " · \(review.doneActions) done this week" : "")).rubricHeading()
                     }
+                    .listRowBackground(ReleaseAppearance.panel)
                 } else {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
             }
+            .manuscriptList()
             .navigationTitle("Weekly review")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -66,8 +66,7 @@ struct BrushWorkspace: View {
                         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                         .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control).strokeBorder(ReleaseAppearance.border, lineWidth: 1))
                 } else if ready {
-                    ContentUnavailableView("No brush shape", systemImage: "paintbrush",
-                                           description: Text("Choose a shape image in Shape and grain."))
+                    ManuscriptEmptyState("No brush shape", symbol: "paintbrush", note: "Choose a shape image in Shape and grain.")
                 } else {
                     ProgressView("Loading textures").frame(maxWidth: .infinity)
                 }

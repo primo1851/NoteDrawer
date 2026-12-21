@@ -93,17 +93,17 @@ import UIKit
     /// A quiet nudge to back up, shown only when the last backup is two weeks old or missing.
     private var libraryFooter: some View {
         let last = BackupReminder.date(stored: lastBackup)
-        return HStack(spacing: 10) {
+        return HStack(spacing: ReleaseAppearance.Spacing.panel) {
             Label(BackupReminder.text(last: last, now: Date()), systemImage: "exclamationmark.circle")
                 .lineLimit(1)
             Spacer(minLength: 8)
             if let onBackup {
                 Button("Back up now", action: onBackup)
-                    .buttonStyle(.bordered).controlSize(.small)
+                    .grimoireSecondaryButton()
             }
         }
-        .font(.footnote).foregroundStyle(.secondary)
-        .padding(.horizontal, 24).padding(.vertical, 8)
+        .manuscriptNote()
+        .padding(.horizontal, ReleaseAppearance.Spacing.section).padding(.vertical, ReleaseAppearance.Spacing.control)
         .background(ReleaseAppearance.chrome)
         .accessibilityElement(children: .contain)
     }
@@ -156,10 +156,10 @@ import UIKit
             let wide = proxy.size.width >= 680
             VStack(spacing:0){
                 libraryToolbar(wide: wide)
-                Divider()
+                Divider().overlay(ReleaseAppearance.border)
                 HStack(spacing:0){
-                    if wide && foldersVisible { sidebar.frame(width: 220); Divider() }
-                    VStack(alignment:.leading,spacing:16){
+                    if wide && foldersVisible { sidebar.frame(width: 220); Divider().overlay(ReleaseAppearance.border) }
+                    VStack(alignment:.leading,spacing:ReleaseAppearance.Spacing.inset){
                         if !wide {Picker("Library filter",selection:$filter){filterChoices}.pickerStyle(.menu)}
                         if filter == "Recently Deleted" {
                             libraryHeader
@@ -169,7 +169,7 @@ import UIKit
                             }
                         } else {
                             ScrollView {
-                                VStack(alignment: .leading, spacing: 16) {
+                                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.inset) {
                                     libraryHeader
                                     if query.isEmpty && (filter == "All notebooks" || currentSpace != nil) {
                                         libraryHome
@@ -181,19 +181,20 @@ import UIKit
                                     notebookResults
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.bottom, 24)
+                                .padding(.bottom, ReleaseAppearance.Spacing.section)
                             }
                         }
                     }
-                    .padding(.horizontal, wide ? 28 : 16).padding(.top, 20)
+                    .padding(.horizontal, wide ? ReleaseAppearance.Spacing.section : ReleaseAppearance.Spacing.inset).padding(.top, ReleaseAppearance.Spacing.section)
                     .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading).background(ReleaseAppearance.shelf)
                 }
                 if backupDue {
-                    Divider()
+                    Divider().overlay(ReleaseAppearance.border)
                     libraryFooter
                 }
             }.background(ReleaseAppearance.panel)
         }
+        .manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
         .grimoireToast($toast)
         .onChange(of: coverData, initial: true) { _, data in
             covers = (try? JSONDecoder().decode([String: String].self, from: Data(data.utf8))) ?? [:]
@@ -228,30 +229,30 @@ import UIKit
     /// The shelf's name, how many notebooks it holds and today's moon, in one quiet line.
     private var libraryHeader: some View {
         let count = filter == "Recently Deleted" ? matchingDeleted.count : filtered.count
-        return VStack(alignment: .leading, spacing: 4) {
-            Text(filterTitle).font(.system(.largeTitle, design: .serif).weight(.semibold))
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+            Text(filterTitle).manuscriptText(.display)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-            HStack(spacing: 6) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 Text(Self.notebookCount(count))
                 Text("·").accessibilityHidden(true)
                 todayMoon
             }
-            .font(.subheadline).foregroundStyle(.secondary)
+            .manuscriptNote(.subheadline)
         }
     }
 
     private var queryField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+        HStack(spacing: ReleaseAppearance.Spacing.control) {
+            Image(systemName: "magnifyingglass").foregroundStyle(ReleaseAppearance.inkMuted).accessibilityHidden(true)
             TextField("Search notebooks", text: $query).textFieldStyle(.plain)
             if !query.isEmpty {
                 Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill").frame(width: 44, height: 44)
+                    Image(systemName: "xmark.circle.fill").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                 }.grimoireTip("Clear search")
             }
         }
-        .frame(minHeight: 44).padding(.horizontal, 10)
+        .frame(minHeight: ReleaseAppearance.touchTarget).padding(.horizontal, ReleaseAppearance.Spacing.panel)
         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
     }
 
@@ -278,7 +279,7 @@ import UIKit
                 Text("Page count").tag("Pages")
             }
         } label: {
-            Image(systemName: "arrow.up.arrow.down").frame(width: 44, height: 44)
+            Image(systemName: "arrow.up.arrow.down").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
         }
         .grimoireTip("View and sort", detail: "Choose cover size, list view or sort order.")
     }
@@ -301,42 +302,43 @@ import UIKit
                 Button("Import…", systemImage: "square.and.arrow.down", action: onImport)
             }
         } label: {
-            HStack(spacing: 6) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 Image(systemName: "plus")
-                if expanded { Text("New").fontWeight(.semibold) }
+                if expanded { Text("New") }
             }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, expanded ? 16 : 0).frame(minWidth: 44, minHeight: 44)
-            .background(ReleaseAppearance.primaryFill, in: Capsule())
+            .manuscriptText(.headline)
+            .foregroundStyle(ReleaseAppearance.onPrimary)
+            .padding(.horizontal, expanded ? ReleaseAppearance.Spacing.inset : 0).frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
+            .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }
         .grimoireTip("New", detail: "A blank notebook, a daily log, a book to read, a moon journal, or Import.")
-        .padding(.leading, 4)
+        .padding(.leading, ReleaseAppearance.Spacing.small)
     }
 
     /// One light bar (E17): folders, search, view, Settings, New, and back to the notebook.
     private func libraryToolbar(wide: Bool) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: ReleaseAppearance.Spacing.small) {
             if wide {
                 Button { withAnimation(.calm(.snappy(duration: 0.25), reduceMotion: reduceMotion)) { foldersVisible.toggle() } } label: {
-                    Image(systemName: "sidebar.left").frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "sidebar.left").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                 }.grimoireTip(foldersVisible ? "Hide folders" : "Show folders")
             }
-            queryField.foregroundStyle(Color.primary).frame(maxWidth: 400)
+            queryField.foregroundStyle(ReleaseAppearance.ink).frame(maxWidth: 400)
             Spacer(minLength: 8)
             viewMenu
             Button(action: onSettings) {
-                Image(systemName: "gearshape").frame(width: 44, height: 44).contentShape(Rectangle())
+                Image(systemName: "gearshape").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget).contentShape(Rectangle())
             }.grimoireTip("Settings")
             newMenu(expanded: wide)
             if !embedded {
                 Button(action: onClose) {
-                    Image(systemName: "xmark").frame(width: 44, height: 44).contentShape(Rectangle())
+                    Image(systemName: "xmark").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget).contentShape(Rectangle())
                 }.grimoireTip("Return to notebook")
             }
         }
         .buttonStyle(.plain)
         .foregroundStyle(ReleaseAppearance.accent)
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
         .background(ReleaseAppearance.chrome)
     }
 
@@ -355,14 +357,14 @@ import UIKit
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 154), spacing: 12)], spacing: 10) {
             ForEach(childFolders, id: \.self) { path in
                 Button { filter = "Folder: " + path } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: "folder.fill").font(.title2)
+                    HStack(spacing: ReleaseAppearance.Spacing.panel) {
+                        Image(systemName: "folder.fill").font(.grimoireSymbol(.title2))
                             .foregroundStyle(ReleaseAppearance.accent)
                         Text(path.split(separator: "/").last.map(String.init) ?? path)
-                            .font(.subheadline.weight(.medium)).lineLimit(2)
+                            .manuscriptText(.subheadline).fontWeight(.medium).lineLimit(2)
                         Spacer(minLength: 0)
-                        Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary)
-                    }.padding(.horizontal, 12).frame(maxWidth: .infinity, minHeight: 50)
+                        Image(systemName: "chevron.right").font(.grimoireSymbol(.caption2)).foregroundStyle(ReleaseAppearance.inkMuted)
+                    }.padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(maxWidth: .infinity, minHeight: 50)
                         .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                 }.buttonStyle(.plain)
             }
@@ -372,25 +374,22 @@ import UIKit
     @ViewBuilder private var notebookResults: some View {
         let entries = filtered
         if entries.isEmpty {
-            ContentUnavailableView {
-                Label(query.isEmpty ? "No notebooks" : "No matching notebooks", systemImage: "books.vertical")
-            } description: {
-                Text(query.isEmpty
+            ManuscriptEmptyState(query.isEmpty ? "No notebooks" : "No matching notebooks", symbol: "books.vertical",
+                                 note: query.isEmpty
                      ? (filter == "All notebooks" ? "Start a notebook for handwriting, calligraphy or drawing." : "No notebooks here yet.")
-                     : "Try another title, folder or tag.")
-            } actions: {
+                     : "Try another title, folder or tag.") {
                 if !query.isEmpty { Button("Clear search") { query = "" } }
                 else { Button("New notebook", systemImage: "plus") { onNew() }.grimoirePrimaryButton() }
             }
         } else {
             Group {
-                if !childFolders.isEmpty { folderShelf.padding(.bottom, 12) }
+                if !childFolders.isEmpty { folderShelf.padding(.bottom, ReleaseAppearance.Spacing.panel) }
                 if showCovers {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: density.minimum, maximum: density.minimum + 64), spacing: 24, alignment: .top)], spacing: 26) {
                         ForEach(entries) { entry in card(entry) }
                     }
                 } else {
-                    LazyVStack(spacing: 8) {
+                    LazyVStack(spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(entries) { entry in card(entry) }
                     }
                 }
@@ -406,15 +405,16 @@ import UIKit
 
     @ViewBuilder private var deletedNotebooks: some View {
         if matchingDeleted.isEmpty {
-            ContentUnavailableView(query.isEmpty ? "No deleted notebooks" : "No matching notebooks", systemImage: "trash")
+            ManuscriptEmptyState(query.isEmpty ? "No deleted notebooks" : "No matching notebooks", symbol: "trash")
         } else {
             List(matchingDeleted, id: \.self) { id in
                 HStack {
                     Label(deletedTitles[id] ?? id.uuidString, systemImage: "book.closed")
                     Spacer()
-                    Button("Restore") { model.restoreTrashedNotebook(id) }.buttonStyle(.bordered)
+                    Button("Restore") { model.restoreTrashedNotebook(id) }.grimoireSecondaryButton()
                 }
-            }.listStyle(.plain)
+                .listRowBackground(ReleaseAppearance.panel)
+            }.listStyle(.plain).scrollContentBackground(.hidden)
         }
     }
 
@@ -444,41 +444,41 @@ import UIKit
     @ViewBuilder var filterChoices: some View {
         ForEach(filterNames, id: \.self) { name in Text(filterLabel(name)).tag(name) }
     }
-    var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:4){
+    var sidebar:some View {ScrollView{VStack(alignment:.leading,spacing:ReleaseAppearance.Spacing.small){
         if !embedded {
             filterRow("All notebooks","books.vertical")
-            sidebarHeading("Spaces").padding(.top, 10)
+            sidebarHeading("Spaces").padding(.top, ReleaseAppearance.Spacing.panel)
             ForEach(spaceList.spaces) { space in filterRow("Space: " + space.key, spaceList.symbol(space)) }
         } else {
             filterRow(embeddedFilter, currentSpace.map(spaceList.symbol) ?? "books.vertical")
         }
-        sidebarHeading("Collections").padding(.top, 10)
+        sidebarHeading("Collections").padding(.top, ReleaseAppearance.Spacing.panel)
         filterRow("Pinned","pin");filterRow("Recent","clock");filterRow("Open notebooks","rectangle.stack");filterRow("Unfiled","tray");filterRow("Recently Deleted","trash")
-        if !folderNames.isEmpty { sidebarHeading("Folders").padding(.top, 10) }
+        if !folderNames.isEmpty { sidebarHeading("Folders").padding(.top, ReleaseAppearance.Spacing.panel) }
         ForEach(folderNames.filter{path in !collapsedFolders.contains(where:{path.hasPrefix($0+"/")})},id:\.self){path in
-            HStack(spacing:4){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.caption2)}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(8).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
+            HStack(spacing:ReleaseAppearance.Spacing.small){if folderNames.contains(where:{$0.hasPrefix(path+"/")}) {Button{if !collapsedFolders.insert(path).inserted{collapsedFolders.remove(path)}}label:{Image(systemName:collapsedFolders.contains(path) ? "chevron.right":"chevron.down").font(.grimoireSymbol(.caption2))}.buttonStyle(.plain).grimoireTip(collapsedFolders.contains(path) ? "Expand folder" : "Collapse folder")};Button{filter="Folder: "+path}label:{Label(path.split(separator:"/").last.map(String.init) ?? path,systemImage:"folder").lineLimit(1).frame(maxWidth:.infinity,alignment:.leading).padding(ReleaseAppearance.Spacing.control).background(filter=="Folder: "+path ? ReleaseAppearance.selection : Color.clear,in:RoundedRectangle(cornerRadius:ReleaseAppearance.Radius.control))}.buttonStyle(.plain)}.padding(.leading,CGFloat(max(0,path.split(separator:"/").count-1))*12)
         }
-        if !tags.isEmpty {sidebarHeading("Tags").padding(.top, 10);ForEach(tags,id:\.self){filterRow("Tag: "+$0,"tag")}}
-    }.padding(12)}.background(ReleaseAppearance.chrome)}
+        if !tags.isEmpty {sidebarHeading("Tags").padding(.top, ReleaseAppearance.Spacing.panel);ForEach(tags,id:\.self){filterRow("Tag: "+$0,"tag")}}
+    }.padding(ReleaseAppearance.Spacing.panel)}.background(ReleaseAppearance.chrome)}
     private func sidebarHeading(_ title: String) -> some View {
-        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.horizontal, 10).accessibilityAddTraits(.isHeader)
+        Text(title).rubricHeading()
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel).accessibilityAddTraits(.isHeader)
     }
     func filterRow(_ name:String,_ icon:String)->some View{
         let selected = filter == name
         let count = filterCount(name)
         return Button{filter=name}label:{
-            HStack(spacing: 8) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
                 Image(systemName: icon).frame(width: 22)
-                    .foregroundStyle(selected ? ReleaseAppearance.accent : Color.secondary)
+                    .foregroundStyle(selected ? ReleaseAppearance.accent : ReleaseAppearance.inkMuted)
                 Text(filterLabel(name).replacingOccurrences(of:"Tag: ",with:"")).lineLimit(1)
                 Spacer(minLength: 4)
                 if count > 0 {
-                    Text("\(count)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Text("\(count)").manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
                 }
             }
-            .font(.subheadline.weight(selected ? .semibold : .regular))
-            .padding(.horizontal, 10).frame(minHeight: 40)
+            .manuscriptText(.subheadline).fontWeight(selected ? .semibold : .regular)
+            .padding(.horizontal, ReleaseAppearance.Spacing.panel).frame(minHeight: ReleaseAppearance.touchTarget)
             .background(selected ? ReleaseAppearance.selection : Color.clear, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             .contentShape(Rectangle())
         }
@@ -493,7 +493,7 @@ import UIKit
             if showCovers {
                 // A cover and its name, nothing else (E17): the name opens the notebook's menu,
                 // and touching and holding the cover shows the same menu.
-                VStack(spacing: 2) {
+                VStack(spacing: ReleaseAppearance.Spacing.small) {
                     Button { onOpen(entry.id) } label: { cover(entry) }
                         .buttonStyle(.plain).accessibilityLabel(entry.title)
                         .contextMenu { notebookMenuItems(entry) }
@@ -507,12 +507,12 @@ import UIKit
                     notebookDetails(entry, centered: true)
                 }
             } else {
-                HStack(spacing: 14) {
+                HStack(spacing: ReleaseAppearance.Spacing.inset) {
                     Button { onOpen(entry.id) } label: {
-                        HStack(spacing: 14) {
+                        HStack(spacing: ReleaseAppearance.Spacing.inset) {
                             cover(entry)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(entry.title).font(.body.weight(.medium)).lineLimit(1)
+                            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                                Text(entry.title).manuscriptText(.headline).lineLimit(1)
                                 notebookDetails(entry, centered: false)
                             }
                             Spacer(minLength: 0)
@@ -522,7 +522,7 @@ import UIKit
                     .contextMenu { notebookMenuItems(entry) }
                     notebookActions(entry, showsTitle: false)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
+                .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
                 .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
             }
         }
@@ -533,7 +533,7 @@ import UIKit
         var parts: [String] = [entry.count == 1 ? "1 page" : "\(entry.count) pages"]
         if let space = spaces[entry.id] { parts.append(spaceList.name(space)) }
         return VStack(alignment: centered ? .center : .leading, spacing: 4) {
-            Text(parts.joined(separator: " · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(parts.joined(separator: " · ")).manuscriptNote(.caption).lineLimit(1)
             if let progress = entry.progress { readingProgress(progress, lastRead: entry.lastRead) }
         }
         .frame(maxWidth: centered ? .infinity : nil, alignment: centered ? .center : .leading)
@@ -543,11 +543,11 @@ import UIKit
     private func readingProgress(_ fraction: Double, lastRead: Date?) -> some View {
         // When the book was last opened (E13), as "2 days ago".
         let when = lastRead.map { " · " + $0.formatted(.relative(presentation: .named)) } ?? ""
-        return HStack(spacing: 6) {
+        return HStack(spacing: ReleaseAppearance.Spacing.control) {
             ProgressView(value: min(1, max(0, fraction)))
                 .tint(ReleaseAppearance.accent)
                 .frame(maxWidth: 70)
-            Text(BookProgress.label(fraction) + when).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+            Text(BookProgress.label(fraction) + when).manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted).lineLimit(1)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(BookProgress.label(fraction) + (lastRead.map { ", last read " + $0.formatted(.relative(presentation: .named)) } ?? ""))
@@ -558,17 +558,17 @@ import UIKit
     private func notebookActions(_ entry: GalleryEntry, showsTitle: Bool) -> some View {
         Menu { notebookMenuItems(entry) } label: {
             if showsTitle {
-                HStack(spacing: 4) {
-                    Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
-                        .foregroundStyle(Color.primary)
-                    Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: ReleaseAppearance.Spacing.small) {
+                    Text(entry.title).manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                        .foregroundStyle(ReleaseAppearance.ink)
+                    Image(systemName: "chevron.down").font(.grimoireSymbol(.caption2, weight: .bold))
+                        .foregroundStyle(ReleaseAppearance.inkMuted)
                 }
-                .padding(.horizontal, 6)
+                .padding(.horizontal, ReleaseAppearance.Spacing.control)
                 .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget)
                 .contentShape(Rectangle())
             } else {
-                Image(systemName: "ellipsis").frame(width: 44, height: 44)
+                Image(systemName: "ellipsis").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
             }
         }
         .buttonStyle(.plain)
@@ -642,14 +642,14 @@ import UIKit
         .frame(width: showCovers ? nil : 42, height: showCovers ? nil : 56)
         .frame(maxWidth: showCovers ? .infinity : nil)
         .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
-        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08)))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(Color.black.opacity(0.08))) // content color
         .overlay(alignment: .topTrailing) {
             if favorite && showCovers {
-                Image(systemName: "pin.fill").font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .padding(6)
-                    .background(Color.black.opacity(0.28), in: Circle())
-                    .padding(7)
+                Image(systemName: "pin.fill").font(.grimoireSymbol(.caption2, weight: .bold))
+                    .foregroundStyle(Color.white) // content color
+                    .padding(ReleaseAppearance.Spacing.control)
+                    .background(Color.black.opacity(0.28), in: Circle()) // content color
+                    .padding(ReleaseAppearance.Spacing.control)
             }
         }
         .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
@@ -669,18 +669,18 @@ import UIKit
                     Spacer(minLength: 0)
                     // A paper title plate, as on a bound notebook.
                     Text(title)
-                        .font(.system(.subheadline, design: .serif, weight: .semibold))
+                        .manuscriptText(.headline)
                         .multilineTextAlignment(.center)
                         .lineLimit(3)
-                        .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22))
-                        .padding(.horizontal, 10).padding(.vertical, 8)
+                        .foregroundStyle(Color(red: 0.20, green: 0.15, blue: 0.22)) // content color
+                        .padding(.horizontal, ReleaseAppearance.Spacing.panel).padding(.vertical, ReleaseAppearance.Spacing.control)
                         .frame(maxWidth: .infinity)
                         .background(ReleaseAppearance.paper.opacity(0.94), in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
-                        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(color.opacity(0.5), lineWidth: 1).padding(2))
+                        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small).strokeBorder(color.opacity(0.5), lineWidth: 1).padding(ReleaseAppearance.Spacing.small))
                     Spacer(minLength: 0)
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, 26).padding(.trailing, 16)
+                .padding(.leading, ReleaseAppearance.Spacing.section).padding(.trailing, ReleaseAppearance.Spacing.inset)
             } else {
                 Image(systemName: "book.closed").foregroundStyle(.white.opacity(0.9))
             }
@@ -717,7 +717,7 @@ import UIKit
         let phase = MoonPhase.name(at: now)
         let lit = Int((MoonPhase.illumination(at: now) * 100).rounded())
         return Label("\(phase), \(lit)% lit", systemImage: PageCardView.moonSymbol(phase))
-            .labelStyle(.titleAndIcon)
+            .labelStyle(GiltIconLabelStyle())
             .lineLimit(1)
             .accessibilityLabel("Moon today: \(phase), \(lit) percent lit")
     }
@@ -732,24 +732,24 @@ import UIKit
     @ViewBuilder private var libraryHome: some View {
         let recent = continuing
         if let latest = recent.first {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                 sectionHeading("Continue")
                 featuredSession(latest)
                 if recent.count > 1 {
                     if typeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 12) {
+                        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
                             secondarySessions(Array(recent.dropFirst()))
                         }
                     } else {
                         ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: 12) {
+                            HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.panel) {
                                 secondarySessions(Array(recent.dropFirst()))
                             }
-                            .padding(.vertical, 2)
+                            .padding(.vertical, ReleaseAppearance.Spacing.small)
                         }
                     }
                 }
-                sectionHeading("Notebooks").padding(.top, 10)
+                sectionHeading("Notebooks").padding(.top, ReleaseAppearance.Spacing.panel)
             }
         }
     }
@@ -761,8 +761,8 @@ import UIKit
                 if entry.bookID != nil, entry.source?.available != false, let onStudy {
                     Button { onStudy(entry.id) } label: {
                         Label("Book and notes", systemImage: "rectangle.split.2x1")
-                            .font(.subheadline.weight(.medium))
-                            .frame(minHeight: 44).padding(.horizontal, 10)
+                            .manuscriptText(.subheadline).fontWeight(.medium)
+                            .frame(minHeight: ReleaseAppearance.touchTarget).padding(.horizontal, ReleaseAppearance.Spacing.panel)
                     }
                     .foregroundStyle(ReleaseAppearance.accent)
                     .accessibilityLabel("Open book and notes for " + entry.title)
@@ -784,7 +784,7 @@ import UIKit
             }
         }
         .frame(width: 72, height: 96)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .accessibilityHidden(true)
     }
 
@@ -794,34 +794,34 @@ import UIKit
             Button {
                 if study, let onStudy { onStudy(entry.id) } else { onOpen(entry.id) }
             } label: {
-                HStack(alignment: .top, spacing: 16) {
+                HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.inset) {
                     if !typeSize.isAccessibilitySize { sessionCover(entry) }
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
                         Label(study ? "Resume study" : "Continue writing",
                               systemImage: study ? "rectangle.split.2x1" : "pencil.line")
-                            .font(.subheadline.weight(.medium)).foregroundStyle(ReleaseAppearance.accent)
+                            .manuscriptText(.subheadline).fontWeight(.medium).foregroundStyle(ReleaseAppearance.accent)
                         Text(study ? (entry.source?.title ?? entry.title) : entry.title)
-                            .font(.system(.title3, design: .serif, weight: .semibold))
+                            .manuscriptText(.title2)
                             .fixedSize(horizontal: false, vertical: true)
                         if study, entry.source?.title != nil {
-                            Text(entry.title).font(.subheadline).foregroundStyle(.secondary)
+                            Text(entry.title).manuscriptNote(.subheadline)
                         }
                         if study, let chapter = entry.source?.chapter {
-                            Text(chapter).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                            Text(chapter).manuscriptNote(.subheadline).lineLimit(2)
                         }
                         if let number = entry.pageNumber {
-                            Text("Notebook page \(number) of \(entry.count)").font(.caption).foregroundStyle(.secondary)
+                            Text("Notebook page \(number) of \(entry.count)").manuscriptNote(.caption)
                         }
                         if let progress = entry.progress { readingProgress(progress, lastRead: entry.lastRead) }
                         if let note = stopNote(entry) {
-                            Label(note, systemImage: "bookmark").font(.subheadline).lineLimit(3)
+                            Label(note, systemImage: "bookmark").manuscriptText(.subheadline).lineLimit(3)
                         }
                     }
                     Spacer(minLength: 0)
-                    Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "arrow.up.right").font(.grimoireSymbol(.subheadline, weight: .semibold))
+                        .foregroundStyle(ReleaseAppearance.inkMuted).accessibilityHidden(true)
                 }
-                .padding(16)
+                .padding(ReleaseAppearance.Spacing.inset)
                 .frame(maxWidth: .infinity, minHeight: 120, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -830,14 +830,14 @@ import UIKit
             .accessibilityElement(children: .combine)
             .accessibilityHint(study ? "Opens the book and notebook at your saved places." : "Opens your saved notebook.")
             if study {
-                Divider().padding(.horizontal, 16)
+                Divider().overlay(ReleaseAppearance.border).padding(.horizontal, ReleaseAppearance.Spacing.inset)
                 Button { onOpen(entry.id) } label: {
                     Label("Open notebook only", systemImage: "book.closed")
-                        .font(.subheadline).frame(minHeight: 44).padding(.horizontal, 16)
+                        .manuscriptText(.subheadline).frame(minHeight: ReleaseAppearance.touchTarget).padding(.horizontal, ReleaseAppearance.Spacing.inset)
                 }.buttonStyle(.plain)
             } else if entry.bookID != nil && entry.source?.available == false {
                 Text("Book unavailable. You can open the notebook separately. Restore the original book from a backup to resume reading.")
-                    .font(.subheadline).foregroundStyle(.secondary).padding(16)
+                    .manuscriptNote(.subheadline).padding(ReleaseAppearance.Spacing.inset)
             }
         }
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
@@ -846,8 +846,7 @@ import UIKit
     }
 
     private func sectionHeading(_ title: String) -> some View {
-        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-            .textCase(.uppercase).accessibilityAddTraits(.isHeader)
+        Text(title).rubricHeading().accessibilityAddTraits(.isHeader)
     }
 
     /// The line written on leaving the notebook (E19), if any.
@@ -872,30 +871,30 @@ import UIKit
     private func continueCard(_ entry: GalleryEntry) -> some View {
         let space = spaces[entry.id]
         return Button { onOpen(entry.id) } label: {
-            HStack(spacing: 12) {
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
                 Image(systemName: space.map(spaceList.symbol) ?? "book.closed")
-                    .font(.title3).foregroundStyle(ReleaseAppearance.accent)
+                    .font(.grimoireSymbol(.title3)).foregroundStyle(ReleaseAppearance.accent)
                     .frame(width: 40, height: 48)
                     .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.small))
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.bookID != nil ? "Open notebook" : "Continue writing").font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(entry.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                    Text(entry.bookID != nil ? "Open notebook" : "Continue writing").manuscriptText(.caption)
+                        .foregroundStyle(ReleaseAppearance.inkMuted)
+                    Text(entry.title).manuscriptText(.subheadline).fontWeight(.semibold).lineLimit(1)
                     if let progress = entry.progress {
                         readingProgress(progress, lastRead: entry.lastRead)
                     } else {
                         Text(entry.count == 1 ? "1 page" : "\(entry.count) pages")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .manuscriptNote(.caption)
                     }
                     if let note = stopNote(entry) {
                         Label(note, systemImage: "bookmark")
-                            .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                            .manuscriptNote(.caption).lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
             }
-            .padding(10)
+            .padding(ReleaseAppearance.Spacing.panel)
             .frame(width: typeSize.isAccessibilitySize ? nil : 260)
             .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
             .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border.opacity(0.6)))
@@ -935,13 +934,14 @@ import UIKit
     }
 
     private var bookSearchResults: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("In books", systemImage: "text.book.closed").font(.headline)
-            LazyVStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            Label("In books", systemImage: "text.book.closed").manuscriptText(.headline)
+            LazyVStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
                 ForEach(bookResults) { result in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(result.title).font(.subheadline.weight(.semibold))
-                            + Text(result.total > result.hits.count ? "  · \(result.total) places" : "").font(.caption).foregroundColor(.secondary)
+                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                        Text(result.title).font(.manuscript(.headline))
+                            + Text(result.total > result.hits.count ? "  · \(result.total) places" : "")
+                                .font(.manuscript(.caption)).foregroundColor(ReleaseAppearance.inkMuted)
                         ForEach(result.hits) { hit in
                             Button {
                                 let membership = spaces
@@ -950,14 +950,14 @@ import UIKit
                                 }?.id
                                 onBookHit?(notebook, BookLink(bookID: result.bookID, start: hit.start, end: hit.end))
                             } label: {
-                                VStack(alignment: .leading, spacing: 2) {
+                                VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                                     (Text("…" + hit.before) + Text(hit.match).bold() + Text(hit.after + "…"))
-                                        .font(.system(.callout, design: .serif)).lineLimit(2)
-                                        .foregroundStyle(Color.primary)
-                                    Text(hit.chapterTitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                        .manuscriptText(.callout).lineLimit(2)
+                                        .foregroundStyle(ReleaseAppearance.ink)
+                                    Text(hit.chapterTitle).manuscriptNote(.caption).lineLimit(1)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(8)
+                                .padding(ReleaseAppearance.Spacing.control)
                                 .background(ReleaseAppearance.tile, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
                             }
                             .buttonStyle(.plain)
@@ -966,7 +966,7 @@ import UIKit
                 }
             }
         }
-        .padding(12)
+        .padding(ReleaseAppearance.Spacing.panel)
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
     }
 
@@ -1051,7 +1051,7 @@ struct GalleryReading {
                         .frame(width: geometry.size.width, height: geometry.size.height)
                 }.clipped()
             }
-            else {Image(systemName:"book.closed").font(.largeTitle).foregroundStyle(ReleaseAppearance.accent).frame(maxWidth:.infinity,maxHeight:.infinity)}
+            else {Image(systemName:"book.closed").font(.grimoireSymbol(.largeTitle)).foregroundStyle(ReleaseAppearance.accent).frame(maxWidth:.infinity,maxHeight:.infinity)}
         }.task(id:id){
             if let doc = model.openDocument(id) {
                 if let data = doc.coverImage, let cover = UIImage(data: data) {

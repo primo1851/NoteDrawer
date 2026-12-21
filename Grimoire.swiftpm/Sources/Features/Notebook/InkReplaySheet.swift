@@ -22,8 +22,7 @@ import UIKit
         NavigationStack {
             VStack(spacing: 16) {
                 if replay.entries.isEmpty {
-                    ContentUnavailableView("Nothing to replay", systemImage: "scribble",
-                        description: Text("Replay shows pen strokes as they were written. This page has none yet."))
+                    ManuscriptEmptyState("Nothing to replay", symbol: "scribble", note: "Replay shows pen strokes as they were written. This page has none yet.")
                 } else {
                     preview
                     controls
