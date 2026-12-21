@@ -104,6 +104,9 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.reference.height") var referenceHeight = 260.0
     @State var referenceWindowPhoto: PhotosPickerItem?
     @State var clipPhoto: PhotosPickerItem?
+    /// Photo pickers the palette and the page menu open (KAN-129).
+    @State var choosingClipPhoto = false
+    @State var choosingReferencePhoto = false
     @State var openingCover: CoverOpening?
     @State var editingAttachment: AttachmentEditTarget?
     @State var restoreHistory=false
@@ -717,6 +720,8 @@ struct DomainWorkspace: View {
     var body: some View {
         AnyView(layeredBody)
             .sheet(isPresented: $settingsOpen) { releaseSettings.grimoireHoverHost() }
+            .photosPicker(isPresented: $choosingClipPhoto, selection: $clipPhoto, matching: .images)
+            .photosPicker(isPresented: $choosingReferencePhoto, selection: $referenceWindowPhoto, matching: .images)
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
             .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage(); matchGuidesToPen() }
             .sheet(item: $editingIndex) { target in

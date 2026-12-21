@@ -5,6 +5,7 @@
 #   locales  every DateFormatter or NumberFormatter in Core/Domain sets its locale, so files
 #            mean the same on an iPad in any language (Linux Foundation ignores LANG, so CI
 #            cannot run the harness in other locales)
+#   navigation  every palette id in the navigation map exists; no help text points into old More submenus
 #   tokens   screens converted to the design system (KAN-128) use only its tokens: no literal
 #            colors, system fonts, padding or corner numbers (token_files lists the screens)
 # Prints path:line for each violation and exits 1 if there are any.
@@ -12,7 +13,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/Grimoire.swiftpm/Sources"
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales tokens)
+[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales tokens navigation)
 failed=0
 
 check_sliders() {
@@ -133,12 +134,39 @@ PY
     if [ -n "$out" ]; then echo "$out"; failed=1; fi
 }
 
+check_navigation() {
+    # Every palette id the navigation map names is a PaletteCommand, and no help text still
+    # points into the old More submenus (KAN-129).
+    local out
+    out=$(python3 -I - "$sources" "$root" <<'PY'
+import pathlib, re, sys
+sources, root = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/") + "/"
+exempt = {"app.palette"}
+mapfile = sources / "Core/Domain/NavigationMap.swift"
+wanted = re.findall(r'\("[^"]*",\s*[^,]+,\s*"([a-z][\w.-]*)"\)', mapfile.read_text(encoding="utf-8"))
+defined, old = set(), []
+pattern = re.compile(r"More › (Page|Tools|Grimoire|Work|Notebook|Correspondences|Actions)\b")
+for path in sources.rglob("*.swift"):
+    text = path.read_text(encoding="utf-8")
+    defined.update(re.findall(r'PaletteCommand\(\s*"([^"]+)"', text))
+    for number, line in enumerate(text.splitlines(), 1):
+        if pattern.search(line):
+            old.append(f"{str(path).replace(root, '')}:{number}: old More path (use the navigation map's path)")
+for pid in sorted(set(wanted) - defined - exempt):
+    print(f"{str(mapfile).replace(root, '')}: palette id '{pid}' has no PaletteCommand")
+print("\n".join(old)) if old else None
+PY
+)
+    if [ -n "$out" ]; then echo "$out"; failed=1; fi
+}
+
 for check in "${checks[@]}"; do
     case "$check" in
         sliders) check_sliders ;;
         spelling) check_spelling ;;
         locales) check_locales ;;
         tokens) check_tokens ;;
+        navigation) check_navigation ;;
         *) echo "polish-lint: unknown check '$check'" >&2; exit 2 ;;
     esac
 done

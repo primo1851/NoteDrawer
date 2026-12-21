@@ -822,7 +822,7 @@ extension DomainWorkspace {
                 workspacePagesMenu.padding(.trailing, 4)
                 notesPageButton
                 addPageTool(labeled: false)
-                // Calm mode (E19): Search and Export wait in More and the command palette.
+                // Calm mode (E19): Search and Export wait in the notebook title menu and the command palette.
                 if !calmMode {
                     tool("magnifyingglass", "Search notebooks") { closePanels(); searchSeed = ""; searching = true }
                     tool("square.and.arrow.up", "Export notebook") { closePanels(); choosingExport = true }

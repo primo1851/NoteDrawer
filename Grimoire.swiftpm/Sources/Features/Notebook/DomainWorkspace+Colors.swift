@@ -126,7 +126,10 @@ extension DomainWorkspace {
         list.append(PaletteCommand("page.settings", "Page settings", section: "Page", symbol: "doc.badge.gearshape", keywords: ["size", "resolution", "dpi", "setup", "paper", "templates", "defaults", "nib", "manuscript"]) { editingPageSettings = true })
         list.append(PaletteCommand("page.guides", "Edit calligraphy guides", section: "Page", symbol: "ruler", keywords: ["ruling", "x-height", "lines"]) { editingRuling = true })
         list.append(PaletteCommand("page.only", focus ? "Show toolbar" : "Page only", section: "Page", symbol: "viewfinder", shortcut: "⌃⌘F", keywords: ["focus", "full screen"]) { focus.toggle() })
-        list.append(PaletteCommand("page.reference", floatingReference ? "Close reference window" : "Reference window", section: "Page", symbol: "photo.on.rectangle", keywords: ["reference", "image", "photo"], enabled: page.referenceImage != nil) { floatingReference.toggle() })
+        list.append(PaletteCommand("page.reference", floatingReference ? "Close reference window" : "Reference window", section: "Page", symbol: "photo.on.rectangle", keywords: ["reference", "image", "photo"]) {
+            if page.referenceImage != nil { floatingReference.toggle() } else { choosingReferencePhoto = true }
+        })
+        list.append(PaletteCommand("page.clip", "Clip a photo", section: "Page", symbol: "paperclip", keywords: ["image", "picture", "attach"]) { choosingClipPhoto = true })
         list.append(PaletteCommand("page.zoom", "Writing zoom", section: "Page", symbol: "text.magnifyingglass", keywords: ["magnify"]) { openWritingZoom() })
         // Paper
         for style in NotebookPaperStyle.allCases {
@@ -144,6 +147,24 @@ extension DomainWorkspace {
         list.append(PaletteCommand("tool.lasso", "Lasso", section: "Tools", symbol: "lasso", keywords: ["select"]) { toggleSelection(lasso: true) })
         list.append(PaletteCommand("tool.transform", "Transform", section: "Tools", symbol: "arrow.up.left.and.arrow.down.right", keywords: ["move", "scale"]) { toggleSelection(lasso: false) })
         list.append(PaletteCommand("tool.smudge", "Smudge", section: "Tools", symbol: "hand.draw", keywords: ["blend"]) { openSmudge() })
+        if toolMode == .write, activeWritingLayer != nil, currentLayer?.isWritingBrushLayer == true {
+            list.append(PaletteCommand("tool.writing-brush", "Writing brush settings", section: "Tools", symbol: "paintbrush.pointed", keywords: ["brush", "pen"]) {
+                eraseInk = false
+                smudgeInk = false
+                showWritingBrushSettings = true
+            })
+        }
+        if eraseInk && activeEraserBrush != nil {
+            list.append(PaletteCommand("tool.round-eraser", "Use round eraser", section: "Tools", symbol: "circle", keywords: ["eraser"]) {
+                if toolMode == .write {
+                    writingEraserBrush = nil
+                    writingEraserKey = nil
+                } else {
+                    eraserBrush = nil
+                    eraserBrushKey = nil
+                }
+            })
+        }
         list.append(PaletteCommand("edit.undo", "Undo", section: "Edit", symbol: "arrow.uturn.backward", shortcut: "⌘Z", enabled: model.history.canUndo) { model.undo() })
         list.append(PaletteCommand("edit.redo", "Redo", section: "Edit", symbol: "arrow.uturn.forward", shortcut: "⇧⌘Z", enabled: model.history.canRedo) { model.redo() })
         // Panels
@@ -151,7 +172,25 @@ extension DomainWorkspace {
         list.append(PaletteCommand("panel.pages", "Page thumbnails", section: "Panels", symbol: "square.grid.2x2", keywords: ["pages", "overview"]) { panelPlacement = .toolbarLeft; pages = true })
         list.append(PaletteCommand("panel.outline", "Notebook outline", section: "Panels", symbol: "list.bullet.indent", keywords: ["contents", "headings"]) { showingOutline = true })
         list.append(PaletteCommand("panel.links", "Links and backlinks", section: "Panels", symbol: "link", keywords: ["connections", "references"]) { connectionsCategory = "Links"; connected = true })
+        list.append(PaletteCommand("panel.notebook-actions", "Notebook panel", section: "Panels", symbol: WorkspaceActionsSection.notebook.symbol) { openActions(.notebook) })
+        list.append(PaletteCommand("panel.view", "View panel", section: "Panels", symbol: WorkspaceActionsSection.view.symbol) { openActions(.view) })
+        list.append(PaletteCommand("panel.knowledge", "Knowledge panel", section: "Panels", symbol: WorkspaceActionsSection.knowledge.symbol) { openActions(.knowledge) })
+        list.append(PaletteCommand("view.companion-pad", padShown ? "Hide companion pad" : "Companion pad", section: "View", symbol: "circle.grid.2x2", keywords: ["pad", "buttons"]) { padShown.toggle() })
+        // Work (the sidebar's Work space)
+        list.append(PaletteCommand("work.now", "Now", section: "Work", symbol: "checklist.checked", keywords: ["today", "focus"]) { showingNow = true })
+        list.append(PaletteCommand("work.capture", "Capture", section: "Work", symbol: "square.and.pencil", keywords: ["inbox", "quick note"]) { startCapture() })
+        list.append(PaletteCommand("work.focus-timer", "Focus timer", section: "Work", symbol: "timer", keywords: ["pomodoro", "timer"]) { organiser.timerShown = true })
+        // Shell
+        list.append(PaletteCommand("shell.home", "Home", section: "Go", symbol: "house", keywords: ["start", "recent"]) { library = true })
+        list.append(PaletteCommand("shell.notebook", "Return to notebook", section: "Go", symbol: "book", keywords: ["back", "close library"]) { library = false })
         // Notebook
+        if supportsMultipleWindows {
+            list.append(PaletteCommand("notebook.new-window", "Open in new window", section: "Notebook", symbol: "rectangle.split.2x1", keywords: ["window", "split"]) { openNotebookWindow(model.document.id) })
+        }
+        if !returnTrail.isEmpty {
+            list.append(PaletteCommand("page.back-passage", "Back to previous passage", section: "Page", symbol: "arrow.uturn.left", keywords: ["return", "back"]) { returnToPassage() })
+        }
+        list.append(PaletteCommand("library.import", "Import", section: "Notebook", symbol: "square.and.arrow.down", keywords: ["pdf", "epub", "files"]) { openImportChooser() })
         list.append(PaletteCommand("notebook.goto", "Go to notebook or page", section: "Notebook", symbol: "arrow.right.circle", shortcut: "⌘O", keywords: ["open", "switch"]) { switching = true })
         list.append(PaletteCommand("notebook.search", "Search notebooks", section: "Notebook", symbol: "magnifyingglass", shortcut: "⌘F", keywords: ["find"]) { searchSeed = ""; searching = true })
         list.append(PaletteCommand("notebook.export", "Export notebook", section: "Notebook", symbol: "square.and.arrow.up", shortcut: "⌘E", keywords: ["share", "pdf", "png", "save"]) { choosingExport = true })
@@ -169,6 +208,17 @@ extension DomainWorkspace {
         list.append(PaletteCommand("help.tour", "Take the tour", section: "Help", symbol: "signpost.right", keywords: ["walkthrough", "guide", "tutorial"]) { showingTour = true })
         return list
     }
+
+    /// Runs a palette command by id, as the sidebar and the notebook's menus do (KAN-129).
+    func runPaletteCommand(_ id: String) {
+        guard let command = paletteCommands.first(where: { $0.id == id }), command.enabled else { return }
+        // Toggles keep their panel state, as their More items did; everything else starts clean.
+        let toggles: Set<String> = ["panel.layers", "tool.transform", "tool.smudge", "view.page-card",
+                                    "view.companion-pad", "tool.round-eraser"]
+        if !toggles.contains(id) { closePanels() }
+        command.run()
+    }
+
     func swatchColor(hex: String) -> Color {
         let n = UInt32(hex, radix: 16) ?? 0
         return Color(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255,
