@@ -250,6 +250,7 @@ struct BrightnessBar: View {
             c.setStrokeColor(UIColor.gray.withAlphaComponent(0.24).cgColor); c.setLineWidth(0.7 * CGFloat(p.width) / max(1, bounds.width))
             c.strokePath(); c.restoreGState()
         }
+        ShowThroughView.drawBack(of:p,in:bounds)
         drawLayers(p.layers,page:p,context:c,previewPixels:previewPixels,highPrecision:highPrecision,onFailure:onFailure)
         // Sticky notes and clipped photos lie on top of the writing.
         if let attachments=p.attachments, !attachments.isEmpty {

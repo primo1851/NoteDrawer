@@ -639,6 +639,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private let pdfPaper = UIImageView()
     private let customPaper=UIImageView()
     private let tracing=UIImageView()
+    /// The other side of the leaf, over the paper and under the ink (KAN-150).
+    private let back = ShowThroughView(frame: .zero)
+    func setBack(_ page: DomainPage?, on paper: PaperFinish) { back.show(page, on: paper) }
     var wideGamut=false
     var liveMasks = false
     var shapedEraser=false
@@ -666,7 +669,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             if self.liveCompositor?.alpha == 1 {self.effectsPreview.isHidden=true;self.effectsWarning.isHidden=true;return}
             let interval = RenderingDiagnostics.signposter.beginInterval("Settled composition")
             // Notes and clips are live views above the page, so the settled picture leaves them out.
-            let image=LayerEffectRendering.preview(p.withoutAttachments,maxDimension:dimension)
+            let backs=self.back.page.map {[p.id:$0]} ?? [:]
+            let image=ShowThroughView.drawing(backs) {LayerEffectRendering.preview(p.withoutAttachments,maxDimension:dimension)}
             RenderingDiagnostics.signposter.endInterval("Settled composition", interval)
             guard !Task.isCancelled else{return}
             self.effectsRenderedPage=p;self.effectsDimension=dimension;self.effectsPreview.image=image;self.effectsPreview.isHidden=image==nil;self.effectsWarning.isHidden=image != nil
@@ -800,7 +804,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
     override init(frame: CGRect) {
         super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
-        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
+        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.insertSubview(back,aboveSubview:pdfPaper);back.changed={[weak self] in self?.effectsRenderedPage=nil;self?.refreshEffectsPreview()};paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
         addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(attachmentsView); paper.decorations.addSubview(ribbon); ribbon.isHidden = true
         fingerPan.minimumNumberOfTouches = 1; fingerPan.maximumNumberOfTouches = 1
         // The Pencil reaches it only while the companion pad's Move page is held (E20).
@@ -927,7 +931,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 paper.center = CGPoint(x: paper.center.x + shift.x, y: paper.center.y + shift.y)
             } else { reset() }
         }
-        customPaper.frame=paper.bounds;tracing.frame=paper.bounds
+        customPaper.frame=paper.bounds;tracing.frame=paper.bounds;back.frame=paper.bounds
         let finish = PaperFinish(stored: p.paperFinish)
         let grain = GrainStrength(stored: p.grainPercent)
         if finish != shownFinish || grain != shownGrain {

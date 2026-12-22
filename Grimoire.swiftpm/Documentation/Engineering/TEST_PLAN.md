@@ -230,6 +230,19 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Put a scanned sheet under the page | The ink is crisp | Pending |
 | Smoothness check on about 1,000 strokes, on Kraft and then on Smooth | The two results are close | Pending |
 
+### Writing that shows through (KAN-150)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Open a notebook with writing on pages 1 to 4 | Nothing shows through: the setting is off | Pending |
+| Page settings › New pages › Writing shows through: turn it on and look at pages 1 to 4 | Page 1 shows page 2 mirrored and faint, page 2 shows page 1, and so on. Your writing is always easier to read | Pending |
+| Change Paper finish to Laid, then Kraft | It is stronger on Laid and hardly there on Kraft | Pending |
+| Turn pages quickly by finger, with it on and then off | Turning is as quick. The other side fades in shortly after a page settles | Pending |
+| Write on a page, then search for a word that is only on its back, and circle the ghost with the lasso | Search finds the other page only, and the lasso selects nothing | Pending |
+| Export a PDF with Writing that shows through off, then on | The first has clean pages. The second matches the screen | Pending |
+| Turn on Calm mode, then Increase Contrast | Nothing shows through | Pending |
+| Add a layer with a blend mode to a page | The back still shows after the page settles | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

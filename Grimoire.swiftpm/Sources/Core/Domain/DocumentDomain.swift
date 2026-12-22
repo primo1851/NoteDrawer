@@ -29,6 +29,8 @@ struct DomainDocument: Codable, Equatable {
     /// The Library space the notebook is filed under (Work, Reading, Grimoire), kept in the
     /// notebook so backups and exports carry it (E10).
     var space: String? = nil
+    /// Writing on the back of a leaf shows faintly through it (KAN-150); nil is off.
+    var showsThrough: Bool? = nil
     func validate() throws {
         guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
               (coverImage?.count ?? 0) <= 2_000_000,

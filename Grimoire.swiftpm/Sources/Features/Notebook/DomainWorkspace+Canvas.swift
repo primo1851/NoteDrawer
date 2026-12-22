@@ -131,6 +131,7 @@ extension DomainWorkspace {
             palmGuard: palmGuard,
             fingerMovesPage: single && fingerPages,
             neighbors: neighbors,
+            back: model.document.otherSide(of: entry.id),
             pageBreak: embedded && !partner ? displayWidth.flatMap { pageBreak(after: entry, width: $0) } : nil,
             onTurnPage: { offset in
                 guard model.document.id == documentID else { return }

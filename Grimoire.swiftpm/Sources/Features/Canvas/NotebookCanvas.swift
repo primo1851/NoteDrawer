@@ -41,6 +41,8 @@ struct NotebookCanvas: UIViewRepresentable {
     var palmGuard = true
     var fingerMovesPage = false
     var neighbors: (previous: DomainPage?, next: DomainPage?) = (nil, nil)
+    /// The page on the other side of this leaf, when it shows through (KAN-150).
+    var back: DomainPage? = nil
     /// Continuous scrolling: where a stroke written past the foot of the page goes (KAN-21).
     var pageBreak: (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)? = nil
     var onTurnPage: ((Int) -> Void)? = nil
@@ -114,6 +116,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.palmGuard = palmGuard
         view.fingerMovesPage = fingerMovesPage
         view.neighborPages = neighbors
+        view.setBack(back, on: page.inkPaper)
         view.onTurnPage = onTurnPage
         view.onRibbon = onRibbon
         view.setRibbon(ribbon)

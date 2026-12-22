@@ -63,6 +63,8 @@ struct InkLook: Hashable {
     /// One flat, full-strength color per stroke: for reading handwriting, and wherever ink must
     /// be as dark and easy to read as it can be.
     static let plain = InkLook(shades: false, ages: false, creeps: false)
+    /// Whether nothing but the writing itself should show.
+    var isPlain: Bool { !shades && !ages && !creeps }
 
     /// The switch for ink that behaves like ink, for the whole app.
     static let switchKey = "grimoire.ink.living"

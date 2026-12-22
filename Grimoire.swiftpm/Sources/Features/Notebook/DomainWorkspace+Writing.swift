@@ -672,7 +672,9 @@ extension DomainWorkspace {
         guard let request = pendingExport else { return }
         pendingExport = nil
         let format = request.format
-        if let data = (request.look ?? InkLook.current).drawing({ exportData(request) }) {
+        if let data = (request.look ?? InkLook.current).drawing({
+            ShowThroughView.drawing(request.showsThrough ? model.document.otherSides : [:]) { exportData(request) }
+        }) {
             exportType = format.contentType
             let scope = request.lookName.map { ExportNaming.Scope.page(pageIndex + 1, variant: $0) } ?? exportScope(format, range: request.pageRange)
             exportName = ExportNaming.filename(title: model.document.title, scope: scope)

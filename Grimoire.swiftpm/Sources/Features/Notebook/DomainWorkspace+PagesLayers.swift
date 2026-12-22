@@ -556,6 +556,17 @@ extension DomainWorkspace {
                     Button("Cancel", role: .cancel) {}
                 }
         }
+        bothSidesControls
+    }
+
+    private var bothSidesControls: some View {
+        Section {
+            Toggle("Writing shows through", isOn: Binding(
+                get: { model.document.showsThrough == true },
+                set: { on in changeDefaults { $0.showsThrough = on ? true : nil } }))
+        } header: { Text("Both sides of the paper") } footer: {
+            Text("For every page of this notebook. What is on the back of a leaf shows faintly and mirrored: pages 1 and 2 share a leaf, then 3 and 4. It shows less on Cotton and Kraft, never in Calm mode or with Increase Contrast, and in an export only if you ask for it.")
+        }
     }
 
     private var defaultPaperMenu: some View {
