@@ -48,7 +48,7 @@ extension VectorInkStroke {
     /// The stroke as far as its ink creeps on `paper`, to fill under it, or nil where the edge is
     /// crisp. Graphite and highlighters don't creep, nor does a nib that is running dry.
     func crept(_ points: [VectorInkSample], on paper: PaperFinish) -> (stroke: VectorInkStroke, points: [VectorInkSample])? {
-        guard paper.creep > 0, soaksIn, brushProfile?.nib?.streaks != true, !points.isEmpty else { return nil }
+        guard paper.creep > 0, soaksIn, !isTrace, brushProfile?.nib?.streaks != true, !points.isEmpty else { return nil }
         var wide = self
         if let nib = brushProfile?.nib {
             // The rim is as wide along the thin side of a broad nib as along the other.

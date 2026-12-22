@@ -139,7 +139,10 @@ extension DomainWorkspace {
         // Tools
         list.append(PaletteCommand("tool.pen", "Pen", section: "Tools", symbol: "pencil.line", keywords: ["write", "ink"]) { endHighlighter(); resumeInking() })
         list.append(PaletteCommand("tool.highlighter", highlighting ? "Stop highlighting" : "Highlighter", section: "Tools", symbol: "highlighter", keywords: ["marker"]) { if highlighting { endHighlighter() } else { startHighlighter() } })
-        list.append(PaletteCommand("tool.eraser", "Eraser", section: "Tools", symbol: "eraser") { endHighlighter(); eraseInk = true; smudgeInk = false })
+        list.append(PaletteCommand("tool.eraser", "Eraser", section: "Tools", symbol: "eraser") { useEraser() })
+        if currentLayer?.kind == .vectorInk {
+            list.append(PaletteCommand("tool.knife", "Scribe's knife", section: "Tools", symbol: "eraser.line.dashed", keywords: ["scrape", "eraser", "trace", "palimpsest"]) { useKnife() })
+        }
         list.append(PaletteCommand("tool.sample", "Sample a color from the page", section: "Tools", symbol: "eyedropper", keywords: ["eyedropper", "pick color"], enabled: !precisionMode) { pickingColor = true })
         list.append(PaletteCommand("tool.colors", "Colors", section: "Tools", symbol: "paintpalette", keywords: ["palette", "ink color"]) { colorSection = .wheel; colors = true })
         list.append(PaletteCommand("tool.brushes", "Brush Library", section: "Tools", symbol: "paintbrush.pointed", keywords: ["brushes", "procreate", "krita"]) { studio = true })

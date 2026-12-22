@@ -45,7 +45,7 @@ extension VectorInkArtwork {
         var copy=self
         for i in Set(indices) {
             if let w=widthScale {for j in copy.strokes[i].samples.indices{copy.strokes[i].samples[j].radius *= w}}
-            if let rgba {copy.strokes[i].rgba=rgba}
+            if let rgba {copy.strokes[i].rgba=rgba;if copy.strokes[i].isTrace {copy.strokes[i].rgba[3] *= VectorInkStroke.traceStrength}}
             guard copy.strokes[i].valid else{throw DomainError.invalid}
         }
         self=copy

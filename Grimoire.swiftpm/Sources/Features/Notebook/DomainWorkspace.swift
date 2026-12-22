@@ -258,6 +258,9 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.eraser.whole") var eraserWhole = false
     /// Chosen with Keep the eraser: it stays until the pen is chosen.
     @State var eraserPinned = false
+    /// The eraser is the scribe's knife (KAN-152), until the pen or the eraser is chosen.
+    @State var knife = false
+    var scraping: Bool { eraseInk && knife && currentLayer?.kind == .vectorInk }
     @AppStorage("grimoire.smudge.size") var smudgeSize=24.0
     @AppStorage("grimoire.smudge.opacity") var smudgeOpacity=0.65
     @AppStorage("grimoire.gestures.undo") var touchUndo=true
@@ -828,7 +831,7 @@ struct DomainWorkspace: View {
             .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute(); checkAutomaticBackup() } }
             .onChange(of: inkColor) { _, _ in storeInk() }
             .onChange(of: eraseInk) { _, on in
-                if !on { eraserPinned = false }
+                if !on { eraserPinned = false; knife = false }
                 storeTool()
             }
             .onChange(of: smudgeInk) { _, _ in storeTool() }

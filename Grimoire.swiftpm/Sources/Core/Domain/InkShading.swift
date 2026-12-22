@@ -219,7 +219,7 @@ extension VectorInkStroke {
     /// The stroke shaded from the times it was written at, or nil when it is shaded already, has
     /// no usable times or is graphite.
     func shaded(strength: Double) -> VectorInkStroke? {
-        guard shade == nil, brushProfile == nil || brushProfile?.pen != nil, InkShading.applies(to: brushProfile?.pen) else { return nil }
+        guard shade == nil, !isTrace, brushProfile == nil || brushProfile?.pen != nil, InkShading.applies(to: brushProfile?.pen) else { return nil }
         let width = 2 * (samples.map(\.radius).max() ?? 0)
         guard let shade = StrokeShade(strength: strength, width: width),
               let flows = InkFlow.reading(samples, width: width) else { return nil }

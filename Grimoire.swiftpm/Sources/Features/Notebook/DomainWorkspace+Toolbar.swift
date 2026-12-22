@@ -624,8 +624,9 @@ extension DomainWorkspace {
     }
 
     var eraserTool: some View {
-        tool("eraser", "Eraser", active: eraseInk && !transforming) {
+        eraserButton {
             let was = eraseInk, wasOpen = studio
+            knife = false
             endHighlighter()
             closePanels()
             if toolMode == .write {
@@ -640,9 +641,58 @@ extension DomainWorkspace {
             }
         }
         .contextMenu {
+            if currentLayer?.kind == .vectorInk {
+                if scraping {
+                    Button("Use the eraser", systemImage: "eraser") { useEraser() }
+                } else {
+                    Button("Use the scribe's knife", systemImage: "eraser.line.dashed") { useKnife() }
+                }
+            }
             Button("Keep the eraser on", systemImage: "pin") { keepEraser() }
             Toggle("Erase whole strokes", isOn: $eraserWhole)
         }
+    }
+
+    /// The eraser's place in the tools. With the scribe's knife it shows and reads as the knife.
+    @ViewBuilder private func eraserButton(_ action: @escaping () -> Void) -> some View {
+        if scraping {
+            Button(action: action) {
+                ScribesKnifeIcon()
+                    .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
+                    .foregroundStyle(ReleaseAppearance.accent)
+                    .background(ReleaseAppearance.selection, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .grimoireTip("Scribe's knife")
+            .accessibilityLabel("Scribe's knife")
+            .accessibilityHint("Scrapes ink and leaves a faint trace")
+            .accessibilityAddTraits(.isSelected)
+            .accessibilityShowsLargeContentViewer { Label("Scribe's knife", systemImage: "eraser.line.dashed") }
+        } else {
+            tool("eraser", "Eraser", active: eraseInk && !transforming, action: action)
+        }
+    }
+
+    func useEraser() {
+        endHighlighter()
+        smudgeInk = false
+        knife = false
+        eraseInk = true
+    }
+
+    /// The knife stays until the pen or the eraser is chosen, so nobody scrapes by mistake.
+    func useKnife() {
+        guard currentLayer?.kind == .vectorInk else {
+            showToast("The scribe's knife scrapes ink. Choose a pen layer first.", symbol: "eraser.line.dashed")
+            return
+        }
+        endHighlighter()
+        closePanels()
+        smudgeInk = false
+        eraseInk = true
+        knife = true
+        showToast("Scribe's knife: what you scrape leaves a faint trace", symbol: "eraser.line.dashed")
     }
 
     /// The eraser that stays: lifting the Pencil does not go back to the pen.
@@ -650,6 +700,7 @@ extension DomainWorkspace {
         endHighlighter()
         closePanels()
         smudgeInk = false
+        knife = false
         eraseInk = true
         eraserPinned = true
         showToast("The eraser stays on until you choose the pen", symbol: "pin")
@@ -658,7 +709,7 @@ extension DomainWorkspace {
     /// Half a second after an erasing Pencil lifts (and stays up): back to the pen, when writing
     /// with the plain eraser. Not while a pad button holds the eraser, or when it was kept on.
     func eraserLifted() {
-        guard eraseInk, eraserBackToPen, !eraserPinned, toolMode == .write,
+        guard eraseInk, eraserBackToPen, !eraserPinned, !scraping, toolMode == .write,
               padReturn == nil, activeEraserBrush == nil else { return }
         eraseInk = false
     }

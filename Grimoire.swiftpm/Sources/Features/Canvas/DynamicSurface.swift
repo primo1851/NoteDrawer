@@ -645,6 +645,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     var wideGamut=false
     var liveMasks = false
     var shapedEraser=false
+    /// The eraser is the scribe's knife. It scrapes ink only: highlights stay.
+    var knife=false
     private var liveCompositor:LivePageCompositor?
     private let effectsPreview=UIImageView()
     private let effectsWarning=UILabel()
@@ -917,7 +919,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
     func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
         showsNibDirection = !eraseInk && !smudgeInk
-        configureHighlightErasing(page: p, erasing: eraseInk, diameter: liveSize)
+        configureHighlightErasing(page: p, erasing: eraseInk && !knife, diameter: liveSize)
         tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
         tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
         configureHoverTip(page: p, diameter: liveSize, selected: selected, brush: liveBrush, ink: liveColor, erasing: eraseInk || smudgeInk)
@@ -1031,7 +1033,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 } else { metal.autoResizeDrawable=true }
             }
             if let box=v as? TextBoxView {box.style=l.textBox}
-            if let ink=v as? VectorInkView {ink.look=InkLook.current.on(p.inkPaper);ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
+            if let ink=v as? VectorInkView {ink.look=InkLook.current.on(p.inkPaper);ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.knife=knife;ink.brushProfile=l.vectorBrushProfile
                 // Only the pen layer in use, unmoved, writes on across a page break (KAN-21).
                 ink.pageBreak = l.id == selected && (l.transform ?? LayerTransform()) == LayerTransform() ? pageBreak : nil}
             if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }

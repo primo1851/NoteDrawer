@@ -243,6 +243,21 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Turn on Calm mode, then Increase Contrast | Nothing shows through | Pending |
 | Add a layer with a blend mode to a page | The back still shows after the page settles | Pending |
 
+### Scribe's knife (KAN-152)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Touch and hold the eraser and choose Use the scribe's knife | The tool shows a knife, not an eraser, and a message says what it does | Pending |
+| Scrape slowly along a written line, then across another | A faint trace stays, even and without dots or seams | Pending |
+| Write over the trace | The new writing lies on top and reads clearly | Pending |
+| Lift the Pencil and wait a second | The knife stays. With the eraser, the pen comes back as before | Pending |
+| Tap the pen, then the eraser, and erase the trace | It is the eraser again, and the trace goes completely | Pending |
+| Undo after scraping | The ink comes back as it was | Pending |
+| Scrape off a word that Search finds. Let the page be read again and search for it | Search no longer finds it | Pending |
+| VoiceOver on the tool with each of the two chosen | "Eraser" and "Scribe's knife" | Pending |
+| Set the double-tap to Scribe's knife and double-tap | The knife is chosen, and a second double-tap brings the pen back | Pending |
+| Scrape over a highlight | The highlight stays | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

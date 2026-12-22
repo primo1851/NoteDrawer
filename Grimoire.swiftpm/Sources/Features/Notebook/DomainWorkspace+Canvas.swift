@@ -108,7 +108,7 @@ extension DomainWorkspace {
             page: display, selected: layerID, fit: fit,
             eraseInk: eraseInk, smudgeInk: smudgeInk, liveSize: canvasSize, liveOpacity: canvasOpacity,
             liveColor: UIColor(inkColor), liveBrush: usesPartnerStyle ? writingPartnerBrush : toolBrush,
-            shapedEraser: eraseInk && activeEraserBrush != nil, hoverEnabled: hoverOutline,
+            shapedEraser: eraseInk && activeEraserBrush != nil, knife: scraping, hoverEnabled: hoverOutline,
             tapShortcuts: touchUndo, pickingColor: pickingColor,
             onUndo: { model.undo() }, onRedo: { model.redo() }, onPickColor: { point in
                 guard model.document.id == documentID else { return }

@@ -52,7 +52,13 @@ extension DomainPage {
             guard layer.visible,layer.opacity>0 else{return nil}
             var l=layer;l.name="";l.brushSize=nil;l.alphaLocked=nil;l.detachAsset()
             if layer.kind == .group {l.children=relevant(layer.children);return l.children.isEmpty ? nil:l}
-            guard [.ink,.raster,.vectorInk].contains(layer.kind),!(layer.payload?.isEmpty ?? true) else{return nil};return l
+            guard [.ink,.raster,.vectorInk].contains(layer.kind),!(layer.payload?.isEmpty ?? true) else{return nil}
+            // What the scribe's knife scraped off is no longer writing (KAN-152).
+            if layer.kind == .vectorInk, let payload=layer.payload {
+                guard let left=VectorInkArtwork.readable(payload) else{return nil}
+                l.payload=left
+            }
+            return l
         }}
         p.layers=relevant(layers)
         return p
@@ -63,7 +69,11 @@ extension DomainPage {
             layers.contains { layer in
                 guard layer.visible, layer.opacity > 0 else { return false }
                 if layer.kind == .group { return readable(layer.children) }
-                guard [.ink, .raster, .vectorInk].contains(layer.kind), let payload = layer.payload, !payload.isEmpty else { return false }
+                guard [.ink, .raster, .vectorInk].contains(layer.kind), var payload = layer.payload, !payload.isEmpty else { return false }
+                if layer.kind == .vectorInk {
+                    guard let left = VectorInkArtwork.readable(payload) else { return false }
+                    payload = left
+                }
                 // A layer whose strokes were all erased still has a few bytes saying so.
                 if layer.kind == .vectorInk, payload.count < 256, let ink = try? VectorInkArtwork.decode(payload) { return !ink.strokes.isEmpty }
                 return true

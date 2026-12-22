@@ -34,6 +34,8 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
     var written: Date? = nil
     /// How strongly the stroke shades from light to dark. Nil draws it flat.
     var shade: StrokeShade? = nil
+    /// True for the faint trace the scribe's knife leaves (KAN-152). It is not read as writing.
+    var scraped: Bool? = nil
     static func stamp(_ now: Date = Date()) -> Date {
         Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down))
     }
@@ -156,7 +158,8 @@ struct VectorInkArtwork: Codable, Equatable {
     /// Returns the ids of strokes that were cut or removed; the first piece of a cut stroke keeps its id.
     @discardableResult
     /// Erases what the path touches; `whole` removes every touched stroke entirely (E21).
-    mutating func erase(path:[LassoPoint],radius:Double,whole:Bool=false) -> Set<UUID> {
+    /// `leavingTraces` is for the scribe's knife: use `scrape`.
+    mutating func erase(path:[LassoPoint],radius:Double,whole:Bool=false,leavingTraces:Bool=false) -> Set<UUID> {
         guard !path.isEmpty,radius.isFinite,radius>0,path.allSatisfy(\.finite) else{return []}
         var hitIDs=Set<UUID>()
         func hit(_ s:VectorInkSample)->Bool {
@@ -170,21 +173,35 @@ struct VectorInkArtwork: Codable, Equatable {
         }
         let xs=path.map(\.x),ys=path.map(\.y),minX=xs.min()!-radius,maxX=xs.max()!+radius,minY=ys.min()!-radius,maxY=ys.max()!+radius
         strokes=strokes.flatMap{ stroke -> [VectorInkStroke] in
+            if leavingTraces, stroke.isTrace {return [stroke]}
             let rendered=stroke.renderedSamples
             guard let first=rendered.first else{return []}
             let sx=rendered.map(\.x),sy=rendered.map(\.y),r=rendered.map(\.radius).max() ?? 0
             guard sx.max()!+r>=minX,sx.min()!-r<=maxX,sy.max()!+r>=minY,sy.min()!-r<=maxY else{return [stroke]}
             var runs:[[VectorInkSample]]=[],run:[VectorInkSample]=[],didHit=false
-            func accept(_ s:VectorInkSample){if hit(s){didHit=true;if !run.isEmpty{runs.append(run);run=[]}}else{run.append(s)}}
+            // For the knife: what was scraped, each with the run it comes before.
+            var gone:[(before:Int,points:[VectorInkSample])]=[],scraping=false
+            func accept(_ s:VectorInkSample){
+                let isHit=hit(s)
+                if leavingTraces, isHit || scraping {
+                    // A trace meets the ink beside it, so it holds one point of each.
+                    if !scraping {gone.append((runs.count+(run.isEmpty ? 0:1),run.last.map{[$0]} ?? []))}
+                    gone[gone.count-1].points.append(s)
+                }
+                scraping=isHit
+                if isHit{didHit=true;if !run.isEmpty{runs.append(run);run=[]}}else{run.append(s)}
+            }
             accept(first)
             for (a,b) in zip(rendered,rendered.dropFirst()) {
                 let steps=max(1,Int(min(4096,ceil(hypot(b.x-a.x,b.y-a.y)/max(0.25,min(2,radius/3))))))
                 for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps), rotating: stroke.brushProfile?.nib?.sweepVersion == 2))}
             }
-            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return []}
+            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return leavingTraces ? [stroke.trace(rendered)]:[]}
             // A piece shorter than the eraser is a sliver of what was erased, not writing:
             // kept, it would draw as a lone nib print, a thin dash for the Parallel pen.
-            runs=runs.filter{ points in zip(points,points.dropFirst()).reduce(0.0){$0+hypot($1.1.x-$1.0.x,$1.1.y-$1.0.y)}>=radius }
+            func isWriting(_ points:[VectorInkSample])->Bool {zip(points,points.dropFirst()).reduce(0.0){$0+hypot($1.1.x-$1.0.x,$1.1.y-$1.0.y)}>=radius}
+            if leavingTraces {return stroke.pieces(kept:runs,scraped:gone,isWriting:isWriting)}
+            runs=runs.filter(isWriting)
             return runs.enumerated().flatMap{ index,points in
                 // Cap the payload of unusually large imported strokes.
                 stride(from:0,to:points.count,by:199999).map{ start in

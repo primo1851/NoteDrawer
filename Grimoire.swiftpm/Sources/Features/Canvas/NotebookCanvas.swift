@@ -12,6 +12,7 @@ struct NotebookCanvas: UIViewRepresentable {
     let liveColor: UIColor
     let liveBrush: NativeBrush?
     let shapedEraser: Bool
+    var knife = false
     let hoverEnabled: Bool
     let tapShortcuts: Bool
     let pickingColor: Bool
@@ -95,6 +96,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.wideGamut = wideGamut
         view.liveMasks = liveMasks
         view.shapedEraser = shapedEraser
+        view.knife = knife
         view.onEraseHighlights = onEraseHighlights
         view.onCircleSelect = onCircleSelect
         view.onPencilLift = onPencilLift

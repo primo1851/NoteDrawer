@@ -147,6 +147,8 @@ final class VectorInkView:UIView {
     /// The pen's own pressure curve (KAN-80), read once as each stroke starts.
     private var strokeCurve: [BrushPressurePoint]?
     var erasing=false
+    /// Erase with the scribe's knife, which leaves a faint trace of the ink (KAN-152).
+    var knife=false
     private var touch:UITouch?
     private var active:VectorInkStroke?
     private var activePath=CGMutablePath()
@@ -579,7 +581,8 @@ final class VectorInkView:UIView {
     private func eraseLive(){
         let recent=Array(erasePath.suffix(2))
         guard !recent.isEmpty else{return}
-        let hit=artwork.erase(path:recent,radius:max(0.1,diameter/2),whole:Self.eraseWhole)
+        let radius=max(0.1,diameter/2)
+        let hit=knife ? artwork.scrape(path:recent,radius:radius,whole:Self.eraseWhole) : artwork.erase(path:recent,radius:radius,whole:Self.eraseWhole)
         guard !hit.isEmpty else{return}
         CATransaction.begin();CATransaction.setDisableActions(true)
         var kept=Set<UUID>()
