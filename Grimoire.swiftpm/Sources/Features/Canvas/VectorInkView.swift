@@ -540,7 +540,7 @@ final class VectorInkView:UIView {
         guard let touch, touches.contains(touch) else { return }
         endStroke((event?.coalescedTouches(for: touch) ?? [touch]).map(input), last: input(touch))
     }
-    private func endStroke(_ readings: [PenInput], last touch: PenInput) {
+    @discardableResult private func endStroke(_ readings: [PenInput], last touch: PenInput) -> Bool {
         let liftStarted = CACurrentMediaTime()
         for sample in readings {
             append(sample)
@@ -592,7 +592,7 @@ final class VectorInkView:UIView {
         CATransaction.commit()
         if let wet { settle(wet.stroke, path: wet.path) }
 
-        guard testSession == nil else { return }
+        guard testSession == nil else { return modified }
         let saveStarted = CACurrentMediaTime()
         if modified, let data = encodedArtwork() {
             changed?(data)
@@ -602,6 +602,7 @@ final class VectorInkView:UIView {
         // Settings › About › Smoothness check reports how long lifting the Pencil takes.
         let finished = CACurrentMediaTime()
         FrameMonitor.shared.notePenLift(total: (finished - liftStarted) * 1_000, saving: (finished - saveStarted) * 1_000)
+        return modified
     }
     /// Each stroke's saved form, kept so that lifting the Pencil encodes only the new stroke,
     /// not every stroke on the page again.
@@ -636,7 +637,12 @@ final class VectorInkView:UIView {
         wet.add(fade, forKey: "drying")
         CATransaction.commit()
     }
-    override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){if let start=strokeStartArtwork,start != artwork{artwork=start;rebuild()};strokeStartArtwork=nil;clear()}}
+    override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){abandonStroke()}}
+    private func abandonStroke() {
+        if let start = strokeStartArtwork, start != artwork { artwork = start; rebuild() }
+        strokeStartArtwork = nil
+        clear()
+    }
     /// A finished stroke that could be a loop waits briefly for the press that selects with it.
     private func noteLoop(_ stroke: VectorInkStroke, lifted: TimeInterval) {
         loopCandidate = nil
@@ -692,6 +698,40 @@ final class VectorInkView:UIView {
         rotation = NibRoll()
         rollHistory.removeAll()
         holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;scripted=false;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
+    // MARK: Strokes that began on the desk
+
+    /// Whether the stroke under way came from the desk rather than a touch here.
+    private var routed = false
+
+    /// Starts a stroke whose contact began outside this view, on the path a touch takes.
+    /// False while something else is writing, or when the ink on the page could not be read.
+    func beginRouted(_ reading: PenInput) -> Bool {
+        guard artworkValid, !writing, window != nil else { return false }
+        scripted = true
+        routed = true
+        beginStroke(reading)
+        return true
+    }
+
+    func moveRouted(_ readings: [PenInput], predicted: [PenInput]) {
+        guard scripted, routed, let last = readings.last else { return }
+        moveStroke(readings, last: last, predicted: predicted)
+    }
+
+    /// True when the stroke changed the ink here, so the notebook should have a new revision.
+    func endRouted(_ readings: [PenInput], last: PenInput) -> Bool {
+        guard scripted, routed else { return false }
+        routed = false
+        return endStroke(readings, last: last)
+    }
+
+    /// Takes the stroke off the page again, with anything it had erased put back.
+    func cancelRouted() {
+        guard scripted, routed else { return }
+        routed = false
+        abandonStroke()
+    }
+
     // MARK: Verification scripts (KAN-99)
 
     /// Puts `artwork` on the page, and saves it when `save` is set.

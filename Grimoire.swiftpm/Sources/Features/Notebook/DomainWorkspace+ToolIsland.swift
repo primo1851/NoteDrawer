@@ -142,17 +142,19 @@ extension DomainWorkspace {
         if layout.showsCapture { tool("square.and.pencil", "Capture", action: startCapture) }
         if layout.showsLayers { paletteLayersButton }
         if layout.slots >= 4 { colorsTool }
-        ForEach(Array(islandInks.prefix(layout.recentCount)), id: \.self) { hex in
-            Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
-                Circle().fill(swatchColor(hex: hex))
-                    .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
-                    .frame(width: 22, height: 22)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Recent ink #\(hex)")
+        ForEach(Array(islandInks.prefix(layout.recentCount)), id: \.self) { recentInk($0) }
+    }
+
+    func recentInk(_ hex: String) -> some View {
+        Button { inkColor = swatchColor(hex: hex); Haptics.tap() } label: {
+            Circle().fill(swatchColor(hex: hex))
+                .overlay(Circle().strokeBorder(.black.opacity(0.35), lineWidth: 1))
+                .frame(width: 22, height: 22)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Recent ink #\(hex)")
     }
 
     @ViewBuilder private func favoriteTools(_ capacity: FavoritePenLayout) -> some View {

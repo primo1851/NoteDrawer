@@ -787,6 +787,20 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     var pageBreak: (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)?
     /// The ink view of the layer in use, for the simulator's pen check (KAN-99).
     var writingInk: VectorInkView? { transformID.flatMap { views[$0] as? VectorInkView } ?? views.values.compactMap { $0 as? VectorInkView }.first }
+    /// The pen layer in use, once this surface shows `payload` as that layer's ink. A page that has
+    /// just changed is not ready until the change is on screen, so no stroke is added to old ink.
+    func deskInk(on page: UUID, showing payload: (UUID) -> Data?) -> (layer: UUID, view: VectorInkView)? {
+        guard pageID == page, window != nil, bounds.width > 0, bounds.height > 0,
+              let id = transformID, let ink = views[id] as? VectorInkView, ink.isUserInteractionEnabled,
+              payloads[id] == payload(id) else { return nil }
+        return (id, ink)
+    }
+    /// A place and direction on the page, as the layer `ink` draws in sees them.
+    func onLayer(_ point: CGPoint, azimuth: Double, of ink: UIView) -> (point: CGPoint, azimuth: Double) {
+        let from = paper.convert(point, to: ink)
+        let toward = paper.convert(CGPoint(x: point.x + CGFloat(cos(azimuth)), y: point.y + CGFloat(sin(azimuth))), to: ink)
+        return (from, Double(atan2(toward.y - from.y, toward.x - from.x)))
+    }
     private func configureParentScroll(){
         var ancestor=superview
         while let view=ancestor {

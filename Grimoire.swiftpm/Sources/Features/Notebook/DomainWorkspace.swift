@@ -117,6 +117,11 @@ struct DomainWorkspace: View {
     @State var deskID: UUID?
     @State var deskAddress: PageAddress?
     @State var deskReference: PageAddress?
+    /// The sheet being written on where it lies on the desk. It has the only live canvas.
+    @State var deskLive: PageAddress?
+    @State var deskInk = DeskInk()
+    /// Sheets as their canvas left them, until their pictures have caught up.
+    @State var deskStills: [PageAddress: UIView] = [:]
     @State var returnPlace: ShellPlace = .home
     @AppStorage("grimoire.shell.space") var shellSpaceName = ""
     @AppStorage(SpaceList.storageKey) var spaceListData = ""

@@ -116,6 +116,7 @@ extension DomainWorkspace {
         return VStack(alignment:.leading){Picker("Shape",selection:Binding(get:{item.shape},set:{v in update{$0.shape=v}})){ForEach(["Circle","Rectangle","Triangle","Line"],id:\.self){Text($0)}};Text("Width: \(Int(item.width)) pt (\(PhysicalLength.label(points:item.width)))");Slider(value:Binding(get:{item.width},set:{v in update{$0.width=v}}),in:10...max(10,page.width)).accessibilityLabel(Text("Width"));Text("Height: \(Int(item.height)) pt (\(PhysicalLength.label(points:item.height)))");Slider(value:Binding(get:{item.height},set:{v in update{$0.height=v}}),in:0...max(10,page.height)).accessibilityLabel(Text("Height"));Text("Horizontal position");Slider(value:Binding(get:{item.x},set:{v in update{$0.x=v}}),in:0...page.width).accessibilityLabel(Text("Horizontal position"));Text("Vertical position");Slider(value:Binding(get:{item.y},set:{v in update{$0.y=v}}),in:0...page.height).accessibilityLabel(Text("Vertical position"))}
     }
     func openFromLibrary(_ id: UUID) {
+        leaveDeskWriting()
         guard model.open(id) else { statusAlert = true; return }
         if coverOpening && !calmMode && !UIAccessibility.isReduceMotionEnabled {
             let image = model.document.coverImage.flatMap(UIImage.init(data:))
@@ -168,6 +169,7 @@ extension DomainWorkspace {
     /// Home and the Library with the sidebar (KAN-129).
     var shell: some View {
         GrimoireShell(model: model, place: $shellPlace, spaceName: $shellSpaceName, library: AnyView(releaseGallery),
+                      deskInk: deskInk, deskWriting: deskWriting,
                       run: runPaletteCommand, openNotebook: openNotebookFromGallery,
                       openDeskPage: { openDeskPage($0) },
                       studyDeskPage: { address, source in

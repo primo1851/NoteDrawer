@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Shared between windows. Save small references only, never an extra copy of the ink.
@@ -70,6 +71,8 @@ import SwiftUI
 
 @MainActor struct DeskView: View {
     @ObservedObject var model: WorkspaceModel
+    @ObservedObject var ink: DeskInk
+    let writing: DeskWriting
     let open: (PageAddress) -> Void
     let study: (PageAddress, UUID) -> Void
     let library: () -> Void
@@ -94,14 +97,23 @@ import SwiftUI
     /// The sheet a finger is carrying: from its page, or by its header.
     @State private var carried: DeskCarry?
     @GestureState private var lifted: DeskCarry? = nil
-    /// The sheet in use for writing. While there is one, fingers move sheets by their headers only.
-    @State private var writing: PageAddress?
-    /// The size of each page on show, for the ones that are not A4.
-    @State private var paperSizes: [PageAddress: CGSize] = [:]
+    @State private var sheets: [PageAddress: DeskSheetInfo] = [:]
     #if DEBUG
     @AppStorage(DeskContactView.showsContactsKey) private var showsContacts = false
     #endif
     private var desk: PersonalDesk { store.state.current }
+    /// Whether sheets lie freely, where they can be written on.
+    private func liesFreely(in size: CGSize) -> Bool {
+        !desk.items.isEmpty && !desk.sideBySide && !lists(in: size)
+    }
+    private func lists(in size: CGSize) -> Bool {
+        listing || typeSize.isAccessibilitySize || size.height < 280
+    }
+    /// The sheet being written on is on show, or there is none.
+    private var liveIsShown: Bool {
+        guard let live = writing.live else { return true }
+        return liesFreely(in: surfaceSize) && desk.items.contains { $0.id == live }
+    }
 
     private func edit(_ action: (inout PersonalDesk) -> Void) {
         store.update { action(&$0.current) }
@@ -123,7 +135,7 @@ import SwiftUI
                                              note: "Open a notebook and choose Pages › Pin to desk. The original stays in its notebook.") {
                             Button("Open Library", action: library).grimoirePrimaryButton()
                         }
-                    } else if listing || typeSize.isAccessibilitySize || proxy.size.height < 280 {
+                    } else if lists(in: proxy.size) {
                         List(desk.items) { item in
                             header(item)
                                 .listRowBackground(ReleaseAppearance.panel)
@@ -144,9 +156,15 @@ import SwiftUI
                 }
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { surfaceSize = $0 }
                 .id(desk.id)
+                .overlay(alignment: .top) {
+                    if let problem = ink.problems.first { refused(problem) }
+                }
             }
         }
         .background(ReleaseAppearance.shelf)
+        .onAppear(perform: writing.connect)
+        .onDisappear(perform: writing.leave)
+        .onChange(of: liveIsShown) { _, shown in if !shown { arrange() } }
         .task(id: model.books) {
             let packages = model.books.map { model.package($0) }
             let sources = await Task.detached(priority: .utility) {
@@ -229,8 +247,8 @@ import SwiftUI
                     Button("Resume desk", systemImage: "arrow.uturn.forward") { open(address) }
                     Divider()
                 }
-                if writing != nil {
-                    Button("Arrange sheets", systemImage: "hand.draw") { writing = nil }
+                if writing.live != nil {
+                    Button("Arrange sheets", systemImage: "hand.draw", action: arrange)
                     Divider()
                 }
                 Button("Arrange freely", systemImage: "rectangle.on.rectangle") { listing = false; edit { $0.sideBySide = false } }
@@ -273,7 +291,10 @@ import SwiftUI
                     placed(item, on: view, in: size)
                 }
             }
-            DeskContacts(desk: view, pages: paperSizes, writing: writing, open: open, carry: { carry, done in
+            DeskContacts(desk: view, sheets: sheets, ink: ink, erasing: writing.erasing, color: writing.color,
+                         contact: writing.contact, live: writing.live, open: open, refuse: { reason in
+                toast = GrimoireToast(text: reason, symbol: "pencil.slash")
+            }, carry: { carry, done in
                 carried = done ? nil : carry
                 if done, let carry { edit { $0.drag(carry.address, translation: carry.translation, in: size) } }
             }, navigate: { pan, zoom, done in
@@ -284,6 +305,62 @@ import SwiftUI
         }
         .frame(width: size.width, height: size.height)
         .clipped()
+        .overlay(alignment: .bottom) {
+            if let tools = writing.tools { tools(arrange).padding(ReleaseAppearance.Spacing.panel) }
+        }
+    }
+
+    /// Gives the pages back to the fingers, once what was written is saved.
+    private func arrange() {
+        if let reason = writing.arrange() { toast = GrimoireToast(text: reason, symbol: "exclamationmark.triangle") }
+    }
+
+    /// A sheet that could not be written on, by name, and what would let it. Its ink waits on it.
+    private func refused(_ problem: DeskInk.Problem) -> some View {
+        let holdsInk = ink.holdsInk(for: problem.address)
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            Label(problem.title, systemImage: "exclamationmark.triangle").manuscriptText(.headline)
+            Text(holdsInk ? problem.refusal.reason + " Your ink is kept here until then." : problem.refusal.reason)
+                .manuscriptText(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: ReleaseAppearance.Spacing.panel) {
+                Button(holdsInk ? "Discard ink" : "Dismiss", role: holdsInk ? .destructive : .cancel) {
+                    ink.discard(problem.address)
+                }
+                .frame(minHeight: ReleaseAppearance.touchTarget)
+                Spacer(minLength: 0)
+                remedy(for: problem)
+            }
+        }
+        .foregroundStyle(ReleaseAppearance.ink)
+        .padding(ReleaseAppearance.Spacing.inset)
+        .frame(maxWidth: 480)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card).strokeBorder(ReleaseAppearance.border))
+        .padding(ReleaseAppearance.Spacing.panel)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private func remedy(for problem: DeskInk.Problem) -> some View {
+        switch problem.refusal.help {
+        case .tryAgain:
+            Button("Try again") { ink.retry(problem.address) }.grimoirePrimaryButton()
+        case .openPage:
+            Button("Open page") { open(problem.address) }.grimoirePrimaryButton()
+        case .editHere:
+            Button("Edit here") { ink.retry(problem.address, takingOver: true) }.grimoirePrimaryButton()
+        case .closeNotebook:
+            // The notebook in use is not offered: it may hold the only copy of the last stroke.
+            Menu("Close a notebook") {
+                ForEach(model.tabs.ids.filter { $0 != model.document.id }, id: \.self) { id in
+                    Button(model.title(id)) {
+                        model.close(id)
+                        ink.retry(problem.address)
+                    }
+                }
+            }
+            .frame(minHeight: ReleaseAppearance.touchTarget)
+        }
     }
 
     /// One sheet where it lies: its header, then its page exactly where DeskPaper says the paper is,
@@ -291,7 +368,7 @@ import SwiftUI
     private func placed(_ item: PersonalDesk.Item, on view: PersonalDesk, in size: CGSize) -> some View {
         let frame = view.frame(for: item, in: size)
         let plain = DomainPage()
-        let sheet = paperSizes[item.id] ?? CGSize(width: plain.width, height: plain.height)
+        let sheet = sheets[item.id]?.size ?? CGSize(width: plain.width, height: plain.height)
         let paper = DeskPaper(item, on: view, in: size, page: sheet)?.paper.size ?? .zero
         return VStack(spacing: 0) {
             header(item).padding(.leading, ReleaseAppearance.Spacing.panel)
@@ -300,13 +377,18 @@ import SwiftUI
                 .gesture(DragGesture(coordinateSpace: .global)
                     .updating($lifted) { value, state, _ in state = DeskCarry(address: item.id, translation: value.translation) }
                     .onEnded { value in edit { $0.drag(item.id, translation: value.translation, in: size) } })
+                .modifier(RestingHand(contact: writing.contact))
             pageButton(item).frame(width: paper.width, height: paper.height)
+                .overlay {
+                    if writing.live == item.id { writing.canvas }
+                    else if let still = writing.stills[item.id] { DeskStill(view: still).allowsHitTesting(false) }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .frame(width: frame.width, height: frame.height)
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .overlay {
-            if writing == item.id {
+            if writing.live == item.id {
                 RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
                     .strokeBorder(ReleaseAppearance.accent, lineWidth: 2)
                     .allowsHitTesting(false)
@@ -319,10 +401,11 @@ import SwiftUI
 
     private func pageButton(_ item: PersonalDesk.Item) -> some View {
         Button { open(item.id) } label: {
-            DeskPage(model: model, address: item.id) { page in
-                let size = CGSize(width: page.width, height: page.height)
-                if paperSizes[item.id] != size { paperSizes[item.id] = size }
-            }
+            DeskPage(model: model, address: item.id, revision: model.openDocument(item.id.notebookID)?.revision,
+                     live: writing.live == item.id, onLoad: { page in
+                let info = DeskSheetInfo(page)
+                if sheets[item.id] != info { sheets[item.id] = info }
+            }, onShown: { writing.clearStill(item.id) })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityLabel("Focus page")
@@ -347,10 +430,10 @@ import SwiftUI
         Menu {
             Button("Focus page", systemImage: "arrow.up.left.and.arrow.down.right") { open(item.id) }
             if !desk.sideBySide && !listing {
-                if writing == item.id {
-                    Button("Arrange sheets", systemImage: "hand.draw") { writing = nil }
+                if writing.live == item.id {
+                    Button("Arrange sheets", systemImage: "hand.draw", action: arrange)
                 } else {
-                    Button("Write on this page", systemImage: "pencil.line") { writing = item.id }
+                    Button("Write on this page", systemImage: "pencil.line") { ink.write(on: item.id) }
                 }
             }
             if !desk.sideBySide && desk.items.count > 1 {
@@ -411,6 +494,7 @@ import SwiftUI
 
     private func startMove() {
         guard let address = movingSheet, let target else { return }
+        arrange()
         movingSheet = nil
         self.target = nil
         busy = true
@@ -517,6 +601,15 @@ private struct DeskTravel: Equatable {
     }
 }
 
+/// Leaves what it covers alone while the Pencil is down, for the hand that holds it.
+private struct RestingHand: ViewModifier {
+    let contact: PassthroughSubject<Bool, Never>
+    @State private var writing = false
+    func body(content: Content) -> some View {
+        content.allowsHitTesting(!writing).onReceive(contact) { writing = $0 }
+    }
+}
+
 @MainActor private struct DeskHeader<Options: View>: View {
     let model: WorkspaceModel
     let address: PageAddress
@@ -559,25 +652,44 @@ private struct DeskTravel: Equatable {
 @MainActor struct DeskPage: View {
     let model: WorkspaceModel
     let address: PageAddress
+    /// The notebook's revision while it is open, so the page is read again after an edit.
+    var revision: Int? = nil
+    /// The page has the live canvas over it, and is not drawn again until that has gone.
+    var live = false
     /// Called with the page once it has been read.
     var onLoad: ((DomainPage) -> Void)? = nil
+    /// Called when the picture shows the page as it is now.
+    var onShown: (() -> Void)? = nil
     @State private var page: DomainPage?
     @State private var loaded = false
+    private struct Reading: Hashable {
+        let address: PageAddress
+        let revision: Int?
+        let live: Bool
+    }
     var body: some View {
         Group {
-            if let page { PagePreview23(page: page, maxWidth: .infinity, maxDimension: 1024) }
+            if let page { PagePreview23(page: page, maxWidth: .infinity, maxDimension: 1024, onShown: onShown) }
             else if loaded { Label("Page unavailable", systemImage: "exclamationmark.triangle") }
             else { ProgressView() }
         }
-        .task(id: address) {
+        .task(id: Reading(address: address, revision: revision, live: live)) {
+            guard !live || page == nil else { return }
+            let next: DomainPage?
             if let document = model.openDocument(address.notebookID) {
-                page = document.pages.first { $0.id == address.pageID }
+                next = document.pages.first { $0.id == address.pageID }
             } else {
                 let package = model.package(address.notebookID)
-                page = await Task.detached { try? package.previewPage(address.pageID) }.value
+                next = await Task.detached { try? package.previewPage(address.pageID) }.value
             }
+            guard !Task.isCancelled else { return }
             loaded = true
-            if let page { onLoad?(page) }
+            guard next != page else {
+                onShown?()
+                return
+            }
+            page = next
+            if let next { onLoad?(next) }
         }
     }
 }

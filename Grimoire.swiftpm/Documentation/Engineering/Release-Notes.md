@@ -24,6 +24,7 @@ SEARCH AND THEMES
 
 DESKS AND LOOSE SHEETS
 - Pin pages from different notebooks with Pages › Pin to desk. Arrange them, try Infinite desk, then reopen the app.
+- Write straight on a page on the desk, then on another. Plain pages with a vector pen take ink; others open instead.
 - On a desk, make a loose sheet and write on it. Duplicate it, move it to a notebook, then tap Undo in the message. No writing should be lost.
 
 COVERS AND EXPORT

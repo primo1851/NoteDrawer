@@ -30,7 +30,11 @@ extension DomainWorkspace {
         })
     }
 
-    func editableCanvas(_ entry: DomainPage, embedded: Bool, partner: Bool = false, displayWidth: CGFloat? = nil) -> some View {
+    /// `sheet` puts the canvas on the desk, where the page fills its card and what the notebook
+    /// around it would offer (panels, page turns, sigils) stays away.
+    func editableCanvas(_ entry: DomainPage, embedded: Bool, partner: Bool = false, displayWidth: CGFloat? = nil,
+                        sheet: PageAddress? = nil) -> some View {
+        let onDesk = sheet != nil
         let layerID: UUID?
         if toolMode == .write && !transforming {
             layerID = partner ? WorkspaceToolMode.writingLayer(in: entry.layers, preferred: nil) : activeWritingLayer
@@ -43,9 +47,9 @@ extension DomainWorkspace {
             layerID = active
         }
         let documentID=model.document.id
-        let pair = readingDesk == nil ? nil : readingSplit
+        let pair = readingDesk == nil || onDesk ? nil : readingSplit
         var display=entry
-        if floatingReference { display.referenceImage = nil }
+        if floatingReference && !onDesk { display.referenceImage = nil }
         if transforming && lassoMode,let region=lassoRegion,let original=lassoOriginal,LayerTree.find(entry.layers,original.id)==original,lassoTransform != LassoTransform(){
             if pixelMode,let source=pixelSource,let preview=PixelArtwork.moved(source,page:entry,region:region,transform:lassoTransform,preview:true){LayerTree.edit(&display.layers,original.id){$0.kind = .image;$0.payload=preview;$0.brushDefinition=nil}}
             else if !pixelMode,let artwork=try? LassoArtwork(layer:original,region:region),let preview=try? artwork.transformed(lassoTransform,region:region){LayerTree.edit(&display.layers,original.id){$0.payload=preview}}
@@ -64,6 +68,8 @@ extension DomainWorkspace {
             advanceWriting = nil
         }
 
+        var mount: ((DynamicSurface) -> Void)?
+        if let sheet { mount = { [deskInk] surface in deskInk.mount(surface, at: sheet) } }
         let single = !embedded && !partner && !writingMode
         let neighbors = neighborPages(of: entry.id)
         let saveTransform: (UUID, LayerTransform) -> Void = { id, transform in
@@ -119,10 +125,11 @@ extension DomainWorkspace {
             onWritingAdvance: advanceWriting, lassoEnabled: transforming && lassoMode,
             lassoRegion: lassoRegion, lassoTransform: lassoTransform,
             onLasso: { captureLasso($0) }, onLassoMove: { lassoTransform = $0 },
-            onTap: { pencilDoubleTap() }, onSqueeze: { squeeze(at: $0) }, onTransform: saveTransform,
+            onTap: { if onDesk { deskDoubleTap() } else { pencilDoubleTap() } },
+            onSqueeze: { if !onDesk { squeeze(at: $0) } }, onTransform: saveTransform,
             objectFocus: embedded ? nil : objectFocus, exitPageOnly: focus ? { focus = false } : nil,
-            pageMenu: focus ? { pageOnlyMenu = true } : nil, readingPosition: partner ? nil : readingPosition,
-            holdToPick: holdToPickColor && !partner,
+            pageMenu: focus ? { pageOnlyMenu = true } : nil, readingPosition: partner || onDesk ? nil : readingPosition,
+            holdToPick: holdToPickColor && !partner && !onDesk,
             onHoldPickedColor: { color in
                 guard model.document.id == documentID else { return }
                 inkColor = Color(uiColor: color) // content color
@@ -162,23 +169,23 @@ extension DomainWorkspace {
             } : nil,
             onPencilLift: { pid, y in
                 if eraseInk { eraserLifted(); return }
-                guard model.document.id == documentID,
+                guard !onDesk, model.document.id == documentID,
                       let current = model.document.pages.first(where: { $0.id == pid }),
                       EndlessPage.shouldGrow(current, afterWritingAt: y) else { return }
                 extendPage(pid, automatic: true)
             },
             onPencilHold: { gesture in
-                guard model.document.id == documentID else { return }
+                guard !onDesk, model.document.id == documentID else { return }
                 pencilHold(gesture, on: entry.id)
             },
-            commandCapture: drawingCommand,
+            commandCapture: drawingCommand && !onDesk,
             flatPencilGuides: flatPencilGuides,
-            airGestures: airGestures,
+            airGestures: airGestures && !onDesk,
             onAirGesture: { gesture, windowPoint in
                 guard model.document.id == documentID else { return }
                 runAirGesture(gesture, at: windowPoint, on: entry.id)
             },
-            onHoverPreview: hoverPreviews ? { fraction, windowPoint in
+            onHoverPreview: hoverPreviews && !onDesk ? { fraction, windowPoint in
                 guard model.document.id == documentID else { return }
                 showHoverPreview(fraction, at: windowPoint, on: entry.id)
             } : nil,
@@ -187,13 +194,14 @@ extension DomainWorkspace {
                 runCommandStroke(points, on: entry.id)
             },
             onCommandCancel: { drawingCommand = false },
-            desk: readingDesk,
+            desk: onDesk ? nil : readingDesk,
             split: pair,
             savePairZoom: { zoom in
                 guard let pair, pair.book == readingBookID, documentID == model.document.id else { return }
                 readingSplit.zoom = zoom
             },
             onWritingContact: { [toolContact, model] down in toolContact.send(down); model.penDown = down },
+            onMount: mount,
             changed: saveArtwork
         ).id(entry.id)
     }

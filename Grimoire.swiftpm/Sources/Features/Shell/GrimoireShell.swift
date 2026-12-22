@@ -10,6 +10,8 @@ import SwiftUI
     /// The space's key as stored under grimoire.shell.space; "" is All.
     @Binding var spaceName: String
     let library: AnyView
+    let deskInk: DeskInk
+    let deskWriting: DeskWriting
     let run: (String) -> Void
     let openNotebook: (UUID) -> Void
     let openDeskPage: (PageAddress) -> Void
@@ -202,7 +204,7 @@ import SwiftUI
                               onSeeAll: { place = .library }, onTheme: onTheme,
                               onBackup: { run("library.backup") })
             case .desks:
-                DeskView(model: model, open: openDeskPage, study: studyDeskPage, library: { place = .library })
+                DeskView(model: model, ink: deskInk, writing: deskWriting, open: openDeskPage, study: studyDeskPage, library: { place = .library })
             case .library:
                 library
             }

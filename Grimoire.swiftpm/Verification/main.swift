@@ -6093,3 +6093,5 @@ do {
 
 verifyHalftoneParallelAudit()
 testA1RoutePencilcontacttoasheet()
+try testA2Writeinplacewithonelivecanvas()
+try testA2PagesThatTakeInkOnTheDesk()

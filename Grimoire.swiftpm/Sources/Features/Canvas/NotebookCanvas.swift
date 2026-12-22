@@ -73,6 +73,8 @@ struct NotebookCanvas: UIViewRepresentable {
     var split: ReadingSplit? = nil
     var savePairZoom: ((Double) -> Void)? = nil
     var onWritingContact: ((Bool) -> Void)? = nil
+    /// Called with the surface itself, for the desk to hand it strokes.
+    var onMount: ((DynamicSurface) -> Void)? = nil
     let changed: (UUID, UUID, Data) -> Void
 
     func makeUIView(context: Context) -> DynamicSurface { DynamicSurface() }
@@ -135,5 +137,6 @@ struct NotebookCanvas: UIViewRepresentable {
         )
         view.revealObject(objectFocus)
         view.restoreReadingPosition()
+        onMount?(view)
     }
 }

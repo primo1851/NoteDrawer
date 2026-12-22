@@ -173,7 +173,7 @@ and pass, or the linked bug.
 
 ### Writing on the desk
 
-Contacts are matched to a page by `deskTouch`, checked on Linux in `WorkflowATests`. Everything below needs an iPad and a Pencil. Show contacts, in Desk options of a development build, names the page and draws a ring at the resolved point.
+Contacts are matched to a page by `deskTouch`, and strokes wait for their page in `DeskInkQueue`. Both are checked on Linux in `WorkflowATests`. Everything below needs an iPad and a Pencil. Show contacts, in Desk options of a development build, names the page and draws a ring at the resolved point.
 
 | Check | Expected | Build and result |
 |---|---|---|
@@ -181,6 +181,16 @@ Contacts are matched to a page by `deskTouch`, checked on Linux in `WorkflowATes
 | Repeat near all four corners at the smallest, normal and largest zoom | The same. The header and the strip beside the paper name no page | Pending |
 | Drag a page by its header, and from its paper, with one finger. Move and zoom an infinite desk with two | The sheet or the desk follows the fingers and stays where it is let go | Pending |
 | Choose Write on this page, then rest a hand on the desk and tap other sheets | Nothing moves or opens. Headers still move sheets. Arrange sheets gives the pages back to the fingers | Pending |
+| Pin a blank page from each of two notebooks. Draw a blue line on A, then a red one on B. Undo, move A by its header, quit and reopen | B is clean and A has one line. Both notebooks show the same as the desk | Pending |
+| Write three quick strokes from A to B to A, starting each before the last page has opened | Every stroke is on its own page, from its first point, with its pressure. Undo takes one stroke at a time | Pending |
+| Write on a tilted and enlarged page with a flat nib, then open it | The same line, width and angle as in the notebook | Pending |
+| Look at A while the canvas moves to B, and again a few seconds later | No flash, no missing ink, no jump in the line as it goes from the desk to the page | Pending |
+| Open B in a second window and edit it there, then write on B on the desk | The ink stays on B with the notebook's name and Edit here. Edit here puts it on the page | Pending |
+| Open six notebooks, then write on a page of a seventh | The ink stays, with Close a notebook. Closing one writes it | Pending |
+| Write on B with almost no free storage | A keeps the canvas and B's ink stays on screen until Try again works | Pending |
+| Draw on a page with a PDF, a PencilKit or paint layer, or no visible pen layer | No ink is drawn. A message says to open the page, and a tap with the Pencil opens it | Pending |
+| Turn the iPad in the middle of a stroke | The stroke ends where it was. No line crosses the page | Pending |
+| Choose List, Side by side, another desk or Home while writing on a page | The page keeps its ink, and the notebook opens with its own tools and place | Pending |
 
 ### Covers and the Library shelf (KAN-135)
 

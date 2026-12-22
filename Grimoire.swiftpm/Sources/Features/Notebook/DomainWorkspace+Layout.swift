@@ -755,7 +755,10 @@ extension DomainWorkspace {
 
     @ViewBuilder
     var workspaceCanvasContent: some View {
-        if !focus && precisionMode {
+        if shellPlace == .desks && deskLive != nil {
+            // The page is on the desk. One canvas edits it, so there is none here meanwhile.
+            Color.clear
+        } else if !focus && precisionMode {
             AnyView(precisionWorkspace)
         } else if !focus && writingMode {
             AnyView(writingWorkspace)
@@ -978,6 +981,8 @@ extension DomainWorkspace {
     }
 
     func resetWorkspaceForPage() {
+        let color = inkColor, erasing = eraseInk
+        defer { if deskSheet != nil { takeDeskPen(color: color, erasing: erasing) } }
         pickingColor = false
         if panelPlacement.isContextual { closePanels() }
         activeWritingPresetID = nil
@@ -1009,6 +1014,8 @@ extension DomainWorkspace {
     }
 
     func resetWorkspaceForNotebook() {
+        let color = inkColor, erasing = eraseInk
+        defer { if deskSheet != nil { takeDeskPen(color: color, erasing: erasing) } }
         pendingRecognition = nil
         activeWritingPresetID = nil
         writingPresetInkOpacity = nil

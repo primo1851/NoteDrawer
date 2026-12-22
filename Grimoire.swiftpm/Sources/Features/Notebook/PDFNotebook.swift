@@ -75,6 +75,8 @@ struct PagePreview23: View {
     let page:DomainPage
     var maxWidth:CGFloat=220
     var maxDimension:Int=480
+    /// Called when the picture shows the page as it is now.
+    var onShown:(()->Void)?=nil
     @State private var thumbnail:UIImage?
     var body:some View {
         Group {if let thumbnail {Image(uiImage:thumbnail).resizable().aspectRatio(contentMode:.fit)}else{Rectangle().fill(Color(white:0.93))}}
@@ -83,12 +85,13 @@ struct PagePreview23: View {
     }
     @MainActor private func refresh() async {
         // Unchanged pages show at once when a panel reopens or scrolls back.
-        if let hit = PageThumbnailCache.cached(page, maxDimension: maxDimension) { thumbnail = hit; return }
+        if let hit = PageThumbnailCache.cached(page, maxDimension: maxDimension) { thumbnail = hit; onShown?(); return }
         do {
             if thumbnail != nil {try await Task.sleep(nanoseconds:900_000_000)}
             while !PencilPreviewActivity.isIdle {try await Task.sleep(nanoseconds:250_000_000)}
             try Task.checkCancellation()
             thumbnail=PageThumbnailCache.image(page,maxDimension:maxDimension)
+            onShown?()
         } catch { return }
     }
 }
