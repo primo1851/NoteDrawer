@@ -320,7 +320,7 @@ import SwiftUI
         let holdsInk = ink.holdsInk(for: problem.address)
         return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
             Label(problem.title, systemImage: "exclamationmark.triangle").manuscriptText(.headline)
-            Text(holdsInk ? problem.refusal.reason + " Your ink is kept here until then." : problem.refusal.reason)
+            Text(holdsInk ? problem.refusal.reason + " Your ink stays here while Grimoire is open." : problem.refusal.reason)
                 .manuscriptText(.callout)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: ReleaseAppearance.Spacing.panel) {

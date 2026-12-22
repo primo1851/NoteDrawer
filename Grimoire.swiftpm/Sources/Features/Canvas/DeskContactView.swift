@@ -310,12 +310,14 @@ final class DeskContactView: UIView, UIGestureRecognizerDelegate {
         return live == nil
     }
 
-    /// The rule the page itself follows: a palm is a large contact, and what touches the glass
+    /// The rule the page itself follows: a palm is a large contact, and one finger on the glass
     /// just after writing is the writing hand.
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         let guarded = UserDefaults.standard.object(forKey: "grimoire.touch.palmGuard") as? Bool ?? true
         guard guarded, touch.type == .direct else { return true }
-        return touch.majorRadius <= 38 && ProcessInfo.processInfo.systemUptime - lastLift > 0.6
+        if touch.majorRadius > 38 { return false }
+        if gesture === twoFingers || gesture === pinch { return true }
+        return ProcessInfo.processInfo.systemUptime - lastLift > 0.6
     }
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer,

@@ -16,7 +16,10 @@ Epic [KAN-133](https://primodevtest.atlassian.net/browse/KAN-133), in 1.0. The
 [implementation plan](../../../docs/superpowers/plans/2026-12-21-personal-notebook.md) has the
 sequence and decisions. Built in source, with iPad acceptance pending:
 
-- KAN-134: desks, and loose sheets that can be duplicated or moved to a notebook.
+- KAN-134: desks, and loose sheets that can be duplicated or moved to a notebook. Tasks A1, A2 and
+  G5 of the [workflow plan](../../../docs/superpowers/plans/2026-12-22-personal-notebook-workflows.md)
+  are in source: writing on a page where it lies on the desk, and layouts that follow the window.
+  They are the plan's first hands-on checkpoint. A3 waits for its result on an iPad.
 - KAN-135: cover designer, notebook setup and each collection's starting cover, paper and pen
   ([ADR 011](ADR/011.md)).
 - KAN-136: export preview and Markdown export.
