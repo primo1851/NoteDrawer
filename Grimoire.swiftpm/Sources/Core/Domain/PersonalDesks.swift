@@ -186,27 +186,39 @@ struct PersonalDesk: Identifiable, Codable, Equatable {
         var item = items.remove(at: index)
         item.center.x += delta.width
         item.center.y += delta.height
-        if !infinite {
-            item.center.x = min(1, max(0, item.center.x))
-            item.center.y = min(1, max(0, item.center.y))
-        }
+        settle(&item)
         items.append(item)
     }
 
     mutating func drag(_ address: PageAddress, translation: CGSize, in size: CGSize) {
+        shift(address, by: translation, in: size)
+        move(address, by: .zero)
+    }
+
+    /// Moves a sheet by a distance on screen and leaves it where it was in the pile, as while it is carried.
+    mutating func shift(_ address: PageAddress, by translation: CGSize, in size: CGSize) {
         guard size.width > 0, size.height > 0,
               let index = items.firstIndex(where: { $0.id == address }) else { return }
         // Start at the visible center even if a resize has pushed the page against an edge.
         let rect = frame(for: items[index], in: size)
-        items[index].center = CGPoint(x: 0.5 + (rect.midX / size.width - 0.5) / zoom - offset.x,
-                                      y: 0.5 + (rect.midY / size.height - 0.5) / zoom - offset.y)
-        move(address, by: CGSize(width: translation.width / size.width / zoom,
-                                 height: translation.height / size.height / zoom))
+        items[index].center = CGPoint(x: 0.5 + ((rect.midX + translation.width) / size.width - 0.5) / zoom - offset.x,
+                                      y: 0.5 + ((rect.midY + translation.height) / size.height - 0.5) / zoom - offset.y)
+        settle(&items[index])
     }
+
+    /// A bounded desk keeps every sheet on it.
+    private func settle(_ item: inout Item) {
+        guard !infinite else { return }
+        item.center.x = min(1, max(0, item.center.x))
+        item.center.y = min(1, max(0, item.center.y))
+    }
+
+    /// The row above each page on its card, fixed so that contacts and drawing agree on where the paper starts.
+    static let headerHeight: CGFloat = 48
 
     func frame(for item: Item, in size: CGSize) -> CGRect {
         let width = min(size.width, max(164, min(size.width * 0.44, size.height * 0.53) * zoom * item.size))
-        let height = min(size.height, width * 1.25 + 48)
+        let height = min(size.height, width * 1.25 + Self.headerHeight)
         func origin(_ value: CGFloat, _ available: CGFloat, _ extent: CGFloat) -> CGFloat {
             let raw = (0.5 + (value - 0.5) * zoom) * available - extent / 2
             return infinite ? raw : min(available - extent, max(0, raw))

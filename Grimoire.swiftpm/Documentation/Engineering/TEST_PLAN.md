@@ -171,6 +171,17 @@ and pass, or the linked bug.
 | Force-quit during a move | At least one complete copy of the page after reopening | Pending |
 | Do all of the above with VoiceOver | Each action is in Page options and is spoken | Pending |
 
+### Writing on the desk
+
+Contacts are matched to a page by `deskTouch`, checked on Linux in `WorkflowATests`. Everything below needs an iPad and a Pencil. Show contacts, in Desk options of a development build, names the page and draws a ring at the resolved point.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Overlap two pages on an infinite desk, tilt the top one, and touch the overlap and then the visible corner of the lower one | The ring sits under the Pencil and names the page seen there | Pending |
+| Repeat near all four corners at the smallest, normal and largest zoom | The same. The header and the strip beside the paper name no page | Pending |
+| Drag a page by its header, and from its paper, with one finger. Move and zoom an infinite desk with two | The sheet or the desk follows the fingers and stays where it is let go | Pending |
+| Choose Write on this page, then rest a hand on the desk and tap other sheets | Nothing moves or opens. Headers still move sheets. Arrange sheets gives the pages back to the fingers | Pending |
+
 ### Covers and the Library shelf (KAN-135)
 
 | Check | Expected | Build and result |

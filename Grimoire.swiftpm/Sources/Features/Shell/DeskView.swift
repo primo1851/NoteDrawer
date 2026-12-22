@@ -89,8 +89,18 @@ import SwiftUI
     @State private var movingSheet: PageAddress?
     @State private var busy = false
     @State private var toast: GrimoireToast?
-    @GestureState private var pan: CGSize = .zero
-    @GestureState private var pinch: CGFloat = 1
+    /// How far two fingers have moved and zoomed the desk, until they lift.
+    @State private var travel = DeskTravel()
+    /// The sheet a finger is carrying: from its page, or by its header.
+    @State private var carried: DeskCarry?
+    @GestureState private var lifted: DeskCarry? = nil
+    /// The sheet in use for writing. While there is one, fingers move sheets by their headers only.
+    @State private var writing: PageAddress?
+    /// The size of each page on show, for the ones that are not A4.
+    @State private var paperSizes: [PageAddress: CGSize] = [:]
+    #if DEBUG
+    @AppStorage(DeskContactView.showsContactsKey) private var showsContacts = false
+    #endif
     private var desk: PersonalDesk { store.state.current }
 
     private func edit(_ action: (inout PersonalDesk) -> Void) {
@@ -219,6 +229,10 @@ import SwiftUI
                     Button("Resume desk", systemImage: "arrow.uturn.forward") { open(address) }
                     Divider()
                 }
+                if writing != nil {
+                    Button("Arrange sheets", systemImage: "hand.draw") { writing = nil }
+                    Divider()
+                }
                 Button("Arrange freely", systemImage: "rectangle.on.rectangle") { listing = false; edit { $0.sideBySide = false } }
                 Button("Side by side", systemImage: "rectangle.split.2x1") { listing = false; edit { $0.sideBySide = true } }
                 Button("List", systemImage: "list.bullet") { listing = true }
@@ -231,6 +245,9 @@ import SwiftUI
                     edit { $0.resetView(in: surfaceSize) }
                 }
                 Button("Undo desk change", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
+                #if DEBUG
+                Toggle("Show contacts", isOn: $showsContacts)
+                #endif
             } label: { Image(systemName: "slider.horizontal.3").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
             .accessibilityLabel("Desk options")
         }
@@ -239,47 +256,82 @@ import SwiftUI
         .background(ReleaseAppearance.chrome)
     }
 
-    private func surface(_ size: CGSize) -> some View {
+    /// The desk as it is drawn this moment, with whatever the fingers are moving.
+    private func shown(in size: CGSize) -> PersonalDesk {
         var view = desk
-        view.zoom = min(2, max(0.4, desk.zoom * pinch))
-        let scale = CGSize(width: max(1, size.width * desk.zoom), height: max(1, size.height * desk.zoom))
-        if desk.infinite {
-            view.offset.x += pan.width / scale.width
-            view.offset.y += pan.height / scale.height
-        }
+        if let carry = lifted ?? carried { view.shift(carry.address, by: carry.translation, in: size) }
+        travel.apply(to: &view, in: size)
+        return view
+    }
+
+    private func surface(_ size: CGSize) -> some View {
+        let view = shown(in: size)
         return ZStack(alignment: .topLeading) {
-            Rectangle().fill(ReleaseAppearance.shelf).contentShape(Rectangle())
-                .gesture(DragGesture().updating($pan) { value, state, _ in state = value.translation }
-                    .onEnded { value in
-                        guard desk.infinite else { return }
-                        edit {
-                            $0.offset.x += value.translation.width / scale.width
-                            $0.offset.y += value.translation.height / scale.height
-                        }
-                    })
+            Rectangle().fill(ReleaseAppearance.shelf)
             ForEach(view.items) { item in
-                let frame = view.frame(for: item, in: size)
-                if frame.intersects(CGRect(origin: .zero, size: size)) {
-                    DeskPlacement(frame: frame, angle: item.angle, move: { translation in
-                        edit { $0.drag(item.id, translation: translation, in: size) }
-                    }) { card(item) }
+                if view.frame(for: item, in: size).intersects(CGRect(origin: .zero, size: size)) {
+                    placed(item, on: view, in: size)
                 }
             }
+            DeskContacts(desk: view, pages: paperSizes, writing: writing, open: open, carry: { carry, done in
+                carried = done ? nil : carry
+                if done, let carry { edit { $0.drag(carry.address, translation: carry.translation, in: size) } }
+            }, navigate: { pan, zoom, done in
+                let next = DeskTravel(pan: pan, zoom: zoom)
+                travel = done ? DeskTravel() : next
+                if done { edit { next.apply(to: &$0, in: size) } }
+            })
         }
         .frame(width: size.width, height: size.height)
         .clipped()
-        .simultaneousGesture(MagnificationGesture().updating($pinch) { value, state, _ in state = value }
-            .onEnded { value in edit { $0.zoom = min(2, max(0.4, $0.zoom * value)) } })
+    }
+
+    /// One sheet where it lies: its header, then its page exactly where DeskPaper says the paper is,
+    /// because that is where a contact will look for it.
+    private func placed(_ item: PersonalDesk.Item, on view: PersonalDesk, in size: CGSize) -> some View {
+        let frame = view.frame(for: item, in: size)
+        let plain = DomainPage()
+        let sheet = paperSizes[item.id] ?? CGSize(width: plain.width, height: plain.height)
+        let paper = DeskPaper(item, on: view, in: size, page: sheet)?.paper.size ?? .zero
+        return VStack(spacing: 0) {
+            header(item).padding(.leading, ReleaseAppearance.Spacing.panel)
+                .frame(width: frame.width, height: PersonalDesk.headerHeight)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(coordinateSpace: .global)
+                    .updating($lifted) { value, state, _ in state = DeskCarry(address: item.id, translation: value.translation) }
+                    .onEnded { value in edit { $0.drag(item.id, translation: value.translation, in: size) } })
+            pageButton(item).frame(width: paper.width, height: paper.height)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(width: frame.width, height: frame.height)
+        .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
+        .overlay {
+            if writing == item.id {
+                RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control)
+                    .strokeBorder(ReleaseAppearance.accent, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .shadow(color: .black.opacity(0.15), radius: 6, y: 4)
+        .rotationEffect(.degrees(item.angle))
+        .position(x: frame.midX, y: frame.midY)
+    }
+
+    private func pageButton(_ item: PersonalDesk.Item) -> some View {
+        Button { open(item.id) } label: {
+            DeskPage(model: model, address: item.id) { page in
+                let size = CGSize(width: page.width, height: page.height)
+                if paperSizes[item.id] != size { paperSizes[item.id] = size }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel("Focus page")
     }
 
     private func card(_ item: PersonalDesk.Item) -> some View {
         VStack(spacing: 0) {
             header(item).padding(.leading, ReleaseAppearance.Spacing.panel)
-            Button { open(item.id) } label: {
-                DeskPage(model: model, address: item.id)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel("Focus page")
+            pageButton(item)
         }
         .background(ReleaseAppearance.panel, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         .shadow(color: .black.opacity(0.15), radius: 6, y: 4)
@@ -294,6 +346,13 @@ import SwiftUI
     private func itemMenu(_ item: PersonalDesk.Item, loose: Bool) -> some View {
         Menu {
             Button("Focus page", systemImage: "arrow.up.left.and.arrow.down.right") { open(item.id) }
+            if !desk.sideBySide && !listing {
+                if writing == item.id {
+                    Button("Arrange sheets", systemImage: "hand.draw") { writing = nil }
+                } else {
+                    Button("Write on this page", systemImage: "pencil.line") { writing = item.id }
+                }
+            }
             if !desk.sideBySide && desk.items.count > 1 {
                 Button("Write beside a reference", systemImage: "rectangle.split.2x1") {
                     listing = false
@@ -444,19 +503,17 @@ private struct SheetProblem {
     }
 }
 
-private struct DeskPlacement<Content: View>: View {
-    let frame: CGRect
-    let angle: Double
-    let move: (CGSize) -> Void
-    @ViewBuilder let content: () -> Content
-    @GestureState private var translation: CGSize = .zero
-    var body: some View {
-        content().frame(width: frame.width, height: frame.height)
-            .rotationEffect(.degrees(angle))
-            .gesture(DragGesture(coordinateSpace: .global)
-                .updating($translation) { value, state, _ in state = value.translation }
-                .onEnded { move($0.translation) })
-            .position(x: frame.midX + translation.width, y: frame.midY + translation.height)
+/// What two fingers have done to the desk so far.
+private struct DeskTravel: Equatable {
+    var pan: CGSize = .zero
+    var zoom: CGFloat = 1
+
+    func apply(to desk: inout PersonalDesk, in size: CGSize) {
+        if desk.infinite {
+            desk.offset.x += pan.width / max(1, size.width * desk.zoom)
+            desk.offset.y += pan.height / max(1, size.height * desk.zoom)
+        }
+        desk.zoom = min(2, max(0.4, desk.zoom * zoom))
     }
 }
 
@@ -502,11 +559,13 @@ private struct DeskPlacement<Content: View>: View {
 @MainActor struct DeskPage: View {
     let model: WorkspaceModel
     let address: PageAddress
+    /// Called with the page once it has been read.
+    var onLoad: ((DomainPage) -> Void)? = nil
     @State private var page: DomainPage?
     @State private var loaded = false
     var body: some View {
         Group {
-            if let page { PagePreview23(page: page, maxWidth: 1100, maxDimension: 1024) }
+            if let page { PagePreview23(page: page, maxWidth: .infinity, maxDimension: 1024) }
             else if loaded { Label("Page unavailable", systemImage: "exclamationmark.triangle") }
             else { ProgressView() }
         }
@@ -518,6 +577,7 @@ private struct DeskPlacement<Content: View>: View {
                 page = await Task.detached { try? package.previewPage(address.pageID) }.value
             }
             loaded = true
+            if let page { onLoad?(page) }
         }
     }
 }
