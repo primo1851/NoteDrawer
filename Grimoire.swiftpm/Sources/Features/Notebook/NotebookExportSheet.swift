@@ -1,4 +1,5 @@
 import SwiftUI
+import WebKit
 import UniformTypeIdentifiers
 
 enum NotebookExportFormat: CaseIterable, Identifiable {
@@ -53,6 +54,15 @@ enum NotebookExportFormat: CaseIterable, Identifiable {
         case .geometry: "Measured shapes from the current page"
         case .markdown: "Current page text, source links and a PNG in a ZIP"
         case .editable: "Keep pages and layers editable in Grimoire"
+        }
+    }
+
+    func svgData(for page: DomainPage) -> Data? {
+        switch self {
+        case .ink: try? VectorInkSVG.data(page)
+        case .paths: try? NativeSVGArtwork.pageSVG(page)
+        case .geometry: GeometrySVG.data(page)
+        default: nil
         }
     }
 
@@ -179,6 +189,63 @@ private struct NotebookExportOptions: View {
         return page
     }
     @State private var thumbnail: UIImage?
+    @State private var svg: Data?
+    @State private var previewFailed = false
+
+    private struct PreviewKey: Equatable {
+        let page: UUID
+        let guides: Bool
+        let resolution: Int
+    }
+
+    @MainActor private func renderPreview() async {
+        thumbnail = nil
+        svg = nil
+        previewFailed = false
+        let source = previewPage
+        if format.contentType == .svg {
+            let kind = format
+            let data = await Task.detached(priority: .userInitiated) { kind.svgData(for: source) }.value
+            guard !Task.isCancelled else { return }
+            svg = data
+            previewFailed = data == nil
+        } else {
+            thumbnail = ProofExport.thumbnail(source, maxDimension: 640, includePaper: format != .transparent,
+                                              includeGuides: includeGuides, highPrecision: format == .highDepth)
+            previewFailed = thumbnail == nil
+        }
+    }
+
+    private var preview: some View {
+        Group {
+            if let svg {
+                SVGExportPreview(data: svg)
+            } else if let thumbnail {
+                Image(uiImage: thumbnail).resizable().scaledToFit()
+            } else if previewFailed {
+                Text("Preview unavailable")
+            } else {
+                ProgressView()
+            }
+        }
+        .aspectRatio(CGFloat(previewPage.width / previewPage.height), contentMode: .fit)
+        .background {
+            if format == .transparent || format.contentType == .svg {
+                Canvas { context, size in
+                    for row in 0..<Int(ceil(size.height / 10)) {
+                        for column in 0..<Int(ceil(size.width / 10)) {
+                            let square = CGRect(x: column * 10, y: row * 10, width: 10, height: 10)
+                            let shade = (row + column).isMultiple(of: 2) ? ReleaseAppearance.panel : ReleaseAppearance.border
+                            context.fill(Path(square), with: .color(shade))
+                        }
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: 150)
+        .accessibilityLabel(previewPage.name)
+    }
+
     let onExport: (NotebookExportRequest) -> Void
     let resolutions: [Int]
     @State private var includeGuides = false
@@ -205,12 +272,8 @@ private struct NotebookExportOptions: View {
 
     var body: some View {
         Form {
-            ManuscriptSection("Source page \(previewIndex + 1) of \(pageCount)") {
-                if let thumbnail {
-                    Image(uiImage: thumbnail).resizable().scaledToFit()
-                        .frame(maxWidth: .infinity, maxHeight: 150)
-                        .accessibilityLabel(previewPage.name)
-                }
+            ManuscriptSection("Preview · Page \(previewIndex + 1) of \(pageCount)") {
+                preview
                 LabeledContent("Layers and groups", value: String(LayerTree.rows(previewPage.layers).count))
                 if format.usesPixels, let pixels = previewPage.rasterPixels {
                     LabeledContent("Output", value: "\(pixels.width) × \(pixels.height) px")
@@ -220,7 +283,9 @@ private struct NotebookExportOptions: View {
                 Label(format.warning, systemImage: "info.circle").manuscriptText(.subheadline)
                 Text("Choose a folder in Files after tapping Export.").foregroundStyle(ReleaseAppearance.inkMuted)
             }
-            .task(id: previewPage.id) { thumbnail = ProofExport.thumbnail(previewPage, maxDimension: 320) }
+            .task(id: PreviewKey(page: previewPage.id, guides: includeGuides, resolution: resolution)) {
+                await renderPreview()
+            }
             if format == .pdf || format == .png {
                 Toggle("Include calligraphy guides", isOn: $includeGuides)
                     .listRowBackground(ReleaseAppearance.panel)
@@ -262,6 +327,33 @@ private struct NotebookExportOptions: View {
             }
         }
     }
+}
+
+/// Render the generated SVG as an image so masks, transforms and opacity come from
+/// the export itself. Only the app's generated bytes enter this offline preview.
+private struct SVGExportPreview: UIViewRepresentable {
+    let data: Data
+
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = false
+        let view = WKWebView(frame: .zero, configuration: configuration)
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        view.isUserInteractionEnabled = false
+        let html = """
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+        <style>html,body{height:100%;margin:0}img{display:block;width:100%;height:100%;object-fit:contain}</style>
+        <img src="data:image/svg+xml;base64,\(data.base64EncodedString())">
+        """
+        view.loadHTMLString(html, baseURL: nil)
+        return view
+    }
+
+    func updateUIView(_ view: WKWebView, context: Context) {}
 }
 
 enum NotebookImportFormat: CaseIterable, Identifiable {

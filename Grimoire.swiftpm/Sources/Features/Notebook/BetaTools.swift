@@ -187,12 +187,26 @@ struct BrightnessBar: View {
         }
         return data
     }
-    static func thumbnail(_ p:DomainPage,maxDimension:Int)->UIImage? {
-        let factor=Double(maxDimension)/max(p.width,p.height)
-        let pixels=PagePixels(width:max(1,Int((p.width*factor).rounded())),height:max(1,Int((p.height*factor).rounded())))
-        let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=true
-        return UIGraphicsImageRenderer(size:CGSize(width:pixels.width,height:pixels.height),format:format).image{r in
-            r.cgContext.scaleBy(x:CGFloat(pixels.width)/CGFloat(p.width),y:CGFloat(pixels.height)/CGFloat(p.height));draw(p,r.cgContext,previewPixels:pixels)
+    static func thumbnail(_ page: DomainPage, maxDimension: Int, includePaper: Bool = true,
+                          includeGuides: Bool = false, highPrecision: Bool = false) -> UIImage? {
+        let factor = Double(maxDimension) / max(page.width, page.height)
+        let pixels = PagePixels(width: max(1, Int((page.width * factor).rounded())),
+                                height: max(1, Int((page.height * factor).rounded())))
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = includePaper
+        if highPrecision { format.preferredRange = .extended }
+        let size = CGSize(width: pixels.width, height: pixels.height)
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            let context = renderer.cgContext
+            context.scaleBy(x: size.width / CGFloat(page.width), y: size.height / CGFloat(page.height))
+            if includePaper {
+                draw(page, context, previewPixels: pixels, highPrecision: highPrecision)
+                if includeGuides { drawGuides(page, in: context) }
+            } else {
+                drawLayers(page.layers, page: page, context: context, previewPixels: pixels,
+                           highPrecision: highPrecision, onFailure: nil)
+            }
         }
     }
     // Render a non-paint layer without its stacking opacity or transform. The
