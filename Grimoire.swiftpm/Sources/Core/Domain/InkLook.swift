@@ -51,9 +51,18 @@ struct InkLook: Hashable {
     /// Whether ink takes part in that. Plain ink keeps its color, and only the paper ages.
     var ages = true
 
+    /// The paper under the ink, and whether it changes the ink's edge (KAN-151).
+    var paper = PaperFinish.smooth
+    var creeps = true
+    func on(_ paper: PaperFinish) -> InkLook {
+        var copy = self
+        copy.paper = creeps ? paper : .smooth
+        return copy
+    }
+
     /// One flat, full-strength color per stroke: for reading handwriting, and wherever ink must
     /// be as dark and easy to read as it can be.
-    static let plain = InkLook(shades: false, ages: false)
+    static let plain = InkLook(shades: false, ages: false, creeps: false)
 
     /// The switch for ink that behaves like ink, for the whole app.
     static let switchKey = "grimoire.ink.living"
@@ -110,9 +119,9 @@ struct InkLook: Hashable {
         return PageAge.blend(mix.stop == 0 ? dried(stroke) : colors[mix.stop], colors[mix.stop + 1], mix.share) + [stroke.rgba[3]]
     }
     private func dried(_ stroke: VectorInkStroke) -> [Double] {
-        let dryness = dryness(stroke)
-        guard dryness < 1, stroke.rgba.count == 4 else { return stroke.rgba }
-        return zip(Self.freshIronGall, stroke.rgba).map { $0 + ($1 - $0) * dryness } + [stroke.rgba[3]]
+        let dry = dryness(stroke)
+        guard dry < 1, stroke.rgba.count == 4 else { return stroke.rgba }
+        return PageAge.blend(Self.freshIronGall, stroke.rgba, dry) + [stroke.rgba[3]]
     }
 
     /// Iron gall as it leaves the pen: a brownish gray, still dark enough to read with ease.

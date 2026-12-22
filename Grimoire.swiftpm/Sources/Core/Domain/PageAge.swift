@@ -12,15 +12,15 @@ enum PageAge {
 
     /// The stop at or before an age, and how far on it is to the next, from 0 to 1.
     static func mix(_ years: Double) -> (stop: Int, share: Double) {
-        let years = valid(years)
-        let stop = min(stops.count - 2, (stops.lastIndex { $0 <= years } ?? 0))
-        return (stop, (years - stops[stop]) / (stops[stop + 1] - stops[stop]))
+        let age = valid(years)
+        let stop = min(stops.count - 2, (stops.lastIndex { $0 <= age } ?? 0))
+        return (stop, (age - stops[stop]) / (stops[stop + 1] - stops[stop]))
     }
 
     /// Where an age sits on a slider from 0 to 1, with the stops evenly spaced.
     static func position(_ years: Double) -> Double {
-        let mix = mix(years)
-        return (Double(mix.stop) + mix.share) / Double(stops.count - 1)
+        let at = mix(years)
+        return (Double(at.stop) + at.share) / Double(stops.count - 1)
     }
     static func years(at position: Double) -> Double {
         let along = (position.isFinite ? min(1, max(0, position)) : 0) * Double(stops.count - 1)
@@ -29,10 +29,10 @@ enum PageAge {
     }
 
     static func name(_ years: Double) -> String {
-        let years = valid(years)
-        if years == 0 { return "Now" }
-        if years < 0.95 { return "Within a year" }
-        let whole = Int(years.rounded())
+        let age = valid(years)
+        if age == 0 { return "Now" }
+        if age < 0.95 { return "Within a year" }
+        let whole = Int(age.rounded())
         return whole == 1 ? "1 year" : "\(whole) years"
     }
 

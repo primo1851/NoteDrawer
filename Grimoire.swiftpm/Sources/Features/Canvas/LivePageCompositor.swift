@@ -120,7 +120,10 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
         maskKeys = maskKeys.filter { maskedIDs.contains($0.key) }
         entries=next;drawableSize=size;setNeedsDisplay()
     }
-    func submitStatic(_ l:DomainLayer, page: DomainPage, bounds:CGRect,pixels:PagePixels, exportEffects: Bool = false){
+    func submitStatic(_ l: DomainLayer, page: DomainPage, bounds: CGRect, pixels: PagePixels, exportEffects: Bool = false) {
+        InkLook.onPaper(of: page) { drawStatic(l, page: page, bounds: bounds, pixels: pixels, exportEffects: exportEffects) }
+    }
+    private func drawStatic(_ l: DomainLayer, page: DomainPage, bounds: CGRect, pixels: PagePixels, exportEffects: Bool) {
         var source = l
         source.opacity = 1
         source.blendMode = nil

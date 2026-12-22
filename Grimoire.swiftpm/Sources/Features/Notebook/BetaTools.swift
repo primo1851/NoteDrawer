@@ -258,6 +258,9 @@ struct BrightnessBar: View {
         }
     }
     static func drawLayers(_ layers:[DomainLayer],page p:DomainPage,context c:CGContext,previewPixels:PagePixels?,highPrecision:Bool,onFailure:(()->Void)?){
+        InkLook.onPaper(of:p) {composeLayers(layers,page:p,context:c,previewPixels:previewPixels,highPrecision:highPrecision,onFailure:onFailure)}
+    }
+    private static func composeLayers(_ layers:[DomainLayer],page p:DomainPage,context c:CGContext,previewPixels:PagePixels?,highPrecision:Bool,onFailure:(()->Void)?){
         let bounds=rect(p)
         var baseImages:[Int:UIImage]=[:]
         for (index,l) in layers.enumerated() where l.visible && l.opacity>0 {

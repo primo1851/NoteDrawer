@@ -1027,7 +1027,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 } else { metal.autoResizeDrawable=true }
             }
             if let box=v as? TextBoxView {box.style=l.textBox}
-            if let ink=v as? VectorInkView {ink.look = .current;ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
+            if let ink=v as? VectorInkView {ink.look=InkLook.current.on(p.inkPaper);ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
                 // Only the pen layer in use, unmoved, writes on across a page break (KAN-21).
                 ink.pageBreak = l.id == selected && (l.transform ?? LayerTransform()) == LayerTransform() ? pageBreak : nil}
             if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }

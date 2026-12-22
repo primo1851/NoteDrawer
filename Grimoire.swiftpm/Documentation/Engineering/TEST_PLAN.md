@@ -220,6 +220,16 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Turn on Calm mode or Increase Contrast, or turn Living ink off, and open it again | Only the paper ages, and the note says why | Pending |
 | With VoiceOver, move the slider | It says the age in years | Pending |
 
+### Paper changes the ink's edge (KAN-151)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Write a line with a fountain pen, a hairline with a dip pen and a letter with a Parallel pen. Change Paper finish between all five | Crisp on Smooth and Parchment. A faint, uneven rim on Laid, Cotton and Kraft, seen best zoomed in. The hairline is clear on every paper | Pending |
+| Write on Cotton and watch the line as the Pencil lifts | The rim soaks in over about half a second. The line's own shade doesn't change. With Reduce Motion it is there at once | Pending |
+| Export each paper as PDF, PNG and SVG | They match the screen | Pending |
+| Put a scanned sheet under the page | The ink is crisp | Pending |
+| Smoothness check on about 1,000 strokes, on Kraft and then on Smooth | The two results are close | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

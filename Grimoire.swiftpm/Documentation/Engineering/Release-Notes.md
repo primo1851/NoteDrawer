@@ -19,6 +19,7 @@ LIVING INK
 - Pages from before stay flat. Notebook panel › Shade older ink shades one page, and Undo puts it back.
 - Iron gall ink goes on pale and turns nearly black over hours, from when each stroke was written. Settings › Drawing › Iron gall ink darkens has At once, minutes, hours and days. Is wet ink always easy to read?
 - Notebook title › Age the page shows a page in 1, 50, 150 or 300 years. It is only a view. The share button exports it at that age. Is dragging smooth on a full page?
+- Ink is crisp on Smooth and Parchment, and creeps a little into Laid, Cotton and Kraft. Change Page settings › Paper finish to compare.
 - Settings › Drawing › Living ink turns it all off. Calm mode and Increase Contrast always show plain, dark ink.
 ```
 

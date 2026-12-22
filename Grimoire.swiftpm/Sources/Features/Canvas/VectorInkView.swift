@@ -25,15 +25,26 @@ extension VectorInkStroke {
         var opacity:Double
         /// Which of the stroke's tones it is; nil for flat ink.
         var level:Int?
+        /// The faint rim under the line where paper lets ink creep.
+        var isRim=false
         var color:CGColor {VectorInkStroke.color(rgb,opacity:opacity)}
     }
-    /// What to fill, in order, to draw the stroke: its whole outline in its lightest tone, then
-    /// each darker part over it (KAN-147). Flat ink is the outline alone.
+    /// What to fill, in order, to draw the stroke: any rim, its whole outline in its lightest tone,
+    /// then each darker part over it (KAN-147). Flat ink on crisp paper is the outline alone.
     func tones(_ look:InkLook)->[Tone] {
         let points=renderedSamples
-        let whole=swept(points), ink=look.ink(self)
-        guard look.shades, shades, let shade, let range=Self.toneRange(points,shade:shade) else {return [Tone(path:whole,rgb:ink,opacity:ink[3])]}
-        var result=[Tone(path:whole,rgb:shade.color(ink,range.lowerBound),opacity:ink[3]*shade.density(range.lowerBound),level:range.lowerBound)]
+        let ink=look.ink(self)
+        func line(_ base:Tone)->[Tone] {
+            // On soft paper, the rim the ink creeps into lies under the line (KAN-151).
+            guard let rim=crept(points,on:look.paper) else {return [base]}
+            let opacity=Self.creepOpacities(base:base.opacity,ink:ink[3],paper:look.paper)
+            var edge=base, over=base
+            edge.path=rim.stroke.swept(rim.points);edge.opacity=opacity.rim;edge.isRim=true
+            over.opacity=opacity.line
+            return [edge,over]
+        }
+        guard look.shades, shades, let shade, let range=Self.toneRange(points,shade:shade) else {return line(Tone(path:swept(points),rgb:ink,opacity:ink[3]))}
+        var result=line(Tone(path:swept(points),rgb:shade.color(ink,range.lowerBound),opacity:ink[3]*shade.density(range.lowerBound),level:range.lowerBound))
         guard range.upperBound>range.lowerBound else {return result}
         let joins=brushProfile?.nib == nil ? Self.joinDiscs(points) : []
         for level in (range.lowerBound+1)...range.upperBound {
@@ -58,7 +69,16 @@ extension InkLook {
     @MainActor static var drewWetInk=false
     /// The look ink is drawn with now.
     @MainActor static var current:InkLook {
-        forced ?? .chosen(calm:UserDefaults.standard.bool(forKey:ReleaseAppearance.calmKey),highContrast:UIAccessibility.isDarkerSystemColorsEnabled)
+        (forced ?? .chosen(calm:UserDefaults.standard.bool(forKey:ReleaseAppearance.calmKey),highContrast:UIAccessibility.isDarkerSystemColorsEnabled)).on(drawnPaper)
+    }
+    /// The paper of the page being drawn, for as long as it takes.
+    @MainActor private static var drawnPaper=PaperFinish.smooth
+    /// Draws on this page's paper, then goes back.
+    @MainActor static func onPaper<T>(of page:DomainPage,_ body:()->T)->T {
+        let before=drawnPaper
+        drawnPaper=page.inkPaper
+        defer {drawnPaper=before}
+        return body()
     }
     /// Draws with this look, then goes back.
     @MainActor func drawing<T>(_ body:()->T)->T {
@@ -252,7 +272,9 @@ final class VectorInkView:UIView {
         preview.fillRule = .nonZero;predicted.fillRule = .nonZero
         NotificationCenter.default.addObserver(self,selector:#selector(lookChanged),name:UIAccessibility.darkerSystemColorsStatusDidChangeNotification,object:nil)
     }
-    @objc private func lookChanged(){look = .current}
+    @objc private func lookChanged(){refreshLook()}
+    /// The look of this moment, on the same paper.
+    private func refreshLook(){look=InkLook.current.on(look.paper)}
     required init?(coder:NSCoder){fatalError()}
     override func layoutSubviews(){
         super.layoutSubviews()
@@ -266,6 +288,7 @@ final class VectorInkView:UIView {
         let l=filled(whole.path,whole.color)
         l.name=s.id.uuidString
         l.setValue(whole.level,forKey:Self.toneKey)
+        l.setValue(whole.isRim,forKey:Self.rimKey)
         for part in parts {
             let layer=filled(part.path,part.color)
             layer.setValue(part.level,forKey:Self.toneKey)
@@ -273,7 +296,12 @@ final class VectorInkView:UIView {
         }
         return l
     }
-    private static let toneKey="grimoireTone"
+    private static let toneKey="grimoireTone",rimKey="grimoireRim"
+    /// The layer that fills a finished stroke's own line. On soft paper the rim lies below it.
+    private func lineLayer(of drawn:CAShapeLayer)->CAShapeLayer {
+        guard drawn.value(forKey:Self.rimKey) as? Bool == true, let line=drawn.sublayers?.first as? CAShapeLayer else {return drawn}
+        return line
+    }
     /// Gives a finished stroke the color its ink has now, keeping its paths.
     private func recolor(_ drawn:CALayer,_ s:VectorInkStroke){
         let ink=look.ink(s)
@@ -335,7 +363,7 @@ final class VectorInkView:UIView {
             MainActor.assumeIsolated {
                 guard let self else {return}
                 self.dryingTimer=nil
-                self.look = .current
+                self.refreshLook()
                 // Under a moving nib, or a moment too early, nothing was redrawn: look again later.
                 if self.dryingTimer == nil {self.watchDrying()}
             }
@@ -346,7 +374,7 @@ final class VectorInkView:UIView {
     }
     override func didMoveToWindow(){
         super.didMoveToWindow()
-        if window == nil {dryingTimer?.invalidate();dryingTimer=nil} else {look = .current;watchDrying()}
+        if window == nil {dryingTimer?.invalidate();dryingTimer=nil} else {refreshLook();watchDrying()}
     }
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
@@ -778,6 +806,7 @@ final class VectorInkView:UIView {
         var modified = strokeStartArtwork.map { $0 != artwork } ?? false
         strokeStartArtwork = nil
         var wet: (stroke: VectorInkStroke, path: CGPath)?
+        var soaking: CAShapeLayer?
         var carried: [VectorInkStroke] = []
         // Replace the live path and insert the finished path in the same frame.
         CATransaction.begin()
@@ -810,12 +839,13 @@ final class VectorInkView:UIView {
                 artwork.strokes.append(stroke)
                 noteLoop(stroke, lifted: touch.timestamp)
                 let layer = place(stroke)
-                if !Self.isPencil(stroke), let path = layer.path { wet = (stroke, path) }
+                if !Self.isPencil(stroke), let path = lineLayer(of: layer).path { wet = (stroke, path); soaking = layer }
             }
         }
         clear()
         CATransaction.commit()
         if let wet {
+            if let soaking { soak(soaking) }
             settle(wet.stroke, path: wet.path)
             if dryingTimer == nil, look.isWet(wet.stroke) { watchDrying() }
         }
@@ -835,6 +865,22 @@ final class VectorInkView:UIView {
     /// not every stroke on the page again.
     private var encodedStrokes=VectorInkArtwork.EncodedStrokes()
     private func encodedArtwork()->Data? {artwork.encoded(reusing:&encodedStrokes)}
+    /// On soft paper the finished line's ink creeps into the fibers just after the pen has left it.
+    /// The line gives up what the rim takes, so its own shade holds still.
+    private func soak(_ stroke: CAShapeLayer) {
+        let line = lineLayer(of: stroke)
+        guard line !== stroke, let rim = stroke.fillColor, let ink = line.fillColor,
+              UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true, !UIAccessibility.isReduceMotionEnabled else { return }
+        func fade(_ layer: CAShapeLayer, from: CGColor?) {
+            let change = CABasicAnimation(keyPath: "fillColor")
+            change.fromValue = from
+            change.duration = 0.7
+            change.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(change, forKey: "soaking")
+        }
+        fade(stroke, from: rim.copy(alpha: 0))
+        fade(line, from: ink.copy(alpha: 1 - (1 - ink.alpha) * (1 - rim.alpha)))
+    }
     /// Fresh ink looks a little darker and fuller, as wet ink does, then settles as it dries.
     private func settle(_ stroke: VectorInkStroke, path: CGPath) {
         // Iron gall that is still pale darkens by itself; a dark flash first would be wrong.

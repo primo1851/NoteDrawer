@@ -38,7 +38,8 @@ extension VectorLayerMask {
     static func flatten(_ layer:DomainLayer,page:DomainPage)->DomainLayer? {
         guard let pixels=page.rasterPixels else{return nil}
         var local=layer;local.transform=nil;local.opacity=1;local.visible=true
-        guard let image=isolated(local,page:page,pixels:pixels),let png=image.pngData() else{return nil}
+        // The picture is kept, so ink that is still drying goes into it dry (KAN-148).
+        guard let image=InkLook.current.settings.drawing({isolated(local,page:page,pixels:pixels)}),let png=image.pngData() else{return nil}
         return LayerEffects.flattened(layer,png:png)
     }
     static func preview(_ page:DomainPage,maxDimension:Int)->UIImage? {
