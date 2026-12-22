@@ -20,9 +20,9 @@ EXPORT EVERYTHING
 LIVING INK
 - Ink is lighter where the pen is quick and darker where it slows. Try a fountain pen, a dip pen and a broad Parallel pen. Tap the pen to choose None, Light, Medium or Strong for each.
 - The shade should not change when you lift the Pencil. Tell me if writing on a full page feels slower.
-- Pages from before stay flat. Notebook panel › Shade older ink shades one page, and Undo puts it back.
+- Pages from before stay flat. Notebook title › Notebook panel › Shade older ink shades one page, and Undo puts it back.
 - Iron gall ink goes on pale and turns nearly black over hours, from when each stroke was written. Settings › Drawing › Iron gall ink darkens has At once, minutes, hours and days. Is wet ink always easy to read?
-- Notebook title › Age the page shows a page in 1, 50, 150 or 300 years. It is only a view. The share button exports it at that age. Is dragging smooth on a full page?
+- Notebook title › Notebook panel › Age the page shows a page in 1, 50, 150 or 300 years. It is only a view. The share button exports it at that age. Is dragging smooth on a full page?
 - Ink is crisp on Smooth and Parchment, and creeps a little into Laid, Cotton and Kraft. Change Page settings › Paper finish to compare.
 - Page settings › New pages › Writing shows through shows the other side of each leaf, mirrored and faint. It is off until you turn it on for a notebook. Do pages still turn as quickly?
 - Pages › From template › Swatch book makes a page of your inks and pens. Write in an empty row and it is labeled with the ink, pen, width and day. Tap a swatch with a finger to pick up its pen. Is it the same pen you wrote it with?

@@ -1,7 +1,8 @@
 # One home for each thing: simpler menus inside a notebook
 
-Status: waiting for the owner's approval · 22 Dec 2026 · No app code changes before that ·
-Builds on the navigation redesign (KAN-129) · To be built after 1.1 passes its iPad test
+Status: approved by the owner, 22 Dec 2026 · To be built after 1.1 passes its iPad test ·
+Builds on the navigation redesign (KAN-129) ·
+Build plan: `docs/superpowers/plans/2026-12-22-one-home-for-each-thing.md`
 
 ## Why
 
@@ -14,7 +15,7 @@ notebook there are 72 menu rows in six places: the notebook title, Pages, ⋯, a
 - **The panels are three taps deep.** Title, panel, row. Backups are four. KAN-129 promised two,
   but counted only the tap that opens the panel.
 - **Some things can't be found by name.** Version history, the page layouts, Reusable assets and
-  eight others are missing from the command palette.
+  nine others are missing from the command palette.
 
 ## Goals
 
@@ -249,7 +250,7 @@ Tool controls is then in the palette only.
 
 - The palette gains the rows it is missing: Single page, Two-page spread, Continuous scrolling, Fit
   page, Page overview, Show guides, Pin guides, Pin to desk, Version history, Reusable assets, Cover,
-  tracing and geometry, Page thumbnail rail and Save now. The three panel commands go.
+  tracing and geometry, Close current tab, Page thumbnail rail and Save now. The three panel commands go.
 - Old names keep working as search words there: "page setup", "notebook panel", "view panel",
   "knowledge panel", "fit canvas", "connections", "tags", "tracing" and "portable backup".
 - What's new gets one page, "Where things moved".
