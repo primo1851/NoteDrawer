@@ -145,6 +145,18 @@ class WorkspaceTestCase: XCTestCase {
         settle()
     }
 
+    /// Presses Escape until `done`, and says which key did it. XCUITest's own Escape is reported
+    /// not to reach an app in the simulator, so a lost press says nothing about the app (KAN-91).
+    /// iPadOS is reported to pass ⌘. on as Escape, so that is tried next. Nil when neither worked.
+    func pressEscape(until done: () -> Bool) -> String? {
+        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
+        settle()
+        if done() { return "Escape" }
+        app.typeKey(".", modifierFlags: .command)
+        settle()
+        return done() ? "⌘." : nil
+    }
+
     // MARK: Page area
 
     /// The screen below the toolbar, in points.

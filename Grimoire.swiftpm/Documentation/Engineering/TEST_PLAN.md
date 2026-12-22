@@ -1,4 +1,7 @@
 # Test plan
+
+Short on time? Start with the [iPad test route](iPad-Test-Route.md): 23 of the checks that matter most.
+
 Proposed targets on 11-inch M4 iPad Air: 60 FPS navigation (16.7 ms frame budget), typical notebook open under 2 s, cached page switch under 200 ms, responsive ordinary undo, nonblocking save. Define representative document sizes and measurement method during M0; targets are not measured results.
 
 Unit: transform/inverse round-trip, centroid invariance, IDs, layer ordering, geometry snapping, serialization, migrations, link integrity. Integration: mixed notebook round-trip, spread export clipping, asset copy/link semantics, search rebuild, interrupted commit and restore. Device: Pencil pressure/tilt/roll/hover/squeeze, finger arbitration, orientation, memory pressure, large tiled canvas, offline use. UI: focus exit, movable toolbar, panel modes, theme contrast, VoiceOver and alternative controls. Export: physical dimensions, raster DPI, SVG vector preservation and explicit raster fallback. Recognition: evaluate languages and handwriting samples with consent; report errors. Brush import: supported-property matrix and visual comparisons, no parity claims. Recovery: inject failures before/during/after commit and verify last valid state. Record device/OS/build, fixtures, measurements, expected/actual and pass/fail.
