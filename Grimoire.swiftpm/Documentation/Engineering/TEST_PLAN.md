@@ -192,6 +192,19 @@ Contacts are matched to a page by `deskTouch`, and strokes wait for their page i
 | Turn the iPad in the middle of a stroke | The stroke ends where it was. No line crosses the page | Pending |
 | Choose List, Side by side, another desk or Home while writing on a page | The page keeps its ink, and the notebook opens with its own tools and place | Pending |
 
+### Turning the iPad and changing the window
+
+`WorkspaceFit` decides where a reference goes and `WorkspaceFitter` when that changes. Both are checked on Linux in `WorkflowGTests`, at 1180 × 820, 820 × 1180, and widths of 744, 507 and 320. With the panels closed, the control row (56 points allowed) and the longest palette leave 90.2% of the screen clear in landscape and 92.3% in portrait. These are worked out from the layout, not measured on a screen. The desk, the reference and the tool bar have targets of 44 points or more by their code.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Set a desk to Side by side, open a page, zoom in on it, and turn the iPad both ways | The reference goes from beside to above and back. The page keeps the point at its center, the tool, the color and the palette's place | Pending |
+| Make the window narrow, tap Return to reference, then Return to page. Widen the window | One page at a time, then both. The page being edited is the same, with its ink and place | Pending |
+| In portrait, read a book with notes below it and type in a field of the workspace | The notes stay below the book while the keyboard is up, and the book keeps its passage | Pending |
+| Turn the iPad in the middle of a stroke on an open page, with a vector pen, a paint brush and a PencilKit layer | The stroke ends where it was, with no line across the page. The page moves once, after the Pencil lifts | Pending |
+| Drag the edge of a Stage Manager window slowly past the width where the reference moves | It moves once each way and does not flicker | Pending |
+| Repeat the first two with the largest accessibility text size and VoiceOver | Return to reference and Edit this page can be read in full and reached. The desk's tools scroll if they do not fit | Pending |
+
 ### Covers and the Library shelf (KAN-135)
 
 | Check | Expected | Build and result |

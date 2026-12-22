@@ -649,29 +649,40 @@ extension DomainWorkspace {
 
     var workspacePageArea: some View {
         GeometryReader { geometry in
+            let keyboard = WorkspaceFit.keyboard(over: pageAreaSize, leaving: geometry.size)
             if let bookID = readingBookID, !focus || notesOpen {
                 #if targetEnvironment(simulator)
                 let limited = UserDefaults.standard.bool(forKey: "grimoire.uitest.limitedReading")
                 let size = CGSize(width: limited ? min(768, geometry.size.width) : geometry.size.width,
                                   height: geometry.size.height)
-                AnyView(readingArea(bookID, in: size)).frame(width: size.width, height: size.height)
+                AnyView(readingArea(bookID, in: size, keyboard: keyboard.height)).frame(width: size.width, height: size.height)
                 #else
-                AnyView(readingArea(bookID, in: geometry.size))
+                AnyView(readingArea(bookID, in: geometry.size, keyboard: keyboard.height))
                 #endif
             } else {
                 if let reference = deskReference, !focus, deskAddress?.pageID == page.id {
-                    deskEditor(reference, size: geometry.size)
+                    deskEditor(reference, area: CGSize(width: geometry.size.width, height: geometry.size.height + keyboard.height),
+                               keyboard: keyboard)
                 } else {
-                    AnyView(notebookPageArea(in: geometry))
+                    AnyView(notebookPageArea(in: geometry, keyboard: keyboard.height))
                 }
             }
         }
+        // The same area as it is without a keyboard, which is what tells upright from wide.
+        .background {
+            GeometryReader { proxy in
+                Color.clear.onChange(of: proxy.size, initial: true) { _, size in pageAreaSize = size }
+            }
+            .ignoresSafeArea(.keyboard, edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
     }
 
-    func notebookPageArea(in geometry: GeometryProxy) -> some View {
+    func notebookPageArea(in geometry: GeometryProxy, keyboard: CGFloat = 0) -> some View {
         Group {
             let docked = layers && dockLayersInLandscape && !focus &&
-                geometry.size.width >= 980 && geometry.size.width > geometry.size.height
+                geometry.size.width >= 980 && geometry.size.width > geometry.size.height + keyboard
             HStack(spacing: 0) {
                 let hasRailSpace = toolMode != .write || geometry.size.width >= 980
                 let showsPages = showPageRail && !focus && horizontalSizeClass == .regular && hasRailSpace

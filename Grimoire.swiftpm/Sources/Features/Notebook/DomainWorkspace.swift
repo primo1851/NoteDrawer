@@ -304,6 +304,8 @@ struct DomainWorkspace: View {
     @Environment(\.layoutDirection) var workspaceDirection
     @State var notesExpanded = false
     @State var readingAreaSize = CGSize.zero
+    /// The space under the control row, whether or not a keyboard is over it.
+    @State var pageAreaSize = CGSize.zero
     @State var dockStudyControls = false
     @State var flipStudyControls = false
     @AppStorage("grimoire.reading.quoteGuide") var quoteGuideStep = 0

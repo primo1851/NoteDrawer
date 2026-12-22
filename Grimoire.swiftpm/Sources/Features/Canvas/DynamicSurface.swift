@@ -454,6 +454,9 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         if pencilContact != (point != nil) {
             pencilContact = point != nil
+            contactPlace = pencilContact ? placeInWindow : nil
+            // A change of size that came under the Pencil is taken up now.
+            if !pencilContact && lastBounds != bounds { setNeedsLayout() }
             onWritingContact?(pencilContact)
         }
         if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek();endHoverGestures()}
@@ -867,6 +870,12 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     override func layoutSubviews(){
         super.layoutSubviews()
         guard lastBounds != bounds, bounds.width > 0, bounds.height > 0 else { return }
+        if pencilContact, !lastBounds.isEmpty {
+            // The page stays as it is under the Pencil. Where the glass has turned or slid under
+            // it, the stroke ends at its last point, or it would jump across the page.
+            if contactPlace != placeInWindow { endStrokes() }
+            return
+        }
         let oldCenter = CGPoint(x: lastBounds.midX, y: lastBounds.midY)
         let oldPageCenter = hasCustomViewport && !lastBounds.isEmpty
             ? paper.convert(oldCenter, from: self) : nil
@@ -882,6 +891,21 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         }
         revealObject(pendingObjectFocus)
         restoreReadingPosition()
+    }
+    private struct Place: Equatable {
+        let origin: CGPoint
+        let window: CGSize
+    }
+    /// Where the canvas was in its window when the Pencil came down.
+    private var contactPlace: Place?
+    private var placeInWindow: Place? {
+        window.map { Place(origin: convert(.zero, to: nil), window: $0.bounds.size) }
+    }
+    private func endStrokes() {
+        for view in views.values {
+            (view as? VectorInkView)?.endEarly()
+            (view as? AdvancedPaintView)?.endEarly()
+        }
     }
     private func reset(){fittedLine=nil;hasCustomViewport=false;viewportDidSettle();guard paper.bounds.width>0,paper.bounds.height>0,bounds.width>0,bounds.height>0 else{return};scale=fitScale;angle=0;paper.center=CGPoint(x:bounds.midX,y:alignsPageToTop ? min(bounds.midY,12+paper.bounds.height*scale/2) : bounds.midY)
         if alignsPageToTop { placeNotesPage() }

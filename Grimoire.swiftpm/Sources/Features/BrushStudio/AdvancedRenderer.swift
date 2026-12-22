@@ -747,5 +747,7 @@ final class AdvancedPaintView: MTKView, MTKViewDelegate {
         }
         if let r=recording,!r.samples.isEmpty,strokeStart<dabs.count{recordedStrokes.append(r)};recording=nil;active = nil; previous = nil; calibrationRandom=nil; setNeedsDisplay(); changed?()
     }
+    /// Finishes the stroke where it is, and keeps it, while the Pencil is still down.
+    func endEarly() { if let active { touchesCancelled([active], with: nil) } }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { guard let t=active,touches.contains(t) else{return}; predictedDabs.removeAll(); if let r=recording,!r.samples.isEmpty,strokeStart<dabs.count{recordedStrokes.append(r)};recording=nil;active = nil; previous = nil; calibrationRandom=nil; setNeedsDisplay(); changed?() }
 }

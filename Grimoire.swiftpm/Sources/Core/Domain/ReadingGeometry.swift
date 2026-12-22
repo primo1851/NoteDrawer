@@ -10,7 +10,8 @@ struct ReadingGeometry {
     let contentExtent: Double
     let panelShare: Double
 
-    init(width: Double, height: Double, split: ReadingSplit) {
+    /// `height` is what a keyboard leaves. It takes room from the panes without turning them.
+    init(width: Double, height: Double, split: ReadingSplit, keyboard: Double = 0) {
         guard width.isFinite, height.isFinite, width > 0, height > 0 else {
             axis = .overlay
             panelExtent = 0
@@ -18,10 +19,11 @@ struct ReadingGeometry {
             panelShare = 0
             return
         }
-        if split.below && height > width && height > 600 {
+        let whole = height + max(0, keyboard)
+        if split.below && whole > width && whole > 600 {
             axis = .vertical
             let fraction = min(ReadingSplit.heights.upperBound, max(ReadingSplit.heights.lowerBound, split.height))
-            panelExtent = min(height - 240, max(260, height * fraction))
+            panelExtent = max(min(260, height), min(height - 240, max(260, height * fraction)))
         } else if width >= 640 {
             axis = .horizontal
             let fraction = min(ReadingSplit.widths.upperBound, max(ReadingSplit.widths.lowerBound, split.width))

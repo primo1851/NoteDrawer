@@ -39,8 +39,8 @@ extension DomainWorkspace {
         readingPosition.surface?.restoreReadingPosition()
     }
 
-    func readingArea(_ bookID: UUID, in size: CGSize) -> some View {
-        let geometry = ReadingGeometry(width: size.width, height: size.height, split: readingSplit)
+    func readingArea(_ bookID: UUID, in size: CGSize, keyboard: CGFloat = 0) -> some View {
+        let geometry = ReadingGeometry(width: size.width, height: size.height, split: readingSplit, keyboard: keyboard)
         let below = geometry.axis == .vertical
         return Group {
             if below {
@@ -52,7 +52,7 @@ extension DomainWorkspace {
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: notesOpen)
         .onChange(of: size, initial: true) { _, area in
             guard area.width.isFinite, area.height.isFinite, area.width > 0, area.height > 0 else { return }
-            readingAreaSize = area
+            readingAreaSize = CGSize(width: area.width, height: area.height + keyboard)
         }
         .onChange(of: bookJump, initial: true) { _, destination in
             // In narrow windows the notebook covers the entire reader.
@@ -495,7 +495,7 @@ extension DomainWorkspace {
             notesPageButton
             if full { notesAddPageMenu }
             if canExpand { expandNotesButton }
-            tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
+            hideNotesButton(beside: canExpand)
         }
         .foregroundStyle(ReleaseAppearance.ink)
         .fixedSize()
@@ -547,8 +547,14 @@ extension DomainWorkspace {
             notesPageButton
             notesAddPageMenu
             if canExpand { expandNotesButton }
-            tool(notesLeading ? "sidebar.leading" : "sidebar.trailing", "Hide notes") { notesOpen = false }
+            hideNotesButton(beside: canExpand)
         }
+    }
+
+    /// In a narrow window the notes cover the book, and this is the way back to it.
+    private func hideNotesButton(beside: Bool) -> some View {
+        tool(beside ? (notesLeading ? "sidebar.leading" : "sidebar.trailing") : "book",
+             beside ? "Hide notes" : "Return to reference") { notesOpen = false }
     }
 
     /// Simulator tests only: "-grimoire.uitest.book YES" puts a small test book and its notes

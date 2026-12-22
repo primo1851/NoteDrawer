@@ -377,6 +377,7 @@ final class VectorInkView:UIView {
         beginStroke(input(t))
     }
     private func beginStroke(_ t:PenInput){
+        latest = t
         erasePath=[];activePath=CGMutablePath();strokeStartArtwork=erasing ? artwork:nil
         watchForLoopHold(t)
         let zoom = screenZoom
@@ -437,6 +438,7 @@ final class VectorInkView:UIView {
     private func moveStroke(_ readings:[PenInput], last t:PenInput, predicted:[PenInput]){
         let started = !erasing && testSession == nil && FrameMonitor.shared.recording ? CACurrentMediaTime() : nil
         for s in readings{append(s)}
+        latest = t
         refreshPreview(predictions:erasing || straightSource != nil || !predictsStroke ? []:predicted)
         watchForHold(t.location)
         if let hold = loopHold {
@@ -638,6 +640,13 @@ final class VectorInkView:UIView {
         CATransaction.commit()
     }
     override func touchesCancelled(_ touches:Set<UITouch>,with event:UIEvent?){if let t=touch,touches.contains(t){abandonStroke()}}
+    /// The reading the stroke under way has come to.
+    private var latest: PenInput?
+    /// Finishes the stroke at its last reading, while the Pencil is still down.
+    func endEarly() {
+        guard touch != nil, let latest else { return }
+        endStroke([], last: latest)
+    }
     private func abandonStroke() {
         if let start = strokeStartArtwork, start != artwork { artwork = start; rebuild() }
         strokeStartArtwork = nil

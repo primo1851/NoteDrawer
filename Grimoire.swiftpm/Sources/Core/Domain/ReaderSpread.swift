@@ -13,8 +13,10 @@ struct ReaderSpread {
         // BookTypesetting estimates half an em per character. Leave room for about
         // 32 characters plus TextKit's five points of padding at either end.
         let fits = half - 2 * gutter - 10 >= max(260, t.size * 16)
-        let requested = t.columns == 2 || (t.columns == nil && width >= 900)
-        let spread = requested && width > height && height > 0 && fits
+        // Whole points, so a pane that settles on a fraction does not change its columns.
+        let across = width.rounded(), down = height.rounded()
+        let requested = t.columns == 2 || (t.columns == nil && across >= 900)
+        let spread = requested && across > down && height > 0 && fits
         columns = spread ? 2 : 1
         pageWidth = spread ? half : width
         side = spread ? gutter : Self.singleMargin(width: width, typography: t)

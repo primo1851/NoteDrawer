@@ -183,6 +183,8 @@ extension DomainWorkspace {
         ViewThatFits(in: .horizontal) {
             deskToolRow(inks: true, arrange: arrange)
             deskToolRow(inks: false, arrange: arrange)
+            ScrollView(.horizontal, showsIndicators: false) { deskToolRow(inks: false, arrange: arrange) }
+                .fixedSize(horizontal: false, vertical: true)
         }
         .modifier(WritingToolVisibility(contact: toolContact, enabled: hideToolsWhileWriting))
         .accessibilityElement(children: .contain)

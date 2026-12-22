@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 extension DomainWorkspace {
@@ -104,40 +105,137 @@ extension DomainWorkspace {
 
     /// Keep a single editing surface and its normal undo history. Tapping the reference
     /// swaps the active notebook through the same save-and-open path as the Library.
-    func deskEditor(_ reference: PageAddress, size: CGSize) -> some View {
+    func deskEditor(_ reference: PageAddress, area: CGSize, keyboard: CGRect) -> some View {
+        ReferencePair(area: area, keyboard: keyboard, editing: deskAddress, contact: toolContact) {
+            AnyView(deskReferencePane(reference))
+        } editor: {
+            GeometryReader { proxy in AnyView(notebookPageArea(in: proxy)) }
+        }
+    }
+
+    private func deskReferencePane(_ reference: PageAddress) -> some View {
         let items = DeskStore.shared.state.desks.first { $0.id == deskID }?.items ?? []
         let references = items.map(\.id).filter { $0 != deskAddress }
-        let wide = size.width >= 840 && size.width > size.height
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-        return layout {
-            VStack(spacing: 0) {
-                HStack {
-                    Button("Edit this page") {
-                        let previous = deskAddress
-                        openDeskPage(reference)
-                        if deskAddress == reference { deskReference = previous }
-                    }.frame(minHeight: 44)
-                    Spacer()
-                    if references.count > 1, let index = references.firstIndex(of: reference) {
-                        Button {
-                            deskReference = references[(index + 1) % references.count]
-                        } label: {
-                            Image(systemName: "rectangle.stack").frame(width: 44, height: 44)
-                        }
-                        .accessibilityLabel("Next reference")
-                        .accessibilityValue("\(index + 1) of \(references.count)")
+        return VStack(spacing: 0) {
+            HStack {
+                Button("Edit this page") {
+                    let previous = deskAddress
+                    openDeskPage(reference)
+                    if deskAddress == reference { deskReference = previous }
+                }.frame(minHeight: 44)
+                Spacer()
+                if references.count > 1, let index = references.firstIndex(of: reference) {
+                    Button {
+                        deskReference = references[(index + 1) % references.count]
+                    } label: {
+                        Image(systemName: "rectangle.stack").frame(width: 44, height: 44)
                     }
-                    Button { deskReference = nil } label: {
-                        Image(systemName: "xmark").frame(width: 44, height: 44)
-                    }.accessibilityLabel("Close reference")
-                }.padding(.leading, 12)
-                DeskPage(model: model, address: reference)
-                    .id(reference)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityLabel("Next reference")
+                    .accessibilityValue("\(index + 1) of \(references.count)")
+                }
+                Button { deskReference = nil } label: {
+                    Image(systemName: "xmark").frame(width: 44, height: 44)
+                }.accessibilityLabel("Close reference")
+            }.padding(.leading, 12)
+            DeskPage(model: model, address: reference)
+                .id(reference)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(ReleaseAppearance.shelf)
+        .clipShape(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+    }
+}
+
+/// A reference and the page being edited. The page keeps its canvas through every arrangement,
+/// with its tool, its place and the ink on it.
+private struct ReferencePair<Reference: View, Editor: View>: View {
+    let area: CGSize
+    let keyboard: CGRect
+    /// The page in the editor. Choosing another one brings the editor back into view.
+    let editing: PageAddress?
+    let contact: PassthroughSubject<Bool, Never>
+    @ViewBuilder let reference: () -> Reference
+    @ViewBuilder let editor: () -> Editor
+    @State private var fitter = WorkspaceFitter()
+    @State private var showsReference = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private struct Room: Equatable {
+        let area: CGSize
+        let keyboard: CGRect
+        let largeText: Bool
+    }
+
+    var body: some View {
+        let room = Room(area: area, keyboard: keyboard, largeText: typeSize.isAccessibilitySize)
+        let fit = WorkspaceFit(area: area, keyboard: keyboard, largeText: room.largeText, holding: fitter.arrangement)
+        let single = fit.arrangement == .single
+        let covered = single && showsReference
+        ReferencePairLayout(fit: fit) {
+            editor()
+                .allowsHitTesting(!covered)
+                .accessibilityHidden(covered)
+                .layoutValue(key: ReferencePairLayout.Place.self, value: .editor)
+            if !single || showsReference {
+                reference()
+                    .layoutValue(key: ReferencePairLayout.Place.self, value: .reference)
             }
-            .frame(width: wide ? size.width * 0.36 : nil, height: wide ? nil : size.height * 0.32)
-            .background(ReleaseAppearance.shelf)
-            GeometryReader { proxy in notebookPageArea(in: proxy) }
+            if single {
+                strip(large: room.largeText)
+                    .layoutValue(key: ReferencePairLayout.Place.self, value: .strip)
+            }
+        }
+        .onChange(of: room, initial: true) { _, room in
+            fitter.offer(room.area, keyboard: room.keyboard, largeText: room.largeText)
+        }
+        .onReceive(contact) { fitter.contact($0) }
+        // The next time there is room for one only, it is the page.
+        .onChange(of: single) { _, single in if !single { showsReference = false } }
+        .onChange(of: editing) { _, _ in showsReference = false }
+    }
+
+    private func strip(large: Bool) -> some View {
+        Button { showsReference.toggle() } label: {
+            Label(showsReference ? "Return to page" : "Return to reference",
+                  systemImage: showsReference ? "pencil.line" : "doc.on.doc")
+                .manuscriptText(.callout)
+                .lineLimit(large ? 2 : 1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(ReleaseAppearance.ink)
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(ReleaseAppearance.chrome)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+}
+
+/// Puts each pane where `WorkspaceFit` has it.
+private struct ReferencePairLayout: Layout {
+    enum Pane { case editor, reference, strip }
+    struct Place: LayoutValueKey {
+        static let defaultValue = Pane.editor
+    }
+
+    let fit: WorkspaceFit
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        proposal.replacingUnspecifiedDimensions()
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for subview in subviews {
+            let place: CGRect
+            switch subview[Place.self] {
+            case .editor: place = fit.editor
+            case .reference: place = fit.reference
+            case .strip: place = fit.strip
+            }
+            subview.place(at: CGPoint(x: bounds.minX + place.minX, y: bounds.minY + place.minY),
+                          proposal: ProposedViewSize(place.size))
         }
     }
 }
