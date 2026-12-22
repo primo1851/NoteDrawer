@@ -6,6 +6,8 @@
 #            mean the same on an iPad in any language (Linux Foundation ignores LANG, so CI
 #            cannot run the harness in other locales)
 #   navigation  every palette id in the navigation map exists; no help text points into old More submenus
+#   names    text styles, spaces and corner radii exist in the design system: a wrong name parses on
+#            Linux and fails only in Xcode
 #   tokens   screens converted to the design system (KAN-128) use only its tokens: no literal
 #            colors, system fonts, padding or corner numbers (token_files lists the screens)
 #   widget   the Core/Domain files the widget compiles need no others: Xcode builds them without
@@ -17,7 +19,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 sources="$root/Grimoire.swiftpm/Sources"
 checks=("$@")
-[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales tokens navigation widget)
+[ ${#checks[@]} -eq 0 ] && checks=(sliders spelling locales names tokens navigation widget)
 failed=0
 
 check_sliders() {
@@ -105,6 +107,36 @@ for path in sorted((sources / "Core" / "Domain").rglob("*.swift")):
         if re.search(r"\b(DateFormatter|NumberFormatter)\(\)", line) and not line.lstrip().startswith("//"):
             if not any(".locale" in later for later in lines[number - 1:number + 7]):
                 print(f"{str(path).replace(root, '')}:{number}: formatter without a fixed locale")
+PY
+)
+    if [ -n "$out" ]; then echo "$out"; failed=1; fi
+}
+
+check_names() {
+    # A text style, space or corner that doesn't exist parses, so only Xcode would notice it.
+    local out
+    out=$(python3 -I - "$sources" "$root" <<'PY'
+import pathlib, re, sys
+sources, root = pathlib.Path(sys.argv[1]), sys.argv[2].rstrip("/") + "/"
+type_file = (sources / "Core/Domain/ManuscriptType.swift").read_text(encoding="utf-8")
+look_file = (sources / "DesignSystem/ReleaseAppearance.swift").read_text(encoding="utf-8")
+def body(text, name):
+    return re.search(r"enum " + name + r"\b[^{]*\{(.*?)\n\s*\}", text, re.S).group(1)
+def statics(text):
+    return set(re.findall(r"static (?:let|var|func) (\w+)", text))
+styles = {name for line in re.findall(r"case ([^\n]+)", body(type_file, "ManuscriptTextStyle")) for name in re.findall(r"\w+", line)}
+names = [
+    (re.compile(r"\b(?:manuscriptText|\.manuscript)\(\s*\.(\w+)"), styles, "text style"),
+    (re.compile(r"\bReleaseAppearance\.Spacing\.(\w+)"), statics(body(look_file, "Spacing")), "space"),
+    (re.compile(r"\bReleaseAppearance\.Radius\.(\w+)"), statics(body(look_file, "Radius")), "corner radius"),
+]
+assert all(known for _, known, _ in names), "the design system's names were not found"
+for path in sorted(sources.rglob("*.swift")):
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        for pattern, known, kind in names:
+            for name in pattern.findall(line):
+                if name not in known:
+                    print(f"{str(path).replace(root, '')}:{number}: no {kind} named {name}")
 PY
 )
     if [ -n "$out" ]; then echo "$out"; failed=1; fi
@@ -288,6 +320,7 @@ for check in "${checks[@]}"; do
         sliders) check_sliders ;;
         spelling) check_spelling ;;
         locales) check_locales ;;
+        names) check_names ;;
         tokens) check_tokens ;;
         navigation) check_navigation ;;
         widget) check_widget ;;

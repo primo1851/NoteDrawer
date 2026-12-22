@@ -66,7 +66,7 @@ import UIKit
 
     private var controls: some View {
         VStack(spacing: ReleaseAppearance.Spacing.panel) {
-            Text(PageAge.name(years)).manuscriptText(.title3).monospacedDigit()
+            Text(PageAge.name(years)).manuscriptText(.title2).monospacedDigit()
                 .accessibilityHidden(true)
             Slider(value: $position, in: 0...1)
                 .accessibilityLabel("Age of the page")
