@@ -207,6 +207,19 @@ Settings › Drawing › Iron gall ink darkens: Over minutes. Pick Iron gall und
 | Set the iPad's date back a day, write, then set it right | The page opens and keeps every stroke. The ink is dark or still drying | Pending |
 | Open a notebook from before 1.0 written in iron gall | It is dark, as before | Pending |
 
+### Age the page (KAN-149)
+
+Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris and orpiment.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Notebook title › Age the page: choose 1, 50, 150 and 300 years | The paper warms. Carbon black stays black, iron gall and verdigris turn brown, red lead darkens, orpiment fades | Pending |
+| Drag the slider from end to end, quickly and slowly | It is smooth, with no jump at the labeled ages | Pending |
+| Tap Done, then look at the page and Undo | The page is exactly as before, and there is nothing new to undo | Pending |
+| Stop at about 100 years and export a PDF, then a PNG | Each matches the screen, and the name says the age | Pending |
+| Turn on Calm mode or Increase Contrast, or turn Living ink off, and open it again | Only the paper ages, and the note says why | Pending |
+| With VoiceOver, move the slider | It says the age in years | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

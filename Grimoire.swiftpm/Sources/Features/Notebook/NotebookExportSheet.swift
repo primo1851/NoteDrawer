@@ -89,6 +89,9 @@ struct NotebookExportRequest {
     var pageRange: ClosedRange<Int>? = nil
     var imageDPI: Int? = nil
     var includeGuides = false
+    /// How ink and paper are shown, when it isn't as the page looks now, and what to call it.
+    var look: InkLook? = nil
+    var lookName: String? = nil
 }
 
 struct NotebookExportSheet: View {

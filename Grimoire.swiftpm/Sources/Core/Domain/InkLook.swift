@@ -46,10 +46,14 @@ struct InkLook: Hashable {
     /// The moment the page is looked at, in seconds since the reference date. Without one, all ink
     /// is long dry.
     var moment = Double.infinity
+    /// How many years older the page is made to look (KAN-149); 0 shows it as it is.
+    var years = 0.0
+    /// Whether ink takes part in that. Plain ink keeps its color, and only the paper ages.
+    var ages = true
 
     /// One flat, full-strength color per stroke: for reading handwriting, and wherever ink must
     /// be as dark and easy to read as it can be.
-    static let plain = InkLook(shades: false)
+    static let plain = InkLook(shades: false, ages: false)
 
     /// The switch for ink that behaves like ink, for the whole app.
     static let switchKey = "grimoire.ink.living"
@@ -85,8 +89,27 @@ struct InkLook: Hashable {
     /// Whether the stroke will look different later today.
     func isWet(_ stroke: VectorInkStroke) -> Bool { dryness(stroke) < 1 }
 
+    /// The same look, this many years on.
+    func aged(_ years: Double) -> InkLook {
+        var copy = self
+        copy.years = PageAge.valid(years)
+        return copy
+    }
+    /// How much red, green and blue the paper gives back at this age, or nil for paper as it is.
+    var paperWarmth: [Double]? {
+        guard years > 0 else { return nil }
+        let mix = PageAge.mix(years)
+        return PageAge.blend(PageAge.paper[mix.stop], PageAge.paper[mix.stop + 1], mix.share)
+    }
+
     /// The color and opacity a stroke is drawn with now.
     func ink(_ stroke: VectorInkStroke) -> [Double] {
+        guard years > 0, ages, stroke.rgba.count == 4, stroke.brushProfile?.pen != .pencil,
+              let colors = ManuscriptInk.matching(stroke.rgba).flatMap({ ManuscriptInk.agedColors[$0] }) else { return dried(stroke) }
+        let mix = PageAge.mix(years)
+        return PageAge.blend(mix.stop == 0 ? dried(stroke) : colors[mix.stop], colors[mix.stop + 1], mix.share) + [stroke.rgba[3]]
+    }
+    private func dried(_ stroke: VectorInkStroke) -> [Double] {
         let dryness = dryness(stroke)
         guard dryness < 1, stroke.rgba.count == 4 else { return stroke.rgba }
         return zip(Self.freshIronGall, stroke.rgba).map { $0 + ($1 - $0) * dryness } + [stroke.rgba[3]]

@@ -672,36 +672,36 @@ extension DomainWorkspace {
         guard let request = pendingExport else { return }
         pendingExport = nil
         let format = request.format
-        var exportPage = page
-        if let dpi = request.imageDPI { exportPage.printDPI = dpi }
-        let data: Data?
-        switch format {
-        case .pdf:
-            let pages = model.document.pages
-            if let range = request.pageRange, range.lowerBound >= 1, range.upperBound <= pages.count {
-                data = ProofExport.pdf(Array(pages[(range.lowerBound - 1)..<range.upperBound]), includeGuides: request.includeGuides)
-            } else if request.pageRange == nil {
-                data = ProofExport.pdf(pages, includeGuides: request.includeGuides)
-            } else {
-                data = nil
-            }
-        case .png: data = ProofExport.png(exportPage, includeGuides: request.includeGuides)
-        case .transparent: data = ProofExport.png(exportPage, includePaper: false)
-        case .highDepth: data = ProfessionalExport.png16(exportPage)
-        case .ink: data = try? VectorInkSVG.data(page, look: .current)
-        case .paths: data = try? NativeSVGArtwork.pageSVG(page)
-        case .geometry: data = GeometrySVG.data(page)
-        case .editable: data = try? JSONEncoder().encode(model.document)
-        case .markdown: data = try? ProfessionalExport.markdown(exportPage, notebook: model.document.id)
-        }
-        if let data {
+        if let data = (request.look ?? InkLook.current).drawing({ exportData(request) }) {
             exportType = format.contentType
-            exportName = ExportNaming.filename(title: model.document.title, scope: exportScope(format, range: request.pageRange))
+            let scope = request.lookName.map { ExportNaming.Scope.page(pageIndex + 1, variant: $0) } ?? exportScope(format, range: request.pageRange)
+            exportName = ExportNaming.filename(title: model.document.title, scope: scope)
             export = ExportFile(data: data)
             exporting = true
         } else {
             model.status = format.failure
             statusAlert = true
+        }
+    }
+    /// The file a request asks for, drawn with the look in force, or nil if it can't be made.
+    private func exportData(_ request: NotebookExportRequest) -> Data? {
+        var exportPage = page
+        if let dpi = request.imageDPI { exportPage.printDPI = dpi }
+        switch request.format {
+        case .pdf:
+            let pages = model.document.pages
+            if let range = request.pageRange, range.lowerBound >= 1, range.upperBound <= pages.count {
+                return ProofExport.pdf(Array(pages[(range.lowerBound - 1)..<range.upperBound]), includeGuides: request.includeGuides)
+            }
+            return request.pageRange == nil ? ProofExport.pdf(pages, includeGuides: request.includeGuides) : nil
+        case .png: return ProofExport.png(exportPage, includeGuides: request.includeGuides)
+        case .transparent: return ProofExport.png(exportPage, includePaper: false)
+        case .highDepth: return ProfessionalExport.png16(exportPage)
+        case .ink: return try? VectorInkSVG.data(page, look: .current)
+        case .paths: return try? NativeSVGArtwork.pageSVG(page)
+        case .geometry: return GeometrySVG.data(page)
+        case .editable: return try? JSONEncoder().encode(model.document)
+        case .markdown: return try? ProfessionalExport.markdown(exportPage, notebook: model.document.id)
         }
     }
 

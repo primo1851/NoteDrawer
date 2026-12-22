@@ -229,6 +229,10 @@ struct BrightnessBar: View {
         let bounds=rect(p); PaperTexture.fill(PaperFinish(stored: p.paperFinish), strength: GrainStrength(stored: p.grainPercent), in: bounds, context: c)
         if let custom=p.paperBackground {if let image=UIImage(data:custom){image.draw(in:bounds)}else{onFailure?()}}
         if let background=p.pdfBackground {if !PDFNotebook.draw(background,in:bounds,context:c){onFailure?()}}
+        if let warmth=InkLook.current.paperWarmth {
+            // Old paper (KAN-149): whatever the sheet is made of, less light comes back from it.
+            c.saveGState();c.setBlendMode(.multiply);c.setFillColor(VectorInkStroke.color(warmth,opacity:1));c.fill(bounds);c.restoreGState()
+        }
         c.setStrokeColor(UIColor.gray.withAlphaComponent(0.24).cgColor);c.setLineWidth(0.7)
         if p.paperStyle == "Ruled" || p.paperStyle == "Grid" { for y in stride(from:CGFloat(p.guideSpacing),to:bounds.height,by:CGFloat(p.guideSpacing)){c.move(to:CGPoint(x:0,y:y));c.addLine(to:CGPoint(x:bounds.width,y:y))} }
         if p.paperStyle == "Grid" {for x in stride(from:CGFloat(p.guideSpacing),to:bounds.width,by:CGFloat(p.guideSpacing)){c.move(to:CGPoint(x:x,y:0));c.addLine(to:CGPoint(x:x,y:bounds.height))}};c.strokePath()

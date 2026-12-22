@@ -46,7 +46,8 @@ acceptance pending. The single export archive from the same ticket is still to d
 page templates, sigils, correspondence tables and book identities, which they had left out.
 
 Living ink ([ADR 014](ADR/014.md)) is under way. Built in source, with iPad acceptance pending: light
-and dark within a stroke (KAN-147), and iron gall ink that darkens as it dries (KAN-148).
+and dark within a stroke (KAN-147), iron gall ink that darkens as it dries (KAN-148), and the years
+slider (KAN-149).
 
 ## Phase 1 · Finish 1.0
 
