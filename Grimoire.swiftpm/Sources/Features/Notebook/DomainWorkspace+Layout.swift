@@ -497,6 +497,7 @@ extension DomainWorkspace {
                 guard phase != .active else { UserDefaults.standard.set(true, forKey: SessionGuard.openKey); return }
                 if panelPlacement.isContextual { closePanels() }
                 saveWritingPlace(writingPlace)
+                saveDeskSession()
                 rememberPassagePosition()
                 model.penDown = false
                 // A clean move to the background: the next launch has nothing to explain (KAN-76).
@@ -658,7 +659,11 @@ extension DomainWorkspace {
                 AnyView(readingArea(bookID, in: geometry.size))
                 #endif
             } else {
-                AnyView(notebookPageArea(in: geometry))
+                if let reference = deskReference, !focus, deskAddress?.pageID == page.id {
+                    deskEditor(reference, size: geometry.size)
+                } else {
+                    AnyView(notebookPageArea(in: geometry))
+                }
             }
         }
     }

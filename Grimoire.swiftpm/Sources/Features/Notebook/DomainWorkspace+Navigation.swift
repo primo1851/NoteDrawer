@@ -11,6 +11,10 @@ extension DomainWorkspace {
     /// Covers the notebook with Home or the Library, keeping the reading position (KAN-129).
     func openShell(_ place: ShellPlace) {
         if shellPlace == nil {
+            saveDeskSession()
+            deskID = nil
+            deskAddress = nil
+            deskReference = nil
             libraryPositions[model.document.id] = readingPosition.surface?.captureReadingPosition(for: page.id)
             closePanels()
         }
@@ -128,7 +132,10 @@ extension DomainWorkspace {
             readingPosition.surface?.restoreReadingPosition()
         }
         readingPosition.settled = { rememberPassagePosition() }
-        model.willSwitchNotebook = { rememberPassagePosition() }
+        model.willSwitchNotebook = {
+            saveDeskSession()
+            rememberPassagePosition()
+        }
     }
 
     /// Saves the current notebook's passage. Whole-page fit clears it; an unavailable or

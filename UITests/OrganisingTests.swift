@@ -15,6 +15,37 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertTrue(pages.waitForExistence(timeout: 8))
     }
 
+    func testDeskReferenceSwapAndResume() {
+        launch(orientation: .landscapeLeft)
+        tapWhenReady(sidebarItem("Desks"))
+        tapWhenReady(app.buttons["Switch desk"])
+        tapWhenReady(menuItem("New desk"))
+        let name = app.alerts.textFields.firstMatch
+        tapWhenReady(name)
+        name.typeText("Side by side")
+        tapWhenReady(app.alerts.buttons["Create"])
+        tapWhenReady(app.buttons["Pin current page"])
+        tapWhenReady(app.buttons["Desk options"])
+        tapWhenReady(menuItem("Side by side"))
+        tapWhenReady(app.buttons["Switch desk"])
+        tapWhenReady(menuItem("New loose sheet"))
+        let swap = app.buttons["Edit this page"].firstMatch
+        XCTAssertTrue(swap.waitForExistence(timeout: 10))
+        let sheetTitle = onScreenButton("Notebook menu").value as? String
+        tapWhenReady(swap)
+        settle()
+        let notebookTitle = onScreenButton("Notebook menu").value as? String
+        XCTAssertNotEqual(sheetTitle, notebookTitle)
+        tapWhenReady(back)
+        tapWhenReady(app.buttons["Desk options"])
+        tapWhenReady(menuItem("Resume desk"))
+        XCTAssertTrue(swap.waitForExistence(timeout: 10))
+        XCTAssertEqual(onScreenButton("Notebook menu").value as? String, notebookTitle)
+        tapWhenReady(app.buttons["Close reference"])
+        settle()
+        XCTAssertFalse(swap.exists)
+    }
+
     /// A loose sheet copied, moved into a notebook and brought back.
     func testLooseSheetDuplicateMoveAndUndo() {
         launch()

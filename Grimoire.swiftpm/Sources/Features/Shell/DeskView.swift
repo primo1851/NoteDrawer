@@ -24,7 +24,7 @@ import SwiftUI
         catch { damaged = true }
     }
 
-    func update(_ change: (inout PersonalDesks) -> Void) {
+    func update(layout: Bool = true, _ change: (inout PersonalDesks) -> Void) {
         guard !damaged else { return }
         var next = state
         change(&next)
@@ -33,11 +33,16 @@ import SwiftUI
             let data = try JSONEncoder().encode(next)
             _ = try PersonalDesks.read(data)
             UserDefaults.standard.set(data, forKey: key)
-            previous = state
+            if layout { previous = state }
             state = next
         } catch {
             // The change could not be saved. The stored layout is still good, so keep it.
         }
+    }
+
+    func remember(_ session: PersonalDesk.Session, for address: PageAddress, on desk: UUID) {
+        update(layout: false) { $0.remember(session, for: address, on: desk) }
+        previous?.remember(session, for: address, on: desk)
     }
 
     /// Starts again with an empty desk. The unreadable layout is kept to one side.
@@ -66,7 +71,7 @@ import SwiftUI
 @MainActor struct DeskView: View {
     @ObservedObject var model: WorkspaceModel
     let open: (PageAddress) -> Void
-    let study: (UUID) -> Void
+    let study: (PageAddress, UUID) -> Void
     let library: () -> Void
     @ObservedObject private var store = DeskStore.shared
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -74,6 +79,8 @@ import SwiftUI
     @State private var creating = false
     @State private var draft = ""
     @State private var confirmRemoval = false
+    @State private var bookSources: [NotebookSummary] = []
+    @State private var surfaceSize: CGSize = .zero
     @State private var listing = false
     @State private var problem: SheetProblem?
     @State private var moving: PageAddress?
@@ -125,10 +132,22 @@ import SwiftUI
                         surface(proxy.size)
                     }
                 }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { surfaceSize = $0 }
                 .id(desk.id)
             }
         }
         .background(ReleaseAppearance.shelf)
+        .task(id: model.books) {
+            let packages = model.books.map { model.package($0) }
+            let sources = await Task.detached(priority: .utility) {
+                var books = Set<UUID>()
+                return packages.compactMap { try? $0.summary() }.filter { source in
+                    guard let book = source.bookID else { return false }
+                    return books.insert(book).inserted
+                }
+            }.value
+            if !Task.isCancelled { bookSources = sources }
+        }
         .alert(creating ? "New desk" : "Rename desk", isPresented: $editingName) {
             TextField("Desk name", text: $draft)
             Button("Cancel", role: .cancel) {}
@@ -196,6 +215,10 @@ import SwiftUI
             Button(action: library) { Image(systemName: "books.vertical").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
                 .accessibilityLabel("Browse library")
             Menu {
+                if let address = desk.focused, desk.items.contains(where: { $0.id == address }) {
+                    Button("Resume desk", systemImage: "arrow.uturn.forward") { open(address) }
+                    Divider()
+                }
                 Button("Arrange freely", systemImage: "rectangle.on.rectangle") { listing = false; edit { $0.sideBySide = false } }
                 Button("Side by side", systemImage: "rectangle.split.2x1") { listing = false; edit { $0.sideBySide = true } }
                 Button("List", systemImage: "list.bullet") { listing = true }
@@ -203,7 +226,10 @@ import SwiftUI
                 Toggle("Infinite desk", isOn: Binding(get: { desk.infinite }, set: { enabled in
                     edit { $0.setInfinite(enabled) }
                 }))
-                Button("Reset view", systemImage: "scope") { edit { $0.zoom = 1; $0.offset = .zero } }
+                Button("Reset view", systemImage: "scope") {
+                    listing = false
+                    edit { $0.resetView(in: surfaceSize) }
+                }
                 Button("Undo desk change", systemImage: "arrow.uturn.backward") { store.undo() }.disabled(!store.canUndo)
             } label: { Image(systemName: "slider.horizontal.3").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
             .accessibilityLabel("Desk options")
@@ -260,16 +286,29 @@ import SwiftUI
     }
 
     private func header(_ item: PersonalDesk.Item) -> some View {
-        DeskHeader(model: model, address: item.id, focus: { open(item.id) }) { hasBook, loose in
-            itemMenu(item, hasBook: hasBook, loose: loose)
+        DeskHeader(model: model, address: item.id, focus: { open(item.id) }) { loose in
+            itemMenu(item, loose: loose)
         }
     }
 
-    private func itemMenu(_ item: PersonalDesk.Item, hasBook: Bool, loose: Bool) -> some View {
+    private func itemMenu(_ item: PersonalDesk.Item, loose: Bool) -> some View {
         Menu {
             Button("Focus page", systemImage: "arrow.up.left.and.arrow.down.right") { open(item.id) }
-            if hasBook {
-                Button("Resume book with notes", systemImage: "book") { study(item.id.notebookID) }
+            if !desk.sideBySide && desk.items.count > 1 {
+                Button("Write beside a reference", systemImage: "rectangle.split.2x1") {
+                    listing = false
+                    edit { $0.sideBySide = true }
+                    open(item.id)
+                }
+            }
+            if !bookSources.isEmpty {
+                Menu("Read alongside this page", systemImage: "book.pages") {
+                    ForEach(bookSources, id: \.id) { source in
+                        if let book = source.bookID {
+                            Button(source.title) { study(item.id, book) }
+                        }
+                    }
+                }
             }
             Button("Show on desk", systemImage: "scope") {
                 listing = false
@@ -295,7 +334,7 @@ import SwiftUI
                 }
             }
             Button("Remove reference", systemImage: "pin.slash", role: .destructive) {
-                edit { $0.items.removeAll { $0.id == item.id } }
+                edit { $0.unpin(item.id) }
             }
         } label: { Image(systemName: "ellipsis").frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget) }
         .accessibilityLabel("Page options")
@@ -425,10 +464,9 @@ private struct DeskPlacement<Content: View>: View {
     let model: WorkspaceModel
     let address: PageAddress
     let focus: () -> Void
-    /// Whether the page's notebook has a book, and whether it is a loose sheet.
-    let options: (_ hasBook: Bool, _ loose: Bool) -> Options
+    /// Only loose sheets offer transfer actions.
+    let options: (_ loose: Bool) -> Options
     @State private var caption = "Page"
-    @State private var hasBook = false
     @State private var loose = false
 
     var body: some View {
@@ -438,7 +476,7 @@ private struct DeskPlacement<Content: View>: View {
                     .lineLimit(2).frame(minHeight: ReleaseAppearance.touchTarget, alignment: .leading)
             }.buttonStyle(.borderless)
             Spacer(minLength: 0)
-            options(hasBook, loose)
+            options(loose)
         }
         .task(id: address) {
             let summary: NotebookSummary?
@@ -456,13 +494,12 @@ private struct DeskPlacement<Content: View>: View {
                 name = result.1
             }
             caption = [summary?.title, name ?? "Page unavailable"].compactMap { $0 }.joined(separator: " · ")
-            hasBook = summary?.bookID != nil && name != nil
             loose = name != nil && summary.map { SheetTransfer.isLoose(pages: $0.pageCount, bookID: $0.bookID) } == true
         }
     }
 }
 
-@MainActor private struct DeskPage: View {
+@MainActor struct DeskPage: View {
     let model: WorkspaceModel
     let address: PageAddress
     @State private var page: DomainPage?

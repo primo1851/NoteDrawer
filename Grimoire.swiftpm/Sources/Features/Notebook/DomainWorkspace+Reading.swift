@@ -23,6 +23,8 @@ extension DomainWorkspace {
     }
 
     private func restoreNotesViewport() {
+        // The explicit desk target wins over a previously visited page in this book.
+        if let deskAddress, deskAddress.notebookID == model.document.id, deskAddress.pageID == page.id { return }
         guard !writingMode, !continuous, !spreadMode, pinnedPassage == nil, bookJump == nil else { return }
         let pair = readingSplit
         guard let saved = pair.viewport else {

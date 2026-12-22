@@ -22,6 +22,29 @@ func personalDeskTest() throws {
     let bytes = try JSONEncoder().encode(library)
     let restored = try PersonalDesks.read(bytes)
     precondition(restored == library)
+    var scattered = restored.current
+    let screen = CGSize(width: 940, height: 720)
+    let placement = scattered.items
+    scattered.resetView(in: screen)
+    precondition(!scattered.sideBySide && scattered.items == placement)
+    precondition(CGRect(origin: .zero, size: screen).contains(scattered.frame(for: placement[0], in: screen)))
+    scattered.pin(another)
+    scattered.move(another, by: CGSize(width: 80, height: -10))
+    scattered.resetView(in: screen)
+    precondition(scattered.sideBySide)
+    var resumed = restored
+    let session = PersonalDesk.Session(layer: UUID(), mode: "Write", tool: "pen", ink: "0,0,0", book: UUID())
+    let deskID = resumed.current.id
+    resumed.select(before.current.id)
+    resumed.remember(session, for: address, on: deskID)
+    precondition(resumed.current.focused == nil)
+    resumed.select(deskID)
+    let reloaded = try PersonalDesks.read(JSONEncoder().encode(resumed))
+    precondition(reloaded.current.focused == address && reloaded.current.items.first?.session == session)
+    resumed.relocate(address, to: another)
+    precondition(resumed.current.focused == another && resumed.current.items.first?.session == session)
+    resumed.current.unpin(another)
+    precondition(resumed.current.focused == nil)
     library.current.setInfinite(false)
     precondition(library.current.offset == .zero)
     for size in [CGSize(width: 940, height: 720), CGSize(width: 580, height: 1050), CGSize(width: 320, height: 420)] {

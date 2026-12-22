@@ -114,6 +114,9 @@ struct DomainWorkspace: View {
     @State var shellPlace: ShellPlace? = ShellPlace.atLaunch(
         startsAtHome: ShellPlace.startsAtHome(UserDefaults.standard.object(forKey: "grimoire.shell.startsAtHome")))
     /// Where Back goes: the place the notebook was opened from.
+    @State var deskID: UUID?
+    @State var deskAddress: PageAddress?
+    @State var deskReference: PageAddress?
     @State var returnPlace: ShellPlace = .home
     @AppStorage("grimoire.shell.space") var shellSpaceName = ""
     @AppStorage(SpaceList.storageKey) var spaceListData = ""

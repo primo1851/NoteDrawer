@@ -13,6 +13,7 @@ import SwiftUI
     let run: (String) -> Void
     let openNotebook: (UUID) -> Void
     let openDeskPage: (PageAddress) -> Void
+    let studyDeskPage: (PageAddress, UUID) -> Void
     let newNotebook: (LibrarySpace?) -> Void
     /// Reopens a notebook beside its book (Resume study, KAN-104), from Home's Continue.
     let resumeStudy: (UUID) -> Void
@@ -201,7 +202,7 @@ import SwiftUI
                               onSeeAll: { place = .library }, onTheme: onTheme,
                               onBackup: { run("library.backup") })
             case .desks:
-                DeskView(model: model, open: openDeskPage, study: resumeStudy, library: { place = .library })
+                DeskView(model: model, open: openDeskPage, study: studyDeskPage, library: { place = .library })
             case .library:
                 library
             }

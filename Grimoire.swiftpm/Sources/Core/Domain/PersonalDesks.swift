@@ -49,6 +49,11 @@ struct PersonalDesks: Codable, Equatable {
         for index in desks.indices { desks[index].relocate(old, to: new) }
     }
 
+    mutating func remember(_ session: PersonalDesk.Session, for address: PageAddress, on deskID: UUID) {
+        guard let index = desks.firstIndex(where: { $0.id == deskID }) else { return }
+        desks[index].remember(session, for: address)
+    }
+
     mutating func removeCurrent() {
         guard desks.count > 1 else { return }
         desks.remove(at: selected)
@@ -57,11 +62,23 @@ struct PersonalDesks: Codable, Equatable {
 }
 
 struct PersonalDesk: Identifiable, Codable, Equatable {
+    struct Session: Codable, Equatable {
+        var viewport: StoredPassage?
+        var layer: UUID?
+        var mode: String
+        var tool: String
+        var ink: String
+        var book: UUID?
+        var passage: BookPosition?
+        var reference: PageAddress?
+    }
+
     struct Item: Identifiable, Codable, Equatable {
         let id: PageAddress
         var center: CGPoint
         var size: CGFloat = 1
         var angle: Double = 0
+        var session: Session?
     }
 
     var id = UUID()
@@ -71,6 +88,53 @@ struct PersonalDesk: Identifiable, Codable, Equatable {
     var zoom: CGFloat = 1
     var offset: CGPoint = .zero
     var items: [Item] = []
+
+    var focused: PageAddress?
+
+    mutating func remember(_ session: Session, for address: PageAddress) {
+        guard let index = items.firstIndex(where: { $0.id == address }) else { return }
+        items[index].session = session
+        focused = address
+    }
+
+    mutating func unpin(_ address: PageAddress) {
+        items.removeAll { $0.id == address }
+        if focused == address { focused = nil }
+        for index in items.indices where items[index].session?.reference == address {
+            items[index].session?.reference = nil
+        }
+    }
+
+    /// Fit the existing arrangement without moving any sheets. At the minimum readable
+    /// size a widely scattered desk can still overflow, so offer every page in a row.
+    mutating func resetView(in size: CGSize) {
+        zoom = 1
+        offset = .zero
+        sideBySide = false
+        guard infinite, let first = items.first else { return }
+        var low = first.center
+        var high = first.center
+        for item in items {
+            low.x = min(low.x, item.center.x)
+            low.y = min(low.y, item.center.y)
+            high.x = max(high.x, item.center.x)
+            high.y = max(high.y, item.center.y)
+        }
+        offset = CGPoint(x: 0.5 - (low.x + high.x) / 2, y: 0.5 - (low.y + high.y) / 2)
+        let bounds = CGRect(origin: .zero, size: size)
+        for step in (4...10).reversed() {
+            zoom = CGFloat(step) / 10
+            if items.allSatisfy({ item in
+                let rect = frame(for: item, in: size)
+                let angle = CGFloat(item.angle) * .pi / 180
+                let width = rect.width * abs(cos(angle)) + rect.height * abs(sin(angle))
+                let height = rect.height * abs(cos(angle)) + rect.width * abs(sin(angle))
+                return bounds.contains(CGRect(x: rect.midX - width / 2, y: rect.midY - height / 2,
+                                              width: width, height: height))
+            }) { return }
+        }
+        sideBySide = true
+    }
 
     mutating func setInfinite(_ enabled: Bool) {
         infinite = enabled
@@ -100,8 +164,16 @@ struct PersonalDesk: Identifiable, Codable, Equatable {
     mutating func relocate(_ old: PageAddress, to new: PageAddress) {
         guard old != new, let index = items.firstIndex(where: { $0.id == old }) else { return }
         let item = items[index]
+        if focused == old { focused = new }
+        for other in items.indices where items[other].session?.reference == old {
+            items[other].session?.reference = new
+        }
         if items.contains(where: { $0.id == new }) { items.remove(at: index) }
-        else { items[index] = Item(id: new, center: item.center, size: item.size, angle: item.angle) }
+        else {
+            var session = item.session
+            session?.viewport?.pageID = new.pageID
+            items[index] = Item(id: new, center: item.center, size: item.size, angle: item.angle, session: session)
+        }
     }
 
     mutating func reveal(_ address: PageAddress) {
