@@ -749,6 +749,15 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var fittedLine: CGFloat?
     private lazy var pageDoubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTappedPage(_:)))
 
+    var onPageTap: ((CGPoint) -> Void)? { didSet { pageTap.isEnabled = onPageTap != nil } }
+    private lazy var pageTap = UITapGestureRecognizer(target: self, action: #selector(tappedPage(_:)))
+    @objc private func tappedPage(_ gesture: UITapGestureRecognizer) {
+        let location = gesture.location(in: paper)
+        guard !pencilContact, !moveGesture.isEnabled, !pickGesture.isEnabled, !lassoGesture.isEnabled,
+              paper.bounds.width > 0, paper.bounds.height > 0, paper.bounds.contains(location) else { return }
+        onPageTap?(CGPoint(x: location.x / paper.bounds.width, y: location.y / paper.bounds.height))
+    }
+
     @objc private func doubleTappedPage(_ gesture: UITapGestureRecognizer) {
         let location = gesture.location(in: paper)
         guard !embedded, writingWindow == nil, !pencilContact, !moveGesture.isEnabled,
@@ -833,6 +842,13 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         pageDoubleTap.delaysTouchesEnded = false
         pageDoubleTap.delegate = self
         addGestureRecognizer(pageDoubleTap)
+        pageTap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        pageTap.cancelsTouchesInView = false
+        pageTap.delaysTouchesEnded = false
+        pageTap.delegate = self
+        pageTap.isEnabled = false
+        pageTap.require(toFail: pageDoubleTap)
+        addGestureRecognizer(pageTap)
         let g=viewportPan; g.minimumNumberOfTouches=2; g.maximumNumberOfTouches=2; g.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)]; g.delegate=self; g.cancelsTouchesInView=false; addGestureRecognizer(g)
         for (gesture,count) in [(undoGesture,2),(redoGesture,3)] {gesture.numberOfTouchesRequired=count;gesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)];gesture.cancelsTouchesInView=false;gesture.delegate=self;addGestureRecognizer(gesture)}
         undoGesture.require(toFail:redoGesture);undoGesture.require(toFail:g)

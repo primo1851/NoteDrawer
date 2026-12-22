@@ -738,6 +738,10 @@ extension DomainWorkspace {
                                         open: { listingIndex = true },
                                         edit: { editingIndex = IndexEdit(pageID: page.id) })
                             .padding(.top, ReleaseAppearance.Spacing.control)
+                    } else if !focus, let swatches = page.swatches {
+                        SwatchBookBanner(count: swatches.count, full: SwatchBook.isFull(page),
+                                         choose: { choosingSwatch = true }, addPage: { addSwatchPage() })
+                            .padding(.top, ReleaseAppearance.Spacing.control)
                     }
                 }
             if showsDrawingControls {

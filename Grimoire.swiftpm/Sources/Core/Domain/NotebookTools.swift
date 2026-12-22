@@ -35,7 +35,8 @@ extension DomainPage {
     var guideSpacing:Double {max(4,min(144,paperSpacing ?? 32))}
     var tracingOpacity:Double {max(0,min(1,referenceOpacity ?? 0.35))}
     var hasBookmark:Bool {bookmarked == true}
-    func inheritPaper(from source:DomainPage)->Self {var p=self;p.ruling=source.ruling;p.paperStyle=source.paperStyle;p.paperSpacing=source.paperSpacing;p.paperBackground=source.paperBackground;return p}
+    /// The swatch book's lines are for the swatch book alone, so a page after it starts plain.
+    func inheritPaper(from source:DomainPage)->Self {guard source.swatches == nil else{return self};var p=self;p.ruling=source.ruling;p.paperStyle=source.paperStyle;p.paperSpacing=source.paperSpacing;p.paperBackground=source.paperBackground;return p}
 }
 
 // Geometry-only vector export in physical page coordinates. Raster art is not vectorized.

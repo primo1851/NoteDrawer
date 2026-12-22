@@ -258,6 +258,22 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Set the double-tap to Scribe's knife and double-tap | The knife is chosen, and a second double-tap brings the pen back | Pending |
 | Scrape over a highlight | The highlight stays | Pending |
 
+### Swatch book (KAN-153)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Pages › From template › Swatch book | A ruled page titled Swatch book opens, with a line at the top saying to write in an empty row | Pending |
+| Write a word in the first row with one pen, then in the third with another ink and pen | Each row gets the ink's name, the pen, its width and today's date on its right as soon as the first stroke ends | Pending |
+| Undo once after the first stroke of a row | The stroke and its label go together | Pending |
+| Choose any other pen, then tap a swatch with a finger | The ink, pen, width and nib that wrote it are back, and a message names them | Pending |
+| Tap a swatch, then turn to another page and write | The next page writes with that pen too | Pending |
+| Choose a pen from the list on the banner, with VoiceOver on | Each entry is read as one: ink, pen, width and date | Pending |
+| Erase a row, then write in it with a new pen | The old label goes, then the new one appears | Pending |
+| Move a swatch to an empty row with the lasso, then write anywhere | Its label moves to the new row | Pending |
+| Fill every row | The banner offers a new page | Pending |
+| Look at an iron gall swatch the next day, and at 150 years in Age the page | It has darkened, then faded like the same ink elsewhere | Pending |
+| Export the page as PDF and print it | The rows, labels and writing are all there | Pending |
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

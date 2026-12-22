@@ -260,6 +260,9 @@ struct DomainWorkspace: View {
     @State var eraserPinned = false
     /// The eraser is the scribe's knife (KAN-152), until the pen or the eraser is chosen.
     @State var knife = false
+    /// The pen picked up from the swatch book (KAN-153), for the next page opened.
+    @State var carriedSwatch: WritingPreset?
+    @State var choosingSwatch = false
     var scraping: Bool { eraseInk && knife && currentLayer?.kind == .vectorInk }
     @AppStorage("grimoire.smudge.size") var smudgeSize=24.0
     @AppStorage("grimoire.smudge.opacity") var smudgeOpacity=0.65
@@ -738,6 +741,7 @@ struct DomainWorkspace: View {
             .overlay(alignment: .bottomLeading) { AnyView(focusTimerLayer) }
             .overlay { AnyView(companionPadLayer) }
             .background(AnyView(organiserLayer))
+            .background(AnyView(swatchBookLayer))
             // Calm mode: nothing slides or fades.
             .transaction { change in if calmMode { change.animation = nil } }
             .grimoireHoverHost()
@@ -751,7 +755,7 @@ struct DomainWorkspace: View {
             .photosPicker(isPresented: $choosingClipPhoto, selection: $clipPhoto, matching: .images)
             .photosPicker(isPresented: $choosingReferencePhoto, selection: $referenceWindowPhoto, matching: .images)
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
-            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage(); matchGuidesToPen() }
+            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage(); refreshSwatches(); matchGuidesToPen(); carrySwatch() }
             .sheet(item: $editingIndex) { target in
                 PageIndexQuerySheet(document: model.document, templates: templateLibrary.load(),
                                     query: target.pageID.flatMap { id in model.document.pages.first { $0.id == id }?.indexQuery },

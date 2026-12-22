@@ -166,6 +166,7 @@ extension DomainWorkspace {
         Menu {
             Button("Page template…", systemImage: "doc.richtext") { closePanels(); choosingPageTemplate = true }
             Button("Index page…", systemImage: "list.bullet.rectangle") { closePanels(); editingIndex = IndexEdit(pageID: nil) }
+            Button("Swatch book", systemImage: "swatchpalette") { openSwatchBook() }
             Button("Paper…", systemImage: "doc.on.doc") {
                 refreshPaperPresets()
                 closePanels()

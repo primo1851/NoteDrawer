@@ -91,6 +91,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var templateParts: [UUID]? = nil
     /// Makes this an index page: its list of matching pages is written into a generated text box.
     var indexQuery: PageIndexQuery? = nil
+    /// Makes this a page of the swatch book (KAN-153), with an entry for each row that has ink.
+    var swatches: [InkSwatch]? = nil
     /// Sticky notes and clipped photos lying on the page, bottom first.
     var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil

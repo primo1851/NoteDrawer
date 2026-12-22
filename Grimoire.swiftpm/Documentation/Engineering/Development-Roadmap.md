@@ -48,7 +48,7 @@ page templates, sigils, correspondence tables and book identities, which they ha
 Living ink ([ADR 014](ADR/014.md)) is under way. Built in source, with iPad acceptance pending: light
 and dark within a stroke (KAN-147), iron gall ink that darkens as it dries (KAN-148), the years
 slider (KAN-149), paper that changes the ink's edge (KAN-151), writing that shows through
-(KAN-150), and the scribe's knife (KAN-152).
+(KAN-150), the scribe's knife (KAN-152), and the swatch book (KAN-153).
 
 ## Phase 1 · Finish 1.0
 
