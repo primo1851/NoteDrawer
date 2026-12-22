@@ -176,6 +176,25 @@ Use a library with a book, a template, a sigil and a correspondence table of you
 | Import the same copy again | Nothing is doubled or replaced | Pending |
 | Go 14 days without a copy, with automatic backups failing or off | Home shows its backup line again | Pending |
 
+### Export everything (KAN-59)
+
+Use a library with several notebooks, one of them long, a PDF book, an EPUB book with highlights and notes, a saved asset and a correspondence table.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Settings › Storage › Export everything, then Make an archive | It says what it is doing and names each notebook as it draws it. Then Files opens to save one ZIP named with today's date | Pending |
+| Save it, open it in Files, and look inside | Read me, Manifest, and folders for notebooks, books, highlights, annotations, assets, correspondences and library files. Titles are the file names | Pending |
+| Open a few notebook PDFs, one with typed text, photos and a PDF background | Every page is there, the right way up, and looks as it does in Grimoire | Pending |
+| Open an EPUB and a PDF from the Books folder in another app | They open. Each is the file you added | Pending |
+| Open the Markdown highlights and the correspondences in other apps | The passages and notes read well. The table opens as a spreadsheet | Pending |
+| Import a notebook from the archive, and import the annotations into its book | The notebook comes back whole, as a new one. The highlights are found, and none is doubled | Pending |
+| Turn off A PDF of each notebook and make another | It is quicker, and has no notebook PDFs | Pending |
+| Tap Stop while a long notebook is being drawn. Then start again and leave the screen | It stops within a page or two. Nothing is saved, and Settings › Storage shows no lasting loss of space | Pending |
+| Cancel the save window | Nothing is saved, and Make an archive works again | Pending |
+| Make one with an EPUB book added before 1.1 | The screen and Read me name the book as without its file, and say how to add it | Pending |
+| In that book, choose More › Refresh from the original file, and make another | The EPUB is in the Books folder. The book keeps its highlights and place | Pending |
+| Make one from a library of several gigabytes, and time it | It finishes, or says there isn't enough space before it starts. Record the time and the size | Pending |
+
 ### Light and dark in a stroke (KAN-147)
 
 Use a fountain pen, a dip pen and a 3.8 mm Parallel pen, with Settings › Drawing › Living ink on.

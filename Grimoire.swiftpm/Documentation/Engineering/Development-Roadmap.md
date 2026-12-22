@@ -41,11 +41,11 @@ Each release has one theme. Jira labels say which release a ticket is in.
 KAN-141 to KAN-146 are built in source, with iPad acceptance pending. An inkwell to dip the Pencil
 in was considered and left out.
 
-1.1 progress: automatic backups (KAN-59) are built in source ([ADR 013](ADR/013.md)), with iPad
-acceptance pending. The single export archive from the same ticket is still to do. Backups also gained
-page templates, sigils, correspondence tables and book identities, which they had left out.
+1.1 progress: automatic backups and the archive of everything (KAN-59) are built in source
+([ADR 013](ADR/013.md)), with iPad acceptance pending. Backups also gained page templates, sigils,
+correspondence tables and book identities, which they had left out, and the EPUB file of each book.
 
-Living ink ([ADR 014](ADR/014.md)) is under way. Built in source, with iPad acceptance pending: light
+Living ink ([ADR 014](ADR/014.md)) is built in source too, with iPad acceptance pending: light
 and dark within a stroke (KAN-147), iron gall ink that darkens as it dries (KAN-148), the years
 slider (KAN-149), paper that changes the ink's edge (KAN-151), writing that shows through
 (KAN-150), the scribe's knife (KAN-152), and the swatch book (KAN-153).

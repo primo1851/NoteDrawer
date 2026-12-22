@@ -579,6 +579,41 @@ final class FeaturePassTests: WorkspaceTestCase {
         capture("2212-automatic-backups")
     }
 
+    func test2213_ExportEverythingSettings() throws {
+        launch()
+        openLibraryScreen()
+        settle(1.5)
+        let settings = sidebarItem("Settings", space: nil)
+        XCTAssertTrue(settings.waitForExistence(timeout: 4), "Sidebar has Settings")
+        tapCenter(settings)
+        settle(1.5)
+        var storage = onScreenButton("Storage")
+        if !storage.exists {
+            tapCenter(onScreenButton("Settings category"))
+            settle(0.6)
+            storage = onScreenButton("Storage")
+        }
+        tapCenter(storage)
+        settle(1)
+        let link = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Export everything'")).firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 4), "Settings › Storage has Export everything")
+        tapCenter(link)
+        let make = app.buttons["Make an archive…"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 4), "The archive screen can start")
+        XCTAssertEqual(app.switches["A PDF of each notebook"].firstMatch.value as? String, "1", "PDFs are included at first")
+        capture("2213-export-everything")
+        tapCenter(make)
+        // Files takes over when the ZIP is ready; what it shows belongs to the system, so only this
+        // screen is checked: the work ends, and without a problem.
+        let stop = app.buttons["Stop"].firstMatch
+        let ended = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: stop)
+        XCTAssertEqual(XCTWaiter().wait(for: [ended], timeout: 90), .completed, "The archive is made within 90 seconds")
+        let problem = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'incomplete' OR label CONTAINS 'free space' OR label CONTAINS 'couldn’t'")).firstMatch
+        XCTAssertFalse(problem.exists, "The archive was made without a problem")
+        settle(1.5)
+        capture("2213-export-everything-made")
+    }
+
     func test2207_LibraryNewAndSettings() throws {
         record("### Feature pass · Library and Settings")
         launch()

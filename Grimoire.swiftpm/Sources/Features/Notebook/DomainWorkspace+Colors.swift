@@ -213,6 +213,10 @@ extension DomainWorkspace {
             settingsCategory = .storage
             settingsOpen = true
         })
+        list.append(PaletteCommand("library.archive", "Export everything", section: "Notebook", symbol: "archivebox", keywords: ["archive", "zip", "library", "pdf", "highlights", "all notebooks"]) {
+            settingsCategory = .storage
+            settingsOpen = true
+        })
         list.append(PaletteCommand("app.settings", "Settings", section: "App", symbol: "gearshape", shortcut: "⌘,", keywords: ["preferences"]) { settingsOpen = true })
         list.append(PaletteCommand("app.help", "Help", section: "App", symbol: "questionmark.circle", keywords: ["guide", "where", "how"]) {
             settingsCategory = .help

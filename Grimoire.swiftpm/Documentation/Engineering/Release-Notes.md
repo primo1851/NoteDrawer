@@ -13,6 +13,10 @@ AUTOMATIC BACKUPS
 - Backups now include your page templates, sigils and correspondence tables. Older backups don't have them, so make a new one.
 - Copies are made only while Grimoire is open, and each holds the whole library. With a large one, choose Every week.
 
+EXPORT EVERYTHING
+- Settings › Storage › Export everything makes one ZIP that other apps can read: notebooks with a PDF of each, books, highlights, assets and tables. Open a few files on a computer and tell me if anything is missing.
+- Grimoire now keeps the EPUB file of each book you add. For a book added before, open it and choose More › Refresh from the original file.
+
 LIVING INK
 - Ink is lighter where the pen is quick and darker where it slows. Try a fountain pen, a dip pen and a broad Parallel pen. Tap the pen to choose None, Light, Medium or Strong for each.
 - The shade should not change when you lift the Pencil. Tell me if writing on a full page feels slower.

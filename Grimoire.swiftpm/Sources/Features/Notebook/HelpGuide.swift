@@ -204,6 +204,7 @@ enum HelpGuide {
         Topic(title: "Your notes and backups", symbol: "externaldrive", intro: "Everything stays on this iPad, saved as you write, with no sync. A backup is the only copy anywhere else.", items: [
             Item(name: "Automatic backups", place: "Settings › Storage › Automatic backups", how: "Choose a folder, such as one in iCloud Drive. Each day or week you open Grimoire, it puts a fresh copy there and removes its oldest one."),
             Item(name: "Back up everything", place: "Notebook menu › Backup and restore", how: "Save the folder to Files or iCloud Drive. After 14 days without one, Back up now appears on Home and at the foot of the Library."),
+            Item(name: "Export everything", place: "Settings › Storage › Export everything", how: "Makes one ZIP that other apps can read: notebooks with a PDF of each, your EPUB and PDF files, highlights as Markdown and W3C annotations, saved assets, and correspondences for a spreadsheet. It has no brushes, fonts, desks or settings, so use a backup to move to another iPad."),
             Item(name: "Restore", place: "Library › + New › Import… › Portable backup", how: "Never overwrites a notebook you have; a clash becomes a separate copy."),
             Item(name: "Undo a deletion", place: "Library › Recently Deleted › Restore", how: ""),
             Item(name: "Recover a separate copy", place: "A notebook's card", how: "When a notebook will not open, recovers its last good save as a copy."),

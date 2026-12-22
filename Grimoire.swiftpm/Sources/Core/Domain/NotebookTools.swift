@@ -67,7 +67,7 @@ enum PortableBackup {
     private static let fm=FileManager.default
     private static func files(_ dir:URL)->[URL] {((try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey],options:[.skipsHiddenFiles])) ?? []).filter{let v=try? $0.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]);return v?.isRegularFile==true && v?.isSymbolicLink != true}}
     /// Memory a notebook took is given back before the next one is read.
-    private static func pool<T>(_ work: () throws -> T) throws -> T {
+    static func pool<T>(_ work: () throws -> T) throws -> T {
         #if canImport(ObjectiveC)
         return try autoreleasepool(invoking: work)
         #else
@@ -155,7 +155,7 @@ enum PortableBackup {
     /// Copies the known files of one book folder: never links, hidden files or anything unexpected.
     private static func copyBook(from source:URL,to target:URL)throws {
         try fm.createDirectory(at:target.appendingPathComponent("images",isDirectory:true),withIntermediateDirectories:true)
-        for url in files(source) where ["book.json","state.json","identity.json","original.pdf"].contains(url.lastPathComponent) {
+        for url in files(source) where ["book.json","state.json","identity.json","original.pdf","original.epub"].contains(url.lastPathComponent) {
             try fm.copyItem(at:url,to:target.appendingPathComponent(url.lastPathComponent))
         }
         for url in files(source.appendingPathComponent("images")) where ReflowBookImages.validName(url.lastPathComponent) {

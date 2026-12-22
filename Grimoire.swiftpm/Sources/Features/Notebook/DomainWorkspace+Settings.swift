@@ -331,6 +331,13 @@ extension DomainWorkspace {
         ManuscriptSection("Backups", footer: "To save a single copy by hand, use the Notebook menu › Backup and restore.") {
             AutomaticBackupLink { model.save() }
         }
+        ManuscriptSection("Archive", footer: "Your whole library in one ZIP that other apps can read.") {
+            NavigationLink {
+                LibraryArchiveView(library: model.root, save: { model.save() })
+            } label: {
+                Label("Export everything", systemImage: "archivebox")
+            }
+        }
         Section {
             Text(model.status).foregroundStyle(ReleaseAppearance.inkMuted)
             LabeledContent("Free on this iPad", value: model.availableCapacity.map(StorageGuard.size) ?? "Unknown")

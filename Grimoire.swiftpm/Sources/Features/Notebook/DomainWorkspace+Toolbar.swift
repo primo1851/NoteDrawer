@@ -158,6 +158,7 @@ extension DomainWorkspace {
                             actionRow("Export portable backup","externaldrive.badge.plus"){makeBackup()}
                             actionRow("Import portable backup", "externaldrive.badge.checkmark") { openImportChooser() }
                             actionRow("Automatic backups", "externaldrive") { settingsCategory = .storage; settingsOpen = true }
+                            actionRow("Export everything", "archivebox") { settingsCategory = .storage; settingsOpen = true }
                         }label:{Label("Backup and restore",systemImage:"externaldrive").manuscriptText(.subheadline).frame(minHeight:40)}
                         actionRow("Settings","gearshape"){settingsOpen=true}
                     case .view:
