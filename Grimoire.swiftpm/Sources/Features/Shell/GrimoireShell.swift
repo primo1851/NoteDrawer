@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The app outside a notebook (KAN-129): a sidebar with the space switcher, the places every
 /// space shares, the chosen space's own places and, at its foot, the way back into the notebook
-/// and Settings. Home and the Library fill the content area; every other row runs its palette
-/// command, which opens that screen over the shell.
+/// and Settings. Home, Desks, the Library and the Lightbox fill the content area; every other row
+/// runs its palette command, which opens that screen over the shell.
 @MainActor struct GrimoireShell: View {
     @ObservedObject var model: WorkspaceModel
     @Binding var place: ShellPlace?
@@ -141,6 +141,7 @@ import SwiftUI
         case "shell.home": return place == .home
         case "shell.desks": return place == .desks
         case "notebook.library": return place == .library
+        case "shell.lightbox": return place == .lightbox
         default: return false
         }
     }
@@ -171,6 +172,7 @@ import SwiftUI
         case "shell.home": place = .home
         case "shell.desks": place = .desks
         case "notebook.library": place = .library
+        case "shell.lightbox": place = .lightbox
         default: run(row.paletteID)
         }
     }
@@ -204,6 +206,8 @@ import SwiftUI
                 DeskView(model: model, open: openDeskPage, study: resumeStudy, library: { place = .library })
             case .library:
                 library
+            case .lightbox:
+                LightboxView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

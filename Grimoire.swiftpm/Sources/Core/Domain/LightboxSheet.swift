@@ -204,7 +204,7 @@ struct LightboxLayout: Equatable {
         case .alphabet:
             rows = wrap(letters(settings.set.characters).map { [$0] }, space: 1.2)
         case .words:
-            for line in settings.words.split(whereSeparator: \.isNewline) {
+            for line in settings.words.replacingOccurrences(of: "…", with: "...").split(whereSeparator: \.isNewline) {
                 rows += wrap(line.split(whereSeparator: \.isWhitespace).map { letters($0) }, space: 1.4)
             }
         }

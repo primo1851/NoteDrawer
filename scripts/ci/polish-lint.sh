@@ -168,6 +168,9 @@ check_tokens() {
         Features/Notebook/ManuscriptPanels.swift
         Features/Notebook/IntelligentNotebook.swift
         Features/Shell/DeskView.swift
+        Features/Shell/LightboxView.swift
+        Features/Shell/LightboxDrawing.swift
+        Features/Shell/LightboxPaper.swift
         Features/Canvas/ImageAdjustmentPanel.swift
         Features/Canvas/PixelArtwork.swift
         Features/Canvas/ReferenceFillPanel.swift

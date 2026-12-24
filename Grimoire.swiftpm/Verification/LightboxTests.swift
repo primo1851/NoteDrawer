@@ -135,6 +135,8 @@ func lightboxSheetTest() throws {
     precondition(odd.missing == ["🌙", "€"] && text(odd) == "luacheia")
     settings.words = "e\u{301}"
     precondition(text(layout(settings)) == "é")
+    settings.words = "“lua”…"
+    precondition(text(layout(settings)) == "\"lua\"..." && layout(settings).missing.isEmpty, "curly quotes and an ellipsis")
     settings.words = "  \n "
     precondition(layout(settings).sheets.count == 1 && layout(settings).missing.isEmpty)
     // Numbers beside the strokes need room between the letters.
