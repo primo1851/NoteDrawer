@@ -247,6 +247,8 @@ struct BrightnessBar: View {
             c.strokePath(); c.restoreGState()
         }
         drawLayers(p.layers,page:p,context:c,previewPixels:previewPixels,highPrecision:highPrecision,onFailure:onFailure)
+        // Ticks lie on the writing, under the notes, as on the page.
+        TapAreaTicks.draw(p.tapAreas ?? [],in:c)
         // Sticky notes and clipped photos lie on top of the writing.
         if let attachments=p.attachments, !attachments.isEmpty {
             c.saveGState();c.translateBy(x:bounds.minX,y:bounds.minY);c.scaleBy(x:bounds.width/CGFloat(p.width),y:bounds.height/CGFloat(p.height))

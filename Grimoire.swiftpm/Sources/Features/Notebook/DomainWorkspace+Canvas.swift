@@ -104,6 +104,7 @@ extension DomainWorkspace {
         let usesPartnerStyle = partnerBrushLayer != nil && !eraseInk && !smudgeInk
         let canvasSize = usesPartnerStyle ? (partnerBrushLayer?.brushSize ?? writingPartnerBrush?.settings.size ?? toolSize) : toolSize
         let canvasOpacity = usesPartnerStyle ? (writingPartnerBrush?.settings.opacity ?? toolOpacity) : toolOpacity
+        let tapAreaNames = (entry.tapAreas ?? []).map { TapAreas.name(of: $0, in: model.document) }
         return NotebookCanvas(
             page: display, selected: layerID, fit: fit,
             eraseInk: eraseInk, smudgeInk: smudgeInk, liveSize: canvasSize, liveOpacity: canvasOpacity,
@@ -145,6 +146,11 @@ extension DomainWorkspace {
             onAttachment: { action in
                 guard model.document.id == documentID else { return }
                 handleAttachment(action, on: entry.id)
+            },
+            tapAreaNames: tapAreaNames,
+            onTapArea: { area in
+                guard model.document.id == documentID else { return }
+                handleTapArea(area, on: entry.id)
             },
             pageStack: single && showPageEdges ? pageStack(of: entry.id) : nil,
             riffle: single && fingerPages ? model.document.pages : [],

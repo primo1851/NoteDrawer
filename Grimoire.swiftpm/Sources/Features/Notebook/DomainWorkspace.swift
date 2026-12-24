@@ -129,6 +129,8 @@ struct DomainWorkspace: View {
     @State var choosingReferencePhoto = false
     @State var openingCover: CoverOpening?
     @State var editingAttachment: AttachmentEditTarget?
+    /// The address a tap area wants to open, while its question is up (KAN-163).
+    @State var openingWeb: String?
     @State var restoreHistory=false
     @State var precisionLength=50.0
     @State var precisionAngle=0.0

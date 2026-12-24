@@ -50,6 +50,9 @@ struct NotebookCanvas: UIViewRepresentable {
     /// Sticky notes and clips; shown on single pages only.
     var attachments: [PageAttachment]? = nil
     var onAttachment: ((AttachmentAction) -> Void)? = nil
+    /// What VoiceOver calls each of the page's tap areas, and what a tap on one does (KAN-163).
+    var tapAreaNames: [String] = []
+    var onTapArea: ((PageTapArea) -> Void)? = nil
     /// Pages before and after this one, drawn as the notebook's edge; nil hides it.
     var pageStack: (before: Int, after: Int)? = nil
     /// Every page, for riffling along the edge; empty turns it off.
@@ -119,6 +122,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.setRibbon(ribbon)
         view.onAttachment = onAttachment
         view.setAttachments(attachments)
+        view.setTapAreas(page.tapAreas ?? [], names: tapAreaNames, onTap: onTapArea)
         view.setPageStack(pageStack)
         view.riffleList = riffle
         view.onRiffle = onRiffle

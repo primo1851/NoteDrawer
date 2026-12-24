@@ -74,3 +74,70 @@ extension DomainPage {
         return next
     }
 }
+
+/// What tapping an area does.
+enum TapAreaHit: Equatable {
+    case goTo(UUID)
+    case web(String)
+    /// The checkbox area to tick or clear.
+    case toggle(UUID)
+    case missingPage
+}
+
+extension TapAreas {
+    /// The area at a point: the topmost one there (the last drawn), or else the nearest within `slop`.
+    static func area(x: Double, y: Double, in areas: [PageTapArea], slop: Double = 0) -> PageTapArea? {
+        func distance(_ a: PageTapArea) -> Double {
+            let dx = max(a.x - x, 0, x - (a.x + a.width)), dy = max(a.y - y, 0, y - (a.y + a.height))
+            return (dx * dx + dy * dy).squareRoot()
+        }
+        if let direct = areas.last(where: { distance($0) == 0 }) { return direct }
+        guard slop > 0 else { return nil }
+        return areas.map { (area: $0, distance: distance($0)) }.filter { $0.distance <= slop }
+            .min { $0.distance < $1.distance }?.area
+    }
+
+    static func result(of area: PageTapArea, in document: DomainDocument) -> TapAreaHit {
+        switch area.action {
+        case .page(let id): return document.pages.contains { $0.id == id } ? .goTo(id) : .missingPage
+        case .web(let text): return .web(text)
+        case .checkbox: return .toggle(area.id)
+        }
+    }
+
+    static func hit(x: Double, y: Double, on page: DomainPage, in document: DomainDocument) -> TapAreaHit? {
+        area(x: x, y: y, in: page.tapAreas ?? []).map { result(of: $0, in: document) }
+    }
+
+    /// What VoiceOver reads for an area.
+    static func name(of area: PageTapArea, in document: DomainDocument) -> String {
+        switch area.action {
+        case .page(let id):
+            guard let page = document.pages.first(where: { $0.id == id }) else { return "Linked page is gone" }
+            return "Go to " + (area.label ?? page.name)
+        case .web(let text): return "Open " + (area.label ?? place(text))
+        case .checkbox(let done):
+            return "Checkbox" + (area.label.map { ": " + $0 } ?? "") + (done ? ", done" : ", not done")
+        }
+    }
+
+    /// Asked before an address leaves the app.
+    static func question(for web: String) -> String {
+        URL(string: web)?.scheme?.lowercased() == "mailto"
+            ? "Write an email to \(place(web))?" : "Open \(place(web)) in Safari?"
+    }
+
+    /// The site or the person an address goes to.
+    private static func place(_ web: String) -> String {
+        guard let parts = URLComponents(string: web) else { return web }
+        if let host = parts.host, !host.isEmpty { return host }
+        return parts.path.isEmpty ? web : parts.path
+    }
+
+    /// The three points of a tick in the middle of an area, 70% of its shorter side.
+    static func tickPath(for area: PageTapArea) -> [(x: Double, y: Double)] {
+        let side = min(area.width, area.height) * 0.7
+        let left = area.x + (area.width - side) / 2, top = area.y + (area.height - side) / 2
+        return [(left, top + side * 0.55), (left + side * 0.36, top + side), (left + side, top)]
+    }
+}

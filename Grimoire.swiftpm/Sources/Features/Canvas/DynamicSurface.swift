@@ -252,6 +252,11 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     var onRibbon: ((RibbonView.Action) -> Void)?
     var onAttachment: ((AttachmentAction) -> Void)?
     private let attachmentsView = PageAttachmentsView(frame: .zero)
+    // Tap areas (KAN-163): a finger follows or ticks one, Apple Pencil only with the Select tool.
+    private let tapAreasView = TapAreasView(frame: .zero)
+    private var onTapArea: ((PageTapArea) -> Void)?
+    private lazy var areaTap = UITapGestureRecognizer(target: self, action: #selector(areaTapped(_:)))
+    private lazy var areaPencilTap = UITapGestureRecognizer(target: self, action: #selector(areaTapped(_:)))
     /// Every page of the notebook, for riffling along the edge; empty turns riffling off.
     var riffleList: [DomainPage] = []
     var onRiffle: ((Int) -> Void)?
@@ -456,7 +461,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             pencilContact = point != nil
             onWritingContact?(pencilContact)
         }
-        if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek();endHoverGestures()}
+        if point != nil {latestHover=nil;hoverHeight=0;endGuidePeek();endHoverGestures();tapAreasView.outline(at:nil,scale:scale)}
         PencilPreviewActivity.contact(point != nil)
         if effectsPage != nil {refreshEffectsPreview()}
         guard showContactCursor,let point else{hideCursor();return}
@@ -470,10 +475,11 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         // Hover termination can arrive just after contact starts. Never let
         // that event hide or reposition the contact cursor.
         guard !pencilContact else{return}
-        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();endGuidePeek();endHoverGestures();return}
+        guard recognizer.state == .began || recognizer.state == .changed else{latestHover=nil;hideCursor();endGuidePeek();endHoverGestures();tapAreasView.outline(at:nil,scale:scale);return}
         lastPencilActivity = ProcessInfo.processInfo.systemUptime
         latestHover=recognizer.location(in:self)
         hoverHeight = recognizer.zOffset
+        tapAreasView.outline(at: recognizer.location(in: paper), scale: scale)
         peekGuides(altitude: recognizer.altitudeAngle)
         hoverGestures(at: recognizer.location(in: self), height: recognizer.zOffset)
         if showContactCursor {
@@ -800,7 +806,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     override init(frame: CGRect) {
         super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
         paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
-        addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(attachmentsView); paper.decorations.addSubview(ribbon); ribbon.isHidden = true
+        addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(tapAreasView); paper.decorations.addSubview(attachmentsView); paper.decorations.addSubview(ribbon); ribbon.isHidden = true
         fingerPan.minimumNumberOfTouches = 1; fingerPan.maximumNumberOfTouches = 1
         // The Pencil reaches it only while the companion pad's Move page is held (E20).
         fingerPan.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue), NSNumber(value: UITouch.TouchType.pencil.rawValue)]
@@ -826,6 +832,15 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         pageDoubleTap.delaysTouchesEnded = false
         pageDoubleTap.delegate = self
         addGestureRecognizer(pageDoubleTap)
+        for (gesture, touch) in [(areaTap, UITouch.TouchType.direct), (areaPencilTap, UITouch.TouchType.pencil)] {
+            gesture.allowedTouchTypes = [NSNumber(value: touch.rawValue)]
+            gesture.cancelsTouchesInView = false
+            gesture.delaysTouchesEnded = false
+            gesture.delegate = self
+            gesture.isEnabled = false
+            addGestureRecognizer(gesture)
+        }
+        areaTap.require(toFail: pageDoubleTap)
         let g=viewportPan; g.minimumNumberOfTouches=2; g.maximumNumberOfTouches=2; g.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)]; g.delegate=self; g.cancelsTouchesInView=false; addGestureRecognizer(g)
         for (gesture,count) in [(undoGesture,2),(redoGesture,3)] {gesture.numberOfTouchesRequired=count;gesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)];gesture.cancelsTouchesInView=false;gesture.delegate=self;addGestureRecognizer(gesture)}
         undoGesture.require(toFail:redoGesture);undoGesture.require(toFail:g)
@@ -1062,6 +1077,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     func configureLasso(enabled:Bool,layer:UUID?,region:LassoRegion?,transform:LassoTransform,onSelect:@escaping(LassoRegion?)->Void,onMove:@escaping(LassoTransform)->Void){
         lassoLayer=layer;lassoRegion=region;lassoTransform=transform;lassoSelect=onSelect;lassoMove=onMove
         if lassoGesture.isEnabled != enabled {lassoGesture.isEnabled=enabled;lassoPoints=[];lassoMoving=false}
+        areaPencilTap.isEnabled = enabled && !tapAreasView.areas.isEmpty
         handleGesture.isEnabled = enabled && region != nil
         if enabled {moveGesture.isEnabled=false;drawLasso(region?.points ?? [],transform:transform,center:region?.center,closed:true)}else{lassoOutline.path=nil;lassoHandles.path=nil}
     }
@@ -1268,6 +1284,39 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         attachmentsView.frame = paper.decorations.bounds
         attachmentsView.onAction = { [weak self] action in self?.onAttachment?(action) }
         attachmentsView.show(items)
+    }
+
+    /// The page's tap areas, with what VoiceOver calls each; empty when it has none.
+    func setTapAreas(_ areas: [PageTapArea], names: [String], onTap: ((PageTapArea) -> Void)?) {
+        let shown = onTap == nil ? [] : areas
+        onTapArea = onTap
+        tapAreasView.frame = paper.decorations.bounds
+        tapAreasView.show(shown, names: shown.isEmpty ? [] : names) { [weak self] area in self?.onTapArea?(area) }
+        areaTap.isEnabled = !shown.isEmpty
+        areaPencilTap.isEnabled = !shown.isEmpty && lassoGesture.isEnabled
+    }
+
+    /// The area a tap means: the one touched, or for a finger the nearest within its width.
+    private func tapArea(for gesture: UIGestureRecognizer) -> PageTapArea? {
+        let point = gesture.location(in: paper)
+        guard paper.bounds.contains(point) else { return nil }
+        let slop = gesture === areaTap ? Double(14 / max(scale, 0.08)) : 0
+        return TapAreas.area(x: Double(point.x), y: Double(point.y), in: tapAreasView.areas, slop: slop)
+    }
+
+    /// These taps mean something only on an area.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        guard gestureRecognizer === areaTap || gestureRecognizer === areaPencilTap else {
+            return super.gestureRecognizerShouldBegin(gestureRecognizer)
+        }
+        // While a layer is moved by hand or a color is picked, a tap belongs to that.
+        return !moveGesture.isEnabled && !pickGesture.isEnabled && tapArea(for: gestureRecognizer) != nil
+    }
+
+    @objc private func areaTapped(_ gesture: UITapGestureRecognizer) {
+        guard gesture.state == .ended, let area = tapArea(for: gesture) else { return }
+        tapAreasView.flash(area)
+        onTapArea?(area)
     }
 
     /// Draws the pages either side ahead of time, so a page turn shows them at once.
