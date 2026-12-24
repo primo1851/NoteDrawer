@@ -150,6 +150,18 @@ func scanItemTest() throws {
     photo.useWhole(true); precondition(photo.shown == (4000, 3000) && photo.source.file == "whole.jpg")
     photo = photo.split()[1]; photo.useWhole(false)
     precondition(photo.shown == (1000, 1400) && photo.crop == .init())
+    // Where each corner of the picture lands when it is drawn: (0, 0) is its top left, and y goes down.
+    func lands(_ item: ScanItem, _ x: Double, _ y: Double) -> [Double] {
+        let p = item.placement(width: 200, height: 100)
+        return [p.a * x + p.c * y + p.tx, p.b * x + p.d * y + p.ty].map { ($0 * 1000).rounded() / 1000 }
+    }
+    var drawn = ScanItem(version: .init(file: "a.jpg", width: 200, height: 100))
+    precondition(lands(drawn, 0, 0) == [0, 0] && lands(drawn, 1, 1) == [200, 100])
+    drawn.turn(); precondition(lands(drawn, 0, 0) == [200, 0] && lands(drawn, 0, 1) == [0, 0], "clockwise: the top left goes to the top right")
+    drawn.turn(); precondition(lands(drawn, 0, 0) == [200, 100] && lands(drawn, 1, 1) == [0, 0])
+    drawn.turn(); precondition(lands(drawn, 0, 0) == [0, 100] && lands(drawn, 1, 0) == [0, 0])
+    let left = ScanItem(version: .init(file: "a.jpg", width: 1, height: 2), turns: 1).split()[0]
+    precondition(lands(left, 0, 1) == [0, 0] && lands(left, 0, 0.5) == [200, 0] && lands(left, 1, 1) == [0, 100], "a half fills the page alone")
     // A strip far too long for a page is refused instead of breaking the notebook.
     let strip = ScanItem(version: .init(file: "r.jpg", width: 1, height: 9000))
     precondition((try? ScanFiling.page(pdf: Data([1]), item: strip)) == nil)

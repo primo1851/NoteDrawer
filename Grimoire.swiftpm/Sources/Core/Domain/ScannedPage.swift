@@ -122,6 +122,18 @@ struct ScanItem: Codable, Equatable, Identifiable {
         return (shown.width * scale, shown.height * scale)
     }
 
+    /// How the whole file is drawn so that the part in use fills an area of this size, already turned.
+    /// It takes a point of the file, as fractions of it, to a point of the area. y goes down in both.
+    func placement(width: Double, height: Double) -> (a: Double, b: Double, c: Double, d: Double, tx: Double, ty: Double) {
+        let x = 1 / crop.width, y = 1 / crop.height, left = -crop.x * x, top = -crop.y * y
+        switch turns {
+        case 1: return (0, x * height, -y * width, 0, (1 - top) * width, left * height)
+        case 2: return (-x * width, 0, 0, -y * height, (1 - left) * width, (1 - top) * height)
+        case 3: return (0, -x * height, y * width, 0, top * width, (1 - left) * height)
+        default: return (x * width, 0, 0, y * height, left * width, top * height)
+        }
+    }
+
     /// The pixels kept for a picture: 300 to the inch at the page's size, and never more than there are.
     var pixels: (width: Int, height: Int) {
         let scale = min(1, pageSize.width / 72 * 300 / shown.width)
