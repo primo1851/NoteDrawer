@@ -87,6 +87,8 @@ struct DomainWorkspace: View {
     @State var objectFocus: CanvasObjectFocus?
     @State var backupFolder:URL?
     @State var backupSheet=false
+    /// What the backup being saved leaves out because it can't be read.
+    @State var backupLeftOut: [String] = []
     @State var paperPhoto:PhotosPickerItem?
     @State var notebookPaperPhoto: PhotosPickerItem?
     @State var importingPaperFile = false
@@ -256,6 +258,12 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.eraser.whole") var eraserWhole = false
     /// Chosen with Keep the eraser: it stays until the pen is chosen.
     @State var eraserPinned = false
+    /// The eraser is the scribe's knife (KAN-152), until the pen or the eraser is chosen.
+    @State var knife = false
+    /// The pen picked up from the swatch book (KAN-153), for the next page opened.
+    @State var carriedSwatch: WritingPreset?
+    @State var choosingSwatch = false
+    var scraping: Bool { eraseInk && knife && currentLayer?.kind == .vectorInk }
     @AppStorage("grimoire.smudge.size") var smudgeSize=24.0
     @AppStorage("grimoire.smudge.opacity") var smudgeOpacity=0.65
     @AppStorage("grimoire.gestures.undo") var touchUndo=true
@@ -266,6 +274,9 @@ struct DomainWorkspace: View {
     @AppStorage("grimoire.pages.edges") var showPageEdges = true
     @AppStorage("grimoire.cover.opening") var coverOpening = true
     @AppStorage("grimoire.ink.drying") var inkDrying = true
+    /// Ink that shades and ages (KAN-138); off, every stroke is one flat color.
+    @AppStorage(InkLook.switchKey) var livingInk = true
+    @AppStorage(InkDryingPace.key) var ironGallPace = InkDryingPace.hours.rawValue
     @AppStorage("grimoire.dip.runsDry") var dipRunsDry = true
     @AppStorage("grimoire.ink.holdToStraighten") var holdToStraighten = true
     @AppStorage(CircleSelect.settingKey) var circleSelect = true
@@ -340,6 +351,7 @@ struct DomainWorkspace: View {
     @State var unreadablePDF: UnreadablePDFImport?
     @State var choosingExport = false
     @State var replayingPage = false
+    @State var agingPage = false
     @State var pendingExport: NotebookExportRequest?
     @State var pendingRevision: Int?
     @State var backupActionsExpanded=false
@@ -729,6 +741,7 @@ struct DomainWorkspace: View {
             .overlay(alignment: .bottomLeading) { AnyView(focusTimerLayer) }
             .overlay { AnyView(companionPadLayer) }
             .background(AnyView(organiserLayer))
+            .background(AnyView(swatchBookLayer))
             // Calm mode: nothing slides or fades.
             .transaction { change in if calmMode { change.animation = nil } }
             .grimoireHoverHost()
@@ -742,7 +755,7 @@ struct DomainWorkspace: View {
             .photosPicker(isPresented: $choosingClipPhoto, selection: $clipPhoto, matching: .images)
             .photosPicker(isPresented: $choosingReferencePhoto, selection: $referenceWindowPhoto, matching: .images)
             .sheet(isPresented: $showingToolControls) { workspaceToolControlsSheet }
-            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage(); matchGuidesToPen() }
+            .onChange(of: page.id) { _, _ in pendingRecognition = nil; refreshIndexPage(); refreshSwatches(); matchGuidesToPen(); carrySwatch() }
             .sheet(item: $editingIndex) { target in
                 PageIndexQuerySheet(document: model.document, templates: templateLibrary.load(),
                                     query: target.pageID.flatMap { id in model.document.pages.first { $0.id == id }?.indexQuery },
@@ -815,13 +828,14 @@ struct DomainWorkspace: View {
                 // A Shortcut or widget that launched the app (E14); Siri learns the notebook names.
                 handlePendingRoute()
                 GrimoireShortcuts.updateAppShortcutParameters()
+                checkAutomaticBackup()
             }
             .onOpenURL { url in openRouteURL(url) }
             .onReceive(AppRouter.shared.$pending) { route in if route != nil { handlePendingRoute() } }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute() } }
+            .onChange(of: scenePhase) { _, phase in if phase == .active { handlePendingRoute(); checkAutomaticBackup() } }
             .onChange(of: inkColor) { _, _ in storeInk() }
             .onChange(of: eraseInk) { _, on in
-                if !on { eraserPinned = false }
+                if !on { eraserPinned = false; knife = false }
                 storeTool()
             }
             .onChange(of: smudgeInk) { _, _ in storeTool() }

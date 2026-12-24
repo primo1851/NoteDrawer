@@ -4,13 +4,15 @@ import SwiftUI
 struct WritingStrokePreview: View {
     let profile: VectorBrushProfile
     let ink: Color
+    /// Light and dark within the stroke; 0 draws it flat.
+    var shading: Double = 0
     @Environment(\.colorScheme) private var scheme
     @AppStorage("grimoire.pressureGamma") private var pressureGamma = 1.0
 
     var body: some View {
         Canvas { context, size in
             let width = min(profile.size, 28)
-            let samples = (0...64).map { index -> VectorInkSample in
+            var samples = (0...64).map { index -> VectorInkSample in
                 let t = Double(index) / 64
                 let pressure = 0.15 + 0.8 * sin(t * .pi)
                 return VectorInkSample(x: 24 + (size.width - 48) * t,
@@ -18,9 +20,18 @@ struct WritingStrokePreview: View {
                                        radius: profile.radius(diameter: width, pressure: pressure, globalGamma: pressureGamma),
                                        pressure: pressure, time: t)
             }
-            var sample = VectorInkStroke(samples: samples, rgba: [0, 0, 0, profile.opacity], curveFit: true)
+            // Quick across the middle and slow at the ends and turns, as a hand writes.
+            for index in samples.indices {
+                samples[index].flow = InkShading.flow(speed: 700 * pow(abs(cos(4 * .pi * samples[index].time)), 2) * sin(samples[index].time * .pi))
+            }
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0
+            UIColor(ink).getRed(&red, green: &green, blue: &blue, alpha: nil)
+            var sample = VectorInkStroke(samples: samples, rgba: [Double(red), Double(green), Double(blue), profile.opacity], curveFit: true)
             sample.brushProfile = profile
-            context.fill(Path(sample.outline), with: .color(ink.opacity(profile.opacity)))
+            sample.shade = StrokeShade(strength: shading, width: width)
+            for tone in sample.tones(InkLook()) {
+                context.fill(Path(tone.path), with: .color(Color(cgColor: tone.color))) // content color
+            }
         }
         .frame(height: 76)
         .background(Color(uiColor: InkPreviewAppearance.paper(for: UIColor(ink), opacity: profile.opacity, // content color

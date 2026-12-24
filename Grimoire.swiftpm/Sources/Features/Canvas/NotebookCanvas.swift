@@ -12,6 +12,7 @@ struct NotebookCanvas: UIViewRepresentable {
     let liveColor: UIColor
     let liveBrush: NativeBrush?
     let shapedEraser: Bool
+    var knife = false
     let hoverEnabled: Bool
     let tapShortcuts: Bool
     let pickingColor: Bool
@@ -41,6 +42,10 @@ struct NotebookCanvas: UIViewRepresentable {
     var palmGuard = true
     var fingerMovesPage = false
     var neighbors: (previous: DomainPage?, next: DomainPage?) = (nil, nil)
+    /// The page on the other side of this leaf, when it shows through (KAN-150).
+    var back: DomainPage? = nil
+    /// A finger tap on the page, from 0 to 1 across and down. Nil leaves taps alone.
+    var onPageTap: ((CGPoint) -> Void)? = nil
     /// Continuous scrolling: where a stroke written past the foot of the page goes (KAN-21).
     var pageBreak: (gap: Double, scale: Double, carry: ([VectorInkStroke]) -> Void)? = nil
     var onTurnPage: ((Int) -> Void)? = nil
@@ -93,6 +98,7 @@ struct NotebookCanvas: UIViewRepresentable {
         view.wideGamut = wideGamut
         view.liveMasks = liveMasks
         view.shapedEraser = shapedEraser
+        view.knife = knife
         view.onEraseHighlights = onEraseHighlights
         view.onCircleSelect = onCircleSelect
         view.onPencilLift = onPencilLift
@@ -114,6 +120,8 @@ struct NotebookCanvas: UIViewRepresentable {
         view.palmGuard = palmGuard
         view.fingerMovesPage = fingerMovesPage
         view.neighborPages = neighbors
+        view.setBack(back, on: page.inkPaper)
+        view.onPageTap = onPageTap
         view.onTurnPage = onTurnPage
         view.onRibbon = onRibbon
         view.setRibbon(ribbon)

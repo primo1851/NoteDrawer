@@ -38,7 +38,10 @@ private enum RecognitionError: LocalizedError {
             let c = r.cgContext
             UIColor.white.setFill(); c.fill(CGRect(x:0,y:0,width:pixels.width,height:pixels.height))
             c.scaleBy(x:CGFloat(pixels.width)/bounds.width,y:CGFloat(pixels.height)/bounds.height)
-            ProofExport.drawLayers(p.layers,page:p,context:c,previewPixels:pixels,highPrecision:false,onFailure:{failed=true})
+            // Plain ink reads best: full strength, with no light parts.
+            InkLook.plain.drawing {
+                ProofExport.drawLayers(p.layers,page:p,context:c,previewPixels:pixels,highPrecision:false,onFailure:{failed=true})
+            }
         }
         guard !failed, let bytes = image.pngData() else { throw RecognitionError.render }
         return bytes

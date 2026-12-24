@@ -120,6 +120,7 @@ struct WritingNibPicker: View {
     @AppStorage("grimoire.ink.speedGain") private var speedGain = 1.0
 
     @AppStorage("grimoire.ink.natural") private var natural = false
+    @AppStorage(InkLook.switchKey) private var living = true
     @State private var calibrating = false
     /// Redraws the pen's curve after it is saved; curves live in UserDefaults per pen.
     @State private var curveRevision = 0
@@ -127,6 +128,51 @@ struct WritingNibPicker: View {
     private func curveBinding(_ pen: PenKind) -> Binding<[BrushPressurePoint]?> {
         Binding(get: { _ = curveRevision; return PenPressure.curve(for: pen) },
                 set: { PenPressure.save($0, for: pen); curveRevision += 1; testReset += 1 })
+    }
+
+    /// Nil when a brush or a pinned preset is in use, which has its own look.
+    private var shadingPen: ShadingPen? {
+        if let activePen {
+            guard InkShading.applies(to: activePen) else { return nil }
+            return ShadingPen(pen: activePen, name: activePen.name)
+        }
+        guard penWidth != nil else { return nil }
+        return ShadingPen(pen: nil, name: "Pen")
+    }
+    private struct ShadingPen {
+        var pen: PenKind?
+        var name: String
+    }
+    private var shading: Double {
+        _ = curveRevision
+        return shadingPen.map { InkShading.strength(for: $0.pen) } ?? 0
+    }
+    private var shadingBinding: Binding<Double> {
+        Binding(get: { InkShading.choices.min { abs($0.value - shading) < abs($1.value - shading) }?.value ?? 0 },
+                set: { value in
+                    guard let pen = shadingPen else { return }
+                    InkShading.save(value, for: pen.pen)
+                    curveRevision += 1
+                    testReset += 1
+                })
+    }
+
+    /// How strongly the pen in use goes from light to dark (KAN-147).
+    @ViewBuilder private var shadingControl: some View {
+        if let pen = shadingPen {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
+                Text("Light and dark · " + pen.name).manuscriptText(.subheadline).fontWeight(.semibold)
+                    .accessibilityHidden(true)
+                Picker("Light and dark in a stroke, " + pen.name, selection: shadingBinding) {
+                    ForEach(InkShading.choices, id: \.value) { choice in Text(choice.name).tag(choice.value) }
+                }
+                .pickerStyle(.segmented)
+                Text(living ? "Lighter where the pen is quick, darker where it slows. Ink already on the page doesn't change."
+                            : "Living ink is off in Settings, so strokes look flat for now.")
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     private var currentProfile: VectorBrushProfile {
@@ -150,7 +196,7 @@ struct WritingNibPicker: View {
                     Text(value.formatted(.number.precision(.fractionLength(0...2))) + (parallel ? " mm" : " pt"))
                         .manuscriptText(.caption).monospacedDigit().foregroundStyle(ReleaseAppearance.inkMuted)
                 }
-                WritingStrokePreview(profile: currentProfile, ink: inkColor)
+                WritingStrokePreview(profile: currentProfile, ink: inkColor, shading: living ? shading : 0)
             }
             .padding(.horizontal, ReleaseAppearance.Spacing.panel)
             .padding(.vertical, ReleaseAppearance.Spacing.control)
@@ -297,6 +343,7 @@ struct WritingNibPicker: View {
                         responseControls.padding(.top, ReleaseAppearance.Spacing.small)
                     }
                     if activePen == .parallel { parallelSection }
+                    shadingControl
                     sectionTitle("Pen")
                     HStack(spacing: ReleaseAppearance.Spacing.control) {
                         ForEach(Self.nibs, id: \.name) { nib in nibChip(nib.name, width: nib.width) }

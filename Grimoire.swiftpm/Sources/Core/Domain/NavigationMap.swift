@@ -106,6 +106,7 @@ enum NavigationMap {
             ("Themes", "number", "library.themes"),
             ("Back up all notebooks", "externaldrive.badge.plus", "library.backup"),
         ]) + group(.settings, [
+            ("Automatic backups", "externaldrive", "library.autobackup"),
             ("Help", "questionmark.circle", "app.help"),
             ("Take the tour", "signpost.right", "help.tour"),
         ]) + group(.notebookMenu, [

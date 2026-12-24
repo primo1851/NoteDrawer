@@ -97,6 +97,7 @@ final class PenVerification {
             ink.color = UIColor(red: rgba[0], green: rgba[1], blue: rgba[2], alpha: 1)
             ink.opacity = rgba[3]
             ink.erasing = false
+            ink.knife = false
             ink.diameter = stroke.width
             ink.brushProfile = source.brushProfile
         }, lifted: { _ in }, finished: {

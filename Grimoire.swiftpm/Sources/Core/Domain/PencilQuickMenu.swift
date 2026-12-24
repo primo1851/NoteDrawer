@@ -1,7 +1,7 @@
 import Foundation
 
 enum PencilShortcut: String, CaseIterable, Identifiable {
-    case brush = "Brush tool", brushes = "Brush library", eraser = "Eraser", smudge = "Smudge"
+    case brush = "Brush tool", brushes = "Brush library", eraser = "Eraser", knife = "Scribe's knife", smudge = "Smudge"
     case colors = "Colors", eyedropper = "Eyedropper", layers = "Layers", pages = "Pages"
     case undo = "Undo", redo = "Redo", fit = "Fit page", focus = "Focus mode"
     case newLayer = "New drawing layer", none = "Empty"
@@ -14,6 +14,7 @@ enum PencilShortcut: String, CaseIterable, Identifiable {
         case .brush: return "paintbrush.pointed"
         case .brushes: return "paintbrush"
         case .eraser: return "eraser"
+        case .knife: return "eraser.line.dashed"
         case .smudge: return "hand.draw"
         case .colors: return "paintpalette"
         case .eyedropper: return "eyedropper"

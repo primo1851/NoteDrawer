@@ -53,8 +53,10 @@ struct VectorNib:Codable,Equatable {
                          thickness: min(1, max(0.02, ratio)))
     }
 
-    /// Polygons whose non-zero union is the stroke, each wound with positive area.
-    func polygons(_ samples:[VectorInkSample], _ visit:([LassoPoint])->Void) {
+    /// Polygons whose non-zero union is the stroke, each wound with positive area. A part of a
+    /// stroke cut between two samples leaves out the nib's own print at that end, which would
+    /// stand out past the line.
+    func polygons(_ samples:[VectorInkSample], cutStart:Bool=false, cutEnd:Bool=false, _ visit:([LassoPoint])->Void) {
         if sweepVersion != nil {
             rectangleSweep(samples, visit)
             return
@@ -73,15 +75,18 @@ struct VectorNib:Codable,Equatable {
         func along(_ a:LassoPoint, _ b:LassoPoint, _ t:Double)->LassoPoint { LassoPoint(x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t) }
         let bands = streaks == true ? Self.streakBands : [(0.0, 1.0)]
         var previous:(LassoPoint,LassoPoint,Double,Double)?
-        for s in samples {
+        for (index, s) in samples.enumerated() {
             let e = ends(s)
+            let printed = !(cutStart && index == 0) && !(cutEnd && index == samples.count - 1)
             // The nib itself: a thin rectangle that keeps strokes along the nib a hairline.
             let h = max(0.05, s.radius * thickness)
             let nx = -e.3 * h, ny = e.2 * h
             for (from, to) in bands {
                 let a = along(e.0, e.1, from), b = along(e.0, e.1, to)
-                emit([LassoPoint(x: a.x + nx, y: a.y + ny), LassoPoint(x: b.x + nx, y: b.y + ny),
-                      LassoPoint(x: b.x - nx, y: b.y - ny), LassoPoint(x: a.x - nx, y: a.y - ny)])
+                if printed {
+                    emit([LassoPoint(x: a.x + nx, y: a.y + ny), LassoPoint(x: b.x + nx, y: b.y + ny),
+                          LassoPoint(x: b.x - nx, y: b.y - ny), LassoPoint(x: a.x - nx, y: a.y - ny)])
+                }
                 // The area this part of the nib sweeps between two samples.
                 if let p = previous { emit([along(p.0, p.1, from), along(p.0, p.1, to), b, a]) }
             }

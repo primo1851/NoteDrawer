@@ -41,6 +41,7 @@ enum HoverHelp {
         "Brush tool": "Switch back to the painting tool.",
         "Brush library": "Choose a drawing brush or open Brush Studio.",
         "Smudge": "Blend paint on a compatible layer. Tap again for brushes.",
+        "Scribe's knife": "Scrape ink away and leave a faint trace.",
         "Eraser": "Remove marks. Tap again for compatible eraser brushes.",
         "Layers": "Manage layer order, visibility and properties.",
         "Colors": "Choose colors, recent swatches and palettes.",

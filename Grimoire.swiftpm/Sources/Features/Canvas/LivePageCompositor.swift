@@ -19,8 +19,10 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
     }
     private var entries:[Entry]=[]
     private var textures:[UUID:MTLTexture]=[:]
-    private struct StaticKey: Equatable { let layer: DomainLayer; let pixels: PagePixels; let size: CGSize; let exportEffects: Bool }
+    private struct StaticKey: Equatable { let layer: DomainLayer; let pixels: PagePixels; let size: CGSize; let exportEffects: Bool; let look: InkLook }
     private var staticKeys:[UUID:StaticKey]=[:]
+    /// Layers with ink that is still drying (KAN-148), drawn again when its shade changes.
+    private var wetLayers: Set<UUID> = []
     private struct MaskKey: Equatable { let raster: Data?; let vector: VectorLayerMask?; let size: CGSize }
     private var maskKeys: [UUID: MaskKey] = [:]
     private var masks: [UUID: MTLTexture] = [:]
@@ -118,18 +120,23 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
         maskKeys = maskKeys.filter { maskedIDs.contains($0.key) }
         entries=next;drawableSize=size;setNeedsDisplay()
     }
-    func submitStatic(_ l:DomainLayer, page: DomainPage, bounds:CGRect,pixels:PagePixels, exportEffects: Bool = false){
+    func submitStatic(_ l: DomainLayer, page: DomainPage, bounds: CGRect, pixels: PagePixels, exportEffects: Bool = false) {
+        InkLook.onPaper(of: page) { drawStatic(l, page: page, bounds: bounds, pixels: pixels, exportEffects: exportEffects) }
+    }
+    private func drawStatic(_ l: DomainLayer, page: DomainPage, bounds: CGRect, pixels: PagePixels, exportEffects: Bool) {
         var source = l
         source.opacity = 1
         source.blendMode = nil
         source.clippedToBelow = nil
-        let key = StaticKey(layer: source, pixels: pixels, size: bounds.size, exportEffects: exportEffects)
+        let key = StaticKey(layer: source, pixels: pixels, size: bounds.size, exportEffects: exportEffects,
+                            look: wetLayers.contains(l.id) ? InkLook.current : InkLook.current.settings)
         guard entries.contains(where:{$0.id==l.id}),staticKeys[l.id] != key || textures[l.id]==nil else{return}
         generation+=1;alpha=0.01;textures[l.id]=nil;staticKeys[l.id]=nil
         guard let device,let space=CGColorSpace(name:CGColorSpace.sRGB),let c=CGContext(data:nil,width:pixels.width,height:pixels.height,bitsPerComponent:8,bytesPerRow:0,space:space,bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue),let bytes=c.data else{return}
         c.translateBy(x:0,y:CGFloat(pixels.height));c.scaleBy(x:CGFloat(pixels.width)/bounds.width,y:-CGFloat(pixels.height)/bounds.height)
         UIGraphicsPushContext(c)
         let ok: Bool
+        InkLook.drewWetInk = false
         if exportEffects {
             if let image = LayerEffectRendering.isolated(source, page: page, pixels: pixels) {
                 image.draw(in: bounds)
@@ -145,7 +152,10 @@ final class LivePageCompositor: MTKView, MTKViewDelegate {
         c.flush()
         let d=MTLTextureDescriptor.texture2DDescriptor(pixelFormat:.rgba8Unorm,width:pixels.width,height:pixels.height,mipmapped:false);d.usage = .shaderRead;d.storageMode = .shared
         guard let t=device.makeTexture(descriptor:d) else{return};t.replace(region:MTLRegionMake2D(0,0,pixels.width,pixels.height),mipmapLevel:0,withBytes:bytes,bytesPerRow:c.bytesPerRow)
-        staticKeys[l.id]=key;submit(t,for:l.id)
+        if InkLook.drewWetInk { wetLayers.insert(l.id) } else { wetLayers.remove(l.id) }
+        staticKeys[l.id] = StaticKey(layer: source, pixels: pixels, size: bounds.size, exportEffects: exportEffects,
+                                     look: InkLook.drewWetInk ? InkLook.current : InkLook.current.settings)
+        submit(t,for:l.id)
     }
 
     func submitLiveMask(_ layer: DomainLayer, bounds: CGRect) {

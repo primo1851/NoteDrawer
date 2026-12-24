@@ -388,7 +388,8 @@ struct ReflowBook: Codable, Equatable, Identifiable {
     }
 }
 
-/// Books are stored app-wide: books/<id>/book.json, state.json, images/ and original.pdf.
+/// Books are stored app-wide: books/<id>/book.json, state.json, images/ and the file they were
+/// made from, original.pdf or original.epub.
 struct BookLibrary {
     static let maxBookBytes = 80_000_000
     static let maxImages = 3000
@@ -401,7 +402,13 @@ struct BookLibrary {
         guard ReflowBookImages.validName(name) else { return nil }
         return directory(id).appendingPathComponent("images", isDirectory: true).appendingPathComponent(name)
     }
-    func originalURL(_ id: UUID) -> URL { directory(id).appendingPathComponent("original.pdf") }
+    func originalURL(_ id: UUID, _ source: ReflowBook.Source = .pdf) -> URL {
+        directory(id).appendingPathComponent("original." + source.rawValue)
+    }
+    /// The file the book was made from. EPUB books added before 1.1 were kept without theirs (KAN-59).
+    func original(_ id: UUID) -> URL? {
+        [.epub, .pdf].map { originalURL(id, $0) }.first { FileManager.default.fileExists(atPath: $0.path) }
+    }
 
     func save(_ book: ReflowBook, images: [String: Data], original: Data? = nil) throws {
         guard book.valid, images.count <= Self.maxImages, images.keys.allSatisfy(ReflowBookImages.validName) else { throw DomainError.invalid }
@@ -411,7 +418,7 @@ struct BookLibrary {
         let imageDir = dir.appendingPathComponent("images", isDirectory: true)
         try FileManager.default.createDirectory(at: imageDir, withIntermediateDirectories: true)
         for (name, bytes) in images { try bytes.write(to: imageDir.appendingPathComponent(name), options: .atomic) }
-        if let original { try original.write(to: originalURL(book.id), options: .atomic) }
+        if let original { try original.write(to: originalURL(book.id, book.source), options: .atomic) }
         try data.write(to: dir.appendingPathComponent("book.json"), options: .atomic)
     }
 

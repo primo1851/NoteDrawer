@@ -213,6 +213,14 @@ extension DomainWorkspace {
             .sheet(isPresented: $replayingPage) {
                 InkReplaySheet(page: page)
             }
+            .sheet(isPresented: $agingPage, onDismiss: exportSelection) {
+                AgedPageSheet(page: page) { look, name, format in
+                    let number = pageIndex + 1
+                    pendingExport = NotebookExportRequest(format: format, pageRange: number...number, look: look,
+                                                          lookName: look.years > 0 ? "in " + name : nil)
+                    agingPage = false
+                }
+            }
             .sheet(isPresented: $choosingPageTemplate) {
                 PageTemplateSheet(library: templateLibrary, previous: page,
                                   context: TemplateClock.context(pageNumber: (model.document.pages.firstIndex { $0.id == page.id } ?? 0) + 2,
@@ -471,7 +479,12 @@ extension DomainWorkspace {
                     BackupExportPicker(url: folder, onSaved: {
                         lastBackup = Date().timeIntervalSince1970
                         Haptics.success()
-                        showToast("Backup saved", symbol: "externaldrive.badge.checkmark")
+                        if backupLeftOut.isEmpty {
+                            showToast("Backup saved", symbol: "externaldrive.badge.checkmark")
+                        } else {
+                            showToast("Backup saved without \(backupLeftOut.joined(separator: ", ")), which can't be read.",
+                                      symbol: "externaldrive.badge.exclamationmark")
+                        }
                     }, onFinished: { backupSheet = false })
                 }
             }
@@ -724,6 +737,10 @@ extension DomainWorkspace {
                         PageIndexBanner(count: PageIndex.rows(model.document, query, excluding: page.id).count,
                                         open: { listingIndex = true },
                                         edit: { editingIndex = IndexEdit(pageID: page.id) })
+                            .padding(.top, ReleaseAppearance.Spacing.control)
+                    } else if !focus, let swatches = page.swatches {
+                        SwatchBookBanner(count: swatches.count, full: SwatchBook.isFull(page),
+                                         choose: { choosingSwatch = true }, addPage: { addSwatchPage() })
                             .padding(.top, ReleaseAppearance.Spacing.control)
                     }
                 }
@@ -1045,11 +1062,20 @@ extension DomainWorkspace {
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }
             if try url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory == true {
                 guard model.save() else { return }
+                let waiting = PortableBackup.notDownloaded(url)
+                guard waiting == 0 else {
+                    // Restoring now would pass over the files that are still in iCloud (KAN-59).
+                    try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+                    model.status = "Nothing was restored yet: \(waiting) of this backup's files are still in iCloud. In Files, touch and hold the backup folder and choose Download Now, then import it again."
+                    statusAlert = true
+                    return
+                }
                 model.status = try PortableBackup.restore(
                     from: url, notebooks: model.root, archives: BrushArchiveStore.standard.folder,
                     brushes: NativeBrush.folder, preferences: UserDefaults.standard, conflict: backupConflict
                 )
                 DeskStore.shared.reload()
+                Correspondences.current = CorrespondenceLibrary(notebooks: model.root).load()
                 model.refresh()
                 model.synchronizeAssets()
             } else {

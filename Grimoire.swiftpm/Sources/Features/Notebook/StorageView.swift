@@ -14,7 +14,7 @@ struct StorageView: View {
             Section {
                 row("Notebooks", "book.closed", usage?.notebooks, "The current version of every notebook.")
                 row("Version history", "clock.arrow.circlepath", usage?.history, "Earlier versions kept for Version history.")
-                row("Books", "books.vertical", usage?.books, "Converted books, their pictures and original PDFs.")
+                row("Books", "books.vertical", usage?.books, "Converted books, their pictures and original files.")
                 row("Recently Deleted", "trash", usage?.recentlyDeleted, "Notebooks you deleted, kept until you empty it.")
                 row("Other", "folder", usage?.other, "Brushes, indexes and settings files.")
                 LabeledContent("Total", value: usage.map { StorageGuard.size($0.total) } ?? "Measuring…")

@@ -89,6 +89,11 @@ struct NotebookExportRequest {
     var pageRange: ClosedRange<Int>? = nil
     var imageDPI: Int? = nil
     var includeGuides = false
+    /// Draws the back of each leaf through its paper, as on screen (KAN-150).
+    var showsThrough = false
+    /// How ink and paper are shown, when it isn't as the page looks now, and what to call it.
+    var look: InkLook? = nil
+    var lookName: String? = nil
 }
 
 struct NotebookExportSheet: View {
@@ -182,6 +187,10 @@ private struct NotebookExportOptions: View {
     let onExport: (NotebookExportRequest) -> Void
     let resolutions: [Int]
     @State private var includeGuides = false
+    @State private var showsThrough = false
+    private var canShowThrough: Bool {
+        document.showsThrough == true && [.pdf, .png, .highDepth].contains(format) && !InkLook.current.isPlain
+    }
     @State private var allPages = true
     @State private var startPage = 1
     @State private var endPage: Int
@@ -246,6 +255,11 @@ private struct NotebookExportOptions: View {
                     }
                 }
             }
+            if canShowThrough {
+                ManuscriptSection("Paper", footer: "Adds what shows faintly from the back of each leaf.") {
+                    Toggle("Writing that shows through", isOn: $showsThrough)
+                }
+            }
         }
         .manuscriptList()
         .navigationTitle(format.title)
@@ -254,9 +268,9 @@ private struct NotebookExportOptions: View {
             ToolbarItem(placement: .confirmationAction) {
                 Button("Export") {
                     if format == .pdf {
-                        onExport(NotebookExportRequest(format: format, pageRange: allPages ? nil : startPage...endPage, includeGuides: includeGuides))
+                        onExport(NotebookExportRequest(format: format, pageRange: allPages ? nil : startPage...endPage, includeGuides: includeGuides, showsThrough: showsThrough))
                     } else {
-                        onExport(NotebookExportRequest(format: format, imageDPI: format.usesPixels ? resolution : nil, includeGuides: includeGuides))
+                        onExport(NotebookExportRequest(format: format, imageDPI: format.usesPixels ? resolution : nil, includeGuides: includeGuides, showsThrough: showsThrough))
                     }
                 }
             }
