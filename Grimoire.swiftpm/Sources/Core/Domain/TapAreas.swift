@@ -64,4 +64,13 @@ extension DomainPage {
         guard case .page(let target) = area.action else { return false }
         return !document.pages.contains { $0.id == target }
     }
+
+    /// The page with that checkbox ticked or cleared; nil when it has no such checkbox.
+    func togglingArea(_ id: UUID) -> DomainPage? {
+        guard let i = tapAreas?.firstIndex(where: { $0.id == id }),
+              case .checkbox(let done)? = tapAreas?[i].action else { return nil }
+        var next = self
+        next.tapAreas?[i].action = .checkbox(done: !done)
+        return next
+    }
 }

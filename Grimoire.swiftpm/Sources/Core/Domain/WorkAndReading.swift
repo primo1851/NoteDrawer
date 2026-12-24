@@ -17,7 +17,13 @@ struct ActionItem: Equatable, Identifiable {
     var line: Int
     var text: String
     var done: Bool
-    var id: String { "\(notebookID.uuidString)/\(pageID.uuidString)/\(layerID.uuidString)/\(line)" }
+    /// The tap area that is the checkbox (KAN-163), instead of a line of text; its layer is then
+    /// the area itself and its line -1.
+    var areaID: UUID? = nil
+    var id: String {
+        if let areaID { return "\(notebookID.uuidString)/\(pageID.uuidString)/area/\(areaID.uuidString)" }
+        return "\(notebookID.uuidString)/\(pageID.uuidString)/\(layerID.uuidString)/\(line)"
+    }
     var address: PageAddress { PageAddress(notebookID: notebookID, pageID: pageID) }
 }
 
@@ -60,7 +66,7 @@ enum ActionItems {
         }
     }
 
-    /// Every checkbox with text in a notebook, page by page. Index pages are skipped: they only repeat.
+    /// Every checkbox with text in a notebook, then the page's checkbox areas, page by page. Index pages are skipped: they only repeat.
     static func items(in document: DomainDocument) -> [ActionItem] {
         var out: [ActionItem] = []
         for page in document.pages where page.indexQuery == nil {
@@ -74,13 +80,23 @@ enum ActionItems {
                                           line: i, text: found.text, done: found.done))
                 }
             }
+            for area in page.tapAreas ?? [] {
+                guard out.count < maxItems, case .checkbox(let done) = area.action else { continue }
+                out.append(ActionItem(notebookID: document.id, notebookTitle: document.title, pageID: page.id,
+                                      pageName: page.name, pageCreated: page.created, layerID: area.id, line: -1,
+                                      text: area.label ?? "Checkbox on \(page.name)", done: done, areaID: area.id))
+            }
         }
         return out
     }
 
-    /// The item's page with its box ticked or cleared; nil if the line changed since it was read.
+    /// The item's page with its box ticked or cleared; nil if the line or area changed since it was read.
     static func toggling(_ item: ActionItem, in document: DomainDocument) -> DomainPage? {
         guard var page = document.pages.first(where: { $0.id == item.pageID }) else { return nil }
+        if let areaID = item.areaID {
+            guard page.tapAreas?.first(where: { $0.id == areaID })?.action == .checkbox(done: item.done) else { return nil }
+            return page.togglingArea(areaID)
+        }
         var changed = false
         LayerTree.edit(&page.layers, item.layerID) { layer in
             guard let text = layer.payload.flatMap({ String(data: $0, encoding: .utf8) }) else { return }
