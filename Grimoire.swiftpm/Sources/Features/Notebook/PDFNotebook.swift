@@ -65,7 +65,7 @@ import PDFKit
     private static func sourcePage(_ i:Int,in pdf:PDFDocument)->(page:DomainPage,links:[PDFFoundLink],cropBox:PDFRect,rotation:Int)? {
         guard let source=pdf.page(at:i), let ref=source.pageRef, PDFGeometry.usable(ref.getBoxRect(.cropBox)) else {return nil}
         let box=ref.getBoxRect(.cropBox)
-        let rotation=((ref.rotationAngle % 360)+360)%360
+        let rotation=((Int(ref.rotationAngle) % 360)+360)%360
         let sideways=rotation==90 || rotation==270
         var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
         p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
