@@ -37,8 +37,7 @@ import PDFKit
             let rotation=((ref.rotationAngle % 360)+360)%360
             let sideways=rotation==90 || rotation==270
             var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
-            p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
-            guard p.printDPI != nil, let bytes = source.dataRepresentation else {
+            guard p.fitPrintDPI(), let bytes = source.dataRepresentation else {
                 if skipUnreadable { skipped.append(i+1); continue }
                 throw ImportError.page(i+1)
             }

@@ -80,6 +80,14 @@ extension DomainPage {
               w * h <= Double(RasterLimits.maxPixels) else { return nil }
         return PagePixels(width:Int(w),height:Int(h))
     }
+    /// Takes the highest of 300, 150 and 72 dots per inch that a page this size can have. False when none fits.
+    mutating func fitPrintDPI() -> Bool {
+        for dpi in [300, 150, 72] {
+            printDPI = dpi
+            if rasterPixels != nil { return true }
+        }
+        return false
+    }
     func previewPixels(rasterLayers: Int, workingSurfaces: Int = 1, widePreview:Bool = false, composite:Bool = false,extraCompositeSurface:Bool=false, memory: PreviewMemory = .current) -> PagePixels? {
         guard let p = rasterPixels else { return nil }
         // Aggregate pixel limit scaled to device memory, also accounting for

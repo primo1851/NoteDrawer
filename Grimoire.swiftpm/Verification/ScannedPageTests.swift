@@ -2,11 +2,7 @@ import Foundation
 
 private func scratch() -> URL { FileManager.default.temporaryDirectory.appendingPathComponent("scan-\(UUID().uuidString)", isDirectory: true) }
 private func scanned(_ bytes: Data) -> DomainPage {
-    var page = DomainPage()
-    page.pdfBackground = bytes
-    page.scan = PageScan()
-    page.layers = [.vectorInk()]
-    return page
+    try! ScanFiling.page(pdf: bytes, item: ScanItem(version: .init(file: "a.jpg", width: 1480, height: 2100)))
 }
 
 func pageStorageTest() throws {
@@ -119,4 +115,43 @@ func scanRulesTest() throws {
     let restored = try DomainPackage(root: second.appendingPathComponent(doc.id.uuidString + ".grimoire")).load()
     precondition(restored.pages[1].scan == scan.scan && restored.pages[1].pdfBackground == bytes)
     print("PASS: scans survive notebook paper, setups, templates, save, backup and restore, and don't count as book pages")
+}
+
+func scanItemTest() throws {
+    func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.01 }
+    let mm = 72 / 25.4
+    var tall = ScanItem(version: .init(file: "a.jpg", width: 3000, height: 4200))
+    precondition(near(tall.pageSize.width, 148 * mm) && near(tall.pageSize.height, 207.2 * mm))
+    precondition(tall.pixels.width == 1748 && tall.pixels.height == 2447, "300 dots per inch at most")
+    precondition(!tall.canSplit && tall.split() == [tall])
+    tall.paper = .a4; precondition(near(tall.pageSize.width, 210 * mm))
+    tall.paper = .letter; precondition(near(tall.pageSize.width, 612))
+    let small = ScanItem(version: .init(file: "a.jpg", width: 740, height: 1050))
+    precondition(small.pixels.width == 740 && small.pixels.height == 1050, "never enlarged")
+    // A PDF page keeps its own size until a paper is chosen.
+    var pdf = ScanItem(kind: .pdf, version: .init(file: "a.pdf", width: 595, height: 842), paper: .file)
+    precondition(pdf.pageSize == (595, 842))
+    pdf.paper = .a5; precondition(near(pdf.pageSize.width, 148 * mm))
+    // An open notebook: left page first, whichever way the photo lies.
+    var spread = ScanItem(version: .init(file: "s.jpg", width: 4200, height: 3000))
+    precondition(near(spread.pageSize.height, 148 * mm) && spread.canSplit)
+    let halves = spread.split()
+    precondition(halves.map(\.crop) == [.init(width: 0.5), .init(x: 0.5, width: 0.5)] && Set(halves.map(\.id)).count == 2)
+    precondition(halves[0].shown == (2100, 3000) && near(halves[0].pageSize.width, 148 * mm) && !halves[0].canSplit)
+    spread.version = .init(file: "s.jpg", width: 3000, height: 4200)
+    spread.turn()
+    precondition(spread.shown == (4200, 3000) && spread.split()[0].crop == .init(y: 0.5, height: 0.5), "turned clockwise, the foot is on the left")
+    spread.turn(); spread.turn()
+    precondition(spread.split()[0].crop == .init(height: 0.5))
+    var turned = halves[1]; for _ in 0..<4 { turned.turn() }
+    precondition(turned == halves[1])
+    // The whole photo and back; a split is undone, because it was of the other picture.
+    var photo = ScanItem(version: .init(file: "straight.jpg", width: 1000, height: 1400), whole: .init(file: "whole.jpg", width: 4000, height: 3000))
+    photo.useWhole(true); precondition(photo.shown == (4000, 3000) && photo.source.file == "whole.jpg")
+    photo = photo.split()[1]; photo.useWhole(false)
+    precondition(photo.shown == (1000, 1400) && photo.crop == .init())
+    // A strip far too long for a page is refused instead of breaking the notebook.
+    let strip = ScanItem(version: .init(file: "r.jpg", width: 1, height: 9000))
+    precondition((try? ScanFiling.page(pdf: Data([1]), item: strip)) == nil)
+    print("PASS: scanned pages: paper size without stretching, 300 dpi at most, turning, splitting and the whole photo")
 }
