@@ -6111,3 +6111,4 @@ do {
 verifyHalftoneParallelAudit()
 try pageStorageTest()
 try deletedScanSpaceTest()
+try scanRulesTest()

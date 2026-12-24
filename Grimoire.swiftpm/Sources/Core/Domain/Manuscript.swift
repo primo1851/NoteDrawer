@@ -37,10 +37,13 @@ struct ManuscriptSetup: Codable, Equatable, Identifiable {
     }
 
     @discardableResult func apply(to page: inout DomainPage) -> UUID {
-        page.paperStyle = paperStyle
-        page.paperSpacing = spacing
-        page.paperBackground = background
-        page.ruling = ruling
+        // A scan already has its paper and lines, so it gets only the pen.
+        if page.scan == nil {
+            page.paperStyle = paperStyle
+            page.paperSpacing = spacing
+            page.paperBackground = background
+            page.ruling = ruling
+        }
         var layer = nib
         layer.id = UUID()
         page.layers.append(layer)

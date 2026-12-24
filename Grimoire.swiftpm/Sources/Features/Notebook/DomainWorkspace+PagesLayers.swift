@@ -416,7 +416,8 @@ extension DomainWorkspace {
             pageSizeMenu
                 .disabled(page.pdfBackground != nil)
             if page.pdfBackground != nil {
-                Text("Imported PDF pages keep their original size.").manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
+                Text(page.scan != nil ? "Scanned pages keep the size of the scan." : "Imported PDF pages keep their original size.")
+                    .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
             }
             Toggle("Endless page", isOn: Binding(get: { page.kind == .infinite },
                 set: { on in edit { $0.kind = on ? .infinite : .fixed } }))
@@ -429,6 +430,7 @@ extension DomainWorkspace {
             PhotosPicker(selection: $pageTextureItem, matching: .images) {
                 Label("Choose paper image", systemImage: "photo")
             }
+            .disabled(page.scan != nil)
             .onChange(of: pageTextureItem) { _, item in
                 guard let item else { return }
                 pageTextureItem = nil

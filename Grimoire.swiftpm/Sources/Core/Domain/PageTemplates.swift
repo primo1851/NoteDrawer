@@ -144,6 +144,7 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         page.objectLinks = nil
         page.pdfBackground = nil
         page.pdfAssetID = nil
+        page.scan = nil
         page.paperAsset = nil
         page.referenceImage = nil
         page.referenceOpacity = nil
@@ -347,12 +348,14 @@ struct PageTemplate: Codable, Equatable, Identifiable {
     func updating(_ source: DomainPage, context: TemplateContext) -> DomainPage {
         guard source.templateID == id else { return source }
         var next = source
-        next.paperStyle = page.paperStyle
-        next.ruling = page.ruling
-        next.paperSpacing = page.paperSpacing
-        next.paperFinish = page.paperFinish
-        next.grainPercent = page.grainPercent
-        if let background = page.paperBackground { next.paperBackground = background }
+        if source.scan == nil {
+            next.paperStyle = page.paperStyle
+            next.ruling = page.ruling
+            next.paperSpacing = page.paperSpacing
+            next.paperFinish = page.paperFinish
+            next.grainPercent = page.grainPercent
+            if let background = page.paperBackground { next.paperBackground = background }
+        }
 
         var templateLayers: [UUID: DomainLayer] = [:]
         func index(_ layers: [DomainLayer]) { for l in layers { templateLayers[l.id] = l; index(l.children) } }

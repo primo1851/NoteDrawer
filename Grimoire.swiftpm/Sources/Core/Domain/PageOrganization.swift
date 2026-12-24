@@ -67,11 +67,12 @@ struct NotebookPageFormat: Codable, Equatable {
 
 extension DomainDocument {
     /// The page Add page creates after `source`. Order of precedence:
-    /// source paper and section, then custom paper or the notebook's default setup
+    /// source paper (for a scan, that of the last page before it that isn't one) and section, then custom paper or the notebook's default setup
     /// (which also supplies the writing nib), then an explicitly chosen template.
     func newPage(following source: DomainPage, layers: [DomainLayer],
                  template: PaperPreset? = nil, image: Data? = nil) -> (page: DomainPage, setupNib: UUID?) {
-        var next = DomainPage().inheritPaper(from: source)
+        var next = DomainPage()
+        if let paper = paperSource(for: source) { next = next.inheritPaper(from: paper) }
         newPageFormat?.apply(to: &next)
         next.sectionID = source.sectionID
         next.layers = layers

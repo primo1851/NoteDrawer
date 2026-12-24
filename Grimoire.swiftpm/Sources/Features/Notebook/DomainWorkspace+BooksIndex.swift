@@ -147,13 +147,14 @@ extension DomainWorkspace {
 
     /// Whether this notebook holds PDF pages that could be read as a reflowed book.
     var canReflowNotebook: Bool {
-        model.document.bookID == nil && model.document.pages.contains { $0.pdfBackground != nil }
+        model.document.bookID == nil && !NotebookBook.pdfPages(model.document).isEmpty
     }
 
     /// Turns this PDF notebook's pages into a reflowed book read beside it (E8). The notebook
     /// keeps its pages and writing; the book is linked to it like any imported book.
     func reflowNotebook() {
-        let sources = model.document.pages.compactMap(\.pdfBackground)
+        let printed = Set(NotebookBook.pdfPages(model.document))
+        let sources = model.document.pages.filter { printed.contains($0.id) }.compactMap(\.pdfBackground)
         guard !sources.isEmpty, model.document.bookID == nil else { return }
         let title = model.document.title
         showToast("Converting “\(title)”…", symbol: "book")
@@ -263,8 +264,9 @@ extension DomainWorkspace {
         var commands: [DomainCommand] = []
         var after = page.id
         var first: UUID?
+        let paper = model.document.paperSource(for: page) ?? DomainPage()
         for (i, text) in texts.prefix(60).enumerated() {
-            var made = DomainPage().inheritPaper(from: page)
+            var made = DomainPage().inheritPaper(from: paper)
             made.name = String((i == 0 ? name : name + " (\(i + 1))").prefix(120))
             made.width = page.width
             made.height = page.height

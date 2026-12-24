@@ -98,6 +98,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var links: [PageAddress]? = nil
     var objectLinks: [NotebookObjectLink]? = nil
     var pdfBackground: Data? = nil
+    /// Set when the PDF background is a scan of a paper page rather than a page of an imported PDF.
+    var scan: PageScan? = nil
     // Internal package reference, hydrated before exposing a document.
     var pdfAssetID: UUID? = nil
     // Internal package reference to a shared paper image, hydrated before exposing a document.
@@ -216,7 +218,10 @@ enum DomainCommand {
             }
         case let .setNotebookPaper(image):
             guard (image?.count ?? 0) <= NotebookPaper.maxBytes else { throw DomainError.invalid }
-            for index in document.pages.indices { document.pages[index].paperBackground = image }
+            // A scan is its own paper.
+            for index in document.pages.indices where document.pages[index].scan == nil {
+                document.pages[index].paperBackground = image
+            }
         case let .setBook(id): document.bookID = id
         case let .setSpace(space):
             guard space.map({ !$0.isEmpty && $0.count <= 40 }) ?? true else { throw DomainError.invalid }

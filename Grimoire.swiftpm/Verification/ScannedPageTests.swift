@@ -4,6 +4,8 @@ private func scratch() -> URL { FileManager.default.temporaryDirectory.appending
 private func scanned(_ bytes: Data) -> DomainPage {
     var page = DomainPage()
     page.pdfBackground = bytes
+    page.scan = PageScan()
+    page.layers = [.vectorInk()]
     return page
 }
 
@@ -65,4 +67,56 @@ func deletedScanSpaceTest() throws {
     try package.removeOldRevisions(now: later)
     precondition(try! FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("pdf-assets").path).count == 1)
     print("PASS: clearing the history frees the scans of deleted pages and keeps every image still in use")
+}
+
+func scanRulesTest() throws {
+    let bytes = Data(repeating: 7, count: 3_000)
+    var dotted = DomainPage(); dotted.paperStyle = "Dotted"; dotted.paperSpacing = 14
+    let scan = scanned(bytes)
+    var doc = DomainDocument(); doc.pages = [dotted, scan, scanned(bytes)]; doc.selectedPageID = scan.id
+    // Notebook paper, setups and templates pass scans by.
+    var history = try DomainHistory(document: doc)
+    try history.execute([.setNotebookPaper(Data([1, 2]))])
+    precondition(history.document.pages.map { $0.paperBackground?.count } == [2, nil, nil])
+    try history.execute([.setNotebookPaper(nil)])
+    precondition(history.document.pages[1] == scan)
+    var written = scan
+    let setup = ManuscriptSetup(name: "Blackletter", page: dotted, pen: nil, color: nil)
+    setup.apply(to: &written)
+    precondition(written.paperStyle == nil && written.layers.count == 2 && written.pdfBackground == bytes)
+    precondition(PageTemplate(name: "T", collection: "Work", from: scan).page.scan == nil)
+    var template = PageTemplate(name: "T", collection: "Work", from: dotted)
+    var fromTemplate = scan; fromTemplate.templateID = template.id; template.page.paperBackground = Data([1])
+    let context = TemplateContext(date: Date(), dateText: "", timeText: "", weekdayText: "", pageNumber: 1, notebook: "")
+    let updated = template.updating(fromTemplate, context: context)
+    precondition(updated.paperStyle == nil && updated.paperBackground == nil && updated.scan == scan.scan)
+    // It can't be made longer, and says why. The mark doesn't make its handwriting count as changed.
+    do { _ = try scan.extended(by: 100, imageSizes: [:]); preconditionFailure("it grew") } catch { precondition(error as? EndlessPage.Refusal == .scannedPage) }
+    var unmarked = scan; unmarked.scan = nil
+    precondition(try! scan.recognitionBytes() == unmarked.recognitionBytes())
+    // A new page after scans takes the last real paper, or the notebook's defaults.
+    precondition(doc.newPage(following: doc.pages[2], layers: []).page.paperStyle == "Dotted")
+    precondition(doc.newPage(following: doc.pages[2], layers: []).page.scan == nil)
+    var only = DomainDocument(); only.pages = [scan]; only.newPageFormat = NotebookPageFormat(size: .a5)
+    let after = only.newPage(following: scan, layers: []).page
+    precondition(after.paperStyle == nil && after.pdfBackground == nil && NotebookPageFormat.matching(after)?.size == .a5)
+    // Scans among a book's pages don't shift its page numbers.
+    var printed = DomainPage(); printed.pdfBackground = Data([1])
+    var book = DomainDocument(); book.pages = [scan, printed]
+    precondition(NotebookBook.pdfPages(book) == [printed.id] && NotebookBook.sourcePage(of: printed.id, in: book) == 1)
+    precondition(NotebookBook.sourcePage(of: scan.id, in: book) == nil && NotebookBook.pdfPages(only).isEmpty)
+    // A page saved before scans existed reads and writes the same.
+    let old = try JSONEncoder().encode(DomainPage())
+    precondition(!String(decoding: old, as: UTF8.self).contains("\"scan\""))
+    // Saved, reloaded, backed up and restored.
+    let root = scratch(); defer { try? FileManager.default.removeItem(at: root) }
+    let library = root.appendingPathComponent("a"), second = root.appendingPathComponent("b"), backup = root.appendingPathComponent("backup")
+    for url in [library, second] { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true) }
+    doc.revision = 1
+    try DomainPackage(root: library.appendingPathComponent(doc.id.uuidString + ".grimoire")).save(doc)
+    try PortableBackup.make(at: backup, notebooks: library, archives: root.appendingPathComponent("x"), brushes: root.appendingPathComponent("y"))
+    _ = try PortableBackup.restore(from: backup, notebooks: second, archives: root.appendingPathComponent("x"), brushes: root.appendingPathComponent("y"))
+    let restored = try DomainPackage(root: second.appendingPathComponent(doc.id.uuidString + ".grimoire")).load()
+    precondition(restored.pages[1].scan == scan.scan && restored.pages[1].pdfBackground == bytes)
+    print("PASS: scans survive notebook paper, setups, templates, save, backup and restore, and don't count as book pages")
 }

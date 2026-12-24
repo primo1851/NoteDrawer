@@ -9,10 +9,11 @@ enum EndlessPage {
     static let trigger = 0.8
 
     enum Refusal: LocalizedError, Equatable {
-        case pdfPage, layerMask, unreadableImage, tooLarge
+        case pdfPage, scannedPage, layerMask, unreadableImage, tooLarge
         var errorDescription: String? {
             switch self {
             case .pdfPage: return "PDF pages keep the size of the PDF."
+            case .scannedPage: return "Scanned pages keep the size of the scan."
             case .layerMask: return "A layer on this page has an image mask, which is drawn to the page's size. Remove the mask to add space."
             case .unreadableImage: return "An image on this page could not be read, so the page keeps its size."
             case .tooLarge: return "This page is as long as it can be at its resolution. Add a new page, or lower Page settings › Resolution."
@@ -63,6 +64,7 @@ extension DomainPage {
     /// `imageSizes` gives each image layer's pixel size (the app reads them; Core cannot).
     func extended(by extra: Double, imageSizes: [UUID: (width: Double, height: Double)]) throws -> DomainPage {
         guard extra.isFinite, extra > 0 else { return self }
+        guard scan == nil else { throw EndlessPage.Refusal.scannedPage }
         guard pdfBackground == nil, pdfAssetID == nil else { throw EndlessPage.Refusal.pdfPage }
         var next = self
         next.height = height + extra

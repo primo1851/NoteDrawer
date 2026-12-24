@@ -470,6 +470,7 @@ extension DomainWorkspace {
                     }
                     Button("Custom paper from Files…", systemImage: "folder") { importingPaperFile = true }
                     PhotosPicker(selection:$paperPhoto,matching:.images){Label("Custom paper for this page only…",systemImage:"photo")}
+                        .disabled(page.scan != nil)
                     Text("A scanned or photographed sheet, such as a paper texture, stretched to fit. The image appears in exports.")
                         .manuscriptText(.caption).foregroundStyle(ReleaseAppearance.inkMuted)
                     if page.paperBackground != nil {Button("Remove custom paper from this page",role:.destructive){edit{$0.paperBackground=nil}}}

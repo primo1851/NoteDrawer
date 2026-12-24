@@ -1604,8 +1604,9 @@ enum BookSearch {
 /// A PDF notebook read as a reflowed book (E8). Its PDF pages, in order, are the book's
 /// source pages: written pages added between them are left out.
 enum NotebookBook {
+    /// The pages of the imported PDF, in order. Scans among them are notes, not pages of the book.
     static func pdfPages(_ document: DomainDocument) -> [UUID] {
-        document.pages.filter { $0.pdfBackground != nil }.map(\.id)
+        document.pages.filter { $0.pdfBackground != nil && $0.scan == nil }.map(\.id)
     }
 
     /// The book's source page (from 1) for a notebook page, when it is a PDF page.
