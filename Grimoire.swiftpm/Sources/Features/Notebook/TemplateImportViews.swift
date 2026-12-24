@@ -27,6 +27,7 @@ final class TemplatePDF: Identifiable {
     @State private var newCollection = ""
     @State private var room = 0
     @State private var progress: Int?
+    @State private var work: Task<Void, Never>?
     @State private var message = ""
 
     init(source: TemplatePDF, library: TemplateLibrary, added: @escaping (Int, String, [Int]) -> Void) {
@@ -61,7 +62,7 @@ final class TemplatePDF: Identifiable {
             .manuscriptList()
             .navigationTitle("Template from PDF")
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { work?.cancel(); dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(addTitle) { add() }.grimoirePrimaryButton().disabled(!ready)
                 }
@@ -157,11 +158,12 @@ final class TemplatePDF: Identifiable {
         guard ready, let collection = chosenCollection else { return }
         message = ""
         progress = 0
-        Task {
+        work = Task {
             var made: [PageTemplate] = [], skipped: [Int] = [], bytes = 0
             for index in selected.sorted() {
                 progress = made.count + skipped.count + 1
-                await Task.yield()  // Lets the count show between pages.
+                await Task.yield()  // Lets the count show, and Cancel be tapped, between pages.
+                guard !Task.isCancelled else { return }
                 if let template = PDFNotebook.template(page: index, in: source.document,
                                                        name: TemplateImport.title(name, page: index + 1), collection: collection) {
                     made.append(template)
@@ -171,6 +173,7 @@ final class TemplatePDF: Identifiable {
                 }
                 guard bytes <= 100_000_000 else { break }
             }
+            guard !Task.isCancelled else { return }
             progress = nil
             guard bytes <= 100_000_000 else { message = "These pages hold more than 100 MB. Choose fewer pages."; return }
             guard !made.isEmpty else { message = "None of these pages could be read. Re-export the PDF and try again."; return }

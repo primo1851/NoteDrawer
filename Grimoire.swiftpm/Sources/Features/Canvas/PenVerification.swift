@@ -15,9 +15,10 @@ final class PenVerification {
     /// A PDF a test wants in the library, since it cannot use the file picker: the file in `folder`
     /// named by `-GrimoireImportPDF`, once per launch.
     static func testPDF() -> Data? {
-        guard enabled, !gavePDF, let name = UserDefaults.standard.string(forKey: "GrimoireImportPDF") else { return nil }
+        let arguments = ProcessInfo.processInfo.arguments
+        guard enabled, !gavePDF, let flag = arguments.firstIndex(of: "-GrimoireImportPDF"), flag + 1 < arguments.count else { return nil }
         gavePDF = true
-        return try? Data(contentsOf: folder.appendingPathComponent((name as NSString).lastPathComponent))
+        return try? Data(contentsOf: folder.appendingPathComponent((arguments[flag + 1] as NSString).lastPathComponent))
     }
     private static var gavePDF = false
 

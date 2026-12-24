@@ -220,7 +220,7 @@ import SwiftUI
                     }
                 }
                 ManuscriptSection("Label", footer: kind == .checkbox
-                                  ? "A labeled checkbox is also listed in Actions." : "Read aloud by VoiceOver.") {
+                                  ? "The checkbox’s text in Actions, also read aloud by VoiceOver." : "Read aloud by VoiceOver.") {
                     TextField("Optional", text: $label).accessibilityLabel("Label")
                 }
                 ManuscriptSection("Place", footer: "In points, from the top left of the page.") {

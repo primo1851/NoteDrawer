@@ -1300,6 +1300,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func tapArea(for gesture: UIGestureRecognizer) -> PageTapArea? {
         let point = gesture.location(in: paper)
         guard paper.bounds.contains(point) else { return nil }
+        // The ribbon lies on top of the page and answers its own taps.
+        guard ribbon.isHidden || !ribbon.point(inside: gesture.location(in: ribbon), with: nil) else { return nil }
         let slop = gesture === areaTap ? Double(14 / max(scale, 0.08)) : 0
         return TapAreas.area(x: Double(point.x), y: Double(point.y), in: tapAreasView.areas, slop: slop)
     }
