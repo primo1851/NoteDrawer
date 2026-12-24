@@ -28,17 +28,18 @@ import SwiftUI
             header
             Divider().overlay(ReleaseAppearance.border)
             GeometryReader { proxy in
-                if proxy.size.width >= 760 && !textSize.isAccessibilitySize {
+                // Beside the sidebar an upright iPad leaves 580 points or more, enough for both.
+                if proxy.size.width >= 560 && !textSize.isAccessibilitySize {
                     HStack(spacing: 0) {
-                        Form { choices(layout) }.manuscriptList().frame(width: 360)
+                        Form { choices(layout) }.manuscriptList().frame(width: min(360, proxy.size.width * 0.55))
                         Divider().overlay(ReleaseAppearance.border)
-                        ScrollView { preview(layout).padding(ReleaseAppearance.Spacing.section) }
+                        ScrollView { preview(layout).padding(ReleaseAppearance.Spacing.inset) }
                             .frame(maxWidth: .infinity)
                     }
                 } else {
                     Form {
-                        choices(layout)
                         ManuscriptSection("Preview") { preview(layout) }
+                        choices(layout)
                     }
                     .manuscriptList()
                 }
@@ -236,6 +237,7 @@ import SwiftUI
                 LightboxSheetView(sheet: layout.sheets[shown], settings: settings)
                     .aspectRatio(screen.size.width / screen.size.height, contentMode: .fit)
                     .overlay(Rectangle().strokeBorder(ReleaseAppearance.border, lineWidth: 1))
+                    .frame(maxHeight: 640)
                     .accessibilityElement()
                     .accessibilityLabel("Preview of the sheet")
                 if layout.sheets.count > 1 {
