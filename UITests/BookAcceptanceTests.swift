@@ -381,6 +381,27 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertTrue(app.buttons["Add bookmark"].waitForExistence(timeout: 5), "⌘D did not take the bookmark away")
     }
 
+    /// KAN-55: a few turned pages count as reading and show in the Library's Reading stats.
+    func testReadingStatsShowASitting() throws {
+        openBook()
+        let window = app.windows.firstMatch
+        for _ in 0..<3 {
+            settle(5)
+            pageMiddle.press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)))
+        }
+        settle(2)
+        app.buttons["Close book"].tap()
+        settle(1)
+        tapWhenReady(sidebarItem("Library"))
+        tapWhenReady(onScreenButton("Reading stats"))
+        XCTAssertTrue(app.navigationBars["Reading stats"].waitForExistence(timeout: 10), "Reading stats did not open")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Current streak'")).firstMatch
+            .waitForExistence(timeout: 10), "The sitting was not counted")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'No reading yet'")).firstMatch.exists)
+        capture("55-reading-stats")
+        app.navigationBars["Reading stats"].buttons["Done"].tap()
+    }
+
     func test1602_PullBackPastChapterStartLandsOnPreviousChapterEnd() throws {
         openBook()
         guard waitForWholeBookPages() != nil else { XCTFail("Pages were never counted"); return }

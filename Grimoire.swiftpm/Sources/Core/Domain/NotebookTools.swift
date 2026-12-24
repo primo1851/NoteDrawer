@@ -102,6 +102,11 @@ enum PortableBackup {
             // Dismissed theme suggestions and renamed themes (KAN-114); the themes themselves travel with pages and books.
             let themes=ThemeStore(notebooks:notebooks)
             if fm.fileExists(atPath:themes.file.path) {try fm.copyItem(at:themes.file,to:destination.appendingPathComponent("Themes.json"))}
+            // Reading sessions, for the stats and streaks (KAN-55).
+            for url in ReadingLog(notebooks:notebooks).files() {
+                try fm.createDirectory(at:destination.appendingPathComponent("Reading"),withIntermediateDirectories:true)
+                try fm.copyItem(at:url,to:destination.appendingPathComponent("Reading").appendingPathComponent(url.lastPathComponent))
+            }
             if let preferences {
                 let values=preferences.dictionaryRepresentation().filter{preferenceKey($0.key)}
                 let data=try PropertyListSerialization.data(fromPropertyList:values,format:.binary,options:0)
@@ -215,6 +220,8 @@ enum PortableBackup {
                 try store.save(current)
             }catch{failed+=1}
         }
+        let reading=ReadingLog(folder:source.appendingPathComponent("Reading")).sessions()
+        if !reading.isEmpty {do{if try ReadingLog(notebooks:notebooks).merge(reading)>0{imported+=1}}catch{failed+=1}}
         if let preferences, fm.fileExists(atPath:source.appendingPathComponent("Preferences.plist").path) {
             do {
                 let data=try Data(contentsOf:source.appendingPathComponent("Preferences.plist"))

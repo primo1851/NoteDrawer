@@ -157,11 +157,26 @@ and pass, or the linked bug.
 | Read a drawing with no words | It isn't counted again | Pending |
 | Start a long read and close Search | Reading stops. Pages already read stay read, and writing is smooth | Pending |
 
+### Reading stats (KAN-55)
+
+The domain harness covers what counts as reading, pauses, pages, days, streaks and the backup.
+`BookAcceptanceTests.testReadingStatsShowASitting` turns pages and opens the sheet. These need the iPad:
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Read for about ten minutes by the clock, paged and then scrolling | Today shows about ten minutes, and the pages match the footer's | Pending |
+| Read in Original with a PDF, turning pages | Counted, in the PDF's pages | Pending |
+| Expand the notes over the book, or open the Library, for five minutes | That time is not counted | Pending |
+| Lock the iPad mid-page, come back after a minute, read on | One sitting, without the minute away | Pending |
+| Touch and drag along the chart | The line above names the day, its minutes and pages. Other bars fade | Pending |
+| VoiceOver on the chart, the numbers and Days with reading | Each day is read with its minutes. Every number has its name | Pending |
+| Largest text, light and dark, Split View | Nothing is cut off. The button moves under the shelf's title when there is no room | Pending |
+
 ### Planners, tap areas and template files (KAN-163)
 
 The domain harness covers where links land on a page, what a tap means, ticks in Actions, template
-files and how many templates fit. `UITests/TapAreaTests.swift` covers a finger tap against a Pencil
-stroke on an imported link. These need the iPad:
+files and how many templates fit. `UITests/TapAreaTests.swift` covers finger taps on an imported link
+and checkbox, and drawing a checkbox; the simulator has no Pencil. These need the iPad:
 
 | Check | Expected | Build and result |
 |---|---|---|

@@ -82,6 +82,7 @@ extension BookReaderView {
         if let marks = state.bookmarks { state.bookmarks = BookReanchor.bookmarks(marks, in: updated) }
         if let p = state.position { state.position = BookReanchor.place(p, from: old, to: updated) }
         if let p = state.furthest { state.furthest = BookReanchor.place(p, from: old, to: updated) }
+        endReading()
         book = updated
         images = BookImageCache()
         // Page numbers counted for the earlier text would be wrong now.
@@ -95,6 +96,7 @@ extension BookReaderView {
         paceMark = nil
         let start = state.position ?? BookPosition(chapter: 0, block: 0, offset: 0)
         chapter = start.chapter
+        startReading(at: start)
         persist()
         rebuild()
         if let location = layout?.location(of: start) { target = (location, 0, UUID()) }

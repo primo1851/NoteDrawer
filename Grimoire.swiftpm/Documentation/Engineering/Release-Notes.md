@@ -4,7 +4,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 
 ## 1.0 · What to Test (draft)
 
-For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,944 of the 4,000 characters.
+For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,995 of the 4,000 characters.
 
 ```text
 Before you update, make a portable backup and save it outside the iPad. Grimoire has no sync, so a backup is the only other copy.
@@ -34,6 +34,7 @@ COVERS AND EXPORT
 READING AND WRITING
 - In a book held in landscape, open AA and compare Automatic, One page and Two pages. Rotate or change the text size in the middle of a chapter. The same passage should stay on screen.
 - Highlight across both pages. Quote a passage into your notes and return to the book.
+- Read a while, then open Library › Reading stats.
 - Change a pen's width and opacity in Pen adjustments. Marks already on the page must stay the same.
 - Settings › Storage › What takes space lists sizes. Grimoire warns when under 200 MB is free.
 
@@ -56,6 +57,16 @@ KNOWN LIMITS
 - Two pages appear side by side only when the text size and margins leave room.
 - Automatic backups and ink that ages are planned for 1.1. Strokes now save the day they were written, and nothing shows it yet.
 ```
+
+## Reading stats · device test candidate
+
+The Library now counts your reading (KAN-55). Reading stats is beside the shelf's title.
+
+- **A sitting:** read a few pages at your own pace, close the book and open Reading stats. Minutes, pages an hour and the book's line should look right. Open a book for a moment without turning a page: nothing is added.
+- **Pauses:** leave the iPad on one page for half an hour, or switch to another app. Only the time the page needs is counted, ten minutes at most.
+- **Goal and streak:** set 10 minutes a day. A day counts when it reaches the goal, across all books. With the goal off, any day with reading counts.
+- **Pages:** a PDF, or an EPUB that lists its printed pages, is counted in those pages. Other books say standard pages, of 1,500 characters.
+- **Known limits:** reading before this build is not counted. Flipping quickly adds time but no pages. Stats stay on this iPad and in portable backups.
 
 ## Planners and shared templates · device test candidate
 

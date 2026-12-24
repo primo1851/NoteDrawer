@@ -51,7 +51,8 @@ extension DomainWorkspace {
                            addNotesPages(texts, name: "Highlights · " + title, properties: ["Book": String(title.prefix(PageProperties.maxValueLength))])
                        },
                        onOpenNote: { openQuotedNote($0) },
-                       onQuoteInView: { followQuote($0) })
+                       onQuoteInView: { followQuote($0) },
+                       onScreen: bookShowing)
             .id(id)
     }
 

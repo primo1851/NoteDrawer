@@ -134,6 +134,8 @@ check_tokens() {
         Features/Books/BookReaderSheets.swift
         Features/Books/BookTypographySheet.swift
         Features/Books/BookReaderSearch.swift
+        Features/Books/BookReaderStats.swift
+        Features/Books/ReadingStatsView.swift
         Features/Notebook/DomainWorkspace+Reading.swift
         Features/Notebook/DomainWorkspace+BooksIndex.swift
         Features/Notebook/MoonCalendarView.swift

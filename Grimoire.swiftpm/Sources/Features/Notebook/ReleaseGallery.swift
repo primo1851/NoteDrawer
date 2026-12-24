@@ -84,6 +84,7 @@ import UIKit
     @Environment(\.dynamicTypeSize) private var typeSize
     private var showCovers: Bool { grid && !typeSize.isAccessibilitySize }
     @State private var toast: GrimoireToast? = nil
+    @State private var showingReadingStats = false
 
     /// Whether the two-week backup nudge is showing (E17: the footer appears only then).
     private var backupDue: Bool {
@@ -226,8 +227,34 @@ import UIKit
         filterLabel(filter).replacingOccurrences(of: "Tag: ", with: "")
     }
 
-    /// The shelf's name, how many notebooks it holds and today's moon, in one quiet line.
+    /// The shelf's name with Reading stats beside it, or below it where there is no room.
     private var libraryHeader: some View {
+        Group {
+            if filter == "Recently Deleted" {
+                shelfTitle
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center, spacing: ReleaseAppearance.Spacing.inset) {
+                        shelfTitle
+                        Spacer(minLength: 0)
+                        readingStatsButton
+                    }
+                    VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+                        shelfTitle
+                        readingStatsButton
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showingReadingStats) { ReadingStatsView(log: ReadingLog(notebooks: model.root)) }
+    }
+
+    private var readingStatsButton: some View {
+        Button("Reading stats", systemImage: "chart.bar") { showingReadingStats = true }.grimoireSecondaryButton()
+    }
+
+    /// The shelf's name, how many notebooks it holds and today's moon, in one quiet line.
+    private var shelfTitle: some View {
         let count = filter == "Recently Deleted" ? matchingDeleted.count : filtered.count
         return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
             Text(filterTitle).manuscriptText(.display)

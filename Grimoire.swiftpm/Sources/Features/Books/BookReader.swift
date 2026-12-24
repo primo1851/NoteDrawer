@@ -359,6 +359,8 @@ struct BookReaderView: View {
     var onOpenNote: ((BookLink) -> Void)? = nil
     /// A quoted passage came into view, so the notes beside the book can turn to its note.
     var onQuoteInView: ((BookLink) -> Void)? = nil
+    /// False while the Library or the notes cover the book, so its reading is not counted.
+    var onScreen = true
 
     @AppStorage("grimoire.book.typography") private var defaultTypographyJSON = ""
     @AppStorage("grimoire.book.paged") private var paged = true
@@ -410,6 +412,9 @@ struct BookReaderView: View {
     @State var trail = BookTrail()
     @State private var pace = ReadingPace()
     @State var paceMark: PaceMark?
+    /// This sitting's reading, for Reading stats (KAN-55).
+    @State var recorder: ReadingRecorder?
+    @Environment(\.scenePhase) var scenePhase
     @State private var scrubbing: Double?
     @State private var note: BookNotePopup?
     @State private var picture: BookPicture?
@@ -485,7 +490,7 @@ struct BookReaderView: View {
     private var bookTimeLeft: String { ReadingPace.label(minutes: pace.minutes(for: leftInBook)) }
 
     var body: some View {
-        page
+        countingReading(page)
             .sheet(isPresented: $showingType) {
                 BookTypographySheet(typography: typography, fontsRoot: fontsRoot,
                                     markColor: $markColor, colors: Self.highlightColors,
@@ -537,6 +542,7 @@ struct BookReaderView: View {
                       let p = book.readingPosition(onPDFPage: page, keeping: state.position),
                       p != state.position else { return }
                 state.position = p
+                followReading(to: p, turned: true)
                 persist()
             }
             .onChange(of: showsOriginal) { _, _ in originalSelection = nil }
@@ -1146,6 +1152,7 @@ struct BookReaderView: View {
     // MARK: Actions
 
     private func load() {
+        endReading()
         BookFonts.registerAll(fontsRoot)
         guard let loaded = library.load(bookID) else {
             message = "This book could not be opened. It may have been removed."
@@ -1161,6 +1168,7 @@ struct BookReaderView: View {
         let start = state.position.flatMap { loaded.clamped($0) } ?? BookPosition(chapter: 0, block: 0, offset: 0)
         chapter = start.chapter
         if let page = loaded.sourcePage(at: start) { originalPage = page }
+        startReading(at: start)
         rebuild()
         if let link = jump {
             follow(link)
@@ -1255,6 +1263,7 @@ struct BookReaderView: View {
         if remember, let from = state.position { trail.leave(from, for: p) }
         // A jump is not reading, so the pace starts again from here.
         paceMark = nil
+        followReading(to: p, turned: false)
         resume = nil
         if showsOriginal {
             if let page = book.sourcePage(at: p) { originalPage = page }
@@ -1281,11 +1290,15 @@ struct BookReaderView: View {
         guard let book else { return }
         if direction > 0 {
             guard chapter + 1 < book.chapters.count else { return }
-            go(to: BookPosition(chapter: chapter + 1, block: 0, offset: 0))
+            let next = BookPosition(chapter: chapter + 1, block: 0, offset: 0)
+            followReading(to: next, turned: true)
+            go(to: next)
         } else {
             guard chapter > 0 else { return }
             let blocks = book.chapters[chapter - 1].blocks.count
-            go(to: BookPosition(chapter: chapter - 1, block: max(0, blocks - 1), offset: blocks > 0 ? Int.max / 2 : 0))
+            let end = BookPosition(chapter: chapter - 1, block: max(0, blocks - 1), offset: blocks > 0 ? Int.max / 2 : 0)
+            followReading(to: end, turned: true)
+            go(to: end)
         }
     }
 
@@ -1376,6 +1389,7 @@ struct BookReaderView: View {
         guard let layout, let book else { return }
         let p = layout.position(at: location)
         state.position = p
+        followReading(to: p, turned: true)
         if let progressIndex {
             // Moving on through the text teaches the pace and the furthest place read.
             let now = Date()
