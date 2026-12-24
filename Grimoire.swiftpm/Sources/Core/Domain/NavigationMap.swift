@@ -6,7 +6,7 @@ import Foundation
 
 /// The shell's places drawn in its content area. nil in the workspace means the notebook.
 enum ShellPlace: String, CaseIterable {
-    case home = "Home", desks = "Desks", library = "Library"
+    case home = "Home", desks = "Desks", library = "Library", lightbox = "Lightbox"
 
     /// Home at launch, unless the owner (or a UI test) turned that off.
     static func atLaunch(startsAtHome: Bool) -> ShellPlace? { startsAtHome ? .home : nil }
@@ -84,6 +84,7 @@ enum NavigationMap {
             ("Home", "house", "shell.home"),
             ("Desks", "rectangle.on.rectangle", "shell.desks"),
             ("Library", "books.vertical", "notebook.library"),
+            ("Lightbox", "pencil.and.outline", "shell.lightbox"),
             ("Calendar", "moon.stars", "notebook.calendar"),
             ("Search", "magnifyingglass", "notebook.search"),
         ]) + group(.spacePlace(.grimoire), [
