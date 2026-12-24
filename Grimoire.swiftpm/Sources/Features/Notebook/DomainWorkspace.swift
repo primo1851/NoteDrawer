@@ -129,6 +129,9 @@ struct DomainWorkspace: View {
     @State var choosingReferencePhoto = false
     @State var openingCover: CoverOpening?
     @State var editingAttachment: AttachmentEditTarget?
+    /// A PDF whose pages are being turned into templates, and an imported template already in the library (KAN-163).
+    @State var templatePDF: TemplatePDF?
+    @State var clashingTemplate: PageTemplate?
     /// The page whose tap areas are being drawn, and the address one wants to open while its question is up (KAN-163).
     @State var editingTapAreas: DomainPage?
     @State var openingWeb: String?

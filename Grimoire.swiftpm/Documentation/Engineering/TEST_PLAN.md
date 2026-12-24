@@ -157,6 +157,26 @@ and pass, or the linked bug.
 | Read a drawing with no words | It isn't counted again | Pending |
 | Start a long read and close Search | Reading stops. Pages already read stay read, and writing is smooth | Pending |
 
+### Planners, tap areas and template files (KAN-163)
+
+The domain harness covers where links land on a page, what a tap means, ticks in Actions, template
+files and how many templates fit. `UITests/TapAreaTests.swift` covers a finger tap against a Pencil
+stroke on an imported link. These need the iPad:
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Import a planner with tabs, some pages turned sideways. Tap links near each corner | Each opens the right page, at any zoom | Pending |
+| Write, highlight and erase across links with Apple Pencil | Only writing. No page changes and no pause at the start of a stroke | Pending |
+| Rest your palm on a link while writing | Nothing opens | Pending |
+| Hover Apple Pencil over a link, then lower it | A thin outline shows, and goes when the Pencil touches | Pending |
+| Choose the Lasso and tap a link with the Pencil | It follows the link. Drawing a loop still selects | Pending |
+| Tap a small printed checkbox, then undo | A tick inside the box, then none. Actions agrees both times | Pending |
+| Double-tap the page on a link and away from one | Double-tap zoom still works away from links | Pending |
+| Draw, move and delete an area in the editor, with touch and with VoiceOver | Areas stay on the page. Every area is read with what it does | Pending |
+| Template from PDF with a planner of more than 100 pages | None is chosen at first. Add stops at the room shown | Pending |
+| Export a template, then import it on another iPad | Same page, boxes and fields. A second import asks Replace or Keep both | Pending |
+| Open a website area | A question with the site's name. Cancel stays on the page | Pending |
+
 ### Search, themes and book keys (KAN-168 to KAN-172)
 
 The domain harness covers the rules: an open book keeping themes changed elsewhere, printed text

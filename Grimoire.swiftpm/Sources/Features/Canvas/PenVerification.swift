@@ -12,6 +12,15 @@ final class PenVerification {
     static let reportID = "verification.report"
     static let rewriteID = "verification.rewrite"
 
+    /// A PDF a test wants in the library, since it cannot use the file picker: the file in `folder`
+    /// named by `-GrimoireImportPDF`, once per launch.
+    static func testPDF() -> Data? {
+        guard enabled, !gavePDF, let name = UserDefaults.standard.string(forKey: "GrimoireImportPDF") else { return nil }
+        gavePDF = true
+        return try? Data(contentsOf: folder.appendingPathComponent((name as NSString).lastPathComponent))
+    }
+    private static var gavePDF = false
+
     private static weak var surface: DynamicSurface?
     private static var running: PenVerification?
 

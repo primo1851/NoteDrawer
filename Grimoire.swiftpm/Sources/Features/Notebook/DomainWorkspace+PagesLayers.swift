@@ -247,7 +247,6 @@ extension DomainWorkspace {
                     Button("Properties…", systemImage: "list.bullet.rectangle") { editingProperties = entry }
                     Button("Tap areas…", systemImage: "hand.tap") { editingTapAreas = entry }
                     Button("Save as template…", systemImage: "doc.badge.plus") { savingTemplatePage = entry }
-                        .disabled(entry.pdfBackground != nil)
                     Menu("In contents", systemImage: "list.bullet.indent") {
                         Picker("In contents", selection: Binding(get: { entry.headingLevel ?? 0 }, set: { level in
                             var updated = entry

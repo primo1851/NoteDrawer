@@ -4,7 +4,7 @@ The section for each build is written to paste into TestFlight's **What to Test*
 
 ## 1.0 · What to Test (draft)
 
-For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,830 of the 4,000 characters.
+For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,944 of the 4,000 characters.
 
 ```text
 Before you update, make a portable backup and save it outside the iPad. Grimoire has no sync, so a backup is the only other copy.
@@ -29,6 +29,7 @@ DESKS AND LOOSE SHEETS
 COVERS AND EXPORT
 - In a notebook's menu, open Design cover and change the color, material and binding. Try each Cover size with long titles.
 - Export now shows the page, its layers and size, and what the format leaves out. Export a PDF page range, a transparent PNG and Markdown with artwork, and open each in another app.
+- Import a linked PDF planner. Tap its links with a finger, then write over them with Apple Pencil.
 
 READING AND WRITING
 - In a book held in landscape, open AA and compare Automatic, One page and Two pages. Rotate or change the text size in the middle of a chapter. The same passage should stay on screen.
@@ -55,6 +56,16 @@ KNOWN LIMITS
 - Two pages appear side by side only when the text size and margins leave room.
 - Automatic backups and ink that ages are planned for 1.1. Strokes now save the day they were written, and nothing shows it yet.
 ```
+
+## Planners and shared templates · device test candidate
+
+Imported planners now work by touch, and a PDF page can be a template (KAN-163).
+
+- **Links in a PDF:** import a hyperlinked planner as a notebook. Tap a tab or a date with a finger: its page opens. Tap the notebook title and choose Back to previous passage to return. Write across a link with Apple Pencil: it only writes. A website asks before it opens in Safari. Planners imported before this build have no links; import them again.
+- **Tap areas:** open the Page card and tap Tap areas…. Draw a rectangle round a printed box and make it a checkbox, then draw one that goes to a page. Tap both on the page. The box is ticked, the same box is ticked in Actions, and the tick is in an exported PDF. Undo clears it.
+- **Template from PDF:** Import… › Template from PDF. Choose some pages, a name and a collection. Make a page from one of the templates, write on it, then make another: the second starts clean, with its boxes empty.
+- **Template files:** touch and hold a template and choose Export…. Import the file again: choose Keep both, then import once more and choose Replace.
+- **Known limits:** links are not kept as live links in exported PDFs. Of a PDF's form fields, only checkboxes are read. A checkbox you draw shows nothing on the page until it is ticked.
 
 ## Search, themes and book keys · device test candidate
 

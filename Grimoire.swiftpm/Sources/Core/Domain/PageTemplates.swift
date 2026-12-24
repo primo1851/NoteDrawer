@@ -119,6 +119,8 @@ struct TemplateField: Codable, Equatable {
 
 struct PageTemplate: Codable, Equatable, Identifiable {
     static let maxBytes = 40_000_000
+    static let maxName = 80
+    static let maxCollection = 40
     var version = 1
     var id = UUID()
     var name: String
@@ -248,8 +250,8 @@ struct PageTemplate: Codable, Equatable, Identifiable {
 
     var valid: Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return version == 1 && !trimmed.isEmpty && name.count <= 80 && !collection.trimmingCharacters(in: .whitespaces).isEmpty
-            && collection.count <= 40 && page.paperAsset == nil
+        return version == 1 && !trimmed.isEmpty && name.count <= Self.maxName && !collection.trimmingCharacters(in: .whitespaces).isEmpty
+            && collection.count <= Self.maxCollection && page.paperAsset == nil
             && page.width.isFinite && page.height.isFinite && page.width > 0 && page.height > 0
             && TapAreas.valid(page.tapAreas, pageWidth: page.width, pageHeight: page.height)
             && (fieldTypes ?? [:]).count <= PageProperties.maxCount
@@ -499,14 +501,24 @@ struct TemplateLibrary {
         }
     }
 
-    func save(_ template: PageTemplate) throws {
-        guard template.valid else { throw DomainError.invalid }
-        let existing = load()
-        guard existing.contains(where: { $0.id == template.id }) || existing.count < Self.maxCount else { throw DomainError.invalid }
-        let data = try JSONEncoder().encode(template)
-        guard data.count <= PageTemplate.maxBytes else { throw DomainError.invalid }
+    func save(_ template: PageTemplate) throws { try save([template]) }
+
+    /// Saves them all, or none when one cannot be saved or there is no room for all of them.
+    func save(_ templates: [PageTemplate]) throws {
+        guard templates.allSatisfy(\.valid) else { throw DomainError.invalid }
+        let existing = Set(load().map(\.id)), added = Set(templates.map(\.id)).subtracting(existing)
+        guard added.isEmpty || existing.count + added.count <= Self.maxCount else { throw DomainError.invalid }
+        // Checked one at a time before anything is written, without holding every page's data at once.
+        for template in templates {
+            guard try JSONEncoder().encode(template).count <= PageTemplate.maxBytes else { throw DomainError.invalid }
+        }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        try data.write(to: file(template.id), options: .atomic)
+        do {
+            for template in templates { try JSONEncoder().encode(template).write(to: file(template.id), options: .atomic) }
+        } catch {
+            for id in added { try? delete(id) }
+            throw error
+        }
     }
 
     func delete(_ id: UUID) throws {

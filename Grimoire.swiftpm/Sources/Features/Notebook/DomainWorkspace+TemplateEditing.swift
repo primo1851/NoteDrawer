@@ -35,7 +35,7 @@ extension DomainWorkspace {
             let updated = template.edited(from: edited, dropping: editingTemplateScaffold)
             do { try templateLibrary.save(updated); saved = updated }
             catch {
-                model.status = "The template could not be saved. A page over 40 MB or with a PDF cannot be a template."
+                model.status = "The template could not be saved. A page over 40 MB cannot be a template."
                 statusAlert = true
                 return
             }
@@ -49,6 +49,20 @@ extension DomainWorkspace {
             showToast("“\(saved.name)” saved", symbol: "doc.on.doc")
             offeringTemplateUpdate = saved
         }
+    }
+
+    /// Exports the template as its page looks now, saved or not.
+    func exportEditedTemplate() {
+        guard let template = editingTemplate, let edited = model.document.pages.first(where: { $0.id == editingTemplatePageID }),
+              let data = try? TemplateFile.encode(template.edited(from: edited, dropping: editingTemplateScaffold)) else {
+            model.status = "The template could not be exported."
+            statusAlert = true
+            return
+        }
+        exportType = .json
+        exportName = TemplateFile.fileName(for: template)
+        export = ExportFile(data: data)
+        exporting = true
     }
 
     /// Picks a template edit back up when its notebook is open: after the app quit part way
@@ -93,6 +107,14 @@ extension DomainWorkspace {
             if let id = editingTemplatePageID, page.id != id, model.document.pages.contains(where: { $0.id == id }) {
                 Button("Show page") { model.execute([.selectPage(id)]) }.manuscriptText(.callout)
             }
+            Menu {
+                Button("Export…", systemImage: "square.and.arrow.up") { exportEditedTemplate() }
+            } label: {
+                Image(systemName: "ellipsis.circle").font(.grimoireSymbol(.body))
+                    .frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Template actions")
+            .disabled(!model.document.pages.contains { $0.id == editingTemplatePageID })
             Button("Cancel") { finishTemplateEdit(save: false) }.manuscriptText(.callout)
             Button("Save template") { finishTemplateEdit(save: true) }.manuscriptText(.callout).fontWeight(.semibold)
                 .disabled(!model.document.pages.contains { $0.id == editingTemplatePageID })

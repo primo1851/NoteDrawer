@@ -27,6 +27,9 @@ enum TemplateClock {
     var edit: ((PageTemplate) -> Void)? = nil
     /// Brings pages made from it up to date in every notebook.
     var updateEverywhere: ((PageTemplate) -> Void)? = nil
+    @State private var exporting = false
+    @State private var exported = ExportFile(data: Data())
+    @State private var exportName = ""
     @State private var templates: [PageTemplate] = []
     @State private var query = ""
     @State private var chosen: PageTemplate?
@@ -66,6 +69,13 @@ enum TemplateClock {
             }
         }
         .onAppear(perform: reload)
+        .fileExporter(isPresented: $exporting, document: exported, contentType: .json, defaultFilename: exportName) { result in
+            exported = ExportFile(data: Data())
+            switch result {
+            case .success(let file): message = ExportNaming.exportedMessage(to: file)
+            case .failure(let error): message = "The template was not exported. \(error.localizedDescription)"
+            }
+        }
         .alert("Template", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
             TextField("Name", text: $newName)
             TextField("Collection", text: $newCollection)
@@ -140,6 +150,7 @@ enum TemplateClock {
             if let updateEverywhere {
                 Button("Update pages in every notebook", systemImage: "books.vertical") { updateEverywhere(template); dismiss() }
             }
+            Button("Export…", systemImage: "square.and.arrow.up") { export(template) }
             Button("Delete template", systemImage: "trash", role: .destructive) {
                 try? library.delete(template.id); reload()
             }
@@ -207,6 +218,13 @@ enum TemplateClock {
         }
         defaults.set(Array(offered), forKey: key)
         if added { templates = library.load() }
+    }
+
+    private func export(_ template: PageTemplate) {
+        guard let data = try? TemplateFile.encode(template) else { message = "The template could not be exported."; return }
+        exportName = TemplateFile.fileName(for: template)
+        exported = ExportFile(data: data)
+        exporting = true
     }
 
     private func saveRename() {
@@ -453,7 +471,7 @@ struct TemplateThumbnail: View {
                                     collection: collection.trimmingCharacters(in: .whitespacesAndNewlines), from: source, created: Date(),
                                     fieldTypes: types)
         do { try library.save(template); saved(template, replacing != nil); dismiss() }
-        catch { message = "The template could not be saved. Give it a name and a collection; a page over 40 MB or a PDF page cannot be a template." }
+        catch { message = "The template could not be saved. Give it a name and a collection; a page over 40 MB cannot be a template." }
     }
 }
 

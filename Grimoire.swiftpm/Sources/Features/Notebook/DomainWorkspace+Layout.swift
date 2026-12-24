@@ -187,7 +187,7 @@ extension DomainWorkspace {
     }
 
     var workspaceLookupSheets: some View {
-        AnyView(workspaceTapAreaSheets)
+        AnyView(workspaceTemplateImportSheets)
             .sheet(isPresented: $recognizing) {
                 HandwritingPanel28(model: model, pageID: page.id, notebookID: model.document.id)
             }
@@ -1059,6 +1059,14 @@ extension DomainWorkspace {
                 let data = try Data(contentsOf: url)
                 let name = url.deletingPathExtension().lastPathComponent
                 let ext = url.pathExtension.lowercased()
+                if importFormat == .templateFromPDF {
+                    try chooseTemplatePages(data, name: name)
+                    return
+                }
+                if importFormat == .templateFile || (ext == "json" && TemplateFile.isTemplate(data)) {
+                    try importTemplate(data)
+                    return
+                }
                 if ext == "epub" || (importFormat == .book && ext == "pdf") {
                     importBook(data, name: name, isPDF: ext == "pdf")
                     library = false

@@ -18,12 +18,7 @@ import PDFKit
     }
     /// With `skipUnreadable`, pages that cannot be read safely are left out and listed in `skipped` (numbered from 1).
     static func make(data: Data, title: String, skipUnreadable: Bool = false) throws -> (document: DomainDocument, skipped: [Int]) {
-        guard data.count <= 100_000_000 else {throw ImportError.limit}
-        guard let pdf = PDFDocument(data:data) else {throw ImportError.invalid}
-        guard !pdf.isLocked else {throw ImportError.locked}
-        // Grimoire keeps each source page as its own PDF; an owner restriction on copying blocks that.
-        guard pdf.allowsCopying else {throw ImportError.restricted}
-        guard pdf.pageCount > 0 else {throw ImportError.invalid}
+        let pdf = try openDocument(data)
         guard pdf.pageCount <= 100 else {throw ImportError.limit}
         var pages:[DomainPage]=[]
         var total=0
@@ -34,24 +29,16 @@ import PDFKit
         var rotations=[Int](repeating:0,count:pdf.pageCount)
         var pageIDs=[UUID?](repeating:nil,count:pdf.pageCount)
         for i in 0..<pdf.pageCount {
-            guard let source=pdf.page(at:i), let ref=source.pageRef, PDFGeometry.usable(ref.getBoxRect(.cropBox)) else {
+            guard let read=sourcePage(i,in:pdf) else {
                 if skipUnreadable { skipped.append(i+1); continue }
                 throw ImportError.page(i+1)
             }
-            let box=ref.getBoxRect(.cropBox)
-            let rotation=((ref.rotationAngle % 360)+360)%360
-            let sideways=rotation==90 || rotation==270
-            var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
-            p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
-            guard p.printDPI != nil, let bytes = source.dataRepresentation else {
-                if skipUnreadable { skipped.append(i+1); continue }
-                throw ImportError.page(i+1)
-            }
-            total += bytes.count; guard total <= 100_000_000 else {throw ImportError.limit}
-            p.pdfBackground=bytes; p.layers[0].name="Annotations";pages.append(p)
-            foundLinks[i]=links(on:source,in:pdf)
-            cropBoxes[i]=PDFRect(x:Double(box.minX),y:Double(box.minY),width:Double(box.width),height:Double(box.height))
-            rotations[i]=rotation
+            var p=read.page
+            total += p.pdfBackground?.count ?? 0; guard total <= 100_000_000 else {throw ImportError.limit}
+            p.layers[0].name="Annotations";pages.append(p)
+            foundLinks[i]=read.links
+            cropBoxes[i]=read.cropBox
+            rotations[i]=read.rotation
             pageIDs[i]=p.id
         }
         guard UnreadablePages.canSkip(skipped: skipped, total: pdf.pageCount) else { throw ImportError.page(skipped.first ?? 1) }
@@ -62,6 +49,38 @@ import PDFKit
             pages[index].tapAreas=resolved[source]
         }
         var doc=DomainDocument();doc.title=title;doc.pages=pages;doc.selectedPageID=pages.first?.id;try doc.validate();return (doc, skipped)
+    }
+    /// The PDF, once its pages may be copied out of it.
+    static func openDocument(_ data: Data) throws -> PDFDocument {
+        guard data.count <= 100_000_000 else {throw ImportError.limit}
+        guard let pdf = PDFDocument(data:data) else {throw ImportError.invalid}
+        guard !pdf.isLocked else {throw ImportError.locked}
+        // Grimoire keeps each source page as its own PDF; an owner restriction on copying blocks that.
+        guard pdf.allowsCopying else {throw ImportError.restricted}
+        guard pdf.pageCount > 0 else {throw ImportError.invalid}
+        return pdf
+    }
+    /// One source page (counted from 0) as a notebook page with the PDF as its paper, and what is
+    /// needed to place its links; nil when it cannot be read safely.
+    private static func sourcePage(_ i:Int,in pdf:PDFDocument)->(page:DomainPage,links:[PDFFoundLink],cropBox:PDFRect,rotation:Int)? {
+        guard let source=pdf.page(at:i), let ref=source.pageRef, PDFGeometry.usable(ref.getBoxRect(.cropBox)) else {return nil}
+        let box=ref.getBoxRect(.cropBox)
+        let rotation=((ref.rotationAngle % 360)+360)%360
+        let sideways=rotation==90 || rotation==270
+        var p=DomainPage(); p.name="Page \(i+1)"; p.width=Double(sideways ? box.height : box.width);p.height=Double(sideways ? box.width : box.height)
+        p.printDPI=[300,150,72].first { dpi in var candidate=p;candidate.printDPI=dpi;return candidate.rasterPixels != nil }
+        guard p.printDPI != nil, let bytes=source.dataRepresentation else {return nil}
+        p.pdfBackground=bytes
+        return (p,links(on:source,in:pdf),
+                PDFRect(x:Double(box.minX),y:Double(box.minY),width:Double(box.width),height:Double(box.height)),rotation)
+    }
+    /// A template with one source page (counted from 0) as its paper, its websites and checkboxes
+    /// kept; nil when the page cannot be read safely.
+    static func template(page i:Int,in pdf:PDFDocument,name:String,collection:String)->PageTemplate? {
+        guard let read=sourcePage(i,in:pdf), let bytes=read.page.pdfBackground else {return nil}
+        let areas=PDFLinks.resolve([read.links],cropBoxes:[read.cropBox],rotations:[read.rotation],pageIDs:[nil],forTemplate:true)
+        return PageTemplate.fromPDFPage(name:name,collection:collection,pdfPage:bytes,width:read.page.width,height:read.page.height,
+                                        printDPI:read.page.printDPI,tapAreas:areas.first ?? [])
     }
     /// Links and checkboxes on one source page, as plain values in PDF user space.
     /// Page targets are 0-based indexes into `document`.

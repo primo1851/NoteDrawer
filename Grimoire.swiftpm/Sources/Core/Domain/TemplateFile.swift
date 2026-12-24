@@ -70,7 +70,27 @@ enum TemplateFile {
         var copy = template
         copy.id = UUID()
         let mark = " (imported)"
-        copy.name = String(template.name.prefix(80 - mark.count)) + mark
+        copy.name = String(template.name.prefix(PageTemplate.maxName - mark.count)) + mark
         return copy
+    }
+}
+
+/// Turning pages of a PDF into templates: how many fit, and what they are called.
+enum TemplateImport {
+    static let maxPages = 100
+
+    /// How many more templates one import may add.
+    static func room(existing: Int) -> Int { max(0, min(maxPages, TemplateLibrary.maxCount - existing)) }
+
+    /// "Planner – page 3". A long name is shortened before the page number.
+    static func title(_ name: String, page: Int) -> String {
+        let suffix = " – page \(page)"
+        return String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(PageTemplate.maxName - suffix.count)) + suffix
+    }
+
+    /// A typed collection as a template can carry it, or nil when nothing was typed.
+    static func collection(_ typed: String) -> String? {
+        let name = typed.trimmingCharacters(in: .whitespacesAndNewlines).prefix(PageTemplate.maxCollection)
+        return name.isEmpty ? nil : String(name)
     }
 }
