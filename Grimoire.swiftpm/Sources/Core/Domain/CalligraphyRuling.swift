@@ -84,17 +84,29 @@ struct GuideSegment: Equatable {
 }
 
 extension CalligraphyRuling {
+    /// The top of each writing line that fits a page this tall.
+    private func lineTops(height: Double) -> [Double] {
+        let bottom = height - margin
+        let lineHeight = (ascender + xHeight + descender) * nibWidth
+        guard valid, bottom > margin, bottom - lineHeight >= margin else { return [] }
+        return Array(stride(from: margin, through: bottom - lineHeight, by: linePitch))
+    }
+
+    /// Where letters stand on each writing line, from the top of the page.
+    func baselines(height: Double) -> [Double] {
+        lineTops(height: height).map { $0 + (ascender + xHeight) * nibWidth }
+    }
+
     /// Guide lines for a page: per writing line a baseline, the x-height line, ascender and
     /// descender lines where those exist, and slant lines. Geometry ignores `visible`, so
     /// hiding guides on screen never changes what "Include calligraphy guides" exports.
     func segments(width: Double, height: Double) -> [GuideSegment] {
-        let right = width - margin, bottom = height - margin
-        guard valid, right > margin, bottom > margin else { return [] }
+        let right = width - margin
+        guard valid, right > margin else { return [] }
         var result: [GuideSegment] = []
         let lineHeight = (ascender + xHeight + descender) * nibWidth
-        guard bottom - lineHeight >= margin else { return [] }
         let offset = lineHeight * tan(slant * .pi / 180)
-        for top in stride(from: margin, through: bottom - lineHeight, by: linePitch) {
+        for top in lineTops(height: height) {
             let base = top + (ascender + xHeight) * nibWidth
             let waist = top + ascender * nibWidth
             result.append(GuideSegment(kind: .baseline, x0: margin, y0: base, x1: right, y1: base))

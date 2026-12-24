@@ -200,3 +200,21 @@ and pass, or the linked bug.
 | Raise the text size to the largest | The reader goes back to one page | Pending |
 | Send a quote to a notebook, open it, then return | Both ways land on the passage and the note | Pending |
 | Open Links and backlinks on a page with more than four connections | Four on the map and all of them in the list | Pending |
+
+### Lightbox (tracing on paper)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Lay a bank card on Check the size | The outline fits the card without moving the slider. If it doesn't, note the iPad model and its display zoom | Pending |
+| Show Guide lines for Textura and measure with a ruler | Small letters 7.5 mm tall, ascenders and descenders 3 mm more | Pending |
+| Repeat the measurement with the display on More Space | The same lengths | Pending |
+| Trace a line with the 1.5 mm Parallel pen on 80 to 90 g/m² paper | Your strokes cover the model, no wider and no narrower | Pending |
+| Compare Dark, Light and Outline through the paper | All three can be followed. Note the best | Pending |
+| Write a full line with your hand resting on the paper | Nothing moves and the sheet stays open | Pending |
+| Rest your hand on the bottom edge, with and without Guided Access | Without it, note any iPad gesture that gets through. With it, none does | Pending |
+| Hold the top right corner for one second, then for two | It closes only after two | Pending |
+| Set a low brightness, open the sheet, then close it. Repeat, leaving to the Home Screen instead | Full brightness while it is open, and the old brightness after | Pending |
+| Leave the sheet open for longer than Auto-Lock | The screen stays on. After closing, the iPad locks as usual | Pending |
+| Type a text longer than a screen, with an emoji in it | Several sheets, each opens under the paper, and the emoji is named as having no letter | Pending |
+| Compare each letter with a Textura exemplar | Shape, stroke order and direction make sense. Note any that don't | Pending |
+| Use the setup and close the sheet with VoiceOver, and the setup at the largest text size | Every choice is spoken, Close the sheet works with a double tap, and nothing is cut off | Pending |

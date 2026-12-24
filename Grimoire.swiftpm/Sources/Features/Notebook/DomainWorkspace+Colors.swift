@@ -182,6 +182,7 @@ extension DomainWorkspace {
         list.append(PaletteCommand("work.focus-timer", "Focus timer", section: "Work", symbol: "timer", keywords: ["pomodoro", "timer"]) { organiser.timerShown = true })
         // Shell
         list.append(PaletteCommand("shell.desks", "Desks", section: "Go", symbol: "rectangle.on.rectangle", keywords: ["desk", "pin", "reference"]) { openShell(.desks) })
+        list.append(PaletteCommand("shell.lightbox", "Lightbox", section: "Go", symbol: "pencil.and.outline", keywords: ["calligraphy", "trace", "tracing", "paper", "blackletter", "gothic", "textura", "guide lines", "parallel"]) { openShell(.lightbox) })
         list.append(PaletteCommand("shell.home", "Home", section: "Go", symbol: "house", keywords: ["start", "recent"]) { openShell(.home) })
         list.append(PaletteCommand("shell.next-space", "Next space", section: "Go", symbol: "square.stack", shortcut: "⇧⌘S", keywords: ["space", "collection", "switch"]) { switchToNextSpace() })
         list.append(PaletteCommand("shell.spaces", "Edit spaces", section: "Go", symbol: "square.stack", keywords: ["space", "collection", "rename", "new space"]) { editingSpaces = true })
