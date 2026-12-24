@@ -28,22 +28,12 @@ enum ScanIntake {
 
     // MARK: Coming in
 
-    static func camera(_ scan: VNDocumentCameraScan, tray: ScanTray, each: @MainActor (ScanItem) throws -> Void) async throws {
-        var index = 0
-        while let taken = await taken(scan, at: index) {
-            try Task.checkCancellation()
-            let item = try autoreleasepool { () -> ScanItem in
-                guard let picture = upright(taken) else { throw Failure.picture }
-                return ScanItem(version: try store(picture, in: tray))
-            }
-            try await each(item)
-            index += 1
+    /// One page of a finished camera scan.
+    static func camera(_ picture: UIImage, tray: ScanTray) async throws -> ScanItem {
+        try autoreleasepool {
+            guard let picture = upright(picture) else { throw Failure.picture }
+            return ScanItem(version: try store(picture, in: tray))
         }
-    }
-
-    /// The scan belongs to the scanner's screen, so its pages are asked for on the main thread.
-    @MainActor private static func taken(_ scan: VNDocumentCameraScan, at index: Int) -> UIImage? {
-        index < scan.pageCount ? scan.imageOfPage(at: index) : nil
     }
 
     /// A file chosen in Files, and whether it is a PDF.

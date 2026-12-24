@@ -350,10 +350,12 @@ Use a paper A5 notebook, two notebooks in Grimoire and an iPhone. Make a portabl
 | On iPadOS 26, from TestFlight, open Camera and look for Cancel. Do it in portrait, in landscape and in Split View | Cancel is there and closes the camera. Pages come back in every layout. If Cancel is missing, note the iPadOS version | Pending |
 | Tap Camera for the first time and refuse it | The screen says how to allow it. Photos and Files still work | Pending |
 | Send photos and a PDF from the iPhone, and bring them in with Photos and Files | Photos are straightened to the page's edges. Use the whole photo shows the photo as you took it. Every page of the PDF comes in | Pending |
-| Look at a page scanned by camera at normal zoom, and zoomed in | It is sharp, the right way up and not stretched | Pending |
+| Look at a page scanned by camera at normal zoom, and zoomed in | It fills the page, is sharp, the right way up and not stretched | Pending |
+| Open a page of an imported PDF notebook, one from before this build too | It fills the page, as in its thumbnail. Ink written before still sits where it did in the thumbnail | Pending |
 | Note Settings › Storage, add ten camera pages, then look again | It grew by about 10 MB | Pending |
 | Photograph an open A5 notebook whole, tap it and choose Split. Turn the photo first and do it again | The left page comes before the right one. Each is whole, the right way up and the size of A5 | Pending |
 | Drag a page to the first place and to the last. Then do it with several selected | They land where you drop them, in the same order | Pending |
+| Scan until more than 100 pages wait, then try to add photos | All the camera's pages are there. The screen says 100 is the most and that later photos were left out | Pending |
 | Add pages to two notebooks, one of them new, and tap Undo in the message | The pages leave both, the new notebook goes, and all of them wait on the screen again | Pending |
 | Write on a scan with a fountain pen and the highlighter, then erase over the paper's own ink | Only your ink is erased. Writing feels as on any page | Pending |
 | Put 100 scans in a notebook and write in it, turn pages and open it again | It is as quick as a notebook without scans | Pending |

@@ -65,6 +65,42 @@ func deletedScanSpaceTest() throws {
     print("PASS: clearing the history frees the scans of deleted pages and keeps every image still in use")
 }
 
+func missingPaperTest() throws {
+    // A paper image that went missing is written again by the next save, as a page's picture is.
+    let root = scratch(); defer { try? FileManager.default.removeItem(at: root) }
+    let package = DomainPackage(root: root)
+    let paper = Data(repeating: 9, count: 5_000), folder = root.appendingPathComponent("paper-assets")
+    var doc = DomainDocument()
+    doc.pages = [DomainPage(), DomainPage(), DomainPage()]
+    doc.pages[0].paperBackground = paper; doc.pages[1].paperBackground = paper
+    doc.revision = 1
+    try package.save(doc)
+    let files = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    precondition(files.count == 1)
+    try FileManager.default.removeItem(at: folder.appendingPathComponent(files[0]))
+    var history = try DomainHistory(document: doc)
+    try history.execute([.addLayer(doc.pages[2].id, DomainLayer(name: "Ink", kind: .ink))])
+    try package.save(history.document)
+    precondition(try! FileManager.default.contentsOfDirectory(atPath: folder.path) == files)
+    precondition(try! package.readRevision(history.document.revision).pages[1].paperBackground == paper)
+    print("PASS: a paper image that went missing is written again while it is still in memory")
+}
+
+func pdfFitTest() {
+    // The canvas draws a page into a picture larger than it, so the page has to grow to fill it.
+    let a5 = CGSize(width: 420, height: 595)
+    var fit = PDFGeometry.fit(a5, in: CGSize(width: 1680, height: 2380))
+    precondition(fit.scale == 4 && fit.x == 0 && fit.y == 0)
+    fit = PDFGeometry.fit(a5, in: CGSize(width: 210, height: 297.5))
+    precondition(fit.scale == 0.5 && fit.x == 0 && fit.y == 0)
+    // Another shape keeps its proportions, in the middle.
+    fit = PDFGeometry.fit(CGSize(width: 100, height: 100), in: CGSize(width: 400, height: 200))
+    precondition(fit.scale == 2 && fit.x == 100 && fit.y == 0)
+    fit = PDFGeometry.fit(.zero, in: a5)
+    precondition(fit.scale == 1 && fit.x == 0 && fit.y == 0)
+    print("PASS: a PDF page fills the area it is drawn in, larger or smaller")
+}
+
 func scanRulesTest() throws {
     let bytes = Data(repeating: 7, count: 3_000)
     var dotted = DomainPage(); dotted.paperStyle = "Dotted"; dotted.paperSpacing = 14
@@ -211,7 +247,10 @@ func scanFilingTest() throws {
     // Added pages wait until the next scan, so Undo can put them back.
     batch.finish([batch.items[0].id]); try tray.save(batch)
     precondition(batch.items.count == 2 && tray.load() == batch)
-    batch.putBack(); precondition(batch.items.count == 3 && batch.added.isEmpty)
+    let part = batch.added[0]
+    var some = batch; some.putBack([part.id])
+    precondition(some.items.first == part && some.items.count == batch.items.count + 1 && some.added.isEmpty, "only those that left a notebook wait again")
+    batch.putBack(Set(batch.added.map(\.id))); precondition(batch.items.count == 3 && batch.added.isEmpty)
 
     // In the open notebook: after the open page, in order, in its section, as one step.
     let section = NotebookSection(name: "Autumn")
@@ -292,8 +331,15 @@ func scanReviewTest() throws {
     precondition(batch.room == 98 && ScanBatch(items: (0..<100).map { picture("\($0)") }).room == 0)
     precondition(ScanBatch(items: (0..<120).map { picture("\($0)") }).room == 0)
 
+    // A camera scan exists nowhere else, so all of it comes in. Photos and files can be brought in again.
+    let full = ScanBatch(items: (0..<100).map { picture("\($0)") })
+    precondition(!full.takesMore(fromCamera: false) && full.takesMore(fromCamera: true) && batch.takesMore(fromCamera: false))
+    precondition(ScanBatch.fullNote.contains("left out"))
+
     precondition(ScanFiling.pageList([3]) == "Page 3" && ScanFiling.pageList([2, 3]) == "Pages 2 and 3")
-    precondition(ScanFiling.tooLong([3]) == "Page 3 is too long or narrow for a notebook page. Split it or choose the whole photo.")
-    precondition(ScanFiling.tooLong([1, 3, 5]) == "Pages 1, 3 and 5 are too long or narrow for a notebook page. Split them or choose the whole photo.")
+    precondition(ScanFiling.tooLong([3]) == "Page 3 is too long or narrow for a notebook page. Photograph it in parts instead.")
+    precondition(ScanFiling.tooLong([1, 3, 5]) == "Pages 1, 3 and 5 are too long or narrow for a notebook page. Photograph them in parts instead.")
+    precondition(ScanFiling.stayed(["Moon"]) == "The pages in “Moon” couldn't be taken out, so they stay there.")
+    precondition(ScanFiling.stayed(["Moon", "Herbs"]) == "The pages in “Moon” and “Herbs” couldn't be taken out, so they stay there.")
     print("PASS: the review screen: where pages go, paper size, order, splitting and the hundredth page")
 }

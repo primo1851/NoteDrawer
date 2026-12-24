@@ -553,6 +553,29 @@ import UniformTypeIdentifiers
         return true
     }
 
+    /// Takes pages out of a notebook again and saves it at once, in the window that edits it. False when
+    /// any is still in it. A notebook that is gone has none.
+    func takeOut(_ pages: [UUID], of id: UUID) -> Bool {
+        refresh()
+        guard id == document.id || books.contains(id) else { return true }
+        let editor = id == document.id ? self : ownership.owner(of: id, besides: self) ?? self
+        guard editor.document.id != id || !editor.following else { return false }
+        editor.apply([.removePages(pages)], in: id)
+        guard let left = editor.snapshot(id), Set(left.pages.map(\.id)).isDisjoint(with: pages) else { return false }
+        guard editor.document.id != id || editor.save() else {
+            editor.undo()
+            return false
+        }
+        return true
+    }
+
+    /// Moves a notebook to Recently Deleted. False when it is still in the Library.
+    func trashed(_ id: UUID) -> Bool {
+        trashNotebook(id)
+        refresh()
+        return !books.contains(id)
+    }
+
     /// Whether the notebook has these pages on disk, read back rather than remembered.
     func holds(_ pages: [UUID], in id: UUID) async -> Bool {
         let written = package(id)

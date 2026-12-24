@@ -51,7 +51,12 @@ import PDFKit
         guard let provider=CGDataProvider(data:data as CFData), let pdf=CGPDFDocument(provider), let p=pdf.page(at:1) else{return false}
         context.saveGState();context.clip(to:rect);context.setFillColor(UIColor.white.cgColor);context.fill(rect)
         context.translateBy(x:rect.minX,y:rect.maxY);context.scaleBy(x:1,y:-1)
-        context.concatenate(p.getDrawingTransform(.cropBox,rect:CGRect(origin:.zero,size:rect.size),rotate:0,preserveAspectRatio:true));context.drawPDFPage(p);context.restoreGState();return true
+        // getDrawingTransform shrinks a page to fit but never enlarges it, so it gets the page's own size
+        // and the scale is set here. The canvas draws into a picture several times larger than the page.
+        let box=p.getBoxRect(.cropBox),size=p.rotationAngle % 180 == 0 ? box.size : CGSize(width:box.height,height:box.width)
+        let fit=PDFGeometry.fit(size,in:rect.size)
+        context.translateBy(x:fit.x,y:fit.y);context.scaleBy(x:fit.scale,y:fit.scale)
+        context.concatenate(p.getDrawingTransform(.cropBox,rect:CGRect(origin:.zero,size:size),rotate:0,preserveAspectRatio:true));context.drawPDFPage(p);context.restoreGState();return true
     }
     static func preview(_ page:DomainPage)->UIImage? {
         guard let data=page.pdfBackground else{return nil}

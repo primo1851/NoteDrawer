@@ -13,9 +13,9 @@ struct ScanBatch: Codable, Equatable {
         items.removeAll { ids.contains($0.id) }
     }
 
-    /// The pages added last wait again, ahead of the rest.
-    mutating func putBack() {
-        items = added + items
+    /// These pages, taken out of their notebooks again, wait ahead of the rest.
+    mutating func putBack(_ ids: Set<UUID>) {
+        items = added.filter { ids.contains($0.id) } + items
         added = []
     }
 
@@ -36,6 +36,12 @@ struct ScanBatch: Codable, Equatable {
 extension ScanBatch {
     /// How many more pages can come in.
     var room: Int { max(0, Self.maxPages - items.count) }
+
+    static let fullNote = "Up to \(maxPages) pages can wait here, so the ones after them were left out. Add these first, then bring in the rest."
+
+    /// A camera scan exists nowhere else once the camera closes, so all of it comes in. Photos and files stop
+    /// at the most that can wait, and can be chosen again.
+    func takesMore(fromCamera: Bool) -> Bool { fromCamera || room > 0 }
 
     /// The screen opens, from a notebook or from the Library (nil). Pages that never had anywhere to
     /// go take the open notebook. Those whose own notebook is gone ask for another.

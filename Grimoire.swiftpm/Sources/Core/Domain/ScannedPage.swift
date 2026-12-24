@@ -213,8 +213,15 @@ enum ScanFiling {
     /// Why these pages are still on the review screen.
     static func tooLong(_ numbers: [Int]) -> String {
         let one = numbers.count == 1
-        return pageList(numbers) + (one ? " is" : " are") + " too long or narrow for a notebook page. Split "
-            + (one ? "it" : "them") + " or choose the whole photo."
+        return pageList(numbers) + (one ? " is" : " are") + " too long or narrow for a notebook page. Photograph "
+            + (one ? "it" : "them") + " in parts instead."
+    }
+
+    /// Why Undo left pages in these notebooks.
+    static func stayed(_ titles: [String]) -> String {
+        let names = titles.map { "“\($0)”" }
+        let list = names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1] : names.first ?? ""
+        return "The pages in \(list) couldn't be taken out, so they stay there."
     }
 
     /// The notebook page for an item, ready to write on. `pdf` is its picture as a PDF of one page.

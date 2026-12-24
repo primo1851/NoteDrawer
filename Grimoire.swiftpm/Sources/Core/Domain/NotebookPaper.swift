@@ -17,6 +17,13 @@ enum NotebookPaper {
         return variant == 0 ? "\(padded)-\(data.count)" : "\(padded)-\(data.count)-\(variant)"
     }
 
+    /// The size of the image behind a name, which `assetName` puts second. Tells whether a paper is
+    /// there without reading it.
+    static func byteCount(ofAsset name: String) -> Int? {
+        let parts = name.split(separator: "-")
+        return parts.count > 1 ? Int(parts[1]) : nil
+    }
+
     /// Names this package writes: hex, digits and hyphens only, so a stored name can never
     /// reach outside the paper folder.
     static func validName(_ name: String) -> Bool {

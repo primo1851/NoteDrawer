@@ -104,10 +104,14 @@ struct DomainPackage {
         let previousIndex=previous.flatMap{index($0.revision)}
         let previousPages=Dictionary(keepingFirst:(previous?.pages ?? []).map{($0.id,$0)})
         let references=Dictionary(keepingFirst:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
-        // A page whose picture file has gone missing is written again while its bytes are still in memory.
+        // A page whose picture or paper file has gone missing is written again while its bytes are still in memory.
+        let paperSizes = Set(((try? fm.contentsOfDirectory(atPath: papers.path)) ?? []).compactMap {
+            NotebookPaper.byteCount(ofAsset: ($0 as NSString).deletingPathExtension)
+        })
         let reused = Set(document.pages.filter { page in
             references[page.id] != nil && previousPages[page.id]?.matches(page) == true
                 && (page.pdfBackground == nil || fm.fileExists(atPath: asset(page.id).path))
+                && (page.paperBackground.map { paperSizes.contains($0.count) } ?? true)
         }.map(\.id))
         var stored=try externalize(document, except: reused)
         if let image = document.coverImage {

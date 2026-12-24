@@ -6111,6 +6111,8 @@ do {
 verifyHalftoneParallelAudit()
 try pageStorageTest()
 try deletedScanSpaceTest()
+try missingPaperTest()
+pdfFitTest()
 try scanRulesTest()
 try scanItemTest()
 try scanFilingTest()

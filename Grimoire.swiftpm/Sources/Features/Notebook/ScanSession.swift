@@ -17,13 +17,14 @@ struct ScanOutcome {
         var pages: [UUID]
         /// Made for these pages, so Undo takes the notebook away too.
         var created: Bool
+        /// The waiting pages these came from, which Undo puts back.
+        var items: Set<UUID> = []
     }
 
     /// The page that was open, or nil from the Library.
     var open: PageAddress?
     var added: [Added] = []
-    /// The waiting pages that went in, which Undo puts back.
-    var items: Set<UUID> = []
+    var items: Set<UUID> { added.reduce(into: []) { $0.formUnion($1.items) } }
 
     var message: String {
         ScanFiling.message(added.map { (notebook: $0.notebook == open?.notebookID ? nil : $0.title, pages: $0.pages.count) })
@@ -42,7 +43,6 @@ struct ScanOutcome {
     }
 
     private struct Full: Error {}
-    static let fullNote = "100 pages are waiting. Add these first, then scan more."
 
     @Published private(set) var batch = ScanBatch()
     /// What is happening now, such as "Preparing page 2 of 4…"; nil when nothing is.
@@ -81,7 +81,13 @@ struct ScanOutcome {
 
     func take(_ scan: VNDocumentCameraScan, _ setup: Setup) {
         bringIn { session, tray in
-            try await ScanIntake.camera(scan, tray: tray) { try session.receive($0, setup) }
+            // The camera's pages are nowhere else, so one that can't be read doesn't stop the others,
+            // and all of them come in, even past the most that can wait.
+            for index in 0..<scan.pageCount {
+                try await session.leavingOut("Page \(index + 1) of the scan", fromCamera: true) {
+                    try session.receive(try await ScanIntake.camera(scan.imageOfPage(at: index), tray: tray), setup, fromCamera: true)
+                }
+            }
         }
     }
 
@@ -127,12 +133,16 @@ struct ScanOutcome {
                 try await work(self, tray)
             } catch is CancellationError {
             } catch is Full {
-                say(Self.fullNote)
+                say(ScanBatch.fullNote)
             } catch {
                 say(StorageGuard.failed("Bringing pages in", error))
             }
             working = nil
             task = nil
+            // Said before Add, as for a PDF import. Add itself stops only when they can't fit.
+            if let warning = StorageGuard.warning(available: WorkspaceModel.availableCapacity(at: tray.folder), for: room(for: batch.items, in: tray)) {
+                say(warning)
+            }
             let count = batch.items.count - before
             if count > 0 { UIAccessibility.post(notification: .announcement, argument: count == 1 ? "1 page came in" : "\(count) pages came in") }
         }
@@ -140,9 +150,9 @@ struct ScanOutcome {
 
     /// A photo or file that can't be used is named and left out, and the others go on. Stopping, the
     /// hundredth page and a full iPad end it for all of them.
-    private func leavingOut(_ name: String, _ work: @MainActor () async throws -> Void) async throws {
+    private func leavingOut(_ name: String, fromCamera: Bool = false, _ work: @MainActor () async throws -> Void) async throws {
         try Task.checkCancellation()
-        guard batch.room > 0 else { throw Full() }
+        guard batch.takesMore(fromCamera: fromCamera) else { throw Full() }
         do {
             try await work()
         } catch {
@@ -151,8 +161,8 @@ struct ScanOutcome {
         }
     }
 
-    private func receive(_ item: ScanItem, _ setup: Setup) throws {
-        guard batch.room > 0 else {
+    private func receive(_ item: ScanItem, _ setup: Setup, fromCamera: Bool = false) throws {
+        guard batch.takesMore(fromCamera: fromCamera) else {
             // It is in no list yet, so nothing else would delete its pictures.
             for file in [item.version.file, item.whole?.file].compactMap({ $0 }) {
                 if let tray { try? FileManager.default.removeItem(at: tray.url(file)) }
@@ -178,7 +188,7 @@ struct ScanOutcome {
         release(missingFrom: model)
         change { $0.added = [] }
         guard let groups = ScanFiling.groups(batch.items), !groups.isEmpty else { return outcome }
-        let need = StorageGuard.Operation.importing(bytes: size(of: batch.items, in: tray))
+        let need = room(for: batch.items, in: tray)
         if StorageGuard.blocks(available: model.availableCapacity, for: need) {
             say(StorageGuard.warning(available: model.availableCapacity, for: need) ?? "There isn't enough free space on this iPad.")
             return outcome
@@ -206,10 +216,10 @@ struct ScanOutcome {
                 }
             }
             guard let first = waiting.first(where: { ready.contains($0.id) }),
-                  let added = await file(pages, to: group.destination, format: first.paper.format, model: model, open: open) else { continue }
+                  var added = await file(pages, to: group.destination, format: first.paper.format, model: model, open: open) else { continue }
             change { $0.finish(ready) }
+            added.items = ready
             outcome.added.append(added)
-            outcome.items.formUnion(ready)
         }
         if !tooLong.isEmpty { say(ScanFiling.tooLong(batch.numbers(of: tooLong))) }
         if !unreadable.isEmpty { say(ScanFiling.pageList(batch.numbers(of: unreadable)) + " could not be read, so nothing was added for it.") }
@@ -257,23 +267,29 @@ struct ScanOutcome {
         }
     }
 
-    private func size(of items: [ScanItem], in tray: ScanTray) -> Int64 {
-        Set(items.map(\.source.file)).reduce(0) { total, file in
+    /// The space these pages need in their notebooks.
+    private func room(for items: [ScanItem], in tray: ScanTray) -> StorageGuard.Operation {
+        .importing(bytes: Set(items.map(\.source.file)).reduce(0) { total, file in
             total + Int64((try? tray.url(file).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        }
+        })
     }
 
     // MARK: Undo
 
-    /// Takes the pages out of their notebooks again, to wait here. False, changing nothing, when their
-    /// pictures are gone because more pages came in since.
-    @discardableResult func undo(_ outcome: ScanOutcome, model: WorkspaceModel) -> Bool {
-        guard working == nil, holds(outcome.items) else { return false }
+    /// Takes the pages out of their notebooks again, to wait here. Those that couldn't be taken out don't
+    /// wait too, or they would go in twice. Returns what to tell the person when any stayed, and why.
+    func undo(_ outcome: ScanOutcome, model: WorkspaceModel) -> String? {
+        guard working == nil, holds(outcome.items) else { return "More pages came in since, so these stay in their notebooks." }
+        var back: Set<UUID> = [], stayed: [String] = []
         for entry in outcome.added {
-            if entry.created { model.trashNotebook(entry.notebook) } else { model.apply([.removePages(entry.pages)], in: entry.notebook) }
+            if entry.created ? model.trashed(entry.notebook) : model.takeOut(entry.pages, of: entry.notebook) {
+                back.formUnion(entry.items)
+            } else {
+                stayed.append(entry.title)
+            }
         }
-        change { $0.putBack() }
-        return true
+        change { $0.putBack(back) }
+        return stayed.isEmpty ? nil : ScanFiling.stayed(stayed)
     }
 
     private func holds(_ items: Set<UUID>) -> Bool { !items.isEmpty && Set(batch.added.map(\.id)) == items }

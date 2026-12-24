@@ -21,6 +21,13 @@ enum PDFGeometry {
               let h = Int(exactly: size.height.rounded(.up)) else { return false }
         return RasterLimits.allows(width: w, height: h)
     }
+
+    /// How much to scale a page and where to put it so that it fills an area, whole and in the middle.
+    static func fit(_ page: CGSize, in area: CGSize) -> (scale: CGFloat, x: CGFloat, y: CGFloat) {
+        guard page.width > 0, page.height > 0 else { return (1, 0, 0) }
+        let scale = min(area.width / page.width, area.height / page.height)
+        return (scale, (area.width - page.width * scale) / 2, (area.height - page.height * scale) / 2)
+    }
 }
 
 /// Pages a PDF import left out because they could not be read safely (KAN-86).

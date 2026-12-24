@@ -205,7 +205,9 @@ import VisionKit
             HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.panel) {
                 Image(systemName: "exclamationmark.triangle").foregroundStyle(ReleaseAppearance.accent).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
-                    if session.batch.room == 0, !session.notices.contains(ScanSession.fullNote) { Text(ScanSession.fullNote) }
+                    if session.batch.room == 0, !session.notices.contains(ScanBatch.fullNote) {
+                        Text("\(items.count) pages are waiting. Add these first, then scan more.")
+                    }
                     ForEach(session.notices, id: \.self) { Text($0) }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -420,7 +422,11 @@ import VisionKit
             if items.isEmpty { finished(outcome); return }
             // Some stayed: say what went in here, and why the others didn't above the pages.
             toast = GrimoireToast(text: outcome.message, symbol: "doc.viewfinder", actionTitle: "Undo",
-                                  action: { session.undo(outcome, model: model) })
+                                  action: {
+                                      guard let note = session.undo(outcome, model: model) else { return }
+                                      // A message closes when its button is tapped, so the next one waits for that.
+                                      DispatchQueue.main.async { toast = GrimoireToast(text: note, symbol: "exclamationmark.circle") }
+                                  })
         }
     }
 
@@ -576,11 +582,9 @@ extension DomainWorkspace {
         }
         Haptics.success()
         showToast(outcome.message, symbol: "doc.viewfinder", undo: {
-            guard !ScanSession.shared.undo(outcome, model: model) else { return }
+            guard let note = ScanSession.shared.undo(outcome, model: model) else { return }
             // A message closes when its button is tapped, so the next one waits for that.
-            DispatchQueue.main.async {
-                showToast("More pages came in since, so these stay in their notebooks", symbol: "exclamationmark.circle")
-            }
+            DispatchQueue.main.async { showToast(note, symbol: "exclamationmark.circle") }
         })
     }
 }
