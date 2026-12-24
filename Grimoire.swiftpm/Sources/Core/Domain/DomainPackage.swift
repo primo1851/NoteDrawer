@@ -340,13 +340,31 @@ extension DomainPackage {
         Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
     }
 
-    /// Files the current revision needs: the manifest, its revision file, its page files and cover.
+    private struct PageAssets: Decodable { var pdfAssetID: UUID?; var paperAsset: String? }
+    /// The PDF and paper files that a revision's pages use, reading the page files without their
+    /// artwork. Nil when that can't be known for certain: something is unreadable, or the revision
+    /// is in the older format that keeps the whole document in one file.
+    private func assetFiles(_ revision: Int) -> Set<URL>? {
+        guard let entry = index(revision) else { return nil }
+        var files = Set<URL>()
+        for ref in entry.pageReferences {
+            guard let data = try? Data(contentsOf: pageURL(ref.file)),
+                  let page = try? JSONDecoder().decode(PageAssets.self, from: data) else { return nil }
+            if let id = page.pdfAssetID { files.insert(asset(id)) }
+            if let name = page.paperAsset { files.insert(paper(name)) }
+        }
+        return files
+    }
+
+    /// Files the current revision needs: the manifest, its revision file, its page files, its cover
+    /// and the pictures its pages use.
     private func currentFiles() throws -> Set<URL> {
         let pointer = try currentPointer()
         var files: Set<URL> = [manifest, revisions.appendingPathComponent("\(pointer.revision).json")]
         if let entry = index(pointer.revision) {
             files.formUnion(entry.pageReferences.map { pageURL($0.file) })
             if let id = entry.metadata.coverAssetID { files.insert(cover(id)) }
+            files.formUnion(assetFiles(pointer.revision) ?? [])
         }
         return Set(files.map(\.standardizedFileURL))
     }
@@ -362,8 +380,8 @@ extension DomainPackage {
         return usage
     }
 
-    /// Removes every revision older than the current one, then page files and covers no remaining
-    /// revision uses. Files written in the last `grace` seconds stay, in case a save in another
+    /// Removes every revision older than the current one, then page files, covers and page pictures
+    /// no remaining revision uses. Files written in the last `grace` seconds stay, in case a save in another
     /// window has not referenced them yet. Stops before deleting anything if the current
     /// revision cannot be read, and checks it opens afterwards. Returns the bytes freed.
     @discardableResult func removeOldRevisions(now: Date = Date(), grace: TimeInterval = 300) throws -> Int64 {
@@ -392,6 +410,16 @@ extension DomainPackage {
                 guard url.pathExtension == ext, let id = UUID(uuidString: url.deletingPathExtension().lastPathComponent),
                       !kept.contains(id) else { continue }
                 try remove(url)
+            }
+        }
+        // Pictures go only when every remaining revision says which it uses. File names are compared,
+        // not whole paths, because the system can spell one folder in two ways.
+        let used = availableRevisions().map(assetFiles)
+        if !used.contains(where: { $0 == nil }) {
+            let kept = Set(used.flatMap { $0 ?? [] }.map(\.lastPathComponent))
+            for (folder, ext) in [(assets, "pdf"), (papers, "img")] where fm.fileExists(atPath: folder.path) {
+                for url in try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                where url.pathExtension == ext && !kept.contains(url.lastPathComponent) { try remove(url) }
             }
         }
         PackageCache.shared.forget(root)
