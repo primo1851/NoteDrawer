@@ -1,7 +1,8 @@
 # Scan paper pages into notebooks
 
-Status: written 24 Dec 2026, waiting for the owner's approval · First of three deliveries on using
-paper and iPad together · Builds on 1.1 and on "One home for each thing" (22 Dec 2026)
+Status: approved by the owner, 24 Dec 2026 · First of three deliveries on using paper and iPad
+together · Builds on 1.1 and on "One home for each thing" (22 Dec 2026) ·
+Build plan: `docs/superpowers/plans/2026-12-24-scan-paper-pages.md`
 
 ## Why
 
@@ -17,7 +18,9 @@ any of them can be found by Search.
 The other two deliveries, designed later and one at a time:
 
 - **Practice this page**, with an actual-size view, so the iPad page guides the final handwritten one.
-- **Model letters** for calligraphy practice.
+- **Model letters** for calligraphy practice. The [Lightbox](2026-12-24-lightbox-design.md), merged the
+  same day by another session, already does this for Textura on paper, at real size. Both later
+  deliveries should start from it.
 
 ## Goals
 
@@ -185,7 +188,10 @@ stage of the build, after a trial on the owner's own pages. Help says "may find"
 - Pages are prepared one at a time, off the main thread, so a long batch neither freezes nor runs out of
   memory.
 - Saving compares each stored PDF page with the file on disk every time. With many scans that adds up on
-  every save, so pages whose background has not changed since the last save should skip it.
+  every save, so pages whose background has not changed since the last save should skip it. (Measured
+  while planning: each stroke has the same cost. The plan fixes both first.)
+- Clearing the version history has to free the scans of deleted pages. Today it keeps every PDF image
+  for good, which matters more once bad scans are deleted and taken again. (Found while planning.)
 
 ## Order
 
