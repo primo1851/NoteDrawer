@@ -28,6 +28,11 @@ import PDFKit
         var pages:[DomainPage]=[]
         var total=0
         var skipped:[Int]=[]
+        // One entry per SOURCE page; skipped pages keep a nil id so link resolution ignores them.
+        var foundLinks=[[PDFFoundLink]](repeating:[],count:pdf.pageCount)
+        var cropBoxes=[PDFRect](repeating:PDFRect(x:0,y:0,width:0,height:0),count:pdf.pageCount)
+        var rotations=[Int](repeating:0,count:pdf.pageCount)
+        var pageIDs=[UUID?](repeating:nil,count:pdf.pageCount)
         for i in 0..<pdf.pageCount {
             guard let source=pdf.page(at:i), let ref=source.pageRef, PDFGeometry.usable(ref.getBoxRect(.cropBox)) else {
                 if skipUnreadable { skipped.append(i+1); continue }
@@ -44,9 +49,45 @@ import PDFKit
             }
             total += bytes.count; guard total <= 100_000_000 else {throw ImportError.limit}
             p.pdfBackground=bytes; p.layers[0].name="Annotations";pages.append(p)
+            foundLinks[i]=links(on:source,in:pdf)
+            cropBoxes[i]=PDFRect(x:Double(box.minX),y:Double(box.minY),width:Double(box.width),height:Double(box.height))
+            rotations[i]=rotation
+            pageIDs[i]=p.id
         }
         guard UnreadablePages.canSkip(skipped: skipped, total: pdf.pageCount) else { throw ImportError.page(skipped.first ?? 1) }
+        let resolved=PDFLinks.resolve(foundLinks,cropBoxes:cropBoxes,rotations:rotations,pageIDs:pageIDs,forTemplate:false)
+        for index in pages.indices {
+            // Only kept pages have an id in pageIDs; find their source index.
+            guard let source=pageIDs.firstIndex(where:{$0==pages[index].id}), source<resolved.count, !resolved[source].isEmpty else{continue}
+            pages[index].tapAreas=resolved[source]
+        }
         var doc=DomainDocument();doc.title=title;doc.pages=pages;doc.selectedPageID=pages.first?.id;try doc.validate();return (doc, skipped)
+    }
+    /// Links and checkboxes on one source page, as plain values in PDF user space.
+    /// Page targets are 0-based indexes into `document`.
+    static func links(on page:PDFPage,in document:PDFDocument)->[PDFFoundLink] {
+        var found:[PDFFoundLink]=[]
+        for annotation in page.annotations {
+            let b=annotation.bounds
+            let rect=PDFRect(x:Double(b.minX),y:Double(b.minY),width:Double(b.width),height:Double(b.height))
+            switch annotation.type {
+            case "Link":
+                if let target=annotation.destination?.page {
+                    let index=document.index(for:target)
+                    if index != NSNotFound {found.append(PDFFoundLink(rect:rect,target:.page(index),name:nil))}
+                } else if let url=annotation.url ?? (annotation.action as? PDFActionURL)?.url {
+                    found.append(PDFFoundLink(rect:rect,target:.url(url.absoluteString),name:nil))
+                } else if let target=(annotation.action as? PDFActionGoTo)?.destination.page {
+                    let index=document.index(for:target)
+                    if index != NSNotFound {found.append(PDFFoundLink(rect:rect,target:.page(index),name:nil))}
+                }
+            case "Widget":
+                guard annotation.widgetFieldType == .button, annotation.widgetControlType == .checkBoxControl else{continue}
+                found.append(PDFFoundLink(rect:rect,target:.checkbox(on:annotation.buttonWidgetState == .onState),name:annotation.fieldName))
+            default: continue
+            }
+        }
+        return found
     }
     @discardableResult static func draw(_ data:Data, in rect:CGRect, context:CGContext) -> Bool {
         guard let provider=CGDataProvider(data:data as CFData), let pdf=CGPDFDocument(provider), let p=pdf.page(at:1) else{return false}
