@@ -29,6 +29,8 @@ struct DomainDocument: Codable, Equatable {
     /// The Library space the notebook is filed under (Work, Reading, Grimoire), kept in the
     /// notebook so backups and exports carry it (E10).
     var space: String? = nil
+    /// Writing on the back of a leaf shows faintly through it (KAN-150); nil is off.
+    var showsThrough: Bool? = nil
     func validate() throws {
         guard schemaVersion == 2, revision >= 0, coverAssetID == nil,
               (coverImage?.count ?? 0) <= 2_000_000,
@@ -89,6 +91,8 @@ struct DomainPage: Codable, Equatable, Identifiable {
     var templateParts: [UUID]? = nil
     /// Makes this an index page: its list of matching pages is written into a generated text box.
     var indexQuery: PageIndexQuery? = nil
+    /// Makes this a page of the swatch book (KAN-153), with an entry for each row that has ink.
+    var swatches: [InkSwatch]? = nil
     /// Sticky notes and clipped photos lying on the page, bottom first.
     var attachments: [PageAttachment]? = nil
     var links: [PageAddress]? = nil

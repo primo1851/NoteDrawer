@@ -639,9 +639,14 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private let pdfPaper = UIImageView()
     private let customPaper=UIImageView()
     private let tracing=UIImageView()
+    /// The other side of the leaf, over the paper and under the ink (KAN-150).
+    private let back = ShowThroughView(frame: .zero)
+    func setBack(_ page: DomainPage?, on paper: PaperFinish) { back.show(page, on: paper) }
     var wideGamut=false
     var liveMasks = false
     var shapedEraser=false
+    /// The eraser is the scribe's knife. It scrapes ink only: highlights stay.
+    var knife=false
     private var liveCompositor:LivePageCompositor?
     private let effectsPreview=UIImageView()
     private let effectsWarning=UILabel()
@@ -651,6 +656,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var effectsDimension=0
     private var effectsSuspended=false
     private var effectsWideGamut=false
+    private var effectsLook:InkLook?
     private var effectsLiveMasks = false
     private var effectsSelected:UUID?
     private func refreshEffectsPreview(){
@@ -665,7 +671,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
             if self.liveCompositor?.alpha == 1 {self.effectsPreview.isHidden=true;self.effectsWarning.isHidden=true;return}
             let interval = RenderingDiagnostics.signposter.beginInterval("Settled composition")
             // Notes and clips are live views above the page, so the settled picture leaves them out.
-            let image=LayerEffectRendering.preview(p.withoutAttachments,maxDimension:dimension)
+            let backs=self.back.page.map {[p.id:$0]} ?? [:]
+            let image=ShowThroughView.drawing(backs) {LayerEffectRendering.preview(p.withoutAttachments,maxDimension:dimension)}
             RenderingDiagnostics.signposter.endInterval("Settled composition", interval)
             guard !Task.isCancelled else{return}
             self.effectsRenderedPage=p;self.effectsDimension=dimension;self.effectsPreview.image=image;self.effectsPreview.isHidden=image==nil;self.effectsWarning.isHidden=image != nil
@@ -742,6 +749,15 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private var fittedLine: CGFloat?
     private lazy var pageDoubleTap = UITapGestureRecognizer(target: self, action: #selector(doubleTappedPage(_:)))
 
+    var onPageTap: ((CGPoint) -> Void)? { didSet { pageTap.isEnabled = onPageTap != nil } }
+    private lazy var pageTap = UITapGestureRecognizer(target: self, action: #selector(tappedPage(_:)))
+    @objc private func tappedPage(_ gesture: UITapGestureRecognizer) {
+        let location = gesture.location(in: paper)
+        guard !pencilContact, !moveGesture.isEnabled, !pickGesture.isEnabled, !lassoGesture.isEnabled,
+              paper.bounds.width > 0, paper.bounds.height > 0, paper.bounds.contains(location) else { return }
+        onPageTap?(CGPoint(x: location.x / paper.bounds.width, y: location.y / paper.bounds.height))
+    }
+
     @objc private func doubleTappedPage(_ gesture: UITapGestureRecognizer) {
         let location = gesture.location(in: paper)
         guard !embedded, writingWindow == nil, !pencilContact, !moveGesture.isEnabled,
@@ -799,7 +815,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     }
     override init(frame: CGRect) {
         super.init(frame:frame); backgroundColor = ReleaseAppearance.desk; clipsToBounds=true
-        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
+        paper.backgroundColor=UIColor(red:0.96,green:0.94,blue:0.89,alpha:1); paper.clipsToBounds=true; addSubview(paper); paper.configureShadow(); insertSubview(paper.shadow, belowSubview: paper); paper.shadow.layer.addSublayer(stackEdges); pdfPaper.contentMode = .scaleAspectFit;pdfPaper.isUserInteractionEnabled=false;paper.addSubview(pdfPaper);customPaper.isUserInteractionEnabled=false;customPaper.contentMode = .scaleToFill;paper.insertSubview(customPaper,belowSubview:pdfPaper);paper.insertSubview(back,aboveSubview:pdfPaper);back.changed={[weak self] in self?.effectsRenderedPage=nil;self?.refreshEffectsPreview()};paper.addSubview(tracing);tracing.isUserInteractionEnabled=false;tracing.contentMode = .scaleAspectFit;tracing.layer.zPosition=9000;paper.layer.addSublayer(guides); effectsPreview.isUserInteractionEnabled=false;effectsPreview.contentMode = .scaleToFill;effectsPreview.layer.zPosition=7999;effectsPreview.isHidden=true;paper.addSubview(effectsPreview);effectsWarning.text="Layer effects preview unavailable";effectsWarning.font = .systemFont(ofSize:14,weight:.semibold);effectsWarning.textColor = .systemRed;effectsWarning.backgroundColor = .systemBackground;effectsWarning.textAlignment = .center;effectsWarning.layer.zPosition=7999.5;effectsWarning.isUserInteractionEnabled=false;effectsWarning.isHidden=true;paper.addSubview(effectsWarning); guides.strokeColor = UIColor.gray.withAlphaComponent(0.24).cgColor; guides.fillColor = nil; guides.lineWidth = 0.7
         addSubview(paper.decorations); paper.decorations.backgroundColor = .clear; paper.decorations.addSubview(attachmentsView); paper.decorations.addSubview(ribbon); ribbon.isHidden = true
         fingerPan.minimumNumberOfTouches = 1; fingerPan.maximumNumberOfTouches = 1
         // The Pencil reaches it only while the companion pad's Move page is held (E20).
@@ -826,6 +842,13 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         pageDoubleTap.delaysTouchesEnded = false
         pageDoubleTap.delegate = self
         addGestureRecognizer(pageDoubleTap)
+        pageTap.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+        pageTap.cancelsTouchesInView = false
+        pageTap.delaysTouchesEnded = false
+        pageTap.delegate = self
+        pageTap.isEnabled = false
+        pageTap.require(toFail: pageDoubleTap)
+        addGestureRecognizer(pageTap)
         let g=viewportPan; g.minimumNumberOfTouches=2; g.maximumNumberOfTouches=2; g.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)]; g.delegate=self; g.cancelsTouchesInView=false; addGestureRecognizer(g)
         for (gesture,count) in [(undoGesture,2),(redoGesture,3)] {gesture.numberOfTouchesRequired=count;gesture.allowedTouchTypes=[NSNumber(value:UITouch.TouchType.direct.rawValue)];gesture.cancelsTouchesInView=false;gesture.delegate=self;addGestureRecognizer(gesture)}
         undoGesture.require(toFail:redoGesture);undoGesture.require(toFail:g)
@@ -912,7 +935,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
     private func apply(){paper.transform=CGAffineTransform(rotationAngle:angle).scaledBy(x:scale,y:scale);for view in views.values{if let paint=view as? AdvancedPaintView{let unit=view.convert(CGPoint(x:1,y:0),to:self),origin=view.convert(CGPoint.zero,to:self);let localScale=hypot(unit.x-origin.x,unit.y-origin.y)/max(0.001,scale);paint.inputScreenScale=Float(max(0.08,scale*localScale))}}}
     func update(_ p:DomainPage,_ selected:UUID?,_ fit:Int,_ eraseInk:Bool,_ smudgeInk:Bool,_ liveSize:Double,_ liveOpacity:Double,_ liveColor:UIColor,_ liveBrush:NativeBrush?,_ transforming:Bool,_ onTap:@escaping()->Void,_ onSqueeze:@escaping(CGPoint?)->Void,_ onTransform:@escaping(UUID,LayerTransform)->Void,_ changed:@escaping(UUID,UUID,Data)->Void){
         showsNibDirection = !eraseInk && !smudgeInk
-        configureHighlightErasing(page: p, erasing: eraseInk, diameter: liveSize)
+        configureHighlightErasing(page: p, erasing: eraseInk && !knife, diameter: liveSize)
         tipOffset = CGFloat(liveBrush?.settings.advanced?.fixedTipAngle ?? 0)
         tipUsesAzimuth = liveBrush?.settings.advanced?.shapeAzimuth == true
         configureHoverTip(page: p, diameter: liveSize, selected: selected, brush: liveBrush, ink: liveColor, erasing: eraseInk || smudgeInk)
@@ -926,7 +949,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 paper.center = CGPoint(x: paper.center.x + shift.x, y: paper.center.y + shift.y)
             } else { reset() }
         }
-        customPaper.frame=paper.bounds;tracing.frame=paper.bounds
+        customPaper.frame=paper.bounds;tracing.frame=paper.bounds;back.frame=paper.bounds
         let finish = PaperFinish(stored: p.paperFinish)
         let grain = GrainStrength(stored: p.grainPercent)
         if finish != shownFinish || grain != shownGrain {
@@ -959,8 +982,8 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
         updateRuling(p.ruling)
         guides.frame=paper.bounds; guides.path=path.cgPath
         let effectSource=LayerEffects.needsComposite(p.layers) ? p:nil
-        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLiveMasks != liveMasks || effectsSelected != selected
-        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
+        let changedEffects=effectsPage != effectSource || effectsSuspended != transforming || effectsWideGamut != wideGamut || effectsLook != InkLook.current.settings || effectsLiveMasks != liveMasks || effectsSelected != selected
+        effectsPage=effectSource;effectsSuspended=transforming;effectsWideGamut=wideGamut;effectsLook=InkLook.current.settings;effectsLiveMasks=liveMasks;effectsSelected=selected;effectsPreview.frame=paper.bounds;effectsWarning.frame=CGRect(x:0,y:0,width:paper.bounds.width,height:32)
         if changedEffects{refreshEffectsPreview()}
         let expanded = HybridCompositionPlan.supportsLiveMasks(page: p, selected: selected, enabled: liveMasks,
                                                                transforming: transforming)
@@ -1026,7 +1049,7 @@ final class DynamicSurface: UIView, PKCanvasViewDelegate, UIGestureRecognizerDel
                 } else { metal.autoResizeDrawable=true }
             }
             if let box=v as? TextBoxView {box.style=l.textBox}
-            if let ink=v as? VectorInkView {ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.brushProfile=l.vectorBrushProfile
+            if let ink=v as? VectorInkView {ink.look=InkLook.current.on(p.inkPaper);ink.diameter=liveSize;ink.opacity=liveOpacity;ink.color=liveColor;ink.erasing=eraseInk;ink.knife=knife;ink.brushProfile=l.vectorBrushProfile
                 // Only the pen layer in use, unmoved, writes on across a page break (KAN-21).
                 ink.pageBreak = l.id == selected && (l.transform ?? LayerTransform()) == LayerTransform() ? pageBreak : nil}
             if let ink=v as? PKCanvasView { if eraseInk { ink.tool = PKEraserTool(.vector) } else { ink.tool = PKInkingTool(.pen,color:liveColor.withAlphaComponent(CGFloat(liveOpacity)),width:CGFloat(liveSize)) } }

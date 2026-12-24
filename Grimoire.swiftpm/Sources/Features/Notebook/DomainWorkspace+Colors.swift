@@ -76,6 +76,7 @@ extension DomainWorkspace {
         list.append(PaletteCommand("view.page-card", pageCardOpen ? "Hide the page card" : "Show the page card", section: "View", symbol: "sidebar.right", keywords: ["page", "card", "fields", "properties", "tags", "backlinks", "template", "inspector"]) { pageCardOpen.toggle() })
         list.append(PaletteCommand("view.floating-tools", floatingTools ? "Put tools in the top bar" : "Float the tools over the page", section: "View", symbol: "rectangle.on.rectangle", keywords: ["toolbar", "island", "tools", "floating"]) { floatingTools.toggle() })
         list.append(PaletteCommand("page.index", "New index page", section: "Page", symbol: "list.bullet.rectangle", keywords: ["index", "table", "list", "properties", "query"]) { editingIndex = IndexEdit(pageID: nil) })
+        list.append(PaletteCommand("page.swatches", "Swatch book", section: "Page", symbol: "swatchpalette", keywords: ["ink", "pen", "color", "sample", "nib"]) { openSwatchBook() })
         if page.indexQuery != nil {
             list.append(PaletteCommand("page.index-edit", "Edit this index", section: "Page", symbol: "slider.horizontal.3", keywords: ["index", "query"]) { editingIndex = IndexEdit(pageID: page.id) })
         }
@@ -139,7 +140,10 @@ extension DomainWorkspace {
         // Tools
         list.append(PaletteCommand("tool.pen", "Pen", section: "Tools", symbol: "pencil.line", keywords: ["write", "ink"]) { endHighlighter(); resumeInking() })
         list.append(PaletteCommand("tool.highlighter", highlighting ? "Stop highlighting" : "Highlighter", section: "Tools", symbol: "highlighter", keywords: ["marker"]) { if highlighting { endHighlighter() } else { startHighlighter() } })
-        list.append(PaletteCommand("tool.eraser", "Eraser", section: "Tools", symbol: "eraser") { endHighlighter(); eraseInk = true; smudgeInk = false })
+        list.append(PaletteCommand("tool.eraser", "Eraser", section: "Tools", symbol: "eraser") { useEraser() })
+        if currentLayer?.kind == .vectorInk {
+            list.append(PaletteCommand("tool.knife", "Scribe's knife", section: "Tools", symbol: "eraser.line.dashed", keywords: ["scrape", "eraser", "trace", "palimpsest"]) { useKnife() })
+        }
         list.append(PaletteCommand("tool.sample", "Sample a color from the page", section: "Tools", symbol: "eyedropper", keywords: ["eyedropper", "pick color"], enabled: !precisionMode) { pickingColor = true })
         list.append(PaletteCommand("tool.colors", "Colors", section: "Tools", symbol: "paintpalette", keywords: ["palette", "ink color"]) { colorSection = .wheel; colors = true })
         list.append(PaletteCommand("tool.brushes", "Brush Library", section: "Tools", symbol: "paintbrush.pointed", keywords: ["brushes", "procreate", "krita"]) { studio = true })
@@ -198,12 +202,22 @@ extension DomainWorkspace {
         list.append(PaletteCommand("notebook.goto", "Go to notebook or page", section: "Notebook", symbol: "arrow.right.circle", shortcut: "⌘O", keywords: ["open", "switch"]) { switching = true })
         list.append(PaletteCommand("notebook.search", "Search notebooks", section: "Notebook", symbol: "magnifyingglass", shortcut: "⌘F", keywords: ["find"]) { searchSeed = ""; searching = true })
         list.append(PaletteCommand("notebook.export", "Export notebook", section: "Notebook", symbol: "square.and.arrow.up", shortcut: "⌘E", keywords: ["share", "pdf", "png", "save"]) { choosingExport = true })
+        list.append(PaletteCommand("page.age", "Age the page", section: "Page", symbol: "hourglass", keywords: ["years", "old", "ink", "paper", "manuscript", "yellow", "brown"]) { agingPage = true })
+        list.append(PaletteCommand("page.shade-ink", "Shade older ink", section: "Page", symbol: "drop", keywords: ["ink", "light", "dark", "shading", "living ink"]) { shadeOlderInk() })
         list.append(PaletteCommand("notebook.replay", "Replay page", section: "Notebook", symbol: "play.circle", keywords: ["time-lapse", "video", "playback", "strokes"]) { replayingPage = true })
         list.append(PaletteCommand("notebook.recognize", "Recognize handwriting", section: "Notebook", symbol: "text.viewfinder", keywords: ["ocr", "text"]) { recognizing = true })
         list.append(PaletteCommand("notebook.library", "Library", section: "Notebook", symbol: "books.vertical", shortcut: "⇧⌘L", keywords: ["notebooks", "home"]) { openLibrary() })
         list.append(PaletteCommand("notebook.new", "New notebook", section: "Notebook", symbol: "book.closed", keywords: ["create"]) { openNotebookSetup() })
         list.append(PaletteCommand("library.themes", "Themes", section: "Notebook", symbol: "number", keywords: ["tags", "topics", "suggested themes", "graph"]) { themesFocus = nil; showingThemes = true })
         list.append(PaletteCommand("library.backup", "Back up all notebooks", section: "Notebook", symbol: "externaldrive.badge.plus", keywords: ["backup", "save copy", "files"]) { makeBackup() })
+        list.append(PaletteCommand("library.autobackup", "Automatic backups", section: "Notebook", symbol: "externaldrive", keywords: ["backup", "schedule", "daily", "weekly", "icloud", "folder"]) {
+            settingsCategory = .storage
+            settingsOpen = true
+        })
+        list.append(PaletteCommand("library.archive", "Export everything", section: "Notebook", symbol: "archivebox", keywords: ["archive", "zip", "library", "pdf", "highlights", "all notebooks"]) {
+            settingsCategory = .storage
+            settingsOpen = true
+        })
         list.append(PaletteCommand("app.settings", "Settings", section: "App", symbol: "gearshape", shortcut: "⌘,", keywords: ["preferences"]) { settingsOpen = true })
         list.append(PaletteCommand("app.help", "Help", section: "App", symbol: "questionmark.circle", keywords: ["guide", "where", "how"]) {
             settingsCategory = .help

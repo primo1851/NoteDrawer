@@ -23,7 +23,7 @@ extension BookReaderView {
                     defer { try? FileManager.default.removeItem(at: temporary) }
                     return try BookImport.epub(temporary, fallback: fallback)
                 }.value
-                applyRefresh(made.book, images: made.images, replacing: old)
+                applyRefresh(made.book, images: made.images, replacing: old, original: data)
             } catch {
                 message = "That file could not be read as an EPUB book. \(error.localizedDescription)"
             }
@@ -57,7 +57,8 @@ extension BookReaderView {
         }
     }
 
-    func applyRefresh(_ fresh: ReflowBook, images newImages: [String: Data], replacing old: ReflowBook) {
+    /// `original` is the file the fresh text came from, when it isn't the one already kept with the book.
+    func applyRefresh(_ fresh: ReflowBook, images newImages: [String: Data], replacing old: ReflowBook, original: Data? = nil) {
         var updated = fresh
         updated.id = old.id
         let before = state
@@ -67,7 +68,7 @@ extension BookReaderView {
         try? FileManager.default.removeItem(at: keptBook)
         try? FileManager.default.copyItem(at: bookFile, to: keptBook)
         do {
-            try library.save(updated, images: newImages)
+            try library.save(updated, images: newImages, original: original)
         } catch {
             message = "The refreshed book could not be saved, so the earlier one is kept."
             return

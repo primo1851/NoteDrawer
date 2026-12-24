@@ -1,4 +1,7 @@
 # Test plan
+
+Short on time? Start with the [iPad test route](iPad-Test-Route.md): 23 of the checks that matter most.
+
 Proposed targets on 11-inch M4 iPad Air: 60 FPS navigation (16.7 ms frame budget), typical notebook open under 2 s, cached page switch under 200 ms, responsive ordinary undo, nonblocking save. Define representative document sizes and measurement method during M0; targets are not measured results.
 
 Unit: transform/inverse round-trip, centroid invariance, IDs, layer ordering, geometry snapping, serialization, migrations, link integrity. Integration: mixed notebook round-trip, spread export clipping, asset copy/link semantics, search rebuild, interrupted commit and restore. Device: Pencil pressure/tilt/roll/hover/squeeze, finger arbitration, orientation, memory pressure, large tiled canvas, offline use. UI: focus exit, movable toolbar, panel modes, theme contrast, VoiceOver and alternative controls. Export: physical dimensions, raster DPI, SVG vector preservation and explicit raster fallback. Recognition: evaluate languages and handwriting samples with consent; report errors. Brush import: supported-property matrix and visual comparisons, no parity claims. Recovery: inject failures before/during/after commit and verify last valid state. Record device/OS/build, fixtures, measurements, expected/actual and pass/fail.
@@ -156,6 +159,142 @@ and pass, or the linked bug.
 | Turn on Read new handwriting as I write, write a line and wait a few seconds | The page is found by its words. Handwriting recognition shows the same setting on | Pending |
 | Read a drawing with no words | It isn't counted again | Pending |
 | Start a long read and close Search | Reading stops. Pages already read stay read, and writing is smooth | Pending |
+
+### Automatic backups (KAN-59)
+
+Use a library with a book, a template, a sigil and a correspondence table of your own.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Settings › Storage › Automatic backups: turn it on, then cancel the folder picker | It stays off | Pending |
+| Turn it on and choose a folder in iCloud Drive | A copy starts at once. When it ends, the screen says Last copy made today, with its size. Files shows one Grimoire Backup folder with today's date | Pending |
+| Write on a page, then tap Back up now twice. Copies kept is 2 | Two copies are left, the newest ones. Your own files in the folder are untouched | Pending |
+| Open Grimoire the next day and write straight away | A new copy appears within a few minutes. Writing stays smooth and no message shows | Pending |
+| Press Home while a copy is being made, then come back | The copy finishes, or the screen says the last one didn't finish. No partial copy shows in Files | Pending |
+| Choose a folder on a USB drive, unplug it, then tap Back up now | The screen says the folder can't be reached. The older copies are still listed. Plug it in and try again: it works | Pending |
+| Rename the chosen folder in Files, then tap Back up now | The copy goes into the renamed folder | Pending |
+| Choose the Grimoire folder in On My iPad | It is refused, with the reason | Pending |
+| Turn it off, wait a day and open Grimoire | No new copy. The folder and copies are still there when you turn it on again | Pending |
+| On a second iPad, or after reinstalling, import a copy from iCloud Drive | If files are still in iCloud, it says so and restores nothing. Once they are downloaded, notebooks, the book and its highlights, the template, sigil and table all come back | Pending |
+| Import the same copy again | Nothing is doubled or replaced | Pending |
+| Go 14 days without a copy, with automatic backups failing or off | Home shows its backup line again | Pending |
+
+### Export everything (KAN-59)
+
+Use a library with several notebooks, one of them long, a PDF book, an EPUB book with highlights and notes, a saved asset and a correspondence table.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Settings › Storage › Export everything, then Make an archive | It says what it is doing and names each notebook as it draws it. Then Files opens to save one ZIP named with today's date | Pending |
+| Save it, open it in Files, and look inside | Read me, Manifest, and folders for notebooks, books, highlights, annotations, assets, correspondences and library files. Titles are the file names | Pending |
+| Open a few notebook PDFs, one with typed text, photos and a PDF background | Every page is there, the right way up, and looks as it does in Grimoire | Pending |
+| Open an EPUB and a PDF from the Books folder in another app | They open. Each is the file you added | Pending |
+| Open the Markdown highlights and the correspondences in other apps | The passages and notes read well. The table opens as a spreadsheet | Pending |
+| Import a notebook from the archive, and import the annotations into its book | The notebook comes back whole, as a new one. The highlights are found, and none is doubled | Pending |
+| Turn off A PDF of each notebook and make another | It is quicker, and has no notebook PDFs | Pending |
+| Tap Stop while a long notebook is being drawn. Then start again and leave the screen | It stops within a page or two. Nothing is saved, and Settings › Storage shows no lasting loss of space | Pending |
+| Cancel the save window | Nothing is saved, and Make an archive works again | Pending |
+| Make one with an EPUB book added before 1.1 | The screen and Read me name the book as without its file, and say how to add it | Pending |
+| In that book, choose More › Refresh from the original file, and make another | The EPUB is in the Books folder. The book keeps its highlights and place | Pending |
+| Make one from a library of several gigabytes, and time it | It finishes, or says there isn't enough space before it starts. Record the time and the size | Pending |
+
+### Light and dark in a stroke (KAN-147)
+
+Use a fountain pen, a dip pen and a 3.8 mm Parallel pen, with Settings › Drawing › Living ink on.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Write a few words with each pen, some quickly and some slowly | Lighter where the pen was quick, darker at turns, slow parts and stops. No visible steps or ticks on the broad nib, zoomed in to the most | Pending |
+| Watch one stroke closely as the Pencil lifts, a short one and one across the page | Its shade doesn't change on lift | Pending |
+| Write quickly over existing strokes, on light and on dark paper | The crossings look the same before and after the lift | Pending |
+| Settings › About › Smoothness check on a page with about 1,000 strokes, with Strong and then with None | The two results are close, and writing feels the same | Pending |
+| Set the pen to None and write | One flat color, as before | Pending |
+| Open a page written before this build | It looks as it did. Choose Notebook panel › Shade older ink: it shades. Undo: it is flat again | Pending |
+| Export the page as PDF, PNG and SVG, and look at its thumbnail in the Library | All match the screen | Pending |
+| Turn Living ink off, then on. Do the same with Calm mode and with Increase Contrast | Every stroke is flat and dark while it is off or they are on, and shades again after | Pending |
+| Erase part of a shaded stroke, move it with the lasso and turn it | Each part keeps its shade | Pending |
+
+### Iron gall ink that darkens (KAN-148)
+
+Settings › Drawing › Iron gall ink darkens: Over minutes. Pick Iron gall under Ink color › Wheel.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Write a few lines and keep the page open for ten minutes | They go on pale brownish gray, darken in small steps and end nearly black. No flash when the Pencil lifts, and wet ink is easy to read | Pending |
+| Keep writing while older lines darken, on a full page | Writing stays smooth | Pending |
+| Write, close the notebook, and open it after ten minutes | The lines are dark. The Library thumbnail is too | Pending |
+| Write with carbon black, sepia and a color of your own | They don't change | Pending |
+| Export the page as PDF while the ink is wet, then again when it is dry | Each matches the page at that moment | Pending |
+| Choose At once, turn Living ink off, turn on Calm mode, or turn on Increase Contrast | Wet ink shows dark at once. It is pale again when set back, if still wet | Pending |
+| Set the iPad's date back a day, write, then set it right | The page opens and keeps every stroke. The ink is dark or still drying | Pending |
+| Open a notebook from before 1.0 written in iron gall | It is dark, as before | Pending |
+
+### Age the page (KAN-149)
+
+Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris and orpiment.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Notebook title › Age the page: choose 1, 50, 150 and 300 years | The paper warms. Carbon black stays black, iron gall and verdigris turn brown, red lead darkens, orpiment fades | Pending |
+| Drag the slider from end to end, quickly and slowly | It is smooth, with no jump at the labeled ages | Pending |
+| Tap Done, then look at the page and Undo | The page is exactly as before, and there is nothing new to undo | Pending |
+| Stop at about 100 years and export a PDF, then a PNG | Each matches the screen, and the name says the age | Pending |
+| Turn on Calm mode or Increase Contrast, or turn Living ink off, and open it again | Only the paper ages, and the note says why | Pending |
+| With VoiceOver, move the slider | It says the age in years | Pending |
+
+### Paper changes the ink's edge (KAN-151)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Write a line with a fountain pen, a hairline with a dip pen and a letter with a Parallel pen. Change Paper finish between all five | Crisp on Smooth and Parchment. A faint, uneven rim on Laid, Cotton and Kraft, seen best zoomed in. The hairline is clear on every paper | Pending |
+| Write on Cotton and watch the line as the Pencil lifts | The rim soaks in over about half a second. The line's own shade doesn't change. With Reduce Motion it is there at once | Pending |
+| Export each paper as PDF, PNG and SVG | They match the screen | Pending |
+| Put a scanned sheet under the page | The ink is crisp | Pending |
+| Smoothness check on about 1,000 strokes, on Kraft and then on Smooth | The two results are close | Pending |
+
+### Writing that shows through (KAN-150)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Open a notebook with writing on pages 1 to 4 | Nothing shows through: the setting is off | Pending |
+| Page settings › New pages › Writing shows through: turn it on and look at pages 1 to 4 | Page 1 shows page 2 mirrored and faint, page 2 shows page 1, and so on. Your writing is always easier to read | Pending |
+| Change Paper finish to Laid, then Kraft | It is stronger on Laid and hardly there on Kraft | Pending |
+| Turn pages quickly by finger, with it on and then off | Turning is as quick. The other side fades in shortly after a page settles | Pending |
+| Write on a page, then search for a word that is only on its back, and circle the ghost with the lasso | Search finds the other page only, and the lasso selects nothing | Pending |
+| Export a PDF with Writing that shows through off, then on | The first has clean pages. The second matches the screen | Pending |
+| Turn on Calm mode, then Increase Contrast | Nothing shows through | Pending |
+| Add a layer with a blend mode to a page | The back still shows after the page settles | Pending |
+
+### Scribe's knife (KAN-152)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Touch and hold the eraser and choose Use the scribe's knife | The tool shows a knife, not an eraser, and a message says what it does | Pending |
+| Scrape slowly along a written line, then across another | A faint trace stays, even and without dots or seams | Pending |
+| Write over the trace | The new writing lies on top and reads clearly | Pending |
+| Lift the Pencil and wait a second | The knife stays. With the eraser, the pen comes back as before | Pending |
+| Tap the pen, then the eraser, and erase the trace | It is the eraser again, and the trace goes completely | Pending |
+| Undo after scraping | The ink comes back as it was | Pending |
+| Scrape off a word that Search finds. Let the page be read again and search for it | Search no longer finds it | Pending |
+| VoiceOver on the tool with each of the two chosen | "Eraser" and "Scribe's knife" | Pending |
+| Set the double-tap to Scribe's knife and double-tap | The knife is chosen, and a second double-tap brings the pen back | Pending |
+| Scrape over a highlight | The highlight stays | Pending |
+
+### Swatch book (KAN-153)
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Pages › From template › Swatch book | A ruled page titled Swatch book opens, with a line at the top saying to write in an empty row | Pending |
+| Write a word in the first row with one pen, then in the third with another ink and pen | Each row gets the ink's name, the pen, its width and today's date on its right as soon as the first stroke ends | Pending |
+| Undo once after the first stroke of a row | The stroke and its label go together | Pending |
+| Choose any other pen, then tap a swatch with a finger | The ink, pen, width and nib that wrote it are back, and a message names them | Pending |
+| Tap a swatch, then turn to another page and write | The next page writes with that pen too | Pending |
+| Choose a pen from the list on the banner, with VoiceOver on | Each entry is read as one: ink, pen, width and date | Pending |
+| Erase a row, then write in it with a new pen | The old label goes, then the new one appears | Pending |
+| Move a swatch to an empty row with the lasso, then write anywhere | Its label moves to the new row | Pending |
+| Fill every row | The banner offers a new page | Pending |
+| Look at an iron gall swatch the next day, and at 150 years in Age the page | It has darkened, then faded like the same ink elsewhere | Pending |
+| Export the page as PDF and print it | The rows, labels and writing are all there | Pending |
 
 ### Desks and loose sheets (KAN-134)
 
