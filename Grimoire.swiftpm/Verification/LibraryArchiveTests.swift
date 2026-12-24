@@ -71,7 +71,10 @@ func libraryArchiveTest() throws {
     }
     // Two notebooks whose titles differ only in case, and one with a title no disk would take.
     var herbal = DomainDocument(title: "Herbal"), lower = DomainDocument(title: "herbal")
-    let odd = DomainDocument(title: "Moon/Sun: \"notes\"?")
+    var odd = DomainDocument(title: "Moon/Sun: \"notes\"?")
+    // Notebooks are read in the order of their ids. This one is damaged later, so it goes last:
+    // stopping after the first notebook must find a whole one.
+    odd.id = UUID(uuidString: "FFFFFFFF-FFFF-4FFF-8FFF-FFFFFFFFFFFF")!
     herbal.space = "Grimoire"
     lower.pages.append(DomainPage())
     let library = BookLibrary(notebooks: notebooks)
