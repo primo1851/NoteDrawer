@@ -129,6 +129,15 @@ extension DomainWorkspace {
 
     private var coversReader: Bool { notesExpanded || focus }
 
+    /// Whether the book is on screen, alone or beside its notes, and so owns ⌘F and ⌘D (KAN-171).
+    /// Home, the Library and notes over the whole book leave the keys to the notebook.
+    var bookShowing: Bool {
+        guard readingBookID != nil, shellPlace == nil else { return false }
+        guard notesOpen else { return true }
+        let area = readingAreaSize
+        return !coversReader && ReadingGeometry(width: area.width, height: area.height, split: readingSplit).axis != .overlay
+    }
+
     func notesPanelBelow(height: CGFloat, total: CGFloat) -> some View {
         VStack(spacing: 0) {
             // Drag the top edge to choose how much of the screen the notes take.

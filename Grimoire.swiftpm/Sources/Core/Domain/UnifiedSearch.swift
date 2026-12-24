@@ -1,6 +1,6 @@
 import Foundation
 
-// One search over everything (KAN-112): handwritten and typed pages, the full text of imported
+// One search over everything (KAN-112): handwritten, typed and printed pages, the full text of imported
 // books, highlights with their notes, and the correspondence tables, from one box. Results are
 // grouped by type, and each opens at its exact place. Derived data only, rebuilt offline from
 // the saved files each time search opens, so it never goes stale.
@@ -32,7 +32,7 @@ enum SearchTarget: Equatable {
 /// A piece of text in an item, with how much a match there counts.
 struct SearchField: Equatable {
     enum Source: Equatable {
-        case title, meta, text(UUID), handwriting, alternative, body, note
+        case title, meta, text(UUID), handwriting, alternative, printed, body, note
     }
     var source: Source
     var text: String
@@ -92,6 +92,8 @@ struct SearchResult: Identifiable, Equatable {
     var snippet: String
     /// Whether the best match is only in an alternative reading of the handwriting.
     var alternativeOnly: Bool
+    /// Whether the best match is in the PDF's own printed text, not in what was written on it.
+    var printed = false
     /// The recognized line to show when the page opens.
     var line: RecognizedLine?
     var id: String { item.id }
@@ -204,7 +206,7 @@ struct SearchIndex {
             var hit = item
             if case .text(let layer)? = field?.source, case .page(let address, _) = item.target { hit.target = .page(address, layer: layer) }
             results.append(SearchResult(item: hit, score: score, snippet: field.map { SearchText.snippet($0.text, query: query) } ?? "",
-                                        alternativeOnly: alternativeOnly, line: line))
+                                        alternativeOnly: alternativeOnly, printed: field?.source == .printed, line: line))
         }
         results.sort { a, b in
             if a.score != b.score { return a.score > b.score }
@@ -240,9 +242,9 @@ struct SearchIndex {
 
 enum UnifiedCorpus {
     /// One item per page: its name, tags and fields, typed text and recognized handwriting,
-    /// with the recognizer's other readings counted for less.
+    /// with the recognizer's other readings counted for less, and the printed text of a PDF page.
     static func items(notebook doc: DomainDocument, recognition: [UUID: RecognitionRecord],
-                      registry: ThemeRegistry = ThemeRegistry()) -> [SearchItem] {
+                      registry: ThemeRegistry = ThemeRegistry(), printed: [UUID: String] = [:]) -> [SearchItem] {
         doc.pages.enumerated().map { index, page in
             let name = page.name.trimmingCharacters(in: .whitespacesAndNewlines)
             let title = name.isEmpty ? "Page \(index + 1)" : name
@@ -267,6 +269,8 @@ enum UnifiedCorpus {
                 let other = record.alternativeText
                 if !other.isEmpty { fields.append(SearchField(.alternative, other, weight: 0.4)) }
             }
+            // Last, so the owner's own words win a tie. Its #words are the book's, not themes.
+            if let text = printed[page.id] { fields.append(SearchField(.printed, text, weight: 1)) }
             return SearchItem(id: "page:" + doc.id.uuidString + "/" + page.id.uuidString, kind: .page,
                               target: .page(PageAddress(notebookID: doc.id, pageID: page.id), layer: nil),
                               title: title, subtitle: doc.title, fields: fields, date: page.created,
@@ -324,17 +328,22 @@ enum UnifiedCorpus {
     /// Everything in the library: the open notebook as it is now, the others as saved, every
     /// book and the correspondence tables. Handwriting is used only while its page still matches
     /// the recognition record; `unread` lists the pages with handwriting and no record that matches.
+    /// Printed text comes from `printed`, and `unreadPrint` lists the notebooks with PDF pages it
+    /// has not read yet.
     static func build(notebooks root: URL, current: DomainDocument, others: [UUID],
-                      scope: LibraryScope = .all, fingerprint: (DomainPage) -> String?)
-        -> (items: [SearchItem], unreadable: Int, readers: [UUID: Set<UUID>], unread: [PageAddress]) {
+                      scope: LibraryScope = .all, printed: PrintedTextStore? = nil, fingerprint: (DomainPage) -> String?)
+        -> (items: [SearchItem], unreadable: Int, readers: [UUID: Set<UUID>], unread: [PageAddress], unreadPrint: [UUID]) {
         let registry = ThemeStore(notebooks: root).load()
         var items: [SearchItem] = []
         var readers: [UUID: Set<UUID>] = [:]
         var unread: [PageAddress] = []
+        var unreadPrint: [UUID] = []
         let unreadable = scope.visit(notebooks: root, current: current, others: others) { doc in
             if let book = doc.bookID { readers[book, default: []].insert(doc.id) }
             let records = recognition(root: root, doc: doc, fingerprint: fingerprint)
-            items += self.items(notebook: doc, recognition: records, registry: registry)
+            let print = printed?.split(doc) ?? (texts: [:], unread: [])
+            if !print.unread.isEmpty { unreadPrint.append(doc.id) }
+            items += self.items(notebook: doc, recognition: records, registry: registry, printed: print.texts)
             unread += doc.pages.filter { records[$0.id] == nil && $0.hasRecognizableArtwork }
                 .map { PageAddress(notebookID: doc.id, pageID: $0.id) }
         } book: { book, state in
@@ -343,7 +352,7 @@ enum UnifiedCorpus {
         if scope.includesCorrespondences {
             items += self.items(tables: CorrespondenceLibrary(notebooks: root).load())
         }
-        return (items, unreadable, readers, unread)
+        return (items, unreadable, readers, unread, unreadPrint)
     }
 
     /// The spaces a result belongs to: its notebook's, or those of the notebooks reading its book.

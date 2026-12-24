@@ -54,6 +54,11 @@ import PDFKit
         context.translateBy(x:rect.minX,y:rect.maxY);context.scaleBy(x:1,y:-1)
         context.concatenate(p.getDrawingTransform(.cropBox,rect:CGRect(origin:.zero,size:rect.size),rotate:0,preserveAspectRatio:true));context.drawPDFPage(p);context.restoreGState();return true
     }
+    /// The words a page prints, for search (KAN-169); nil when it is a scan or cannot be read.
+    /// Works on its own copy of the document, away from the main thread.
+    nonisolated static func printedText(_ data: Data) -> String? {
+        autoreleasepool { PDFDocument(data: data)?.page(at: 0)?.string }
+    }
     static func preview(_ page:DomainPage)->UIImage? {
         guard let data=page.pdfBackground else{return nil}
         let scale=min(page.rasterScale,2048/max(page.width,page.height));let size=CGSize(width:page.width*scale,height:page.height*scale)

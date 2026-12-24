@@ -366,6 +366,21 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         record("- 1602 whole book counted: \(first.count) pages; Go to page 3 → \(landed.map(String.init) ?? "none")")
     }
 
+    /// KAN-171: while the book shows, ⌘F searches it and ⌘D bookmarks its page.
+    func testKeysBelongToTheBookWhileItShows() throws {
+        openBook()
+        app.typeKey("f", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["Search this book"].waitForExistence(timeout: 5), "⌘F did not search the book")
+        capture("171-search-in-book")
+        app.navigationBars["Search"].buttons["Done"].tap()
+        settle(1)
+        XCTAssertTrue(app.buttons["Add bookmark"].waitForExistence(timeout: 5), "The page starts without a bookmark")
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Remove bookmark"].waitForExistence(timeout: 5), "⌘D did not bookmark the page")
+        app.typeKey("d", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["Add bookmark"].waitForExistence(timeout: 5), "⌘D did not take the bookmark away")
+    }
+
     func test1602_PullBackPastChapterStartLandsOnPreviousChapterEnd() throws {
         openBook()
         guard waitForWholeBookPages() != nil else { XCTFail("Pages were never counted"); return }

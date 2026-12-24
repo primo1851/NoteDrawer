@@ -134,10 +134,47 @@ extension ReflowBook {
         return list[low].label
     }
 
-    /// Where a printed page starts, by its label, ignoring case.
+    /// Where a printed page starts, by its label, ignoring case. "p. 12" and "Page 12" are 12.
     func printedPageStart(_ label: String) -> BookPosition? {
         let wanted = label.trimmingCharacters(in: .whitespaces).lowercased()
-        return pageList?.first { $0.label.lowercased() == wanted }?.position
+        guard let pageList, !wanted.isEmpty else { return nil }
+        if let exact = pageList.first(where: { $0.label.lowercased() == wanted }) { return exact.position }
+        let number = PageNumbering.number(wanted)
+        return number.isEmpty ? nil : pageList.first { PageNumbering.number($0.label.lowercased()) == number }?.position
+    }
+
+    /// The first and last printed page, to say how far the numbers go: "i to 312".
+    var printedPageSpan: String? {
+        guard let first = pageList?.first?.label, let last = pageList?.last?.label else { return nil }
+        return first == last ? first : first + " to " + last
+    }
+}
+
+/// The two page numbers Go to page can ask for (KAN-170): the page on the screen, which moves
+/// with the type and size, and the printed book's, which a citation gives.
+enum PageNumbering: String, CaseIterable, Identifiable {
+    case screen, printed
+    var id: String { rawValue }
+
+    /// The numbers a book has: `screenPages` is whether its screen pages are counted, which they
+    /// are not while scrolling.
+    static func offered(by book: ReflowBook, screenPages: Bool) -> [PageNumbering] {
+        (screenPages ? [.screen] : []) + (book.pageList?.isEmpty == false ? [.printed] : [])
+    }
+
+    /// The number last asked for, while this book has it.
+    static func choice(_ stored: String, from offered: [PageNumbering]) -> PageNumbering? {
+        PageNumbering(rawValue: stored).flatMap { offered.contains($0) ? $0 : nil } ?? offered.first
+    }
+
+    /// A lowercase label without the word "page" in front.
+    fileprivate static func number(_ label: String) -> String {
+        for word in ["page", "pg", "p"] where label.hasPrefix(word) {
+            let rest = label.dropFirst(word.count)
+            guard let next = rest.first, next == "." || next.isWhitespace else { continue }
+            return rest.trimmingCharacters(in: CharacterSet(charactersIn: ".").union(.whitespaces))
+        }
+        return label
     }
 }
 
@@ -311,6 +348,27 @@ struct BookState: Codable, Equatable {
     var orphans: [BookAnnotation]? = nil
     /// Themes given to the whole book (KAN-114).
     var themes: [String]? = nil
+}
+
+extension BookState {
+    /// This state with the themes of the saved one (KAN-168). A theme renamed, merged or accepted
+    /// while the book is open changes the file only; the reader takes the themes from it and keeps
+    /// its own place, marks and notes, so its next save does not bring the old names back.
+    func adoptingThemes(from stored: BookState) -> BookState {
+        var next = self
+        next.themes = stored.themes
+        let marks = Dictionary(((stored.orphans ?? []) + stored.annotations).map { ($0.id, $0.themes) }, uniquingKeysWith: { _, last in last })
+        func adopt(_ mark: inout BookAnnotation) {
+            // A mark made since the file was read is only here.
+            if let themes = marks[mark.id] { mark.themes = themes }
+        }
+        for i in next.annotations.indices { adopt(&next.annotations[i]) }
+        if var orphans = next.orphans {
+            for i in orphans.indices { adopt(&orphans[i]) }
+            next.orphans = orphans
+        }
+        return next
+    }
 }
 
 struct ReflowBook: Codable, Equatable, Identifiable {

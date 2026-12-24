@@ -15,8 +15,8 @@ extension DomainWorkspace {
         case .book(let link), .highlight(let link):
             afterSearch = { openBookHit(readingNotebook(for: link.bookID), link) }
             return true
-        case .correspondence(let table, _):
-            afterSearch = { correspondenceTable = table; showingCorrespondences = true }
+        case .correspondence(let table, let entry):
+            afterSearch = { correspondenceTable = table; correspondenceEntry = entry; showingCorrespondences = true }
             return true
         }
     }
@@ -56,6 +56,11 @@ extension DomainWorkspace {
     }
 }
 
+extension Notification.Name {
+    /// The themes in a book's saved state changed outside its reader; `userInfo["book"]` is its id (KAN-168).
+    static let grimoireBookThemesChanged = Notification.Name("grimoire.book.themesChanged")
+}
+
 extension WorkspaceModel {
     struct ThemeChangeResult {
         var pages = TemplateUpdateResult()
@@ -66,7 +71,8 @@ extension WorkspaceModel {
 
     /// Changes the themes of pages, books and highlights. `refs` nil changes every one that
     /// carries `only`, as a rename or merge does. Pages change through the one page-edit path,
-    /// copied first where they are saved on disk; books' reading state is rewritten in place.
+    /// copied first where they are saved on disk; books' reading state is rewritten in place, and
+    /// a reader with the book open is told, so its next save keeps the change.
     func changeThemes(of refs: [ThemeRef]?, only: String? = nil,
                       _ change: @escaping @Sendable ([String]?) -> [String]?) async -> ThemeChangeResult {
         var result = ThemeChangeResult()
@@ -103,8 +109,17 @@ extension WorkspaceModel {
             for i in state.annotations.indices where everywhere || marks[id]?.contains(state.annotations[i].id) == true {
                 if applies(state.annotations[i].themes) { state.annotations[i].themes = change(state.annotations[i].themes) }
             }
+            if everywhere, var orphans = state.orphans {
+                // A highlight waiting for its passage follows a rename too.
+                for i in orphans.indices where applies(orphans[i].themes) { orphans[i].themes = change(orphans[i].themes) }
+                state.orphans = orphans
+            }
             guard state != before else { continue }
-            do { try library.saveState(state, for: id); result.books += 1 } catch { result.failed += 1 }
+            do {
+                try library.saveState(state, for: id)
+                result.books += 1
+                NotificationCenter.default.post(name: .grimoireBookThemesChanged, object: nil, userInfo: ["book": id])
+            } catch { result.failed += 1 }
         }
         return result
     }

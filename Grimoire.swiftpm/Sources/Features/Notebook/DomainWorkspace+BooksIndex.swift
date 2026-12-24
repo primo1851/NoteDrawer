@@ -30,7 +30,7 @@ extension DomainWorkspace {
     // MARK: Books
 
     func bookPane(_ id: UUID) -> some View {
-        BookReaderView(library: BookLibrary(notebooks: model.root), fontsRoot: model.root, bookID: id, jump: $bookJump,
+        BookReaderView(library: BookLibrary(notebooks: model.root), fontsRoot: model.root, bookID: id, jump: $bookJump, command: $bookCommand,
                        onQuote: { addQuote($0) }, onClose: { readingBookID = nil },
                        onReference: { passage, action in
                            guard readingBookID == passage.link.bookID else { return }

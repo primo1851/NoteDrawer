@@ -18,7 +18,7 @@ HOME AND SPACES
 - Start a notebook from a space. Its cover, paper and pen follow the collection until you choose your own.
 
 SEARCH AND THEMES
-- Search for words in typed pages, handwriting, books and highlights. Try a missing accent and a small typo. A result should open the right page or passage. Compare one space with All Library.
+- Search for words in typed pages, handwriting, printed PDFs, books and highlights. Try a missing accent and a small typo. A result should open the right page or passage. Compare one space with All Library.
 - Search says how many pages of handwriting it hasn't read. Tap Read them now, stop partway, then start again. Words from those pages should then be found.
 - From the Themes card on Home, open the full list. Accept, rename and dismiss a suggestion.
 
@@ -55,6 +55,17 @@ KNOWN LIMITS
 - Two pages appear side by side only when the text size and margins leave room.
 - Automatic backups and ink that ages are planned for 1.1. Strokes now save the day they were written, and nothing shows it yet.
 ```
+
+## Search, themes and book keys · device test candidate
+
+Six repairs from the December review (KAN-168 to KAN-172, and KAN-5).
+
+- **Themes with a book open:** open a book with a theme, rename the theme from Home, go back and turn a page, then close the book. The new name should still be there.
+- **Printed PDFs:** open Search in a library with a PDF you write on. The first time, a line says it is reading the printed text. Then search for a word printed on a page. The result says "Printed in the PDF" and opens the page. A scan with no text is skipped.
+- **Printed page numbers:** in an EPUB that lists its printed pages, open Contents, choose Printed pages and type a number from a citation, or a Roman numeral. Try it again while scrolling. In other books nothing changes.
+- **⌘F and ⌘D, with a keyboard:** with a book open, ⌘F searches the book and ⌘D bookmarks its page, also with notes beside it. Hold ⌘ and check that the list says Search in book and Bookmark page. Close the book, and they are Search notebooks and Duplicate selection again.
+- **Correspondences:** search for an entry far down a long table. The table opens at that entry, marked, and VoiceOver starts there.
+- **Reduce Motion:** the graph's reset button and the reference window's Fit image no longer slide when it is on.
 
 ## Lightbox · device test candidate
 

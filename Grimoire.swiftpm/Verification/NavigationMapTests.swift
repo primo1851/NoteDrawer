@@ -65,3 +65,24 @@ func navigationMapTest() throws {
     }
     print("PASS: navigation map: two taps, every former More item placed, spaces, Home and key commands")
 }
+
+/// KAN-171: each key does one thing at a time. While a book shows, ⌘F and ⌘D are the book's.
+func bookKeysTest() {
+    let notebook = KeyCommandMap.commands(bookShowing: false), reading = KeyCommandMap.commands(bookShowing: true)
+    precondition(notebook == KeyCommandMap.commands)
+    func combination(_ c: KeyCommand) -> String { "\(c.key)|\(c.modifiers.map { "\($0)" }.sorted())" }
+    for list in [notebook, reading] {
+        precondition(Set(list.map(combination)).count == list.count, "one key has two meanings")
+        precondition(Set(list.map(\.id)).count == list.count)
+    }
+    precondition(Set(notebook.map(combination)) == Set(reading.map(combination)), "no key is lost or added")
+    func owner(_ key: String, _ list: [KeyCommand]) -> KeyCommand? { list.first { $0.key == key && $0.modifiers == [.command] } }
+    precondition(owner("f", notebook)?.id == "notebook.search" && owner("d", notebook)?.id == "edit.duplicate")
+    precondition(owner("f", reading)?.id == "book.search" && owner("d", reading)?.id == "book.bookmark")
+    // The shortcut list names what the key does now, under the same menu.
+    precondition(owner("f", reading)?.title == "Search in book" && owner("d", reading)?.title == "Bookmark page")
+    precondition(zip(notebook, reading).allSatisfy { $0.menu == $1.menu })
+    // Only those two change; the page under the book keeps the rest.
+    precondition(zip(notebook, reading).filter { $0 != $1 }.count == 2)
+    print("PASS: KAN-171 one meaning a key: with a book showing, ⌘F searches it and ⌘D bookmarks its page")
+}

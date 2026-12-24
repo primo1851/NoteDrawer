@@ -18,6 +18,7 @@ struct ReferenceWindow: View {
     @State private var pan: CGSize = .zero
     @GestureState private var panning: CGSize = .zero
     @State private var picking = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let minimum = CGSize(width: 200, height: 170)
 
@@ -66,7 +67,7 @@ struct ReferenceWindow: View {
             .buttonStyle(.plain)
             .grimoireTip(picking ? "Stop picking colors" : "Pick color", detail: "Tap the reference image to use its color.")
             .accessibilityAddTraits(picking ? .isSelected : [])
-            Button { withAnimation(.snappy) { zoom = 1; pan = .zero } } label: {
+            Button { withAnimation(.calm(.snappy, reduceMotion: reduceMotion)) { zoom = 1; pan = .zero } } label: {
                 Image(systemName: "arrow.up.left.and.arrow.down.right").frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)

@@ -51,6 +51,11 @@ extension MatchHighlight {
     }
 }
 
+extension PrintedTextStore {
+    /// Kept with the caches: the iPad may clear it, and search reads the PDFs again.
+    static let shared = PrintedTextStore(root: URL.cachesDirectory.appending(path: "PrintedText", directoryHint: .isDirectory))
+}
+
 @MainActor private struct ScopedSearch: View {
     @ObservedObject var model: WorkspaceModel
     let scope: LibraryScope
@@ -66,6 +71,9 @@ extension MatchHighlight {
     @AppStorage("grimoire.ocr.language") private var language = "English + Portuguese"
     /// Pages in this scope with handwriting that search cannot see yet.
     @State private var unread: [PageAddress] = []
+    /// Notebooks with PDF pages whose printed text has not been read (KAN-169).
+    @State private var unreadPrint: [UUID] = []
+    @State private var readingPrint = false
     @State private var loading = true
     @State private var index = SearchIndex([])
     @State private var groups: [SearchGroup] = []
@@ -169,6 +177,14 @@ extension MatchHighlight {
                 }
                 .listRowBackground(ReleaseAppearance.panel)
                 if loading { ProgressView("Building search index…").listRowBackground(Color.clear) }
+                if readingPrint {
+                    HStack(spacing: ReleaseAppearance.Spacing.control) {
+                        ProgressView()
+                        Text("Reading the printed text of your PDFs…").manuscriptNote(.caption)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .listRowBackground(Color.clear)
+                }
                 if !message.isEmpty { Text(message).manuscriptNote(.caption).listRowBackground(Color.clear) }
                 if !loading && !parsed.isEmpty { resultsList }
                 // Above the start hints, and below the results of a search.
@@ -181,6 +197,7 @@ extension MatchHighlight {
             .navigationTitle("Search").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
             .task { await rebuild() }
+            .task(id: unreadPrint) { await readPrint() }
             .onChange(of: reader.runs) { _, _ in
                 // The words just read join the search; the count waits for the new index.
                 unread = []
@@ -330,6 +347,9 @@ extension MatchHighlight {
                         Label("Found in another reading of the handwriting", systemImage: "pencil.and.scribble")
                             .manuscriptNote(.caption)
                     }
+                    if hit.printed {
+                        Label("Printed in the PDF", systemImage: "doc.richtext").manuscriptNote(.caption)
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -370,6 +390,7 @@ extension MatchHighlight {
         }
         Section {
             Label("Handwriting you have recognized, typed text, page names and tags", systemImage: "doc.text")
+            Label("The printed text of PDFs you write on", systemImage: "doc.richtext")
             Label("The full text of your books", systemImage: "book")
             Label("Highlights and their notes", systemImage: "highlighter")
             if scope.includesCorrespondences { Label("Correspondence tables", systemImage: "tablecells") }
@@ -388,9 +409,11 @@ extension MatchHighlight {
     private func rebuild() async {
         let scope = self.scope
         let root = model.root, current = model.document, ids = model.books.filter { $0 != current.id }
-        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int, [UUID: Set<UUID>], [PageAddress]) in
-            let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids, scope: scope) { $0.handwritingFingerprint }
-            return (SearchIndex(corpus.items), corpus.unreadable, corpus.readers, corpus.unread)
+        let printed = PrintedTextStore.shared
+        let built = await Task.detached(priority: .userInitiated) { () -> (SearchIndex, Int, [UUID: Set<UUID>], [PageAddress], [UUID]) in
+            printed.prune(keeping: Set(ids + [current.id]))
+            let corpus = UnifiedCorpus.build(notebooks: root, current: current, others: ids, scope: scope, printed: printed) { $0.handwritingFingerprint }
+            return (SearchIndex(corpus.items), corpus.unreadable, corpus.readers, corpus.unread, corpus.unreadPrint)
         }.value
         guard !Task.isCancelled else { return }
         index = built.0
@@ -399,6 +422,28 @@ extension MatchHighlight {
         loading = false
         message = built.1 == 0 ? "" : "\(built.1) notebooks or books could not be read."
         refresh()
+        unreadPrint = built.4
+    }
+
+    /// Reads the printed text of PDF pages search has not seen, once each, then adds it to the
+    /// index. Search works meanwhile. Closing it stops the reading, so none runs while writing,
+    /// and keeps the pages already read.
+    private func readPrint() async {
+        guard !unreadPrint.isEmpty else { return }
+        readingPrint = true
+        defer { readingPrint = false }
+        let ids = unreadPrint, root = model.root, current = model.document, printed = PrintedTextStore.shared
+        let work = Task.detached(priority: .utility) {
+            for id in ids where !Task.isCancelled {
+                var doc: DomainDocument? = id == current.id ? current : nil
+                if doc == nil { doc = try? DomainPackage(root: root.appendingPathComponent(id.uuidString + ".grimoire")).load() }
+                guard let doc else { continue }
+                _ = try? printed.read(doc, stop: { Task.isCancelled }, extract: PDFNotebook.printedText)
+            }
+        }
+        await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        guard !Task.isCancelled else { return }
+        await rebuild()
     }
 
     /// Page thumbnails for the first page results, from open notebooks or read from disk.

@@ -244,4 +244,20 @@ enum KeyCommandMap {
         KeyCommand(id: "page.only", title: "Page only", key: "f", modifiers: [.command, .control], menu: .view),
         KeyCommand(id: "page.show-toolbar", title: "Show toolbar", key: "escape", modifiers: [], menu: .view),
     ]
+
+    /// The key commands as they are now (KAN-171): each key does one thing at a time. While a book
+    /// shows, ⌘F and ⌘D are the book's, and the menus and the shortcut list say so.
+    static func commands(bookShowing: Bool) -> [KeyCommand] {
+        guard bookShowing else { return commands }
+        return commands.map { command in
+            switch command.id {
+            case "notebook.search":
+                return KeyCommand(id: "book.search", title: "Search in book", key: command.key, modifiers: command.modifiers, menu: command.menu)
+            case "edit.duplicate":
+                return KeyCommand(id: "book.bookmark", title: "Bookmark page", key: command.key, modifiers: command.modifiers, menu: command.menu)
+            default:
+                return command
+            }
+        }
+    }
 }

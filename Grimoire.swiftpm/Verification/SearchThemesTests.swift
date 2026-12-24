@@ -312,3 +312,50 @@ extension BookBlock {
 extension ThemeRegistry {
     func merging(_ other: ThemeRegistry) -> ThemeRegistry { var r = self; r.merge(other); return r }
 }
+
+/// KAN-168: a book open in the reader keeps a theme renamed, merged or accepted elsewhere, and
+/// its own place, when it next saves.
+func openBookThemesTest() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("open-themes-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = BookLibrary(notebooks: root)
+    let book = ReflowBook(title: "Herbal", source: .epub, chapters: [BookChapter(title: "One", blocks: (0..<9).map { BookBlock.paragraph("Rosemary \($0)") })])
+    try library.save(book, images: [:])
+    func at(_ block: Int) -> BookPosition { BookPosition(chapter: 0, block: block, offset: 0) }
+    func mark(_ block: Int, _ themes: [String]?) -> BookAnnotation {
+        var m = BookAnnotation(style: .highlight, colorHex: "#FFE066", start: at(block), end: BookPosition(chapter: 0, block: block, offset: 8), excerpt: "Rosemary", created: Date(timeIntervalSince1970: 0))
+        m.themes = themes
+        return m
+    }
+    var saved = BookState()
+    saved.themes = ["Moon"]; saved.position = at(1)
+    saved.annotations = [mark(1, ["moon", "Herbs"]), mark(2, nil)]
+    saved.orphans = [mark(3, ["Moon"])]
+    try library.saveState(saved, for: book.id)
+
+    // The reader loads the state, turns pages and adds a mark that only it has yet.
+    var reader = library.state(book.id)
+    reader.position = at(5); reader.furthest = at(6); reader.annotations.append(mark(5, ["New"]))
+    reader.annotations[0].note = "Written while reading"
+    // Meanwhile the theme is renamed in the file, and one is accepted for the second mark.
+    var changed = library.state(book.id)
+    changed.themes = ["Lua"]; changed.annotations[0].themes = ["Lua", "Herbs"]; changed.annotations[1].themes = ["Sun"]
+    changed.orphans?[0].themes = ["Lua"]
+    try library.saveState(changed, for: book.id)
+
+    try library.saveState(reader.adoptingThemes(from: library.state(book.id)), for: book.id)
+    let kept = library.state(book.id)
+    precondition(kept.themes == ["Lua"], "the book's theme came back as \(kept.themes ?? [])")
+    precondition(kept.annotations.map(\.themes) == [["Lua", "Herbs"], ["Sun"], ["New"]], "\(kept.annotations.map(\.themes))")
+    precondition(kept.orphans?.map(\.themes) == [["Lua"]])
+    precondition(kept.position == at(5) && kept.furthest == at(6), "the reading place is the reader's")
+    precondition(kept.annotations.map(\.start) == [at(1), at(2), at(5)] && kept.annotations[0].note == "Written while reading")
+
+    // Themes taken away elsewhere go here too; a mark deleted here does not come back.
+    changed.themes = nil; changed.annotations[0].themes = nil
+    var fewer = reader; fewer.annotations.remove(at: 1)
+    let adopted = fewer.adoptingThemes(from: changed)
+    precondition(adopted.themes == nil && adopted.annotations.map(\.themes) == [nil, ["New"]])
+    precondition(reader.adoptingThemes(from: reader) == reader)
+    print("PASS: KAN-168 an open book keeps themes changed elsewhere, and its own place, marks and notes")
+}

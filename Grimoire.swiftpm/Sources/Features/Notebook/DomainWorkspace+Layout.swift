@@ -522,6 +522,8 @@ extension DomainWorkspace {
         case "page.today": openTodayPage()
         case "notebook.goto": closePanels(); switching = true
         case "notebook.search": closePanels(); searchSeed = ""; searching = true
+        case "book.search": closePanels(); bookCommand = .search
+        case "book.bookmark": bookCommand = .bookmark
         case "app.palette", "app.palette-k": closePanels(); commandPaletteOpen = true
         case "notebook.export": closePanels(); choosingExport = true
         case "notebook.library": openLibrary()
@@ -541,6 +543,7 @@ extension DomainWorkspace {
         case "edit.redo": return model.history.canRedo && !hasWorkspacePanel
         case "edit.copy", "edit.cut", "edit.paste": return !(hasWorkspacePanel && !transforming)
         case "edit.duplicate": return canEditSelection
+        case "book.search", "book.bookmark": return bookShowing
         case "page.previous": return pageIndex > 0
         case "page.next": return pageIndex + 1 < model.document.pages.count
         case "page.show-toolbar": return focus
@@ -558,7 +561,7 @@ extension DomainWorkspace {
                 }
                 .grimoireToast($toast)
         }
-        .focusedSceneValue(\.workspaceCommands, WorkspaceCommandActions(run: runKeyCommand, isEnabled: keyCommandEnabled))
+        .focusedSceneValue(\.workspaceCommands, WorkspaceCommandActions(bookShowing: bookShowing, run: runKeyCommand, isEnabled: keyCommandEnabled))
         .onChange(of: page.id) { _, _ in endHighlighter() }
         .onChange(of: referenceWindowPhoto) { _, item in openReferenceWindow(item) }
         .onChange(of: clipPhoto) { _, item in addClip(item) }
@@ -593,10 +596,10 @@ extension DomainWorkspace {
         .sheet(isPresented: $showingFigures) {
             SacredGeometrySheet { options, millimetres in addSacredFigure(options, millimetres: millimetres) }
         }
-        .sheet(isPresented: $showingCorrespondences, onDismiss: { correspondenceTable = nil }) {
+        .sheet(isPresented: $showingCorrespondences, onDismiss: { correspondenceTable = nil; correspondenceEntry = nil }) {
             CorrespondenceTablesView(
                 library: CorrespondenceLibrary(notebooks: model.root),
-                openTable: correspondenceTable,
+                openTable: correspondenceTable, openEntry: correspondenceEntry,
                 currentPage: PageAddress(notebookID: model.document.id, pageID: page.id),
                 currentPageName: page.name.isEmpty ? "this page" : page.name,
                 pageName: { address in model.snapshot(address.notebookID)?.pages.first { $0.id == address.pageID }?.name },

@@ -7,6 +7,8 @@ struct CorrespondenceTablesView: View {
     let library: CorrespondenceLibrary
     /// A table to open straight away, as from a search result (KAN-112).
     var openTable: UUID? = nil
+    /// The entry to show in it, marked and scrolled to (KAN-172).
+    var openEntry: UUID? = nil
     let currentPage: PageAddress
     let currentPageName: String
     let pageName: (PageAddress) -> String?
@@ -14,6 +16,8 @@ struct CorrespondenceTablesView: View {
     @State private var tables: [CorrespondenceTable] = []
     @State private var loaded = false
     @State private var path: [UUID] = []
+    /// The entry marked in the table on screen.
+    @State private var marked: UUID?
     @State private var naming = false
     @State private var draftName = ""
     @State private var problem: String?
@@ -43,7 +47,7 @@ struct CorrespondenceTablesView: View {
                 if !here.isEmpty {
                     ManuscriptSection("Linked to this page") {
                         ForEach(here) { item in
-                            Button { path = [item.tableID] } label: {
+                            Button { marked = item.entry.id; path = [item.tableID] } label: {
                                 LabeledContent(item.entry.name, value: item.tableName)
                             }
                         }
@@ -79,7 +83,7 @@ struct CorrespondenceTablesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: UUID.self) { id in
                 CorrespondenceTableDetail(
-                    table: binding(id), currentPage: currentPage, currentPageName: currentPageName, pageName: pageName,
+                    table: binding(id), marked: marked, currentPage: currentPage, currentPageName: currentPageName, pageName: pageName,
                     open: { address in persist(); dismiss(); open(address) },
                     delete: {
                         path.removeAll()
@@ -112,8 +116,10 @@ struct CorrespondenceTablesView: View {
             guard !loaded else { return }
             tables = library.load()
             loaded = true
-            if let openTable, tables.contains(where: { $0.id == openTable }) { path = [openTable] }
+            if let openTable, tables.contains(where: { $0.id == openTable }) { marked = openEntry; path = [openTable] }
         }
+        // Back at the list of tables, the mark has done its work.
+        .onChange(of: path) { _, open in if open.isEmpty { marked = nil } }
         .onDisappear { persist() }
     }
 
@@ -155,6 +161,8 @@ struct CorrespondenceTablesView: View {
 
 struct CorrespondenceTableDetail: View {
     @Binding var table: CorrespondenceTable
+    /// The entry a search result or a page link opened: scrolled to, marked, and where VoiceOver starts.
+    var marked: UUID? = nil
     let currentPage: PageAddress
     let currentPageName: String
     let pageName: (PageAddress) -> String?
@@ -168,10 +176,29 @@ struct CorrespondenceTableDetail: View {
     @State private var renaming = false
     @State private var tableName = ""
     @State private var confirmingDelete = false
+    @AccessibilityFocusState private var spoken: UUID?
 
     private var shown: [CorrespondenceEntry] { table.search(search) }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            tableList.task { await show(marked, with: proxy) }
+        }
+    }
+
+    /// Brings the marked entry to the middle once the list has its rows. One deleted since is
+    /// not in the table, which then opens at the top as usual.
+    @MainActor private func show(_ entry: UUID?, with proxy: ScrollViewProxy) async {
+        guard let entry, table.entries.contains(where: { $0.id == entry }) else { return }
+        try? await Task.sleep(for: .milliseconds(100))
+        proxy.scrollTo(entry, anchor: .center)
+        // After the table has slid in: focus set during a push is lost.
+        try? await Task.sleep(for: .milliseconds(600))
+        guard !Task.isCancelled else { return }
+        spoken = entry
+    }
+
+    private var tableList: some View {
         List {
             Section {
                 ForEach(table.columns, id: \.self) { column in
@@ -197,6 +224,9 @@ struct CorrespondenceTableDetail: View {
                 ForEach(shown) { entry in
                     Button { editing = entry } label: { row(entry) }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(entry.id == marked ? .isSelected : [])
+                        .accessibilityFocused($spoken, equals: entry.id)
+                        .listRowBackground(entry.id == marked ? ReleaseAppearance.selection : ReleaseAppearance.panel)
                 }
                 .onDelete { offsets in
                     let ids = offsets.map { shown[$0].id }
@@ -205,11 +235,11 @@ struct CorrespondenceTableDetail: View {
                 if search.isEmpty {
                     Button("Add entry", systemImage: "plus") { editing = CorrespondenceEntry(name: "") }
                         .disabled(table.entries.count >= CorrespondenceTable.maxEntries)
+                        .listRowBackground(ReleaseAppearance.panel)
                 }
             } header: {
                 Text(search.isEmpty ? "\(table.entries.count) \(table.entries.count == 1 ? "entry" : "entries")" : "\(shown.count) found").rubricHeading()
             }
-            .listRowBackground(ReleaseAppearance.panel)
         }
         .manuscriptList()
         .searchable(text: $search, prompt: "Search \(table.name)")

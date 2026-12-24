@@ -335,6 +335,8 @@ struct DomainWorkspace: View {
     @State var editingIndex: IndexEdit?
     @State var listingIndex = false
     @State var bookJump: BookLink?
+    /// ⌘F or ⌘D on its way to the open book (KAN-171).
+    @State var bookCommand: BookKeyCommand?
     /// A converted book waiting while the person chooses between it and a similar one already in the Library.
     @State var pendingBookImport: PendingBookImport?
     @State var unreadablePDF: UnreadablePDFImport?
@@ -619,6 +621,8 @@ struct DomainWorkspace: View {
     @State var showingCorrespondences = false
     /// The table a search result opens in the correspondence tables (KAN-112).
     @State var correspondenceTable: UUID?
+    /// The entry it opens at (KAN-172).
+    @State var correspondenceEntry: UUID?
     /// Themes and suggested themes (KAN-114), opened at `themesFocus` when set.
     @State var showingThemes = false
     @State var themesFocus: String?

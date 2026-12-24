@@ -157,6 +157,23 @@ and pass, or the linked bug.
 | Read a drawing with no words | It isn't counted again | Pending |
 | Start a long read and close Search | Reading stops. Pages already read stay read, and writing is smooth | Pending |
 
+### Search, themes and book keys (KAN-168 to KAN-172)
+
+The domain harness covers the rules: an open book keeping themes changed elsewhere, printed text
+read once a page, the two page numbers, and one meaning for each key. These need the iPad:
+
+1. With a book open, rename one of its themes from Home. Turn a page, close the book and reopen
+   it. The new name, the highlights and the place are all kept.
+2. Import a PDF with text, one with only scanned images, and open Search. Close it while it reads
+   and open it again: reading goes on from where it stopped. Search for a printed word, then for
+   one written by hand on the same page.
+3. In an EPUB with a page list, go to a printed page by number and by Roman numeral, paged and
+   scrolling. In an EPUB without one, Go to page looks as it did.
+4. With a keyboard, press ⌘F and ⌘D with a book open, with notes beside it, with the notes
+   expanded, and with no book. Hold ⌘ each time and compare the list.
+5. Search for the last entry of a long correspondence table. Repeat with VoiceOver. Delete the
+   entry in a second window before tapping the result: the table still opens.
+
 ### Desks and loose sheets (KAN-134)
 
 | Check | Expected | Build and result |

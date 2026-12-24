@@ -7,6 +7,8 @@ import UIKit
 
 /// What the focused window's workspace runs for a key command, and whether it can now.
 struct WorkspaceCommandActions {
+    /// While a book shows, ⌘F and ⌘D are the book's (KAN-171).
+    let bookShowing: Bool
     let run: (String) -> Void
     let isEnabled: (String) -> Bool
 }
@@ -28,7 +30,7 @@ extension FocusedValues {
     var body: some Commands {
         CommandGroup(replacing: .undoRedo) { items(.edit, ids: ["edit.undo", "edit.redo"]) }
         CommandGroup(replacing: .pasteboard) {
-            items(.edit, ids: ["edit.cut", "edit.copy", "edit.paste", "edit.duplicate"])
+            items(.edit, ids: ["edit.cut", "edit.copy", "edit.paste", "edit.duplicate", "book.bookmark"])
             // The group replaced held Select All for text fields; it stays theirs.
             Button("Select All") {
                 UIApplication.shared.sendAction(#selector(UIResponderStandardEditActions.selectAll(_:)), to: nil, from: nil, for: nil)
@@ -41,7 +43,7 @@ extension FocusedValues {
     }
 
     @ViewBuilder private func items(_ menu: KeyCommandMenu, ids: [String]? = nil) -> some View {
-        let commands = KeyCommandMap.commands.filter { $0.menu == menu && (ids?.contains($0.id) ?? true) }
+        let commands = KeyCommandMap.commands(bookShowing: actions?.bookShowing ?? false).filter { $0.menu == menu && (ids?.contains($0.id) ?? true) }
         ForEach(commands, id: \.id) { command in
             Button(command.title) { perform(command.id) }
                 .keyboardShortcut(Self.equivalent(command.key), modifiers: Self.modifiers(command.modifiers))

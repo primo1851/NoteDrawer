@@ -63,3 +63,38 @@ func pageListTest() {
     precondition(progress.location(at: BookPosition(chapter: 0, block: 0, offset: 0), in: book) == 1)
     print("pageListTest passed")
 }
+
+/// KAN-170: Go to page takes the screen's page or the printed book's, whichever is asked for.
+func goToPrintedPageTest() {
+    let folder = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("Verification/Fixtures/PageList")
+    let zip = try! ZipIndex(Data(contentsOf: folder.appendingPathComponent("nav-page-list.epub")))
+    let book = try! EPUBImport.book(title: "Fallback", names: zip.names) { try zip.read($0) { _, _ in nil } }.book
+    var plain = book; plain.pageList = nil
+    var empty = book; empty.pageList = []
+
+    // What is offered: the screen page once counted, and the printed one where the book lists it.
+    precondition(PageNumbering.offered(by: book, screenPages: true) == [.screen, .printed])
+    precondition(PageNumbering.offered(by: book, screenPages: false) == [.printed], "scrolling still reaches a printed page")
+    precondition(PageNumbering.offered(by: plain, screenPages: true) == [.screen], "a book without printed pages is as it was")
+    precondition(PageNumbering.offered(by: plain, screenPages: false).isEmpty && PageNumbering.offered(by: empty, screenPages: false).isEmpty)
+    // The last choice is kept while the book offers it.
+    precondition(PageNumbering.choice("printed", from: [.screen, .printed]) == .printed)
+    precondition(PageNumbering.choice("printed", from: [.screen]) == .screen && PageNumbering.choice("screen", from: [.printed]) == .printed)
+    precondition(PageNumbering.choice("", from: [.screen, .printed]) == .screen && PageNumbering.choice("screen", from: []) == nil)
+
+    // The number typed: a printed page by its label, Roman numerals in either case.
+    let list = book.pageList!
+    precondition(book.printedPageStart(" iii ") == list[2].position && book.printedPageStart("III") == list[2].position)
+    precondition(book.printedPageStart("2") == list[1].position && book.printedPageStart("3") == nil)
+    precondition(book.printedPageStart("") == nil && plain.printedPageStart("1") == nil)
+    // A label that says "page" is found by its number, and a full-width or "p." number too.
+    var worded = book
+    worded.pageList = [BookPageLabel(label: "Page xii", position: list[0].position), BookPageLabel(label: "p. 7", position: list[1].position)]
+    precondition(worded.printedPageStart("XII") == list[0].position && worded.printedPageStart("7") == list[1].position)
+    precondition(book.printedPageStart("p. 2") == list[1].position && book.printedPageStart("page iii") == list[2].position)
+    // How far the numbers go, beside the field.
+    precondition(book.printedPageSpan == "1 to iii" && plain.printedPageSpan == nil && empty.printedPageSpan == nil, book.printedPageSpan ?? "none")
+    var single = book; single.pageList = [list[0]]
+    precondition(single.printedPageSpan == "1")
+    print("PASS: KAN-170 Go to page: the screen's page or the printed book's, Roman numerals too, paged or scrolling")
+}

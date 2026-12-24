@@ -196,7 +196,7 @@ extension DomainWorkspace {
         }
         list.append(PaletteCommand("library.import", "Import", section: "Notebook", symbol: "square.and.arrow.down", keywords: ["pdf", "epub", "files"]) { openImportChooser() })
         list.append(PaletteCommand("notebook.goto", "Go to notebook or page", section: "Notebook", symbol: "arrow.right.circle", shortcut: "⌘O", keywords: ["open", "switch"]) { switching = true })
-        list.append(PaletteCommand("notebook.search", "Search notebooks", section: "Notebook", symbol: "magnifyingglass", shortcut: "⌘F", keywords: ["find"]) { searchSeed = ""; searching = true })
+        list.append(PaletteCommand("notebook.search", "Search notebooks", section: "Notebook", symbol: "magnifyingglass", shortcut: bookShowing ? nil : "⌘F", keywords: ["find"]) { searchSeed = ""; searching = true })
         list.append(PaletteCommand("notebook.export", "Export notebook", section: "Notebook", symbol: "square.and.arrow.up", shortcut: "⌘E", keywords: ["share", "pdf", "png", "save"]) { choosingExport = true })
         list.append(PaletteCommand("notebook.replay", "Replay page", section: "Notebook", symbol: "play.circle", keywords: ["time-lapse", "video", "playback", "strokes"]) { replayingPage = true })
         list.append(PaletteCommand("notebook.recognize", "Recognize handwriting", section: "Notebook", symbol: "text.viewfinder", keywords: ["ocr", "text"]) { recognizing = true })

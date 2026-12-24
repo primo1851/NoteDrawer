@@ -201,7 +201,7 @@ import UIKit
         .overlay(alignment: .bottomTrailing) {
             if zoom != 1 || offset != .zero || !moved.isEmpty {
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) { resetView() }
+                    withAnimation(.calm(.easeOut(duration: 0.2), reduceMotion: reduceMotion)) { resetView() }
                     moved = [:]
                 } label: {
                     Image(systemName: "arrow.up.left.and.down.right.magnifyingglass")

@@ -340,11 +340,16 @@ struct BookOriginalView: UIViewRepresentable {
 
 // MARK: - Reader
 
+/// What the workspace's menus ask of the book while it shows (KAN-171).
+enum BookKeyCommand { case search, bookmark }
+
 struct BookReaderView: View {
     let library: BookLibrary
     let fontsRoot: URL
     let bookID: UUID
     @Binding var jump: BookLink?
+    /// ⌘F or ⌘D, from the workspace's menus; cleared once taken.
+    @Binding var command: BookKeyCommand?
     let onQuote: (BookQuote) -> Void
     let onClose: () -> Void
     let onReference: (BookQuoteDrag, BookMarkAction) -> Void
@@ -390,6 +395,8 @@ struct BookReaderView: View {
     @State var counting: Task<Void, Never>?
     @State var countingKey: String?
     @State private var pageField = ""
+    /// Which page number Go to page last asked for: see PageNumbering.
+    @AppStorage("grimoire.book.pageNumbering") private var storedNumbering = ""
     @FocusState private var pageFieldFocused: Bool
     @State var showingSearch = false
     @State var searchText = ""
@@ -507,6 +514,11 @@ struct BookReaderView: View {
             .onReceive(NotificationCenter.default.publisher(for: .grimoireQuoteDropped)) { note in
                 if let link = note.userInfo?["link"] as? BookLink { quoteDropped(link) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .grimoireBookThemesChanged)) { note in
+                // Before the book has loaded there is nothing to keep: loading reads the file.
+                guard book != nil, note.userInfo?["book"] as? UUID == bookID else { return }
+                state = state.adoptingThemes(from: library.state(bookID))
+            }
             .onChange(of: typography.theme, initial: true) { _, theme in readingPaper = theme.rawValue }
             .confirmationDialog("Read the PDF again?", isPresented: $askingReread, titleVisibility: .visible) {
                 Button("Read again") { rereadPDF() }
@@ -519,6 +531,7 @@ struct BookReaderView: View {
             } message: { Text(message) }
             .task(id: bookID) { load() }
             .onChange(of: jump) { _, link in if let link { follow(link); jump = nil } }
+            .onChange(of: command) { _, asked in if let asked { command = nil; run(asked) } }
             .onChange(of: originalPage) { _, page in
                 guard showsOriginal, let book,
                       let p = book.readingPosition(onPDFPage: page, keeping: state.position),
@@ -695,7 +708,6 @@ struct BookReaderView: View {
                     .accessibilityLabel("Contents")
                 Button { showingSearch = true } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
                     .accessibilityLabel("Search in book")
-                    .keyboardShortcut("f", modifiers: .command)
                 if wide {
                     Button { showingMarks = true } label: { Image(systemName: "highlighter").frame(width: 44, height: 44) }
                         .accessibilityLabel("Highlights and bookmarks")
@@ -709,7 +721,6 @@ struct BookReaderView: View {
                             .fontWeight(bookmarked ? .semibold : .regular)
                     }
                     .accessibilityLabel(bookmarked ? "Remove bookmark" : "Add bookmark")
-                    .keyboardShortcut("d", modifiers: .command)
                 }
                 if !showsOriginal || !wide {
                     Menu {
@@ -946,30 +957,7 @@ struct BookReaderView: View {
                 // Go to page sits above the list, in the sheet itself: an alert over the sheet
                 // did not take the typed page, and in a list row the Go button took the row's taps (E16).
                 .safeAreaInset(edge: .top, spacing: 0) {
-                    if paged, let pageMap {
-                        HStack(spacing: 10) {
-                            Text("Go to page")
-                                .onTapGesture { pageFieldFocused = true }
-                            TextField(bookPage.map { String($0.number) } ?? "Page", text: $pageField)
-                                .keyboardType(.numberPad)
-                                .textFieldStyle(.roundedBorder)
-                                .multilineTextAlignment(.center)
-                                .frame(width: 80)
-                                .focused($pageFieldFocused)
-                                .accessibilityLabel("Page")
-                                .onSubmit(goToTypedPage)
-                            Text("of \(pageMap.count)").foregroundStyle(chrome.secondary).monospacedDigit()
-                            Spacer(minLength: 8)
-                            Button("Go", action: goToTypedPage)
-                                .buttonStyle(.borderedProminent)
-                                .foregroundStyle(chrome.background)
-                                .disabled(typedPage == nil)
-                        }
-                        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
-                        .padding(.vertical, ReleaseAppearance.Spacing.control)
-                        .background(chrome.background)
-                        .overlay(alignment: .bottom) { Divider() }
-                    }
+                    if let asked = numbering { goToPageBar(asked) }
                 }
                 .onAppear {
                     pageField = ""
@@ -985,10 +973,88 @@ struct BookReaderView: View {
         .readerSheet(chrome)
     }
 
+    /// The page numbers this book has now, and the one Go to page asks for (KAN-170).
+    private var numberings: [PageNumbering] {
+        book.map { PageNumbering.offered(by: $0, screenPages: paged && pageMap != nil) } ?? []
+    }
+    private var numbering: PageNumbering? { PageNumbering.choice(storedNumbering, from: numberings) }
+
+    /// A book with printed pages asks for either number, and says which one.
+    private func goToPageBar(_ asked: PageNumbering) -> some View {
+        let printed = asked == .printed
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+            if numberings.count > 1 {
+                Picker("Page numbers", selection: Binding(get: { asked }, set: { storedNumbering = $0.rawValue; pageField = "" })) {
+                    Text("Screen pages").tag(PageNumbering.screen)
+                    Text("Printed pages").tag(PageNumbering.printed)
+                }
+                .pickerStyle(.segmented)
+                .frame(minHeight: ReleaseAppearance.touchTarget)
+            }
+            HStack(spacing: 10) {
+                Text(printed ? "Go to printed page" : "Go to page")
+                    .onTapGesture { pageFieldFocused = true }
+                TextField(currentNumber(asked) ?? "Page", text: $pageField)
+                    // Printed pages may be Roman numerals, so their keyboard has letters too.
+                    .keyboardType(printed ? .numbersAndPunctuation : .numberPad)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .textFieldStyle(.roundedBorder)
+                    .multilineTextAlignment(.center)
+                    .frame(width: 80)
+                    .focused($pageFieldFocused)
+                    .accessibilityLabel(printed ? "Printed page" : "Page")
+                    .onSubmit(goToTypedPage)
+                    .id(asked)
+                Text(pageSpan(asked)).foregroundStyle(chrome.secondary).monospacedDigit().lineLimit(1)
+                Spacer(minLength: 8)
+                Button("Go", action: goToTypedPage)
+                    .buttonStyle(.borderedProminent)
+                    .foregroundStyle(chrome.background)
+                    .disabled(typedPage == nil)
+            }
+        }
+        .padding(.horizontal, ReleaseAppearance.Spacing.inset)
+        .padding(.vertical, ReleaseAppearance.Spacing.control)
+        .background(chrome.background)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// The page being read, in the numbers asked for.
+    private func currentNumber(_ asked: PageNumbering) -> String? {
+        switch asked {
+        case .screen: return bookPage.map { String($0.number) }
+        case .printed: return book?.printedPage(at: place)
+        }
+    }
+
+    private func pageSpan(_ asked: PageNumbering) -> String {
+        switch asked {
+        case .screen: return "of \(pageMap?.count ?? 1)"
+        case .printed: return book?.printedPageSpan ?? ""
+        }
+    }
+
+    /// Where a chapter or section starts, in the numbers Go to page asks for.
+    private func pageLabel(at p: BookPosition) -> String? {
+        switch numbering {
+        case .screen: return pageMap.map { String($0.page(of: p)) }
+        case .printed: return book?.printedPage(at: p)
+        case nil: return nil
+        }
+    }
+
     /// The page typed in Contents, when the book has it.
     private var typedPage: BookPosition? {
-        guard let n = Int(pageField.trimmingCharacters(in: .whitespaces)), let pageMap, (1...pageMap.count).contains(n) else { return nil }
-        return pageMap.start(ofPage: n)
+        switch numbering {
+        case .screen:
+            guard let n = Int(pageField.trimmingCharacters(in: .whitespaces)), let pageMap, (1...pageMap.count).contains(n) else { return nil }
+            return pageMap.start(ofPage: n)
+        case .printed:
+            return book?.printedPageStart(pageField)
+        case nil:
+            return nil
+        }
     }
 
     private func goToTypedPage() {
@@ -1017,11 +1083,11 @@ struct BookReaderView: View {
                     .padding(.leading, CGFloat(entry.level - 1) * 18)
                 Spacer(minLength: 8)
                 if entry.level == 1 { chapterRead(entry.position.chapter) }
-                if paged, let pageMap {
-                    Text("\(pageMap.page(of: entry.position))")
+                if let label = pageLabel(at: entry.position) {
+                    Text(label)
                         .manuscriptText(.caption).monospacedDigit()
                         .foregroundStyle(chrome.secondary)
-                        .accessibilityLabel("page \(pageMap.page(of: entry.position))")
+                        .accessibilityLabel((numbering == .printed ? "printed page " : "page ") + label)
                 }
                 if current {
                     Image(systemName: "location.fill").manuscriptText(.caption).foregroundStyle(chrome.text)
@@ -1263,6 +1329,18 @@ struct BookReaderView: View {
             b += 1
         }
         note = BookNotePopup(position: start, text: parts.isEmpty ? "This note is empty." : parts.joined(separator: "\n\n"))
+    }
+
+    /// ⌘F and ⌘D have one owner, the workspace's menus, which send them here while the book
+    /// shows (KAN-171). They wait while something covers the page.
+    private func run(_ command: BookKeyCommand) {
+        guard book != nil, !(showingSearch || showingContents || showingMarks || showingType || refreshing || askingReread || editingBookThemes),
+              note == nil, picture == nil else { return }
+        switch command {
+        case .search: showingSearch = true
+        // The original pages have no bookmarks, as their bar has no bookmark button.
+        case .bookmark: if !showsOriginal { toggleBookmark() }
+        }
     }
 
     private func toggleBookmark() {
