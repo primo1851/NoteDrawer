@@ -53,18 +53,19 @@ struct ScreenReader: UIViewRepresentable {
 
 /// Full brightness and no auto-lock while paper lies on the screen, then both as they were.
 @MainActor final class LightboxLamp {
-    private var before: (brightness: CGFloat, staysOn: Bool)?
+    private var before: (screen: UIScreen, brightness: CGFloat, staysOn: Bool)?
 
     func turnOn() {
-        guard before == nil else { return }
-        before = (UIScreen.main.brightness, UIApplication.shared.isIdleTimerDisabled)
-        UIScreen.main.brightness = 1
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard before == nil, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+        before = (scene.screen, scene.screen.brightness, UIApplication.shared.isIdleTimerDisabled)
+        scene.screen.brightness = 1
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
     func turnOff() {
         guard let before else { return }
-        UIScreen.main.brightness = before.brightness
+        before.screen.brightness = before.brightness
         UIApplication.shared.isIdleTimerDisabled = before.staysOn
         self.before = nil
     }
