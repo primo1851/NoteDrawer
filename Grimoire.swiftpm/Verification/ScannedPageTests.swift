@@ -5,6 +5,13 @@ private func scanned(_ bytes: Data) -> DomainPage {
     try! ScanFiling.page(pdf: bytes, item: ScanItem(version: .init(file: "a.jpg", width: 1480, height: 2100)))
 }
 
+/// A picture in memory that nothing may read: touching a single byte ends the run on the spot.
+private func sealedPicture(_ count: Int) -> Data {
+    let memory = mmap(nil, count, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0)!
+    precondition(memory != MAP_FAILED)
+    return Data(bytesNoCopy: memory, count: count, deallocator: .custom { memory, count in munmap(memory, count) })
+}
+
 func pageStorageTest() throws {
     let root = scratch(); defer { try? FileManager.default.removeItem(at: root) }
     let package = DomainPackage(root: root.appendingPathComponent("n.grimoire"))
@@ -13,13 +20,19 @@ func pageStorageTest() throws {
     doc.pages = (0..<100).map { i in var p = DomainPage(); p.pdfBackground = Data(repeating: UInt8(i), count: 1_000_000); return p } + [DomainPage()]
     doc.revision = 1
     try package.save(doc)
-    // Comparing with the state before a stroke doesn't read the images: same storage is the same image.
+    // A stroke, undo and redo don't read the images of other pages: same storage is the same image.
+    var sealed = DomainDocument()
+    sealed.pages = [DomainPage(), DomainPage(), DomainPage()]
+    sealed.pages[0].pdfBackground = sealedPicture(1_000_000)
+    sealed.pages[1].paperBackground = sealedPicture(1_000_000)
+    var strokes = try DomainHistory(document: sealed)
+    try strokes.execute([.addLayer(sealed.pages[2].id, DomainLayer(name: "Ink", kind: .ink))])
+    strokes.undo(); strokes.redo()
+    precondition(strokes.document.pages[2].layers.count == sealed.pages[2].layers.count + 1)
     var history = try DomainHistory(document: doc)
     let last = doc.pages[100].id
-    func time(_ f: () throws -> Void) rethrows -> UInt64 { let t = DispatchTime.now().uptimeNanoseconds; for _ in 0..<10 { try f() }; return DispatchTime.now().uptimeNanoseconds - t }
+    try history.execute([.addLayer(last, DomainLayer(name: "Ink", kind: .ink))])
     var other = doc; other.pages[100].layers.append(DomainLayer(name: "Ink", kind: .ink))
-    let bytes = time { precondition(other != doc) }, strokes = try time { try history.execute([.addLayer(last, DomainLayer(name: "Ink", kind: .ink))]) }
-    precondition(strokes * 3 < bytes, "a stroke must not compare every scan")
     var copy = doc.pages[3]; copy.pdfBackground = Data(repeating: 3, count: 1_000_000)
     precondition(copy.matches(doc.pages[3]) && doc.matches(doc) && !other.matches(doc))
     copy.pdfBackground?[999_999] = 0
