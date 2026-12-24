@@ -15,6 +15,18 @@ struct PageTapArea: Codable, Equatable, Identifiable {
     var height: Double
     var action: Action
     var label: String? = nil
+
+    /// The same area with an identity of its own, for another page.
+    func copied() -> PageTapArea {
+        var a = self
+        a.id = UUID()
+        return a
+    }
+
+    /// Whether both take up the same rectangle.
+    func covers(_ other: PageTapArea) -> Bool {
+        x == other.x && y == other.y && width == other.width && height == other.height
+    }
 }
 
 enum TapAreas {

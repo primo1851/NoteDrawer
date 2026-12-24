@@ -26,5 +26,19 @@ func tapAreaModelTest() {
     doc.pages = [a]; precondition(a.missingTarget(a.tapAreas![0], in: doc), "deleted target reads as gone")
     a.tapAreas![0].x = .infinity; doc.pages = [a]
     do { try doc.validate(); preconditionFailure("non-finite area accepted") } catch {}
+    // Making the page smaller leaves out the areas that fall off it, so the notebook still saves.
+    var large = DomainPage(); NotebookPageFormat(size: .a4).apply(to: &large)
+    large.tapAreas = [PageTapArea(x: 10, y: 10, width: 20, height: 20, action: .checkbox(done: true)),
+                      PageTapArea(x: 500, y: 800, width: 20, height: 20, action: .checkbox(done: false))]
+    let kept = large.tapAreas![0]
+    NotebookPageFormat(size: .a5).apply(to: &large)
+    precondition(large.tapAreas == [kept])
+    large.tapAreas = [PageTapArea(x: 410, y: 500, width: 5, height: 5, action: .checkbox(done: false))]
+    NotebookPageFormat(size: .a5, landscape: true).apply(to: &large)
+    precondition(large.tapAreas == nil, "nil when none are left")
+    // Ticking a box is not new handwriting to read.
+    var plain = DomainPage(); let before = try! plain.recognitionBytes()
+    plain.tapAreas = [ok]
+    precondition(try! plain.recognitionBytes() == before)
     print("PASS: tap areas validate, round-trip, duplicate and report missing targets")
 }

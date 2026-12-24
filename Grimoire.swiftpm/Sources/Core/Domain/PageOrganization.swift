@@ -62,6 +62,9 @@ struct NotebookPageFormat: Codable, Equatable {
         let d = dimensions
         page.width = d.width
         page.height = d.height
+        // An area that fell off a smaller page could not be tapped, or saved.
+        let kept = (page.tapAreas ?? []).filter { TapAreas.valid([$0], pageWidth: d.width, pageHeight: d.height) }
+        page.tapAreas = kept.isEmpty ? nil : kept
     }
 }
 

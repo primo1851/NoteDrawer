@@ -47,7 +47,7 @@ extension DomainPage {
     var recognitionArtwork: DomainPage {
         var p = self
         p.name = ""; p.paperStyle = nil; p.tags = nil; p.links = nil; p.pdfBackground = nil; p.pdfAssetID = nil; p.paperAsset = nil; p.paperBackground = nil; p.exportProfile = nil
-        p.objectLinks = nil; p.properties = nil; p.templateID = nil; p.templateParts = nil; p.indexQuery = nil
+        p.objectLinks = nil; p.properties = nil; p.templateID = nil; p.templateParts = nil; p.indexQuery = nil; p.tapAreas = nil
         func relevant(_ layers:[DomainLayer])->[DomainLayer]{layers.compactMap { layer in
             guard layer.visible,layer.opacity>0 else{return nil}
             var l=layer;l.name="";l.brushSize=nil;l.alphaLocked=nil;l.detachAsset()

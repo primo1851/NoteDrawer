@@ -129,8 +129,8 @@ struct PageTemplate: Codable, Equatable, Identifiable {
     /// How fields are asked for, by field name; a field not listed is a line of text.
     var fieldTypes: [String: TemplateField]? = nil
 
-    /// A template from a page: links, bookmarks, its section, PDF and reference image are left
-    /// behind; fields keep their placeholders.
+    /// A template from a page: links, bookmarks, its section and reference image are left behind;
+    /// fields keep their placeholders. A PDF stays as the template's paper (KAN-163).
     init(id: UUID = UUID(), name: String, collection: String, from source: DomainPage, created: Date? = nil,
          fieldTypes: [String: TemplateField]? = nil) {
         self.id = id
@@ -142,8 +142,8 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         page.bookmarked = nil
         page.links = nil
         page.objectLinks = nil
-        page.pdfBackground = nil
         page.pdfAssetID = nil
+        page.tapAreas = Self.reusableAreas(source.tapAreas)
         page.paperAsset = nil
         page.referenceImage = nil
         page.referenceOpacity = nil
@@ -152,6 +152,35 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         page.templateParts = nil
         self.page = page
         self.fieldTypes = keptFieldTypes(fieldTypes)
+    }
+
+    /// A template from one page of a PDF: the page is its paper, with an empty layer to write on.
+    static func fromPDFPage(name: String, collection: String, pdfPage: Data, width: Double, height: Double,
+                            printDPI: Int?, tapAreas: [PageTapArea]) -> PageTemplate {
+        var page = DomainPage()
+        page.name = name
+        page.width = width
+        page.height = height
+        page.printDPI = printDPI
+        page.pdfBackground = pdfPage
+        page.tapAreas = tapAreas
+        page.layers = [DomainLayer(name: "Writing", kind: .raster)]
+        return PageTemplate(name: name, collection: collection, from: page)
+    }
+
+    /// The tap areas a template keeps: its websites and boxes, the boxes not ticked. Links to a
+    /// page would point into the notebook it came from.
+    private static func reusableAreas(_ areas: [PageTapArea]?) -> [PageTapArea]? {
+        let kept = (areas ?? []).compactMap { area -> PageTapArea? in
+            var a = area
+            switch area.action {
+            case .page: return nil
+            case .web: break
+            case .checkbox: a.action = .checkbox(done: false)
+            }
+            return a
+        }
+        return kept.isEmpty ? nil : kept
     }
 
     /// The field types that still belong to a field of the template, plain text ones dropped.
@@ -220,8 +249,9 @@ struct PageTemplate: Codable, Equatable, Identifiable {
     var valid: Bool {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return version == 1 && !trimmed.isEmpty && name.count <= 80 && !collection.trimmingCharacters(in: .whitespaces).isEmpty
-            && collection.count <= 40 && page.pdfBackground == nil && page.paperAsset == nil
+            && collection.count <= 40 && page.paperAsset == nil
             && page.width.isFinite && page.height.isFinite && page.width > 0 && page.height > 0
+            && TapAreas.valid(page.tapAreas, pageWidth: page.width, pageHeight: page.height)
             && (fieldTypes ?? [:]).count <= PageProperties.maxCount
             && (fieldTypes ?? [:]).allSatisfy { TemplatePlaceholders.validName($0.key) && $0.value.valid }
     }
@@ -319,6 +349,7 @@ struct PageTemplate: Codable, Equatable, Identifiable {
             a.text = a.text.map(fill)
             return a
         }
+        next.tapAreas = page.tapAreas?.map { $0.copied() }
         var properties: [String: String] = [:]
         for field in fields {
             let text = String((value(field) ?? "").prefix(PageProperties.maxValueLength))
@@ -331,7 +362,7 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         }
         next.properties = properties.isEmpty ? nil : properties
         next.templateID = id
-        next.templateParts = layerIDs
+        next.templateParts = partIDs
         return next
     }
 
@@ -340,6 +371,9 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         func ids(_ layers: [DomainLayer]) -> [UUID] { layers.flatMap { [$0.id] + ids($0.children) } }
         return ids(page.layers)
     }
+
+    /// What a page made from the template receives: its layers and its tap areas.
+    private var partIDs: [UUID] { layerIDs + (page.tapAreas ?? []).map(\.id) }
 
     /// A page made from this template, brought up to date with it: paper, where text boxes sit
     /// and how they look, parts added to the template, and linked components it no longer has.
@@ -353,6 +387,7 @@ struct PageTemplate: Codable, Equatable, Identifiable {
         next.paperFinish = page.paperFinish
         next.grainPercent = page.grainPercent
         if let background = page.paperBackground { next.paperBackground = background }
+        if let pdf = page.pdfBackground { next.pdfBackground = pdf }
 
         var templateLayers: [UUID: DomainLayer] = [:]
         func index(_ layers: [DomainLayer]) { for l in layers { templateLayers[l.id] = l; index(l.children) } }
@@ -405,8 +440,15 @@ struct PageTemplate: Codable, Equatable, Identifiable {
             for (position, layer) in page.layers.enumerated() where !claimed.contains(layer.id) && !known.contains(layer.id) {
                 next.layers.insert(Self.layerCopy(layer, fill: fill), at: min(position, next.layers.count))
             }
+            // A template saved again from one of its pages has new ids for the same areas.
+            var areas = source.tapAreas ?? []
+            for area in page.tapAreas ?? [] where !known.contains(area.id) && !areas.contains(where: { $0.covers(area) }) {
+                let copy = area.copied()
+                if TapAreas.valid(areas + [copy], pageWidth: next.width, pageHeight: next.height) { areas.append(copy) }
+            }
+            next.tapAreas = areas.isEmpty ? nil : areas
         }
-        next.templateParts = layerIDs
+        next.templateParts = partIDs
         return next
     }
 }
