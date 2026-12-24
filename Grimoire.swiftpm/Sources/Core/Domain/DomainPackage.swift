@@ -12,10 +12,11 @@ struct DomainPackage {
     private var papers: URL { root.appendingPathComponent("paper-assets", isDirectory: true) }
     private func paper(_ name: String) -> URL { papers.appendingPathComponent(name + ".img") }
     // PDF pages are immutable; use their page identity for reuse, and never overwrite a different asset.
-    private func externalize(_ document:DomainDocument) throws -> DomainDocument {
+    // Pages in `reused` keep the page file they have, so their pictures are neither read nor written.
+    private func externalize(_ document:DomainDocument, except reused: Set<UUID>) throws -> DomainDocument {
         var stored=document
         let fm=FileManager.default
-        for i in stored.pages.indices {
+        for i in stored.pages.indices where !reused.contains(stored.pages[i].id) {
             guard let data=stored.pages[i].pdfBackground else {continue}
             try fm.createDirectory(at:assets,withIntermediateDirectories:true)
             var id=stored.pages[i].id
@@ -25,7 +26,7 @@ struct DomainPackage {
         }
         // Custom paper is stored once by content, however many pages use it.
         var written: [Data: String] = [:]
-        for i in stored.pages.indices {
+        for i in stored.pages.indices where !reused.contains(stored.pages[i].id) {
             guard let data = stored.pages[i].paperBackground else { continue }
             let name: String
             if let known = written[data] {
@@ -99,9 +100,16 @@ struct DomainPackage {
             guard old.id == document.id, document.revision >= old.revision else { throw DomainError.stale }
             if old.revision == document.revision { guard old == document else { throw DomainError.stale }; return }
         }
-        var stored=try externalize(document)
         try fm.createDirectory(at:pageFiles,withIntermediateDirectories:true)
         let previousIndex=previous.flatMap{index($0.revision)}
+        let previousPages=Dictionary(keepingFirst:(previous?.pages ?? []).map{($0.id,$0)})
+        let references=Dictionary(keepingFirst:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
+        // A page whose picture file has gone missing is written again while its bytes are still in memory.
+        let reused = Set(document.pages.filter { page in
+            references[page.id] != nil && previousPages[page.id]?.matches(page) == true
+                && (page.pdfBackground == nil || fm.fileExists(atPath: asset(page.id).path))
+        }.map(\.id))
+        var stored=try externalize(document, except: reused)
         if let image = document.coverImage {
             if previous?.coverImage == image, let oldCover = previousIndex?.metadata.coverAssetID {
                 stored.coverAssetID = oldCover
@@ -113,12 +121,10 @@ struct DomainPackage {
             }
             stored.coverImage = nil
         }
-        let previousPages=Dictionary(keepingFirst:(previous?.pages ?? []).map{($0.id,$0)})
-        let references=Dictionary(keepingFirst:(previousIndex?.pageReferences ?? []).map{($0.id,$0)})
         var refs:[PageReference]=[]
         var fresh=Set<UUID>()
         for (i,page) in stored.pages.enumerated() {
-            if previousPages[page.id] == document.pages[i],let ref=references[page.id] {refs.append(ref);continue}
+            if reused.contains(page.id),let ref=references[page.id] {refs.append(ref);continue}
             let file=UUID();try JSONEncoder().encode(page).write(to:pageURL(file),options:.atomic);refs.append(PageReference(id:page.id,file:file));fresh.insert(file)
         }
         var metadata=stored;metadata.pages=[]

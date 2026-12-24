@@ -6109,3 +6109,4 @@ do {
 }
 
 verifyHalftoneParallelAudit()
+try pageStorageTest()

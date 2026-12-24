@@ -251,7 +251,7 @@ struct DomainHistory {
         guard !commands.isEmpty else { return }
         var next = document
         for command in commands { try command.apply(to: &next) }
-        guard next != document else { return }
+        guard !next.matches(document) else { return }
         next.revision += 1; try next.validate()
         if commands.allSatisfy({ if case .selectPage = $0 { return true }; return false }) { document = next; return }
         past.append(document); if past.count>60 {past.removeFirst(past.count-60)}; future.removeAll(); document = next
