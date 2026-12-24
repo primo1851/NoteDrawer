@@ -52,6 +52,7 @@ extension DomainWorkspace {
                 showToast("Pages updated from the template", symbol: "arrow.triangle.2.circlepath")
             },
             saveAsTemplate: { savingTemplatePage = page },
+            editTapAreas: { editingTapAreas = page },
             editIndex: { editingIndex = IndexEdit(pageID: page.id) },
             openPage: { address in _ = followPage(address) },
             openConnections: { connectionsCategory = "Links"; connected = true },

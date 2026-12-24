@@ -245,6 +245,7 @@ extension DomainWorkspace {
                     Button("Add space below", systemImage: "arrow.down.to.line") { extendPage(entry.id) }
                         .disabled(entry.pdfBackground != nil)
                     Button("Properties…", systemImage: "list.bullet.rectangle") { editingProperties = entry }
+                    Button("Tap areas…", systemImage: "hand.tap") { editingTapAreas = entry }
                     Button("Save as template…", systemImage: "doc.badge.plus") { savingTemplatePage = entry }
                         .disabled(entry.pdfBackground != nil)
                     Menu("In contents", systemImage: "list.bullet.indent") {

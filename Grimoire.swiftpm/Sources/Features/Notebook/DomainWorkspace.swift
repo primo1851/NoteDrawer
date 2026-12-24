@@ -129,7 +129,8 @@ struct DomainWorkspace: View {
     @State var choosingReferencePhoto = false
     @State var openingCover: CoverOpening?
     @State var editingAttachment: AttachmentEditTarget?
-    /// The address a tap area wants to open, while its question is up (KAN-163).
+    /// The page whose tap areas are being drawn, and the address one wants to open while its question is up (KAN-163).
+    @State var editingTapAreas: DomainPage?
     @State var openingWeb: String?
     @State var restoreHistory=false
     @State var precisionLength=50.0

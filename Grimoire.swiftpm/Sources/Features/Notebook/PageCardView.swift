@@ -33,6 +33,7 @@ struct PageCardTemplate: Equatable {
     let edit: (UUID, (inout DomainPage) -> Void) -> Void
     let updateFromTemplate: () -> Void
     let saveAsTemplate: () -> Void
+    let editTapAreas: () -> Void
     let editIndex: () -> Void
     let openPage: (PageAddress) -> Void
     let openConnections: () -> Void
@@ -77,6 +78,7 @@ struct PageCardTemplate: Equatable {
                     fieldsSection
                     if !automatic.isEmpty { automaticSection }
                     tagsSection
+                    tapAreasSection
                     if let bookTitle { bookSection(bookTitle) }
                     if page.indexQuery != nil { indexSection }
                     backlinksSection
@@ -244,6 +246,17 @@ struct PageCardTemplate: Equatable {
                     .focused($focused, equals: "tag")
                     .submitLabel(.done)
                     .onSubmit(addTags)
+            }
+        }
+    }
+
+    private var tapAreasSection: some View {
+        let count = page.tapAreas?.count ?? 0
+        return section("Tap areas", symbol: "hand.tap") {
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                Text(count == 0 ? HoverHelp.detail("Tap areas…") : "\(count) on this page").manuscriptNote(.callout)
+                Button("Tap areas…", systemImage: "hand.tap", action: editTapAreas).manuscriptText(.callout)
+                    .frame(minHeight: ReleaseAppearance.touchTarget)
             }
         }
     }

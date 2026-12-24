@@ -110,10 +110,12 @@ extension TapAreas {
     }
 
     /// What VoiceOver reads for an area.
-    static func name(of area: PageTapArea, in document: DomainDocument) -> String {
+    static func name(of area: PageTapArea, in document: DomainDocument) -> String { name(of: area, pages: document.pages) }
+
+    static func name(of area: PageTapArea, pages: [DomainPage]) -> String {
         switch area.action {
         case .page(let id):
-            guard let page = document.pages.first(where: { $0.id == id }) else { return "Linked page is gone" }
+            guard let page = pages.first(where: { $0.id == id }) else { return "Linked page is gone" }
             return "Go to " + (area.label ?? page.name)
         case .web(let text): return "Open " + (area.label ?? place(text))
         case .checkbox(let done):
@@ -139,5 +141,35 @@ extension TapAreas {
         let side = min(area.width, area.height) * 0.7
         let left = area.x + (area.width - side) / 2, top = area.y + (area.height - side) / 2
         return [(left, top + side * 0.55), (left + side * 0.36, top + side), (left + side, top)]
+    }
+}
+
+// Drawing and filling in areas by hand.
+extension TapAreas {
+    /// The smallest side of an area drawn by hand, in page points.
+    static let minSide = 12.0
+
+    /// The area between two dragged points: on the page, and never smaller than `minSide`.
+    static func drawn(from start: (x: Double, y: Double), to end: (x: Double, y: Double), on page: DomainPage) -> PageTapArea {
+        func side(_ a: Double, _ b: Double, _ limit: Double) -> (at: Double, length: Double) {
+            let low = min(max(min(a, b), 0), limit), high = min(max(max(a, b), 0), limit)
+            let length = min(limit, max(minSide, high - low))
+            return (min(max(0, (low + high) / 2 - length / 2), limit - length), length)
+        }
+        let across = side(start.x, end.x, page.width), down = side(start.y, end.y, page.height)
+        return PageTapArea(x: across.at, y: down.at, width: across.length, height: down.length, action: .checkbox(done: false))
+    }
+
+    /// A typed address without the spaces around it, or nil when it may not be opened or names no site or person.
+    static func typedWeb(_ text: String) -> String? {
+        let web = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard allowedWeb(web), let parts = URLComponents(string: web) else { return nil }
+        let place = parts.scheme?.lowercased() == "mailto" ? parts.path : parts.host ?? ""
+        return place.isEmpty ? nil : web
+    }
+
+    static func typedLabel(_ text: String) -> String? {
+        let label = text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(maxLabel)
+        return label.isEmpty ? nil : String(label)
     }
 }

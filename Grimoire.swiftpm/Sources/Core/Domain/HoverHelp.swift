@@ -49,6 +49,7 @@ enum HoverHelp {
         "Fit page": "Fit the page within the visible workspace.", "Fit canvas": "Fit the page within the visible workspace.",
         "Focus mode": "Hide workspace controls to focus on the page.", "Exit focus": "Restore workspace controls.",
         "New drawing layer": "Add a paint layer to the current page.", "Empty": "No action assigned to this shortcut.",
+        "Tap areas…": "Links, website buttons and checkboxes you tap on this page.",
         "Page from template": "Add a page made from one of your templates.", "Page card": "Show or hide the panel with this page's template, fields, tags and backlinks.",
         "Read the book": "Open or close this notebook's book beside the page.",
         "Draw a command": "Draw a symbol with Apple Pencil, such as a square for a checkbox or one of your sigils, to run its command.",

@@ -141,6 +141,9 @@ check_tokens() {
         Features/Notebook/UnifiedSearchView.swift
         Features/Notebook/NowView.swift
         Features/Notebook/PageCardView.swift
+        Features/Notebook/TapAreaEditor.swift
+        Features/Notebook/DomainWorkspace+TapAreas.swift
+        Features/Canvas/TapAreaViews.swift
         Features/Notebook/ConnectionsPanel.swift
         Features/Notebook/LocalConnectionsView.swift
         Features/Notebook/KnowledgeGraphView.swift

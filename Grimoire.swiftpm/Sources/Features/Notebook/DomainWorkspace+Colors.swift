@@ -80,6 +80,8 @@ extension DomainWorkspace {
             list.append(PaletteCommand("page.index-edit", "Edit this index", section: "Page", symbol: "slider.horizontal.3", keywords: ["index", "query"]) { editingIndex = IndexEdit(pageID: page.id) })
         }
         list.append(PaletteCommand("page.properties", "Page properties", section: "Page", symbol: "list.bullet.rectangle", keywords: ["fields", "book", "tags"]) { editingProperties = page })
+        list.append(PaletteCommand("page.tap-areas", "Tap areas", section: "Page", symbol: "hand.tap",
+                                   keywords: ["link", "button", "website", "checkbox", "hyperlink", "planner"]) { editingTapAreas = page })
         let ribbonPage = model.document.ribbonPageID.flatMap { id in model.document.pages.contains { $0.id == id } ? id : nil }
         list.append(PaletteCommand("ribbon.go", "Go to the ribbon", section: "Page", symbol: "bookmark",
                                    keywords: ["bookmark", "marker", "ribbon"], enabled: ribbonPage != nil && ribbonPage != page.id) {

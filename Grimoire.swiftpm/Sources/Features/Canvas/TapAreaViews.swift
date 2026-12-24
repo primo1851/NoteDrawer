@@ -4,8 +4,8 @@ import UIKit
 /// The ticks on a page's checkbox areas, on screen and in prints and exports (KAN-163).
 enum TapAreaTicks {
     /// The writing ink new pages start with, with a light edge so a tick shows on dark planners too.
-    private static let ink = UIColor(red: 0.12, green: 0.09, blue: 0.18, alpha: 1)
-    private static let edge = UIColor(white: 1, alpha: 0.75)
+    private static let ink = UIColor(red: 0.12, green: 0.09, blue: 0.18, alpha: 1)  // content color
+    private static let edge = UIColor(white: 1, alpha: 0.75)  // content color
 
     /// The ticks of every checked area as filled outlines in page points, or nil when none is checked.
     static func paths(_ areas: [PageTapArea]) -> (edge: CGPath, ink: CGPath)? {
