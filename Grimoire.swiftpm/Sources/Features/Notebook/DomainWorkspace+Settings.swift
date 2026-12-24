@@ -360,15 +360,12 @@ extension DomainWorkspace {
 
     var diagnosticSummary: DiagnosticSummary {
         let info = Bundle.main.infoDictionary ?? [:]
-        var system = utsname()
-        uname(&system)
-        let machine = withUnsafeBytes(of: &system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let trash = (try? NotebookTrash(notebooks: model.root).titles().count) ?? 0
         return DiagnosticSummary(
             version: info["CFBundleShortVersionString"] as? String ?? "?",
             build: info["CFBundleVersion"] as? String ?? "?",
             system: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
-            device: machine.isEmpty ? UIDevice.current.model : machine,
+            device: UIDevice.machine.isEmpty ? UIDevice.current.model : UIDevice.machine,
             notebooks: model.books.count, recentlyDeleted: trash,
             libraryBytes: libraryBytes ?? 0)
     }

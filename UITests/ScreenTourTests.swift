@@ -219,6 +219,7 @@ final class ScreenTourTests: WorkspaceTestCase {
         }
 
         open(tag, "Desks", from: sidebarItem("Desks"), showing: app.buttons["Switch desk"])
+        open(tag, "Lightbox", from: sidebarItem("Lightbox"), showing: app.buttons["Use with paper"])
         if open(tag, "Calendar", from: sidebarItem("Calendar"), showing: app.navigationBars["Moon calendar"]) {
             closeSheet("Moon calendar", "Done")
         }

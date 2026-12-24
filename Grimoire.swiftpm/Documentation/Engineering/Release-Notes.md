@@ -32,13 +32,13 @@ LIVING INK
 
 ## 1.0 · What to Test (draft)
 
-For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,820 of the 4,000 characters.
+For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,830 of the 4,000 characters.
 
 ```text
 Before you update, make a portable backup and save it outside the iPad. Grimoire has no sync, so a backup is the only other copy.
 
 HOME AND SPACES
-- Grimoire opens on Home: Continue, Recent, Pinned and today's sky. The sidebar has Desks, Library, Calendar and Search.
+- Grimoire opens on Home: Continue, Recent, Pinned and today's sky. The sidebar has Desks, Library, Lightbox, Calendar and Search.
 - The first time Home opens, Sort your notebooks lists the notebooks without a space. Choose a space for one or two, put the rest in another and tap Save. Check that each shows under its space. Not now changes nothing. Space › Edit spaces opens the list again.
 - In Edit spaces, rename a space, change its symbol and add one. With a keyboard, ⇧⌘S goes to the next space.
 - Home says when there has been no backup for two weeks. Tap Back up now, save the folder, and the line should go.
@@ -83,6 +83,16 @@ KNOWN LIMITS
 - Two pages appear side by side only when the text size and margins leave room.
 - Automatic backups and ink that ages are planned for 1.1. Strokes now save the day they were written, and nothing shows it yet.
 ```
+
+## Lightbox · device test candidate
+
+Open Lightbox in the sidebar. Tap Check the size, lay a bank card on the outline and move the slider if the edges don't match. Choose Guide lines and tap Use with paper: measure the small letters against a ruler, 7.5 mm for Textura. Hold the top right corner for two seconds to close.
+
+Write a phrase in My words, with accents. Try Dark, Light and Outline under your own paper and say which one shows through best. Turn on Stroke order, and Blank lines to write the next line without the model. Then try One letter, whose first line builds the letter up one stroke at a time.
+
+Lay paper on the screen with a plastic sheet under it and trace with the 1.5 mm Parallel pen. Your strokes should be as wide as the model's. Rest your hand on the paper: nothing should move or close. Try once with Guided Access on. After closing, brightness and auto-lock should be as they were.
+
+Letters are Textura only, drawn for this app rather than copied from a manuscript, so compare them with an exemplar you trust and report any that look wrong. Guide lines are also there for Rotunda, Fraktur, Uncial and Carolingian minuscule. The pen is 1.5 mm for now.
 
 ## Low storage warnings · device test candidate
 

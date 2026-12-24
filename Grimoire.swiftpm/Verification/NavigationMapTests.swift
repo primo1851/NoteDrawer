@@ -17,9 +17,9 @@ func navigationMapTest() throws {
                   "Open in new window", "Back to previous passage", "Notebook panel", "View panel",
                   "Knowledge panel", "Command palette", "Page only"]
     for name in former { precondition(all.contains { $0.name == name }, name) }
-    precondition(NavigationMap.sidebar(for: .grimoire).map(\.name) == ["Home", "Desks", "Library", "Calendar", "Search", "Correspondences"])
-    precondition(NavigationMap.sidebar(for: .reading).map(\.name) == ["Home", "Desks", "Library", "Calendar", "Search"])
-    precondition(NavigationMap.sidebar(for: nil).count == 5 + 1 + 5)
+    precondition(NavigationMap.sidebar(for: .grimoire).map(\.name) == ["Home", "Desks", "Library", "Lightbox", "Calendar", "Search", "Correspondences"])
+    precondition(NavigationMap.sidebar(for: .reading).map(\.name) == ["Home", "Desks", "Library", "Lightbox", "Calendar", "Search"])
+    precondition(NavigationMap.sidebar(for: nil).count == 6 + 1 + 5)
     precondition(NavigationMap.footer.map(\.name) == ["Return to notebook", "Settings"])
     precondition(NavigationMap.pageMenu(.tools).first?.name == "Tool controls")
     precondition(NavigationMap.notebookMenu.first?.name == "Notebook outline")
@@ -28,6 +28,7 @@ func navigationMapTest() throws {
     precondition(NavigationMap.path("Export notebook") == "Notebook title › Export notebook")
     precondition(NavigationMap.path("Edit spaces") == "Sidebar › Space › Edit spaces")
     precondition(NavigationMap.path("Calendar") == "Sidebar › Calendar")
+    precondition(NavigationMap.path("Lightbox") == "Sidebar › Lightbox")
     precondition(ShellPlace.atLaunch(startsAtHome: true) == .home && ShellPlace.atLaunch(startsAtHome: false) == nil)
     // Home: Continue first, then up to six; an empty space gives nothing.
     let ids = (0..<9).map { _ in UUID() }
@@ -51,7 +52,7 @@ func navigationMapTest() throws {
         precondition(NavigationMap.closesShell(id), id)
     }
     for id in ["notebook.calendar", "work.focus-timer", "app.settings", "notebook.search", "shell.home",
-               "notebook.library", "library.themes", "library.autobackup", "app.palette",
+               "notebook.library", "shell.lightbox", "library.themes", "library.autobackup", "app.palette",
                "shell.next-space", "shell.spaces"] {
         precondition(!NavigationMap.closesShell(id), id)
     }

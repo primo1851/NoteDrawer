@@ -70,6 +70,33 @@ final class OrganisingTests: WorkspaceTestCase {
         tapWhenReady(app.buttons.matching(identifier: "Remove desk").allElementsBoundByIndex.last ?? app.buttons["Remove desk"])
     }
 
+    /// The Lightbox under paper: touches change nothing, and holding the corner closes it.
+    func testLightboxPaperStaysUntilTheCornerIsHeld() {
+        launch()
+        tapWhenReady(sidebarItem("Lightbox"))
+        let start = app.buttons["Use with paper"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5), "Lightbox did not open")
+        let words = app.descendants(matching: .any)["lightbox.words"].firstMatch
+        tapWhenReady(words)
+        words.typeText("€")
+        XCTAssertTrue(app.staticTexts["No letter yet for €"].waitForExistence(timeout: 5), "A character without a letter was not named")
+        capture("lightbox-setup")
+
+        tapWhenReady(start)
+        let corner = app.descendants(matching: .any)["lightbox.close"].firstMatch
+        XCTAssertTrue(corner.waitForExistence(timeout: 5), "The sheet did not open")
+        capture("lightbox-paper")
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.tap()
+        middle.press(forDuration: 2.5)
+        corner.tap()
+        settle(1)
+        XCTAssertTrue(corner.exists, "A hand on the paper closed the sheet")
+        corner.press(forDuration: 2.6)
+        XCTAssertTrue(corner.waitForNonExistence(timeout: 5), "Holding the corner did not close the sheet")
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+    }
+
     /// A space added, renamed, chosen and removed again (KAN-122).
     func testAddRenameAndRemoveSpace() {
         launch(arguments: ["-grimoire.shell.startsAtHome", "YES"])

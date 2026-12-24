@@ -25,6 +25,18 @@ sequence and decisions. Built in source, with iPad acceptance pending:
 
 The checks are in [TEST_PLAN.md](TEST_PLAN.md), under Personal notebook acceptance.
 
+## Lightbox · 24 December 2026
+
+The iPad under a sheet of paper, to learn blackletter with a real pen. The
+[design](../../../docs/superpowers/specs/2026-12-24-lightbox-design.md) and
+[plan](../../../docs/superpowers/plans/2026-12-24-lightbox.md) have the decisions. There is no Jira
+ticket yet.
+
+- Built in source, with iPad acceptance pending: guide lines, basic strokes, letters stroke by
+  stroke, alphabets and typed words in Textura, for the Pilot Parallel 1.5 mm.
+- Next: Fraktur, Rotunda and Bastarda letters, then Uncial, Carolingian and Italic.
+- Later: the 2.4, 3.8 and 6.0 mm pens.
+
 ## Release plan · owner decision, 21 December 2026
 
 Each release has one theme. Jira labels say which release a ticket is in.
