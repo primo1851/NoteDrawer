@@ -155,3 +155,69 @@ func scanItemTest() throws {
     precondition((try? ScanFiling.page(pdf: Data([1]), item: strip)) == nil)
     print("PASS: scanned pages: paper size without stretching, 300 dpi at most, turning, splitting and the whole photo")
 }
+
+func scanFilingTest() throws {
+    let root = scratch(); defer { try? FileManager.default.removeItem(at: root) }
+    let tray = ScanTray(notebooks: root)
+    precondition(tray.load() == ScanBatch(), "nothing waiting")
+    let here = UUID(), moon = UUID()
+    var batch = ScanBatch()
+    for i in 0..<4 {
+        let file = try tray.store(Data([UInt8(i)]), ext: "jpg")
+        batch.items.append(ScanItem(version: .init(file: file, width: 1480, height: 2100), destination: .notebook(i < 2 ? here : moon)))
+    }
+    try tray.save(batch)
+    // The app closed: everything is still there.
+    precondition(ScanTray(notebooks: root).load() == batch)
+    // A picture that went missing leaves the list; the others stay.
+    try FileManager.default.removeItem(at: tray.url(batch.items[3].version.file))
+    precondition(tray.load().items == Array(batch.items.prefix(3)))
+    batch = tray.load()
+    // Deleting a page deletes its picture; the picture of a split page stays while either half does.
+    var spread = ScanItem(version: .init(file: try tray.store(Data([9]), ext: "jpg"), width: 2, height: 1), destination: .new("Herbs"))
+    let halves = spread.split(); spread = halves[1]
+    batch.items += halves; batch.items.remove(at: 3); try tray.save(batch)
+    precondition(FileManager.default.fileExists(atPath: tray.url(spread.version.file).path))
+    let gone = batch.items.remove(at: 0); try tray.save(batch)
+    precondition(!FileManager.default.fileExists(atPath: tray.url(gone.version.file).path))
+    // A picture still coming in isn't in the list yet, and stays. After a crash, the next opening clears it away.
+    let coming = try tray.store(Data([5]), ext: "jpg"); try tray.save(batch)
+    precondition(FileManager.default.fileExists(atPath: tray.url(coming).path))
+    tray.clean()
+    precondition(!FileManager.default.fileExists(atPath: tray.url(coming).path) && tray.load() == batch)
+    // A damaged entry leaves the list instead of closing the app each time it is shown.
+    var damaged = batch; damaged.items[0].turns = 7; damaged.items[1].version.width = 0
+    try tray.save(damaged); precondition(tray.load().items.count == batch.items.count - 2); try tray.save(batch)
+    // Notebooks in the order they first appear; a page with nowhere to go stops the lot.
+    precondition(ScanFiling.groups(batch.items) == [.init(destination: .notebook(here), items: [batch.items[0].id]),
+        .init(destination: .notebook(moon), items: [batch.items[1].id]), .init(destination: .new("Herbs"), items: [spread.id])])
+    var lost = batch.items; lost[1].destination = nil
+    precondition(ScanFiling.groups(lost) == nil)
+    // A notebook deleted meanwhile: its pages ask for another, the rest keep theirs.
+    var orphaned = batch; orphaned.releaseMissing(existing: [moon])
+    precondition(orphaned.items.map { $0.destination == nil } == [true, false, false])
+    // Added pages wait until the next scan, so Undo can put them back.
+    batch.finish([batch.items[0].id]); try tray.save(batch)
+    precondition(batch.items.count == 2 && tray.load() == batch)
+    batch.putBack(); precondition(batch.items.count == 3 && batch.added.isEmpty)
+
+    // In the open notebook: after the open page, in order, in its section, as one step.
+    let section = NotebookSection(name: "Autumn")
+    var doc = DomainDocument(); var first = DomainPage(); first.sectionID = section.id
+    doc.sections = [section]; doc.pages = [first, DomainPage()]
+    let pages = [scanned(Data([1])), scanned(Data([2]))]
+    var history = try DomainHistory(document: doc)
+    try history.execute(ScanFiling.commands(pages, in: doc, after: first.id))
+    precondition(history.document.pages.map(\.id) == [first.id, pages[0].id, pages[1].id, doc.pages[1].id])
+    precondition(history.document.pages[2].sectionID == section.id && history.document.selectedPageID == pages[0].id)
+    precondition(ScanFiling.arrived(pages.map(\.id), in: history.document) && !ScanFiling.arrived(pages.map(\.id), in: doc) && !ScanFiling.arrived([pages[0].id], in: nil))
+    history.undo(); precondition(history.document.pages == doc.pages)
+    // In any other: at the end, without turning its page.
+    try history.execute(ScanFiling.commands(pages, in: doc, after: nil))
+    precondition(history.document.pages.suffix(2).map(\.id) == pages.map(\.id) && history.document.selectedPageID == doc.selectedPageID)
+
+    precondition(ScanFiling.message([(nil, 1)]) == "Added 1 page here")
+    precondition(ScanFiling.message([(nil, 2), ("Moon journal", 2)]) == "Added 2 pages here and 2 to Moon journal")
+    precondition(ScanFiling.message([("Moon journal", 3), ("Herbs", 1), (nil, 2)]) == "Added 3 pages to Moon journal, 1 to Herbs and 2 here")
+    print("PASS: scans wait on disk, go to the notebook of their topic in order, and can be put back")
+}

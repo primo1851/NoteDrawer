@@ -70,6 +70,15 @@ struct ScanItem: Codable, Equatable, Identifiable {
     var paper = ScanPaper.a5
     var destination: ScanDestination? = nil
 
+    /// Whether what was read from disk can be shown at all.
+    var isValid: Bool {
+        let sizes = [version, whole ?? version].allSatisfy {
+            $0.width.isFinite && $0.height.isFinite && $0.width > 0 && $0.height > 0 && !$0.file.isEmpty && !$0.file.contains("/")
+        }
+        return sizes && (0..<4).contains(turns) && crop.width > 0 && crop.height > 0
+            && crop.x >= 0 && crop.y >= 0 && crop.x + crop.width <= 1 && crop.y + crop.height <= 1
+    }
+
     var source: Version { usesWhole ? whole ?? version : version }
 
     /// The size of what shows, after cropping and turning.
@@ -122,6 +131,56 @@ struct ScanItem: Codable, Equatable, Identifiable {
 
 /// Turning the pages that wait into pages of notebooks.
 enum ScanFiling {
+    struct Group: Equatable {
+        var destination: ScanDestination
+        var items: [UUID]
+    }
+
+    /// The pages for each notebook, in the order the notebooks first appear. Nil while any page has nowhere to go.
+    static func groups(_ items: [ScanItem]) -> [Group]? {
+        var groups: [Group] = []
+        for item in items {
+            guard let destination = item.destination else { return nil }
+            if let index = groups.firstIndex(where: { $0.destination == destination }) {
+                groups[index].items.append(item.id)
+            } else {
+                groups.append(Group(destination: destination, items: [item.id]))
+            }
+        }
+        return groups
+    }
+
+    /// Puts pages in a notebook as one step. After the page `open`, in its section, and showing the
+    /// first of them; with no open page, at the end and without turning to them.
+    static func commands(_ pages: [DomainPage], in document: DomainDocument, after open: UUID?) -> [DomainCommand] {
+        guard let open, let first = pages.first else { return pages.map { .addPage($0) } }
+        let section = document.pages.first { $0.id == open }?.sectionID
+        var after = open
+        var commands: [DomainCommand] = []
+        for var page in pages {
+            page.sectionID = section
+            commands.append(.insertPage(page, after: after))
+            after = page.id
+        }
+        return commands + [.selectPage(first.id)]
+    }
+
+    /// Whether every page is in the notebook as it was saved.
+    static func arrived(_ pages: [UUID], in document: DomainDocument?) -> Bool {
+        guard let document else { return false }
+        return Set(pages).isSubset(of: document.pages.map(\.id))
+    }
+
+    /// "Added 2 pages here and 2 to Moon journal". A nil notebook is the open one.
+    static func message(_ counts: [(notebook: String?, pages: Int)]) -> String {
+        let parts = counts.enumerated().map { index, count in
+            let unit = index > 0 ? "" : count.pages == 1 ? " page" : " pages"
+            return "\(count.pages)\(unit) " + (count.notebook.map { "to " + $0 } ?? "here")
+        }
+        guard let last = parts.last else { return "" }
+        return "Added " + (parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last)
+    }
+
     /// The notebook page for an item, ready to write on. `pdf` is its picture as a PDF of one page.
     /// Throws when it is too long or narrow for a page at any resolution.
     static func page(pdf: Data, item: ScanItem) throws -> DomainPage {
