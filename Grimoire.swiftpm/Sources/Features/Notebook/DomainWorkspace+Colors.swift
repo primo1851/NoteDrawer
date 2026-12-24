@@ -131,6 +131,7 @@ extension DomainWorkspace {
             if page.referenceImage != nil { floatingReference.toggle() } else { choosingReferencePhoto = true }
         })
         list.append(PaletteCommand("page.clip", "Clip a photo", section: "Page", symbol: "paperclip", keywords: ["image", "picture", "attach"]) { choosingClipPhoto = true })
+        list.append(PaletteCommand("page.scan", "Scan paper pages", section: "Page", symbol: "doc.viewfinder", keywords: ["scan", "camera", "digitize", "photo", "picture", "pdf", "paper", "import"]) { openScans() })
         list.append(PaletteCommand("page.zoom", "Writing zoom", section: "Page", symbol: "text.magnifyingglass", keywords: ["magnify"]) { openWritingZoom() })
         // Paper
         for style in NotebookPaperStyle.allCases {

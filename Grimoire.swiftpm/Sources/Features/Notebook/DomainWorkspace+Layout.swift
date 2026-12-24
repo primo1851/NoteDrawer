@@ -193,6 +193,12 @@ extension DomainWorkspace {
             }
             .sheet(isPresented: $overview) { overviewPanel }
             .sheet(isPresented: $choosingNotebook) { sendPagesSheet }
+            .fullScreenCover(item: $scanning, onDismiss: showScannedPages) { request in
+                ScanPagesSheet(model: model, open: request.open) { outcome in
+                    scanned = outcome
+                    scanning = nil
+                }
+            }
             .sheet(item: $notebookSetup) { setup in
                 CreateNotebookSheet(folders: InterfaceLibrary.folderTree(Array(folders.values)),
                                     initialSpace: setup.space, onCreate: createNotebook)

@@ -103,6 +103,7 @@ enum NavigationMap {
         ]) + group(.libraryHeader, [
             ("New notebook", "plus", "notebook.new"),
             ("Import", "square.and.arrow.down", "library.import"),
+            ("Scan paper pages", "doc.viewfinder", "page.scan"),
             ("Themes", "number", "library.themes"),
             ("Back up all notebooks", "externaldrive.badge.plus", "library.backup"),
         ]) + group(.settings, [
@@ -128,6 +129,7 @@ enum NavigationMap {
             ("Calligraphy guides", "ruler", "page.guides"),
             ("Add sticky note", "note.text.badge.plus", "note.add"),
             ("Clip a photo", "paperclip", "page.clip"),
+            ("Scan paper pages", "doc.viewfinder", "page.scan"),
             ("Paste", "doc.on.clipboard", "edit.paste"),
             ("Links and backlinks", "link", "panel.links"),
             ("Reference window", "photo.on.rectangle", "page.reference"),

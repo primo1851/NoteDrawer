@@ -30,6 +30,9 @@ func navigationMapTest() throws {
     precondition(NavigationMap.path("Calendar") == "Sidebar › Calendar")
     precondition(NavigationMap.path("Lightbox") == "Sidebar › Lightbox")
     precondition(ShellPlace.atLaunch(startsAtHome: true) == .home && ShellPlace.atLaunch(startsAtHome: false) == nil)
+    // Scan paper pages: in the page menu, and from the Library without opening a notebook first (ADR 015).
+    precondition(all.filter { $0.name == "Scan paper pages" }.map(\.placement) == [.libraryHeader, .pageMenu(.page)])
+    precondition(!NavigationMap.closesShell("page.scan"), "from the Library no notebook opens until the pages are in")
     // Home: Continue first, then up to six; an empty space gives nothing.
     let ids = (0..<9).map { _ in UUID() }
     let home = ShellHome.recent(recent: ids.map(\.uuidString), available: ids, spaces: [:], in: nil)

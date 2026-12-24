@@ -519,7 +519,8 @@ import UniformTypeIdentifiers
     }
 
     /// A new notebook holding these pages, saved without opening it (for sorting pages into).
-    func newNotebook(titled title: String, pages: [DomainPage], paperFinish: String? = nil, grainPercent: Int? = nil) -> UUID? {
+    func newNotebook(titled title: String, pages: [DomainPage], paperFinish: String? = nil, grainPercent: Int? = nil,
+                     format: NotebookPageFormat? = nil) -> UUID? {
         guard !pages.isEmpty else { return nil }
         var doc = DomainDocument()
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -528,8 +529,35 @@ import UniformTypeIdentifiers
         doc.selectedPageID = pages.first?.id
         doc.paperFinish = paperFinish
         doc.grainPercent = grainPercent
+        doc.newPageFormat = format
         do { try package(doc.id).save(doc); refresh(); return doc.id }
         catch { status = "Notebook creation failed: \(error.localizedDescription)"; return nil }
+    }
+
+    /// Puts scanned pages in a notebook and saves it at once, in the window that edits it. True only
+    /// when every page is in the notebook on disk; until then the pictures stay where they wait.
+    func file(_ commands: [DomainCommand], pages: [UUID], in id: UUID) async -> Bool {
+        let editor = id == document.id ? self : ownership.owner(of: id, besides: self) ?? self
+        // A window that follows another adds nothing, though `apply` would answer true.
+        guard editor.document.id != id || !editor.following, editor.apply(commands, in: id) else { return false }
+        if editor.document.id == id, !editor.save() {
+            // Not on disk, so not in the notebook either: the pages would come in twice the next time.
+            if ScanFiling.arrived(pages, in: editor.document) { editor.undo() }
+            return false
+        }
+        editor.writer.waitUntilIdle()
+        guard await holds(pages, in: id) else {
+            editor.apply([.removePages(pages)], in: id)
+            return false
+        }
+        return true
+    }
+
+    /// Whether the notebook has these pages on disk, read back rather than remembered.
+    func holds(_ pages: [UUID], in id: UUID) async -> Bool {
+        let written = package(id)
+        PackageCache.shared.forget(written.root)
+        return await Task.detached(priority: .userInitiated) { ScanFiling.arrived(pages, in: try? written.load()) }.value
     }
 
     /// Every notebook: those open as they are now, the rest read from disk away from the main thread.

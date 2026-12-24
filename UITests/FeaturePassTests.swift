@@ -320,7 +320,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         backToPage()
         // Left out: modes and actions covered elsewhere (Transform, Smudge, Paste, Capture,
         // Companion pad, Focus timer, Recognize handwriting, Today's page, Switch notebook).
-        let items = ["Page setup", "Calligraphy guides", "Add sticky note", "Links and backlinks", "Contents", "Reference window",
+        let items = ["Page setup", "Calligraphy guides", "Add sticky note", "Scan paper pages", "Links and backlinks", "Contents", "Reference window",
                      "Tool controls", "Layers", "Calendar", "Correspondences", "Actions", "Weekly review", "Now",
                      "Go to notebook or page", "Search notebooks"]
         for name in items {
@@ -614,6 +614,64 @@ final class FeaturePassTests: WorkspaceTestCase {
         capture("2213-export-everything-made")
     }
 
+    /// Scan paper pages (ADR 015), with three drawn pages where the camera would put them.
+    func testScannedPagesGoToTheirNotebooks() throws {
+        record("### Feature pass · Scan paper pages")
+        launch(arguments: ["-grimoire.uitest.scans", "YES"])
+        let before = pagePosition.total
+        let bar = app.navigationBars["Scan paper pages"]
+        func third() -> XCUIElement { button(startingWith: "Page 3 of 3") }
+        tapWhenReady(moreItem("Scan paper pages"))
+        check(bar.waitForExistence(timeout: 8), "Scan paper pages opens")
+        guard third().waitForExistence(timeout: 8) else { capture("scan-missing", hierarchy: true); check(false, "Three pages wait"); return }
+        settle(1.5)
+        capture("scan-review", hierarchy: true)
+        panelsFit("Scan paper pages")
+        let unnamed = unlabeledButtons("Scan paper pages")
+        check(unnamed.isEmpty, "Every button on the screen has a name", unnamed.joined(separator: "; "))
+        check(onScreenButton("Photos").exists && onScreenButton("Files").exists, "Photos and Files are offered")
+
+        // The third page goes to a notebook of its own; the others keep the open one.
+        tapWhenReady(third())
+        settle()
+        check(third().isSelected, "A tap chooses a page")
+        if !onScreenButton("Send to…").exists { tapCenter(button(startingWith: "Change 1 page")); settle(0.6) }
+        tapWhenReady(onScreenButton("Send to…"))
+        let name = app.textFields["Name of the new notebook"]
+        guard name.waitForExistence(timeout: 5) else { check(false, "Send to… asks for a notebook"); return }
+        name.tap()
+        name.typeText("Moon")
+        tapWhenReady(onScreenButton("New notebook"))
+        settle(1)
+        check(third().label.hasSuffix("to Moon"), "The page shows where it goes", third().label)
+        capture("scan-sent")
+        tapWhenReady(onScreenButton("Add 3 pages"))
+        let message = app.staticTexts["Added 2 pages here and 1 to Moon"]
+        check(message.waitForExistence(timeout: 40), "The message says where the pages went")
+        capture("scan-added")
+        check(pagePosition.total == before + 2, "Two pages came into this notebook", "\(before) then \(pagePosition.total)")
+
+        // The toolbar has an Undo of its own, so take the one beside the message.
+        let beside = message.exists ? message.frame.midY : 0
+        let undos = app.buttons.matching(identifier: "Undo").allElementsBoundByIndex
+        guard let undoAdd = undos.first(where: { $0.exists && abs($0.frame.midY - beside) < 30 }) else {
+            check(false, "The message offers Undo")
+            return
+        }
+        undoAdd.tap()
+        settle(1.5)
+        check(pagePosition.total == before, "Undo takes the pages out again", "\(pagePosition.total) pages")
+        tapWhenReady(moreItem("Scan paper pages"))
+        check(third().waitForExistence(timeout: 8), "The three pages wait again")
+        tapWhenReady(onScreenButton("Cancel"))
+        let discard = onScreenButton("Discard")
+        check(discard.waitForExistence(timeout: 4), "Cancel asks before discarding")
+        check(onScreenButton("Keep for later").exists, "Cancel offers to keep the pages")
+        if discard.exists { discard.tap() }
+        settle(1.5)
+        check(!bar.exists, "The screen closes")
+    }
+
     func test2207_LibraryNewAndSettings() throws {
         record("### Feature pass · Library and Settings")
         launch()
@@ -626,7 +684,7 @@ final class FeaturePassTests: WorkspaceTestCase {
             tapCenter(new)
             settle(0.8)
             capture("2207-new-menu")
-            for item in ["Blank notebook", "Daily log", "Read a book", "Moon journal", "Import…"] {
+            for item in ["Blank notebook", "Daily log", "Read a book", "Moon journal", "Import…", "Scan paper pages…"] {
                 check(app.buttons[item].exists, "New offers \(item)")
             }
             dismissTransientUI()

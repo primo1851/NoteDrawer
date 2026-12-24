@@ -32,6 +32,16 @@ enum ScanPaper: String, Codable, CaseIterable {
         case .file: return nil
         }
     }
+
+    /// The size blank pages take in a notebook made for these scans; nil keeps the app's own.
+    var format: NotebookPageFormat? {
+        switch self {
+        case .a5: return NotebookPageFormat(size: .a5)
+        case .a4: return NotebookPageFormat(size: .a4)
+        case .letter: return NotebookPageFormat(size: .letter)
+        case .file: return nil
+        }
+    }
 }
 
 /// Where a scanned page goes.
@@ -191,6 +201,20 @@ enum ScanFiling {
         }
         guard let last = parts.last else { return "" }
         return "Added " + (parts.count == 1 ? last : parts.dropLast().joined(separator: ", ") + " and " + last)
+    }
+
+    /// "Page 3", or "Pages 1, 3 and 5", by their numbers on the review screen.
+    static func pageList(_ numbers: [Int]) -> String {
+        let names = numbers.map(String.init)
+        guard names.count > 1, let last = names.last else { return "Page " + (names.first ?? "") }
+        return "Pages " + names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// Why these pages are still on the review screen.
+    static func tooLong(_ numbers: [Int]) -> String {
+        let one = numbers.count == 1
+        return pageList(numbers) + (one ? " is" : " are") + " too long or narrow for a notebook page. Split "
+            + (one ? "it" : "them") + " or choose the whole photo."
     }
 
     /// The notebook page for an item, ready to write on. `pdf` is its picture as a PDF of one page.

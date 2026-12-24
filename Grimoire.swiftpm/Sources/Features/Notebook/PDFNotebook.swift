@@ -17,7 +17,7 @@ import PDFKit
         }
     }
     /// With `skipUnreadable`, pages that cannot be read safely are left out and listed in `skipped` (numbered from 1).
-    static func make(data: Data, title: String, skipUnreadable: Bool = false) throws -> (document: DomainDocument, skipped: [Int]) {
+    nonisolated static func make(data: Data, title: String, skipUnreadable: Bool = false) throws -> (document: DomainDocument, skipped: [Int]) {
         guard data.count <= 100_000_000 else {throw ImportError.limit}
         guard let pdf = PDFDocument(data:data) else {throw ImportError.invalid}
         guard !pdf.isLocked else {throw ImportError.locked}

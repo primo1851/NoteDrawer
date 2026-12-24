@@ -32,6 +32,77 @@ struct ScanBatch: Codable, Equatable {
     }
 }
 
+// What the review screen does to the pages.
+extension ScanBatch {
+    /// How many more pages can come in.
+    var room: Int { max(0, Self.maxPages - items.count) }
+
+    /// The screen opens, from a notebook or from the Library (nil). Pages that never had anywhere to
+    /// go take the open notebook. Those whose own notebook is gone ask for another.
+    mutating func open(from notebook: UUID?, existing: Set<UUID>) {
+        if let notebook {
+            for index in items.indices where items[index].destination == nil { items[index].destination = .notebook(notebook) }
+        }
+        releaseMissing(existing: existing)
+    }
+
+    mutating func edit(_ ids: Set<UUID>, _ change: (inout ScanItem) -> Void) {
+        for index in items.indices where ids.contains(items[index].id) { change(&items[index]) }
+    }
+
+    mutating func send(_ ids: Set<UUID>, to destination: ScanDestination) {
+        edit(ids) { $0.destination = destination }
+    }
+
+    func hasPDF(in ids: Set<UUID>) -> Bool { items.contains { ids.contains($0.id) && $0.kind == .pdf } }
+
+    /// The paper these pages share; nil when they differ.
+    func paper(of ids: Set<UUID>) -> ScanPaper? {
+        let papers = Set(items.filter { ids.contains($0.id) }.map(\.paper))
+        return papers.count == 1 ? papers.first : nil
+    }
+
+    /// A picture has no size of its own on paper, so "As in the file" is only for pages of a PDF.
+    mutating func setPaper(_ paper: ScanPaper, for ids: Set<UUID>) {
+        edit(ids) { if paper != .file || $0.kind == .pdf { $0.paper = paper } }
+    }
+
+    mutating func move(_ id: UUID, by offset: Int) {
+        guard let from = items.firstIndex(where: { $0.id == id }), items.indices.contains(from + offset) else { return }
+        items.insert(items.remove(at: from), at: from + offset)
+    }
+
+    /// Pages dropped on another take its place, in the order they were in: ahead of it when they come
+    /// from further on, behind it when they come from before, so the last place can be reached too.
+    mutating func move(_ ids: Set<UUID>, to target: UUID) {
+        guard !ids.contains(target), let from = items.firstIndex(where: { ids.contains($0.id) }),
+              let place = items.firstIndex(where: { $0.id == target }) else { return }
+        let moving = items.filter { ids.contains($0.id) }
+        items.removeAll { ids.contains($0.id) }
+        let landing = items.firstIndex { $0.id == target } ?? items.endIndex
+        items.insert(contentsOf: moving, at: from < place ? landing + 1 : landing)
+    }
+
+    /// Cuts the open notebooks among these pages in two. Returns the same pages, now with both halves.
+    mutating func split(_ ids: Set<UUID>) -> Set<UUID> {
+        var chosen = ids
+        items = items.flatMap { item -> [ScanItem] in
+            guard ids.contains(item.id) else { return [item] }
+            let halves = item.split()
+            chosen.formUnion(halves.map(\.id))
+            return halves
+        }
+        return chosen
+    }
+
+    mutating func remove(_ ids: Set<UUID>) { items.removeAll { ids.contains($0.id) } }
+
+    /// The numbers these pages show on the screen, from 1.
+    func numbers(of ids: Set<UUID>) -> [Int] {
+        items.enumerated().filter { ids.contains($0.element.id) }.map { $0.offset + 1 }
+    }
+}
+
 /// Where scanned pages wait on disk, so closing the app on the review screen loses nothing.
 struct ScanTray {
     let folder: URL

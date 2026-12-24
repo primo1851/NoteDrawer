@@ -27,6 +27,8 @@ import UIKit
     var onStudy: ((UUID) -> Void)? = nil
     /// Opens a theme's page, or every theme for nil (KAN-115).
     var onTheme: ((String?) -> Void)? = nil
+    /// Brings pages of paper notebooks in (ADR 015).
+    var onScan: (() -> Void)? = nil
     /// Set when the Library is drawn inside the shell (KAN-129): the shell's space (nil for All).
     /// The shell's sidebar then picks the space and closes the Library, so this one hides both.
     var embeddedSpace: LibrarySpace?? = nil
@@ -300,6 +302,7 @@ import UIKit
             }
             Section {
                 Button("Import…", systemImage: "square.and.arrow.down", action: onImport)
+                if let onScan { Button("Scan paper pages…", systemImage: "doc.viewfinder", action: onScan) }
             }
         } label: {
             HStack(spacing: ReleaseAppearance.Spacing.control) {
@@ -311,7 +314,7 @@ import UIKit
             .padding(.horizontal, expanded ? ReleaseAppearance.Spacing.inset : 0).frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
             .background(ReleaseAppearance.primaryFill, in: RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.control))
         }
-        .grimoireTip("New", detail: "A blank notebook, a daily log, a book to read, a moon journal, or Import.")
+        .grimoireTip("New", detail: "A blank notebook, a daily log, a book to read, a moon journal, Import, or pages of paper.")
         .padding(.leading, ReleaseAppearance.Spacing.small)
     }
 

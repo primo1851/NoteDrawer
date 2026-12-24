@@ -144,7 +144,7 @@ PY
 
 check_tokens() {
     # Screens that use only design tokens; each redesign story appends its screens.
-    local token_files=(Features/Notebook/AgedPageSheet.swift Features/Notebook/LibraryArchiveView.swift Features/Notebook/SwatchBookViews.swift Features/Notebook/DomainWorkspace+LivingInk.swift Features/Notebook/AutomaticBackups.swift Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift Features/Shell/SkyCard.swift Features/Shell/SpacesSheet.swift Features/Shell/SortNotebooksSheet.swift
+    local token_files=(Features/Notebook/ScanPagesSheet.swift Features/Notebook/AgedPageSheet.swift Features/Notebook/LibraryArchiveView.swift Features/Notebook/SwatchBookViews.swift Features/Notebook/DomainWorkspace+LivingInk.swift Features/Notebook/AutomaticBackups.swift Features/Notebook/ThemesSheet.swift Features/Shell/GrimoireShell.swift Features/Shell/ShellHomeView.swift Features/Shell/SkyCard.swift Features/Shell/SpacesSheet.swift Features/Shell/SortNotebooksSheet.swift
         DesignSystem/GrimoireControls.swift
         Features/Notebook/DomainWorkspace+Toolbar.swift Features/Notebook/DomainWorkspace+ToolIsland.swift
         Features/Notebook/WritingQuickControls.swift Features/Notebook/DomainWorkspace+Controls.swift

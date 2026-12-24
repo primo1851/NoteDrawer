@@ -2,6 +2,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import ImageIO
 import UIKit
+import UniformTypeIdentifiers
 import Vision
 import VisionKit
 
@@ -27,15 +28,34 @@ enum ScanIntake {
 
     // MARK: Coming in
 
-    static func camera(_ scan: VNDocumentCameraScan, tray: ScanTray, each: @MainActor (ScanItem) -> Void) async throws {
-        for index in 0..<scan.pageCount {
+    static func camera(_ scan: VNDocumentCameraScan, tray: ScanTray, each: @MainActor (ScanItem) throws -> Void) async throws {
+        var index = 0
+        while let taken = await taken(scan, at: index) {
             try Task.checkCancellation()
             let item = try autoreleasepool { () -> ScanItem in
-                guard let picture = upright(scan.imageOfPage(at: index)) else { throw Failure.picture }
+                guard let picture = upright(taken) else { throw Failure.picture }
                 return ScanItem(version: try store(picture, in: tray))
             }
-            await each(item)
+            try await each(item)
+            index += 1
         }
+    }
+
+    /// The scan belongs to the scanner's screen, so its pages are asked for on the main thread.
+    @MainActor private static func taken(_ scan: VNDocumentCameraScan, at index: Int) -> UIImage? {
+        index < scan.pageCount ? scan.imageOfPage(at: index) : nil
+    }
+
+    /// A file chosen in Files, and whether it is a PDF.
+    static func file(_ url: URL) async throws -> (data: Data, isPDF: Bool) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let isPDF = UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true
+        // Refused before it is read: a file this large may not fit in memory.
+        if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 100_000_000 {
+            throw isPDF ? PDFNotebook.ImportError.limit : Failure.picture
+        }
+        return (try Data(contentsOf: url), isPDF)
     }
 
     /// One photo or picture file. When a page is found in it, that page is used, straightened, and the
@@ -49,13 +69,13 @@ enum ScanIntake {
     }
 
     /// Every page of a PDF, under the rules for importing one. Returns the numbers of the pages it left out.
-    static func pdf(_ data: Data, tray: ScanTray, each: @MainActor (ScanItem) -> Void) async throws -> [Int] {
-        let read = try await PDFNotebook.make(data: data, title: "Scan", skipUnreadable: true)
+    static func pdf(_ data: Data, tray: ScanTray, each: @MainActor (ScanItem) throws -> Void) async throws -> [Int] {
+        let read = try PDFNotebook.make(data: data, title: "Scan", skipUnreadable: true)
         for page in read.document.pages {
             try Task.checkCancellation()
             guard let bytes = page.pdfBackground else { continue }
             let file = try tray.store(bytes, ext: "pdf")
-            await each(ScanItem(kind: .pdf, version: .init(file: file, width: page.width, height: page.height), paper: .file))
+            try await each(ScanItem(kind: .pdf, version: .init(file: file, width: page.width, height: page.height), paper: .file))
         }
         return read.skipped
     }

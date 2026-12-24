@@ -659,6 +659,9 @@ struct DomainWorkspace: View {
     @State var choosingNotebook = false
     @State var choosingNotebookInOverview = false
     @State var newNotebookTitle = ""
+    /// Scan paper pages (ADR 015), and what it added, shown once the screen has closed.
+    @State var scanning: ScanRequest?
+    @State var scanned: ScanOutcome?
     @State var statusAlert=false
     @AppStorage("grimoire.notebook.continuous") var legacyContinuous = false
     @AppStorage("grimoire.notebook.layouts") var notebookLayouts = "{}"
@@ -802,6 +805,7 @@ struct DomainWorkspace: View {
             }
             .onAppear {
                 seedTestBookIfAsked()
+                ScanSession.shared.seedTestPagesIfAsked(notebooks: model.root)
                 // An unclean close last time: say so, and whether a later save was recovered (KAN-76).
                 // Checked once per launch, so a second window does not read the first one's mark.
                 let previousOpen = !sessionCheckedThisLaunch && UserDefaults.standard.bool(forKey: SessionGuard.openKey)

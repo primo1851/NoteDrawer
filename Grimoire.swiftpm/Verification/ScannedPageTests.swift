@@ -233,3 +233,67 @@ func scanFilingTest() throws {
     precondition(ScanFiling.message([("Moon journal", 3), ("Herbs", 1), (nil, 2)]) == "Added 3 pages to Moon journal, 1 to Herbs and 2 here")
     print("PASS: scans wait on disk, go to the notebook of their topic in order, and can be put back")
 }
+
+/// Task 7: what the review screen does to the pages that wait.
+func scanReviewTest() throws {
+    let here = UUID(), moon = UUID(), gone = UUID()
+    func picture(_ name: String, _ destination: ScanDestination? = nil) -> ScanItem {
+        ScanItem(version: .init(file: name, width: 2, height: 3), destination: destination)
+    }
+    var pdf = ScanItem(kind: .pdf, version: .init(file: "p.pdf", width: 300, height: 400), paper: .file)
+    pdf.destination = .notebook(moon)
+    var batch = ScanBatch(items: [picture("a"), picture("b", .notebook(gone)), picture("c", .new("Moon")), pdf])
+    let ids = batch.items.map(\.id)
+
+    // Opened from a notebook: pages with nowhere to go take it. One whose notebook is gone asks again.
+    batch.open(from: here, existing: [here, moon])
+    precondition(batch.items.map(\.destination) == [.notebook(here), nil, .new("Moon"), .notebook(moon)])
+    batch.open(from: nil, existing: [here, moon])
+    precondition(batch.items[1].destination == nil, "from the Library nothing is chosen for you")
+    batch.send([ids[1]], to: .notebook(here))
+    precondition(batch.items[1].destination == .notebook(here) && batch.items[2].destination == .new("Moon"))
+
+    // Paper size: mixed until it is chosen for all, and "As in the file" is only for PDF pages.
+    precondition(batch.paper(of: Set(ids)) == nil && batch.paper(of: Set(ids[0...2])) == .a5 && batch.paper(of: [ids[3]]) == .file)
+    precondition(batch.hasPDF(in: Set(ids)) && !batch.hasPDF(in: Set(ids[0...2])))
+    batch.setPaper(.a4, for: Set(ids))
+    precondition(batch.items.allSatisfy { $0.paper == .a4 })
+    batch.setPaper(.file, for: Set(ids))
+    precondition(batch.items.map(\.paper) == [.a4, .a4, .a4, .file], "a picture has no size in a file")
+    precondition(ScanPaper.a5.format == NotebookPageFormat(size: .a5) && ScanPaper.letter.format == NotebookPageFormat(size: .letter))
+    precondition(ScanPaper.a4.format == NotebookPageFormat(size: .a4) && ScanPaper.file.format == nil)
+
+    // Order: one step at a time, and several dropped on another take its place, keeping their own order.
+    batch.move(ids[0], by: -1)
+    precondition(batch.items.map(\.id) == ids, "the first page can't go earlier")
+    batch.move(ids[0], by: 1)
+    precondition(batch.items.map(\.id) == [ids[1], ids[0], ids[2], ids[3]])
+    batch.move([ids[3]], to: ids[2])
+    precondition(batch.items.map(\.id) == [ids[1], ids[0], ids[3], ids[2]], "dropped on a page before it: goes ahead of it")
+    batch.move([ids[0], ids[1]], to: ids[2])
+    precondition(batch.items.map(\.id) == [ids[3], ids[2], ids[1], ids[0]], "dropped on the last page: goes to the end")
+    batch.move([ids[1], ids[0]], to: ids[3])
+    precondition(batch.items.map(\.id) == [ids[1], ids[0], ids[3], ids[2]])
+    batch.move([ids[2]], to: ids[2])
+    batch.move(ids[1], by: 1)
+    precondition(batch.items.map(\.id) == [ids[0], ids[1], ids[3], ids[2]])
+    precondition(batch.numbers(of: [ids[2], ids[1]]) == [2, 4])
+
+    // Split: both halves stay chosen, in place, and each keeps where it goes. Others are left as they are.
+    batch.items[1].version = .init(file: "b", width: 6, height: 4)
+    let halves = batch.split([ids[0], ids[1]])
+    precondition(batch.items.count == 5 && batch.items[1].crop.x == 0 && batch.items[2].crop.x == 0.5)
+    precondition(batch.items[2].destination == .notebook(here))
+    precondition(halves == [ids[0], batch.items[1].id, batch.items[2].id])
+    batch.remove(halves)
+    precondition(batch.items.map(\.id) == [ids[3], ids[2]])
+
+    // The hundredth page is the last.
+    precondition(batch.room == 98 && ScanBatch(items: (0..<100).map { picture("\($0)") }).room == 0)
+    precondition(ScanBatch(items: (0..<120).map { picture("\($0)") }).room == 0)
+
+    precondition(ScanFiling.pageList([3]) == "Page 3" && ScanFiling.pageList([2, 3]) == "Pages 2 and 3")
+    precondition(ScanFiling.tooLong([3]) == "Page 3 is too long or narrow for a notebook page. Split it or choose the whole photo.")
+    precondition(ScanFiling.tooLong([1, 3, 5]) == "Pages 1, 3 and 5 are too long or narrow for a notebook page. Split them or choose the whole photo.")
+    print("PASS: the review screen: where pages go, paper size, order, splitting and the hundredth page")
+}
