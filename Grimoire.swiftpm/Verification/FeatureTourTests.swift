@@ -38,5 +38,9 @@ func featureTourTest() {
     for words in ["Markdown", "Obsidian", "Text changed since marked", "Unanchored", "This book", "All books"] {
         precondition(read.contains(words), "the reading chapter should mention \(words)")
     }
+    // Scanning paper has its step, with the names the menus use (ADR 015).
+    let scan = FeatureTour.chapters.first { $0.id == "pages" }!.steps.first { $0.title == "Scan paper pages" }
+    precondition(scan?.place.contains("Page menu › Page › Scan paper pages") == true)
+    precondition(scan?.place.contains("Library › + New › Scan paper pages…") == true)
     print("PASS: feature tour: chapters, resume, bounds, reading features")
 }

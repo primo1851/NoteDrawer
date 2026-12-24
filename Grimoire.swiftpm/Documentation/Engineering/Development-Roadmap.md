@@ -46,6 +46,7 @@ Each release has one theme. Jira labels say which release a ticket is in.
 | 1.0 | Finish what's there | Backup reminder on Home (KAN-141), Calendar across every notebook (KAN-142), search that says which handwriting it can't see (KAN-143), the new look on the remaining screens (KAN-144), matching widgets (KAN-145), the day each stroke was written (KAN-146) |
 | 1.1 | Safe and living ink | Automatic backups (KAN-59). Living ink (KAN-138): light and dark within a stroke (KAN-147), iron gall that darkens as it dries (KAN-148), the years slider (KAN-149), writing that shows through (KAN-150), paper that changes the ink (KAN-151), the scribe's knife (KAN-152), a swatch book (KAN-153) |
 | After 1.1 | Simpler menus | One home for each thing: 72 menu rows in an open notebook become 41, and Settings shows the main choices first ([design](../../../docs/superpowers/specs/2026-12-22-one-home-for-each-thing-design.md)). Its own TestFlight build, once 1.1 passes the iPad test |
+| After 1.1 | Paper and iPad together | Scan paper pages into notebooks with the camera, photos or a PDF, each page to the notebook of its topic ([design](../../../docs/superpowers/specs/2026-12-24-scan-paper-pages-design.md)). Later, one at a time: practice a page at actual size, and model letters |
 | 1.2 | Illumination (KAN-139) | Gold ink (KAN-154), decorated first letters (KAN-155), cover emblems (KAN-156), the drawn moon in the Calendar (KAN-157), symbol tools (KAN-108) |
 | 1.3 | The practice (KAN-140) | Ask your own library (KAN-158), the complete ritual (KAN-159), moon reminders (KAN-160), sealed pages (KAN-161), page stamps (KAN-109), sky events (KAN-110) |
 | 1.4 | Work and reading (KAN-121) | Meeting notes (KAN-123), people and projects (KAN-124), book summaries (KAN-125), handwriting as typed text (KAN-126), close the book with a thought (KAN-162) |
@@ -62,6 +63,10 @@ Living ink ([ADR 014](ADR/014.md)) is built in source too, with iPad acceptance 
 and dark within a stroke (KAN-147), iron gall ink that darkens as it dries (KAN-148), the years
 slider (KAN-149), paper that changes the ink's edge (KAN-151), writing that shows through
 (KAN-150), the scribe's knife (KAN-152), and the swatch book (KAN-153).
+
+Scan paper pages ([ADR 015](ADR/015.md)) is built in source, with iPad acceptance pending. Search
+that reads the words on scans is planned as its second stage. It waits for a reading trial with five
+of the owner's own pages.
 
 ## Phase 1 · Finish 1.0
 

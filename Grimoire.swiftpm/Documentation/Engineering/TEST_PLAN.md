@@ -340,6 +340,32 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Send a quote to a notebook, open it, then return | Both ways land on the passage and the note | Pending |
 | Open Links and backlinks on a page with more than four connections | Four on the map and all of them in the list | Pending |
 
+### Scan paper pages (ADR 015)
+
+Use a paper A5 notebook, two notebooks in Grimoire and an iPhone. Make a portable backup first.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Scan three A5 pages into two notebooks: Page menu › Page › Scan paper pages, Camera, Send to…, Add | It takes under a minute without help. The message says where the pages went, and the first one opens | Pending |
+| On iPadOS 26, from TestFlight, open Camera and look for Cancel. Do it in portrait, in landscape and in Split View | Cancel is there and closes the camera. Pages come back in every layout. If Cancel is missing, note the iPadOS version | Pending |
+| Tap Camera for the first time and refuse it | The screen says how to allow it. Photos and Files still work | Pending |
+| Send photos and a PDF from the iPhone, and bring them in with Photos and Files | Photos are straightened to the page's edges. Use the whole photo shows the photo as you took it. Every page of the PDF comes in | Pending |
+| Look at a page scanned by camera at normal zoom, and zoomed in | It is sharp, the right way up and not stretched | Pending |
+| Note Settings › Storage, add ten camera pages, then look again | It grew by about 10 MB | Pending |
+| Photograph an open A5 notebook whole, tap it and choose Split. Turn the photo first and do it again | The left page comes before the right one. Each is whole, the right way up and the size of A5 | Pending |
+| Drag a page to the first place and to the last. Then do it with several selected | They land where you drop them, in the same order | Pending |
+| Add pages to two notebooks, one of them new, and tap Undo in the message | The pages leave both, the new notebook goes, and all of them wait on the screen again | Pending |
+| Write on a scan with a fountain pen and the highlighter, then erase over the paper's own ink | Only your ink is erased. Writing feels as on any page | Pending |
+| Put 100 scans in a notebook and write in it, turn pages and open it again | It is as quick as a notebook without scans | Pending |
+| In a notebook with scans, change the paper of every page, add a page after a scan, and change page size on a scan | The scans don't change. The new page has the notebook's paper. The size of a scan can't be changed | Pending |
+| Quit the app on the review screen, open it again and open Scan paper pages | The pages, their order and their choices are still there | Pending |
+| Tap Cancel with pages waiting. Try Keep for later, then Discard | Keep for later leaves them for the next time. Discard removes them | Pending |
+| Delete a notebook that waiting pages were going to, then open the screen | Those pages ask for a notebook again | Pending |
+| Bring pages in with the iPad's storage almost full | It says there is no room. Pages already in stay, and nothing is lost | Pending |
+| Export a notebook with scans as PDF, make a portable backup and import it | The scans and what you wrote over them are in both | Pending |
+| Do the first check with VoiceOver, and again at the largest text size | Every page says its number and its notebook. Nothing is cut off | Pending |
+| The reading trial, for the next stage: photograph five pages of your own, open each in Photos and try to select the text | Note how much of your handwriting can be selected and copied. The next stage starts only if you say it is good enough | Pending |
+
 ### Lightbox (tracing on paper)
 
 | Check | Expected | Build and result |

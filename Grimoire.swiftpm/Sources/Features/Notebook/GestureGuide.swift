@@ -89,7 +89,7 @@ struct GestureCheatSheet: View {
 /// A short tour of what is new, shown once after an update (E10) and kept in Settings › Help.
 enum WhatsNew {
     /// Changes when a build brings new things worth a tour.
-    static let edition = "E10-E17"
+    static let edition = "scan-paper"
     static let storageKey = "grimoire.whatsnew.seen"
 
     struct Page: Identifiable {
@@ -100,6 +100,8 @@ enum WhatsNew {
     }
 
     static let pages: [Page] = [
+        Page(symbol: "doc.viewfinder", title: "Scan paper pages",
+             text: "Pages from your paper notebooks can join the ones here. Page menu › Page › Scan paper pages uses the camera, photos or a PDF. Send each page to the notebook of its topic, then write over it with any pen. The eraser never touches the paper's own ink. Search doesn't read scans yet."),
         Page(symbol: "signpost.right", title: "Take the tour",
              text: "A walk through Grimoire a step at a time: writing, pages, reading, finding things and keeping your work safe. It picks up where you left it. Settings › Help › Take the tour, or type tour in the command palette."),
         Page(symbol: "note.text", title: "Notes on highlights",

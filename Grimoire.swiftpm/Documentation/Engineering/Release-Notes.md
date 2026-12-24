@@ -2,6 +2,34 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## Scan paper pages · What to Test (draft)
+
+For the build that has 1.1 and scanned paper pages. If 1.1 hasn't been tested yet, add its section below.
+
+```text
+Before you update, make a portable backup and save it outside the iPad.
+
+SCAN PAPER PAGES
+- Open a notebook and choose Page menu › Page › Scan paper pages. It is also in Library › + New.
+- Camera scans page after page. Photos takes several at once and straightens each. Files takes a PDF or pictures. Use them as often as you like before adding anything.
+- Every page starts with the open notebook. Tap pages and choose Send to… for another notebook or a new one. Can you scan three pages into two notebooks in under a minute?
+- Paper size starts at A5. Split cuts a photo of an open notebook into its two pages. Does each come out the right way up and in the right order?
+- Add says where the pages went. Undo takes them out of every notebook and puts them back on the screen.
+- Write on a scan with any pen. The eraser should never touch the paper's own ink.
+- Quit the app before adding and come back. The pages should still wait there.
+- Refuse the camera once. Photos and Files should still work.
+- On iPadOS 26, does the camera show Cancel? Tell me if it is missing.
+- Add ten pages and look at Settings › Storage before and after. I expect about 1 MB for each.
+
+KNOWN LIMITS
+- Search doesn't read the words on scans yet, only what you write over them.
+- Pages that are still waiting aren't in backups. They join once they are in a notebook.
+- A photo's corners can't be moved by hand. The camera can do that, or use the whole photo.
+
+ONE FAVOR
+- Photograph five pages of your own handwriting, open them in Photos and try to select the text. How much can you select? That decides whether Search learns to read scans.
+```
+
 ## 1.1 · What to Test (in progress)
 
 Added to as each part of 1.1 is built.
