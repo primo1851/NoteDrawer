@@ -435,7 +435,7 @@ extension DomainWorkspace {
         // These surfaces already own the top row for zoom controls, banners or editing.
         if dockStudyControls || writingMode || precisionMode || model.following || showsWritingPrompt ||
             showsDrawingControls || (floatingReference && page.referenceImage != nil) ||
-            page.indexQuery != nil || drawingCommand || editingTemplate != nil || pickingColor {
+            page.indexQuery != nil || page.swatches != nil || drawingCommand || editingTemplate != nil || pickingColor {
             obstacles.append(CGRect(origin: .zero, size: size))
         }
         return StudyControlsPlacement(in: size, preferLeft: notesOnLeft != flipStudyControls, obstacles: obstacles)

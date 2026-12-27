@@ -35,7 +35,8 @@ extension DomainPage {
     var guideSpacing:Double {max(4,min(144,paperSpacing ?? 32))}
     var tracingOpacity:Double {max(0,min(1,referenceOpacity ?? 0.35))}
     var hasBookmark:Bool {bookmarked == true}
-    func inheritPaper(from source:DomainPage)->Self {var p=self;p.ruling=source.ruling;p.paperStyle=source.paperStyle;p.paperSpacing=source.paperSpacing;p.paperBackground=source.paperBackground;return p}
+    /// The swatch book's lines are for the swatch book alone, so a page after it starts plain.
+    func inheritPaper(from source:DomainPage)->Self {guard source.swatches == nil else{return self};var p=self;p.ruling=source.ruling;p.paperStyle=source.paperStyle;p.paperSpacing=source.paperSpacing;p.paperBackground=source.paperBackground;return p}
 }
 
 // Geometry-only vector export in physical page coordinates. Raster art is not vectorized.
@@ -65,15 +66,40 @@ enum GeometrySVG {
 enum PortableBackup {
     private static let fm=FileManager.default
     private static func files(_ dir:URL)->[URL] {((try? fm.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.isRegularFileKey,.isSymbolicLinkKey],options:[.skipsHiddenFiles])) ?? []).filter{let v=try? $0.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey]);return v?.isRegularFile==true && v?.isSymbolicLink != true}}
-    static func make(at destination:URL,notebooks:URL,archives:URL,brushes:URL,preferences:UserDefaults?=nil)throws {
+    /// Memory a notebook took is given back before the next one is read.
+    static func pool<T>(_ work: () throws -> T) throws -> T {
+        #if canImport(ObjectiveC)
+        return try autoreleasepool(invoking: work)
+        #else
+        return try work()
+        #endif
+    }
+    /// The notebook as last saved, or nil when it is gone, or can't be read and may be left out.
+    private static func document(_ url: URL, leavingOut: Bool, contents: inout BackupContents) throws -> DomainDocument? {
+        let package = DomainPackage(root: url)
+        // Another window can save while this reads, so a failure is tried once more.
+        if let document = try? package.load(caching: false) { return document }
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        do { return try package.load(caching: false) } catch {
+            guard leavingOut else { throw error }
+            contents.leftOut.append((try? package.summary().title) ?? "A notebook")
+            return nil
+        }
+    }
+    /// Writes a backup folder. With `leavingOutUnreadable`, a notebook or asset library that can't
+    /// be read is left out and named in the result, instead of stopping the backup.
+    @discardableResult static func make(at destination:URL,notebooks:URL,archives:URL,brushes:URL,preferences:UserDefaults?=nil,leavingOutUnreadable:Bool=false)throws->BackupContents {
         guard !fm.fileExists(atPath:destination.path) else{throw DomainError.invalid}
         try fm.createDirectory(at:destination,withIntermediateDirectories:true)
+        var contents=BackupContents(made:Date())
         do {
             for name in ["Notebooks","Brushsets","CustomBrushes"] {try fm.createDirectory(at:destination.appendingPathComponent(name),withIntermediateDirectories:true)}
             let packages=(try? fm.contentsOfDirectory(at:notebooks,includingPropertiesForKeys:nil)) ?? []
-            for url in packages where url.pathExtension=="grimoire" {
-                guard UUID(uuidString:url.deletingPathExtension().lastPathComponent) != nil else{continue}
-                let doc=try DomainPackage(root:url).load();try JSONEncoder().encode(doc).write(to:destination.appendingPathComponent("Notebooks/\(doc.id.uuidString).json"),options:.atomic)
+            for url in packages where url.pathExtension=="grimoire" {try pool {
+                guard UUID(uuidString:url.deletingPathExtension().lastPathComponent) != nil else{return}
+                guard let doc=try document(url,leavingOut:leavingOutUnreadable,contents:&contents) else{return}
+                contents.notebooks.append(.init(id:doc.id,title:doc.title))
+                try JSONEncoder().encode(doc).write(to:destination.appendingPathComponent("Notebooks/\(doc.id.uuidString).json"),options:.atomic)
                 let recognition=url.appendingPathComponent("recognition-v1")
                 let target=destination.appendingPathComponent("Recognition/\(doc.id.uuidString)",isDirectory:true)
                 for item in files(recognition) where item.pathExtension=="json" && UUID(uuidString:item.deletingPathExtension().lastPathComponent) != nil {
@@ -81,11 +107,16 @@ enum PortableBackup {
                     try fm.createDirectory(at:target,withIntermediateDirectories:true)
                     try JSONEncoder().encode(record).write(to:target.appendingPathComponent(item.lastPathComponent),options:.atomic)
                 }
-            }
+            }}
             // Reflowed books with their reading state, pictures and original PDF, and imported fonts (E8).
             let books=BookLibrary(notebooks:notebooks)
             for dir in folders(books.folder) {
-                guard let id=UUID(uuidString:dir.lastPathComponent),books.load(id) != nil else{continue}
+                guard let id=UUID(uuidString:dir.lastPathComponent) else{continue}
+                guard let title=try pool({books.load(id)?.title}) else {
+                    if fm.fileExists(atPath:dir.appendingPathComponent("book.json").path) {contents.leftOut.append(books.identity(id)?.title ?? "A book")}
+                    continue
+                }
+                contents.books.append(.init(id:id,title:title))
                 try copyBook(from:dir,to:destination.appendingPathComponent("Books/\(id.uuidString)",isDirectory:true))
             }
             for url in files(notebooks.appendingPathComponent("fonts")) where fontExtensions.contains(url.pathExtension.lowercased()) {
@@ -95,7 +126,14 @@ enum PortableBackup {
             for (dir,name) in [(archives,"Brushsets"),(brushes,"CustomBrushes")] {
                 for url in files(dir) where (name=="Brushsets" ? BrushArchiveStore.supported(url) : url.pathExtension=="grimoirebrush") {try fm.copyItem(at:url,to:destination.appendingPathComponent(name).appendingPathComponent(url.lastPathComponent))}
             }
-            let library=AssetLibrary(file:notebooks.appendingPathComponent("assets/library.json"));let assets=try library.load();try JSONEncoder().encode(assets).write(to:destination.appendingPathComponent("Assets.json"),options:.atomic)
+            let library=AssetLibrary(notebooks:notebooks)
+            var assets:[ReusableAsset]?
+            do {assets=try library.load()} catch {
+                guard leavingOutUnreadable else{throw error}
+                contents.leftOut.append("The asset library")
+            }
+            if let assets {try JSONEncoder().encode(assets).write(to:destination.appendingPathComponent("Assets.json"),options:.atomic)}
+            try copyLibraryFiles(from:notebooks,to:destination)
             // Tasks' reminders, Later and steps, routines and stop notes (E19).
             let organising=OrganisingStore(notebooks:notebooks)
             if fm.fileExists(atPath:organising.url.path) {try fm.copyItem(at:organising.url,to:destination.appendingPathComponent("Organising.json"))}
@@ -107,7 +145,9 @@ enum PortableBackup {
                 let data=try PropertyListSerialization.data(fromPropertyList:values,format:.binary,options:0)
                 try data.write(to:destination.appendingPathComponent("Preferences.plist"),options:.atomic)
             }
+            try contents.write(to:destination)
             try Data("GrimoireBackup2\n".utf8).write(to:destination.appendingPathComponent("format.txt"),options:.atomic)
+            return contents
         }catch{try? fm.removeItem(at:destination);throw error}
     }
     static let fontExtensions = ["ttf","otf","ttc"]
@@ -115,7 +155,7 @@ enum PortableBackup {
     /// Copies the known files of one book folder: never links, hidden files or anything unexpected.
     private static func copyBook(from source:URL,to target:URL)throws {
         try fm.createDirectory(at:target.appendingPathComponent("images",isDirectory:true),withIntermediateDirectories:true)
-        for url in files(source) where ["book.json","state.json","original.pdf"].contains(url.lastPathComponent) {
+        for url in files(source) where ["book.json","state.json","identity.json","original.pdf","original.epub"].contains(url.lastPathComponent) {
             try fm.copyItem(at:url,to:target.appendingPathComponent(url.lastPathComponent))
         }
         for url in files(source.appendingPathComponent("images")) where ReflowBookImages.validName(url.lastPathComponent) {
@@ -137,7 +177,8 @@ enum PortableBackup {
     }
     private static func preferenceKey(_ key:String)->Bool {
         // Never import arbitrary system preferences, or replace current tab identity.
-        (key.hasPrefix("grimoire.") && !key.hasPrefix("grimoire.v2.")) || key=="lastImportedBrushArchive"
+        // The automatic backup folder belongs to one iPad (KAN-59).
+        (key.hasPrefix("grimoire.") && !key.hasPrefix("grimoire.v2.") && key != AutomaticBackup.storageKey) || key=="lastImportedBrushArchive"
     }
     static func restore(from source:URL,notebooks:URL,archives:URL,brushes:URL,preferences:UserDefaults?=nil, conflict: BackupNotebookConflict = .skip)throws->String {
         let format=try String(contentsOf:source.appendingPathComponent("format.txt"),encoding:.utf8)
@@ -215,6 +256,8 @@ enum PortableBackup {
                 try store.save(current)
             }catch{failed+=1}
         }
+        let library=restoreLibraryFiles(from:source,to:notebooks)
+        imported+=library.imported;skipped+=library.skipped;failed+=library.failed
         if let preferences, fm.fileExists(atPath:source.appendingPathComponent("Preferences.plist").path) {
             do {
                 let data=try Data(contentsOf:source.appendingPathComponent("Preferences.plist"))
@@ -233,7 +276,13 @@ enum PortableBackup {
                 }
             }catch{failed+=1}
         }
-        return "Backup restored: \(imported) imported or reused, \(skipped) existing items skipped, \(failed) failed."
+        var report="Backup restored: \(imported) imported or reused, \(skipped) existing items skipped, \(failed) failed."
+        if let contents=BackupContents.read(from:source) {
+            let missing=contents.missing(from:source)
+            if !missing.isEmpty {report += " Listed but missing from this backup: \(missing.joined(separator:", "))."}
+            if !contents.leftOut.isEmpty {report += " Not included when it was made: \(contents.leftOut.joined(separator:", "))."}
+        }
+        return report
     }
 }
 

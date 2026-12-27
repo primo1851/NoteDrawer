@@ -34,7 +34,8 @@ extension DomainWorkspace {
             if toolMode == .write && activeWritingLayer == nil { activatePen() }
             else { eraseInk = false; smudgeInk = false }
         case .brushes:eraseInk=false;smudgeInk=false;studio=true
-        case .eraser:smudgeInk=false;eraseInk=true
+        case .eraser:useEraser()
+        case .knife:useKnife()
         case .smudge:
             if currentLayer?.kind == .raster && currentLayer?.brushDefinition != nil {eraseInk=false;smudgeInk=true}
             else {model.status="Select an advanced brush layer to smudge";statusAlert=true}
@@ -65,6 +66,7 @@ extension DomainWorkspace {
         case .undo:return model.history.canUndo
         case .redo:return model.history.canRedo
         case .book:return model.document.bookID != nil
+        case .knife:return currentLayer?.kind == .vectorInk
         default:return true
         }
     }
@@ -115,11 +117,12 @@ extension DomainWorkspace {
         case "Page card": pageCardOpen.toggle()
         case "Draw a command": drawingCommand.toggle()
         case "Capture": startCapture()
+        case "Scribe's knife": if scraping { eraseInk = false } else { useKnife() }
         case "Nothing": break
         default: toggleEraser()
         }
     }
-    static let doubleTapChoices = ["Eraser", "Eyedropper", "Colors", "Undo", "Quick actions", "Page card", "Draw a command", "Capture", "Nothing"]
+    static let doubleTapChoices = ["Eraser", "Scribe's knife", "Eyedropper", "Colors", "Undo", "Quick actions", "Page card", "Draw a command", "Capture", "Nothing"]
 
     /// Squeeze held: rolling steps the brush size or the undo history; a sideways sweep turns the page.
     func pencilHold(_ gesture: PencilHoldGesture, on pageID: UUID) {

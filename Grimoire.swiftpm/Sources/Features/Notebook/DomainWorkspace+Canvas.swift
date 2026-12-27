@@ -78,6 +78,13 @@ extension DomainWorkspace {
                   var updated = model.document.pages.first(where: { $0.id == pid }),
                   let layer = LayerTree.find(updated.layers, lid), layer.assetID == nil,
                   LayerTree.edit(&updated.layers, lid, { $0.payload = data }) else { return }
+            if updated.swatches != nil {
+                // The entry for a new swatch is part of writing it, so Undo takes both back.
+                let hand = eraseInk ? nil : InkSwatch.Hand(
+                    profile: layer.vectorBrushProfile, width: partner ? layer.brushSize ?? sizeDraft : sizeDraft,
+                    opacity: partner ? layer.vectorBrushProfile?.opacity ?? 1 : opacityDraft)
+                updated = SwatchBook.refreshed(updated, hand: hand)
+            }
             let previousRevision = model.document.revision
             model.execute([.replacePage(updated)])
             guard model.document.revision != previousRevision else { return }
@@ -108,7 +115,7 @@ extension DomainWorkspace {
             page: display, selected: layerID, fit: fit,
             eraseInk: eraseInk, smudgeInk: smudgeInk, liveSize: canvasSize, liveOpacity: canvasOpacity,
             liveColor: UIColor(inkColor), liveBrush: usesPartnerStyle ? writingPartnerBrush : toolBrush,
-            shapedEraser: eraseInk && activeEraserBrush != nil, hoverEnabled: hoverOutline,
+            shapedEraser: eraseInk && activeEraserBrush != nil, knife: scraping, hoverEnabled: hoverOutline,
             tapShortcuts: touchUndo, pickingColor: pickingColor,
             onUndo: { model.undo() }, onRedo: { model.redo() }, onPickColor: { point in
                 guard model.document.id == documentID else { return }
@@ -131,6 +138,11 @@ extension DomainWorkspace {
             palmGuard: palmGuard,
             fingerMovesPage: single && fingerPages,
             neighbors: neighbors,
+            back: model.document.otherSide(of: entry.id),
+            onPageTap: entry.swatches?.isEmpty == false && !transforming ? { point in
+                guard model.document.id == documentID else { return }
+                pickUpSwatch(at: point, on: entry.id)
+            } : nil,
             pageBreak: embedded && !partner ? displayWidth.flatMap { pageBreak(after: entry, width: $0) } : nil,
             onTurnPage: { offset in
                 guard model.document.id == documentID else { return }

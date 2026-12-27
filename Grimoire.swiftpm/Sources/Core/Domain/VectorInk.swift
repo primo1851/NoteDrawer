@@ -5,6 +5,8 @@ struct VectorInkSample: Codable, Equatable {
     var x: Double, y: Double, radius: Double
     var pressure: Double = 1, altitude: Double = .pi/2, azimuth: Double = 0, time: Double = 0
     var roll:Double? = nil
+    /// How much ink flowed here, 0 to 1 (KAN-147). Nil on ink written before it was kept.
+    var flow:Double? = nil
     var point: LassoPoint { LassoPoint(x:x,y:y) }
     var valid: Bool { [x,y,radius,pressure,altitude,azimuth,time].allSatisfy{$0.isFinite} && (roll?.isFinite ?? true) && radius>0 && radius<=10000 && abs(x)<=1e7 && abs(y)<=1e7 && (0...1).contains(pressure) }
     func shortestTurn(to b: Self) -> Double {
@@ -15,7 +17,8 @@ struct VectorInkSample: Codable, Equatable {
         func mix(_ a:Double,_ b:Double)->Double{a+(b-a)*t}
         let rotation: Double? = rotating ? (roll ?? 0) + shortestTurn(to: b) * t
             : ((roll == nil && b.roll == nil) ? nil : mix(roll ?? b.roll ?? 0, b.roll ?? roll ?? 0))
-        return Self(x:mix(x,b.x),y:mix(y,b.y),radius:mix(radius,b.radius),pressure:mix(pressure,b.pressure),altitude:mix(altitude,b.altitude),azimuth:mix(azimuth,b.azimuth),time:mix(time,b.time),roll:rotation)
+        let ink: Double? = (flow == nil && b.flow == nil) ? nil : mix(flow ?? b.flow ?? 1, b.flow ?? flow ?? 1)
+        return Self(x:mix(x,b.x),y:mix(y,b.y),radius:mix(radius,b.radius),pressure:mix(pressure,b.pressure),altitude:mix(altitude,b.altitude),azimuth:mix(azimuth,b.azimuth),time:mix(time,b.time),roll:rotation,flow:ink)
     }
 }
 struct VectorInkStroke: Codable, Equatable, Identifiable {
@@ -29,6 +32,10 @@ struct VectorInkStroke: Codable, Equatable, Identifiable {
     /// When the stroke was written, to the second. Sample times count from when the iPad started,
     /// so only this says which day. Nil on ink from before it was kept, which counts as long dry.
     var written: Date? = nil
+    /// How strongly the stroke shades from light to dark. Nil draws it flat.
+    var shade: StrokeShade? = nil
+    /// True for the faint trace the scribe's knife leaves (KAN-152). It is not read as writing.
+    var scraped: Bool? = nil
     static func stamp(_ now: Date = Date()) -> Date {
         Date(timeIntervalSinceReferenceDate: now.timeIntervalSinceReferenceDate.rounded(.down))
     }
@@ -151,7 +158,8 @@ struct VectorInkArtwork: Codable, Equatable {
     /// Returns the ids of strokes that were cut or removed; the first piece of a cut stroke keeps its id.
     @discardableResult
     /// Erases what the path touches; `whole` removes every touched stroke entirely (E21).
-    mutating func erase(path:[LassoPoint],radius:Double,whole:Bool=false) -> Set<UUID> {
+    /// `leavingTraces` is for the scribe's knife: use `scrape`.
+    mutating func erase(path:[LassoPoint],radius:Double,whole:Bool=false,leavingTraces:Bool=false) -> Set<UUID> {
         guard !path.isEmpty,radius.isFinite,radius>0,path.allSatisfy(\.finite) else{return []}
         var hitIDs=Set<UUID>()
         func hit(_ s:VectorInkSample)->Bool {
@@ -165,21 +173,35 @@ struct VectorInkArtwork: Codable, Equatable {
         }
         let xs=path.map(\.x),ys=path.map(\.y),minX=xs.min()!-radius,maxX=xs.max()!+radius,minY=ys.min()!-radius,maxY=ys.max()!+radius
         strokes=strokes.flatMap{ stroke -> [VectorInkStroke] in
+            if leavingTraces, stroke.isTrace {return [stroke]}
             let rendered=stroke.renderedSamples
             guard let first=rendered.first else{return []}
             let sx=rendered.map(\.x),sy=rendered.map(\.y),r=rendered.map(\.radius).max() ?? 0
             guard sx.max()!+r>=minX,sx.min()!-r<=maxX,sy.max()!+r>=minY,sy.min()!-r<=maxY else{return [stroke]}
             var runs:[[VectorInkSample]]=[],run:[VectorInkSample]=[],didHit=false
-            func accept(_ s:VectorInkSample){if hit(s){didHit=true;if !run.isEmpty{runs.append(run);run=[]}}else{run.append(s)}}
+            // For the knife: what was scraped, each with the run it comes before.
+            var gone:[(before:Int,points:[VectorInkSample])]=[],scraping=false
+            func accept(_ s:VectorInkSample){
+                let isHit=hit(s)
+                if leavingTraces, isHit || scraping {
+                    // A trace meets the ink beside it, so it holds one point of each.
+                    if !scraping {gone.append((runs.count+(run.isEmpty ? 0:1),run.last.map{[$0]} ?? []))}
+                    gone[gone.count-1].points.append(s)
+                }
+                scraping=isHit
+                if isHit{didHit=true;if !run.isEmpty{runs.append(run);run=[]}}else{run.append(s)}
+            }
             accept(first)
             for (a,b) in zip(rendered,rendered.dropFirst()) {
                 let steps=max(1,Int(min(4096,ceil(hypot(b.x-a.x,b.y-a.y)/max(0.25,min(2,radius/3))))))
                 for i in 1...steps {accept(a.interpolated(to:b,Double(i)/Double(steps), rotating: stroke.brushProfile?.nib?.sweepVersion == 2))}
             }
-            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return []}
+            if !run.isEmpty{runs.append(run)};guard didHit else{return [stroke]};hitIDs.insert(stroke.id);if whole{return leavingTraces ? [stroke.trace(rendered)]:[]}
             // A piece shorter than the eraser is a sliver of what was erased, not writing:
             // kept, it would draw as a lone nib print, a thin dash for the Parallel pen.
-            runs=runs.filter{ points in zip(points,points.dropFirst()).reduce(0.0){$0+hypot($1.1.x-$1.0.x,$1.1.y-$1.0.y)}>=radius }
+            func isWriting(_ points:[VectorInkSample])->Bool {zip(points,points.dropFirst()).reduce(0.0){$0+hypot($1.1.x-$1.0.x,$1.1.y-$1.0.y)}>=radius}
+            if leavingTraces {return stroke.pieces(kept:runs,scraped:gone,isWriting:isWriting)}
+            runs=runs.filter(isWriting)
             return runs.enumerated().flatMap{ index,points in
                 // Cap the payload of unusually large imported strokes.
                 stride(from:0,to:points.count,by:199999).map{ start in
@@ -198,7 +220,9 @@ extension DomainLayer {
 
 // Explicit ink-only export; no rasterization, no silent mask/blend approximation.
 enum VectorInkSVG {
-    static func data(_ page:DomainPage)throws->Data {
+    /// `look` is how ink is shown: its light and dark, and how dry it is.
+    static func data(_ page:DomainPage,look:InkLook=InkLook())throws->Data {
+        let paper=look.on(page.inkPaper).paper
         func n(_ x:Double)->String{String(format:"%.5f",locale:Locale(identifier:"en_US_POSIX"),x)}
         func point(_ p:LassoPoint)->String{"\(n(p.x)) \(n(p.y))"}
         var out="<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(n(page.width/72*25.4))mm\" height=\"\(n(page.height/72*25.4))mm\" viewBox=\"0 0 \(n(page.width)) \(n(page.height))\">\n"
@@ -221,14 +245,40 @@ enum VectorInkSVG {
             if let mask=l.vectorMask {guard mask.valid else{throw DomainError.invalid};out += mask.svgClip(id:l.id,pageWidth:page.width,pageHeight:page.height)}
                 let clip=l.vectorMask == nil ? "":" clip-path=\"url(#mask-\(l.id.uuidString))\""
                 out += "<g\(clip) opacity=\"\(n(l.opacity))\" transform=\"translate(\(n(cx+t.x)) \(n(cy+t.y))) rotate(\(n(t.rotation))) scale(\(n(t.scale))) translate(\(n(-cx)) \(n(-cy)))\">\n"
+            func circle(_ s:VectorInkSample)->String{let r=n(s.radius),y=n(s.y),right=n(s.x+s.radius),left=n(s.x-s.radius);return "M \(right) \(y) A \(r) \(r) 0 1 1 \(left) \(y) A \(r) \(r) 0 1 1 \(right) \(y) Z "}
+            func polygon(_ q:[LassoPoint])->String{"M "+q.map(point).joined(separator:" L ")+" Z "}
             for stroke in a.strokes {
                 let rendered=stroke.renderedSamples
                 var d=""
-                if let nib=stroke.brushProfile?.nib {nib.polygons(rendered){q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}}
-                else {VectorInkStroke.quads(rendered){q in d += "M "+q.map(point).joined(separator:" L ")+" Z "}}
-                for s in (stroke.brushProfile?.nib == nil ? VectorInkStroke.joinDiscs(rendered) : []).map({ rendered[$0] }) {let r=n(s.radius),y=n(s.y),right=n(s.x+s.radius),left=n(s.x-s.radius);d += "M \(right) \(y) A \(r) \(r) 0 1 1 \(left) \(y) A \(r) \(r) 0 1 1 \(right) \(y) Z "}
-                let rgb=stroke.rgba.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")
-                out += "<path id=\"stroke-\(stroke.id.uuidString)\" fill=\"rgb(\(rgb))\" fill-opacity=\"\(n(stroke.rgba[3]))\" fill-rule=\"nonzero\" d=\"\(d)\"/>\n";count += 1
+                let joins=stroke.brushProfile?.nib == nil ? VectorInkStroke.joinDiscs(rendered) : []
+                if let nib=stroke.brushProfile?.nib {nib.polygons(rendered){d += polygon($0)}}
+                else {VectorInkStroke.quads(rendered){d += polygon($0)}}
+                for i in joins {d += circle(rendered[i])}
+                func rgb(_ color:[Double])->String{color.prefix(3).map{String(Int(($0*255).rounded()))}.joined(separator:",")}
+                let ink=look.ink(stroke)
+                // On soft paper, the rim the ink creeps into lies under the line.
+                let rim=stroke.crept(rendered,on:paper)
+                let shade=stroke.shades && look.shades ? stroke.shade : nil
+                let tones=shade.flatMap{VectorInkStroke.toneRange(rendered,shade:$0)}
+                var base=ink[3]*(tones.flatMap{t in shade?.density(t.lowerBound)} ?? 1)
+                let whole=tones.flatMap{t in shade?.color(ink,t.lowerBound)} ?? ink
+                if let rim {
+                    let opacity=VectorInkStroke.creepOpacities(base:base,ink:ink[3],paper:paper)
+                    var edge=""
+                    if let nib=rim.stroke.brushProfile?.nib {nib.polygons(rim.points){edge += polygon($0)}}
+                    else {VectorInkStroke.quads(rim.points){edge += polygon($0)};for i in VectorInkStroke.joinDiscs(rim.points) {edge += circle(rim.points[i])}}
+                    out += "<path fill=\"rgb(\(rgb(whole)))\" fill-opacity=\"\(n(opacity.rim))\" fill-rule=\"nonzero\" d=\"\(edge)\"/>\n"
+                    base=opacity.line
+                }
+                out += "<path id=\"stroke-\(stroke.id.uuidString)\" fill=\"rgb(\(rgb(whole)))\" fill-opacity=\"\(n(base))\" fill-rule=\"nonzero\" d=\"\(d)\"/>\n";count += 1
+                // The darker parts of the ink, each laid over the tone below it.
+                if let shade, let tones, tones.upperBound > tones.lowerBound {
+                    for level in (tones.lowerBound+1)...tones.upperBound {
+                        var darker=""
+                        stroke.darken(rendered,to:level,joins:joins,polygon:{darker += polygon($0)},disc:{darker += circle($0)})
+                        if !darker.isEmpty {out += "<path fill=\"rgb(\(rgb(shade.color(ink,level))))\" fill-opacity=\"\(n(shade.overlay(level,ink:ink[3])))\" fill-rule=\"nonzero\" d=\"\(darker)\"/>\n"}
+                    }
+                }
             };out += "</g>\n"
         }
         };try emit(page.layers)

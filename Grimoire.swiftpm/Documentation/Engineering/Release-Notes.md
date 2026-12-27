@@ -2,6 +2,34 @@
 
 The section for each build is written to paste into TestFlight's **What to Test** field (4,000 characters at most). Keep facts to what the build does; record known limits instead of omitting them.
 
+## 1.1 · What to Test (in progress)
+
+Added to as each part of 1.1 is built.
+
+```text
+AUTOMATIC BACKUPS
+- Settings › Storage › Automatic backups: turn it on and choose a folder in iCloud Drive. The first copy is made at once. After that, Grimoire makes one each day or week, shortly after you open it.
+- Choose how many copies to keep. Older ones are removed when a new one is in place. Check that nothing else in the folder changes.
+- Backups now include your page templates, sigils and correspondence tables. Older backups don't have them, so make a new one.
+- Copies are made only while Grimoire is open, and each holds the whole library. With a large one, choose Every week.
+
+EXPORT EVERYTHING
+- Settings › Storage › Export everything makes one ZIP that other apps can read: notebooks with a PDF of each, books, highlights, assets and tables. Open a few files on a computer and tell me if anything is missing.
+- Grimoire now keeps the EPUB file of each book you add. For a book added before, open it and choose More › Refresh from the original file.
+
+LIVING INK
+- Ink is lighter where the pen is quick and darker where it slows. Try a fountain pen, a dip pen and a broad Parallel pen. Tap the pen to choose None, Light, Medium or Strong for each.
+- The shade should not change when you lift the Pencil. Tell me if writing on a full page feels slower.
+- Pages from before stay flat. Notebook title › Notebook panel › Shade older ink shades one page, and Undo puts it back.
+- Iron gall ink goes on pale and turns nearly black over hours, from when each stroke was written. Settings › Drawing › Iron gall ink darkens has At once, minutes, hours and days. Is wet ink always easy to read?
+- Notebook title › Notebook panel › Age the page shows a page in 1, 50, 150 or 300 years. It is only a view. The share button exports it at that age. Is dragging smooth on a full page?
+- Ink is crisp on Smooth and Parchment, and creeps a little into Laid, Cotton and Kraft. Change Page settings › Paper finish to compare.
+- Page settings › New pages › Writing shows through shows the other side of each leaf, mirrored and faint. It is off until you turn it on for a notebook. Do pages still turn as quickly?
+- Pages › From template › Swatch book makes a page of your inks and pens. Write in an empty row and it is labeled with the ink, pen, width and day. Tap a swatch with a finger to pick up its pen. Is it the same pen you wrote it with?
+- Touch and hold the eraser for the scribe's knife. It scrapes ink and leaves a faint trace that you can write over. Search skips the trace, and the eraser removes it. Can you always tell which of the two you hold?
+- Settings › Drawing › Living ink turns it all off. Calm mode and Increase Contrast always show plain, dark ink.
+```
+
 ## 1.0 · What to Test (draft)
 
 For the next build, the first with Sort your notebooks, the backup line on Home, the whole-library calendar, reading handwriting from Search, and the new look on every screen and the widgets. It covers the redesign, the personal notebook work and the main checks from the candidate sections below. Paste the text in the block; it is 3,830 of the 4,000 characters.

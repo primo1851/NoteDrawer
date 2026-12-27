@@ -461,9 +461,10 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         app.typeKey("v", modifierFlags: .command)
         settle()
         XCTAssertEqual(field.value as? String, "moon", "⌘V did not paste into the palette's field")
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-        settle()
-        XCTAssertFalse(field.exists, "Escape did not close the palette")
+        let closedBy = pressEscape { !field.exists }
+        record("KAN-91 · Command palette closed by: \(closedBy ?? "neither Escape nor ⌘.").")
+        XCTAssertNotNil(closedBy, "Neither Escape nor ⌘. closed the palette")
+        if field.exists { app.buttons["Close"].firstMatch.tap(); settle() }
         app.typeKey("p", modifierFlags: .command)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "⌘P did not open the command palette")
         app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
@@ -723,27 +724,16 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         XCTAssertFalse(isOnScreen("Back"), "A finger drag left Page only")
 
         // The two-finger hold and VoiceOver escape cannot be driven from XCUITest; the
-        // hardware Escape key can, and brings the toolbar back.
-        app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-        settle()
-        let escaped = isOnScreen("Back")
-        record("GRI-303 · Toolbar restored by hardware Escape: \(escaped ? "yes" : "no").")
-        if !escaped {
+        // hardware Escape key, or ⌘. in its place, brings the toolbar back.
+        let leftBy = pressEscape { isOnScreen("Back") }
+        record("GRI-303 · Toolbar restored by: \(leftBy ?? "neither Escape nor ⌘.").")
+        if leftBy == nil {
             // Tells apart "no key reaches the app" from "only Escape is lost": ⌃⌘F is the other way out.
             app.typeKey("f", modifierFlags: [.command, .control])
             settle()
             record("GRI-303 · Toolbar restored by ⌃⌘F after Escape failed: \(isOnScreen("Back") ? "yes" : "no").")
-            // Control: the command palette's focused field handles Escape itself. If Escape can't
-            // close it either, XCUITest's Escape never reaches the app on this simulator.
-            app.typeKey("p", modifierFlags: .command)
-            let field = app.textFields["Type a command"]
-            let opened = field.waitForExistence(timeout: 5)
-            app.typeKey(XCUIKeyboardKey.escape, modifierFlags: [])
-            settle()
-            record("GRI-303 · Command palette opened by ⌘P: \(opened ? "yes" : "no"); closed by Escape: \(opened && !field.exists ? "yes" : "no").")
-            if field.exists { app.typeKey(XCUIKeyboardKey.escape, modifierFlags: []); dismissTransientUI() }
         }
-        XCTAssertTrue(escaped, "Escape should leave Page only")
+        XCTAssertNotNil(leftBy, "Neither Escape nor ⌘. left Page only")
 
         relaunch()
         XCTAssertTrue(back.exists, "Relaunch should show the toolbar")

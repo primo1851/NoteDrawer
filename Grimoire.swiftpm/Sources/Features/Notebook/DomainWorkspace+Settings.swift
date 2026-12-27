@@ -327,7 +327,17 @@ extension DomainWorkspace {
         }.listRowBackground(ReleaseAppearance.panel)
     }
 
-    var storageSettings: some View {
+    @ViewBuilder var storageSettings: some View {
+        ManuscriptSection("Backups", footer: "To save a single copy by hand, use the Notebook menu › Backup and restore.") {
+            AutomaticBackupLink { model.save() }
+        }
+        ManuscriptSection("Archive", footer: "Your whole library in one ZIP that other apps can read.") {
+            NavigationLink {
+                LibraryArchiveView(library: model.root, save: { model.save() })
+            } label: {
+                Label("Export everything", systemImage: "archivebox")
+            }
+        }
         Section {
             Text(model.status).foregroundStyle(ReleaseAppearance.inkMuted)
             LabeledContent("Free on this iPad", value: model.availableCapacity.map(StorageGuard.size) ?? "Unknown")
@@ -344,7 +354,7 @@ extension DomainWorkspace {
         } header: {
             Text("On this iPad").rubricHeading()
         } footer: {
-            Text("Portable backup and export are available in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.").manuscriptNote()
+            Text("Export is in the Notebook menu. Grimoire warns before saving, importing or backing up when this iPad is nearly full.").manuscriptNote()
         }.listRowBackground(ReleaseAppearance.panel)
     }
 
@@ -450,6 +460,21 @@ extension DomainWorkspace {
                 Text("Touch").rubricHeading()
             } footer: {
                 Text("Only Apple Pencil writes; your palm and resting fingers are ignored. Gestures are listed in Settings › Help.").manuscriptNote()
+            }
+            .listRowBackground(ReleaseAppearance.panel)
+            Section {
+                Toggle("Living ink", isOn: $livingInk)
+                Picker("Iron gall ink darkens", selection: $ironGallPace) {
+                    Text("At once").tag(InkDryingPace.atOnce)
+                    ForEach(InkDryingPace.allCases) { pace in
+                        Text(pace == .minutes ? "Over minutes" : pace == .hours ? "Over hours" : "Over days").tag(pace.rawValue)
+                    }
+                }
+                .disabled(!livingInk)
+            } header: {
+                Text("Ink").rubricHeading()
+            } footer: {
+                Text("Ink is lighter where the pen moved quickly and darker where it slowed. Choose how much for each pen in Pen and brushes. Iron gall ink goes on pale and turns nearly black as it dries: \(InkDryingPace(rawValue: ironGallPace)?.detail ?? "Yours is dark from the start.") Living ink changes how pages look, never what is saved. Calm mode and Increase Contrast always show ink plain and dark.").manuscriptNote()
             }
             .listRowBackground(ReleaseAppearance.panel)
             Section {

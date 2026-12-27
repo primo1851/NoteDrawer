@@ -7,18 +7,20 @@ enum StorageGuard {
         case save
         case importing(bytes: Int64)
         case backup(bytes: Int64)
+        case archive(bytes: Int64)
     }
 
     /// Below this much free space Grimoire warns before it writes.
     static let reserve: Int64 = 200 * 1_000_000
 
     /// Free space needed for the operation: an import stores the file and what it becomes,
-    /// a backup copies the library.
+    /// a backup copies the library, and an archive is gathered in a folder before it is zipped.
     static func needed(_ operation: Operation) -> Int64 {
         switch operation {
         case .save: return 0
         case .importing(let bytes): return max(0, bytes) * 2
         case .backup(let bytes): return max(0, bytes)
+        case .archive(let bytes): return max(0, bytes) * 2
         }
     }
 
@@ -35,6 +37,8 @@ enum StorageGuard {
             return "This iPad has \(free) free, and this import needs about \(size(need)). Free up space in Settings › General › iPad Storage, then try again."
         case .backup:
             return "This iPad has \(free) free, and the backup needs about \(size(need)). Free up space in Settings › General › iPad Storage, then try again."
+        case .archive:
+            return "This iPad has \(free) free, and the archive needs about \(size(need)). Free up space in Settings › General › iPad Storage, then try again."
         }
     }
 

@@ -4,7 +4,7 @@ import Foundation
 struct StorageUsage: Equatable {
     var notebooks: Int64 = 0        // the current version of every notebook
     var history: Int64 = 0          // earlier versions kept for Version history
-    var books: Int64 = 0            // converted books, their pictures and original PDFs
+    var books: Int64 = 0            // converted books, their pictures and original files
     var recentlyDeleted: Int64 = 0
     var other: Int64 = 0            // brush archives, indexes and everything else in the library folder
     var total: Int64 { notebooks + history + books + recentlyDeleted + other }

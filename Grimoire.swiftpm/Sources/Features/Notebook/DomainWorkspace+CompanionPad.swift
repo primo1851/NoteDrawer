@@ -4,6 +4,7 @@ import UIKit
 /// What a hold changed, to put back when it is let go.
 struct PadReturn {
     var eraseInk: Bool
+    var knife: Bool
     var smudgeInk: Bool
     var highlighting: Bool
     var inkColor: Color
@@ -19,7 +20,7 @@ extension DomainWorkspace {
 
     func usePadTool(_ key: String) {
         switch key {
-        case "erase": endHighlighter(); smudgeInk = false; eraseInk = true
+        case "erase": useEraser()
         case "smudge": endHighlighter(); eraseInk = false; smudgeInk = true
         case "highlight": eraseInk = false; smudgeInk = false; if !highlighting { startHighlighter() }
         default: eraseInk = false; smudgeInk = false; endHighlighter()
@@ -155,15 +156,13 @@ extension DomainWorkspace {
     }
 
     func startPadHold(_ hold: PadHold) {
-        padReturn = PadReturn(eraseInk: eraseInk, smudgeInk: smudgeInk, highlighting: highlighting, inkColor: inkColor,
+        padReturn = PadReturn(eraseInk: eraseInk, knife: knife, smudgeInk: smudgeInk, highlighting: highlighting, inkColor: inkColor,
                               size: toolSize, selected: selected)
         Haptics.tap()
         padHeld = hold
         switch hold {
         case .erase:
-            endHighlighter()
-            smudgeInk = false
-            eraseInk = true
+            useEraser()
         case .lasso:
             endHighlighter()
             if !(transforming && lassoMode) { toggleSelection(lasso: true) }
@@ -198,6 +197,7 @@ extension DomainWorkspace {
         switch hold {
         case .erase:
             eraseInk = back?.eraseInk ?? false
+            knife = back?.knife ?? false
             smudgeInk = back?.smudgeInk ?? false
         case .lasso:
             // The selection stays, to be moved; the pen ends it as usual.

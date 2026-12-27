@@ -209,7 +209,10 @@ enum PenFeel {
             let width = abs(s.radius - (a.radius + (b.radius - a.radius) * t))
             var turn = 0.0
             if let r = s.roll, let ra = a.roll, let rb = b.roll { turn = abs(r - (ra + (rb - ra) * t)) * s.radius }
-            return max(distance, width, turn)
+            // Half a tone at most, so the finished stroke keeps the live one's light and dark.
+            var ink = 0.0
+            if let f = s.flow, let fa = a.flow, let fb = b.flow { ink = abs(f - (fa + (fb - fa) * t)) * 2 }
+            return max(distance, width, turn, ink)
         }
         var keep = [Bool](repeating: false, count: samples.count)
         keep[0] = true
@@ -490,12 +493,15 @@ enum InkStraightener {
         let length = hypot(last.x - first.x, last.y - first.y)
         let radius = samples.map(\.radius).reduce(0, +) / Double(samples.count)
         let pressure = samples.map(\.pressure).reduce(0, +) / Double(samples.count)
+        let flows = samples.compactMap(\.flow)
+        let flow = flows.isEmpty ? nil : InkShading.rounded(flows.reduce(0, +) / Double(flows.count))
         let count = max(2, min(2000, Int(length / 2) + 1))
         return (0..<count).map { i in
             let t = Double(i) / Double(count - 1)
             var s = first.interpolated(to: last, t)
             s.radius = max(0.05, radius)
             s.pressure = max(0, min(1, pressure))
+            s.flow = flow
             return s
         }
     }

@@ -67,7 +67,12 @@ extension DomainWorkspace {
         Task {
             let found: (hash: String, existing: UUID?) = await Task.detached(priority: .userInitiated) {
                 let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-                return (hash, books.book(withHash: hash))
+                let existing = books.book(withHash: hash)
+                if let existing, books.original(existing) == nil {
+                    // EPUB books added before 1.1 were kept without their file (KAN-59).
+                    try? data.write(to: books.originalURL(existing, isPDF ? .pdf : .epub), options: .atomic)
+                }
+                return (hash, existing)
             }.value
             let hash = found.hash
             if let existing = found.existing, let book = books.load(existing) {
@@ -93,7 +98,7 @@ extension DomainWorkspace {
                     return (book.book, book.images, [])
                 }.value
                 if let note = UnreadablePages.note(converted.skipped) { showToast(note, symbol: "exclamationmark.triangle") }
-                let pending = PendingBookImport(book: converted.book, images: converted.images, original: isPDF ? data : nil, sha256: hash)
+                let pending = PendingBookImport(book: converted.book, images: converted.images, original: data, sha256: hash)
                 if let similar = books.similarBook(title: converted.book.title, author: converted.book.author) {
                     pending.similar = similar
                     pendingBookImport = pending

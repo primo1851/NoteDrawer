@@ -163,13 +163,15 @@ struct DomainPackage {
         let doc=try hydrate(stored)
         try doc.validate(); guard doc.revision == revision else { throw DomainError.invalid }; return doc
     }
-    func load() throws -> DomainDocument {
+    /// Without `caching`, a notebook read from disk is not kept in memory, so going through the
+    /// whole library leaves the open notebooks there.
+    func load(caching: Bool = true) throws -> DomainDocument {
         let pointer = try currentPointer()
         let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision)
         if let stamp, let cached = PackageCache.shared.document(root, stamp: stamp), cached.id == pointer.id { return cached }
         let doc = try readRevision(pointer.revision)
         guard doc.id == pointer.id else { throw DomainError.invalid }
-        if let stamp { PackageCache.shared.store(doc, root: root, stamp: stamp) }
+        if caching, let stamp { PackageCache.shared.store(doc, root: root, stamp: stamp) }
         return doc
     }
     private func currentPointer() throws -> Pointer {

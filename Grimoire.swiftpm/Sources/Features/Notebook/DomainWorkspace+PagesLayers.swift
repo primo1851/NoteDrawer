@@ -166,6 +166,7 @@ extension DomainWorkspace {
         Menu {
             Button("Page template…", systemImage: "doc.richtext") { closePanels(); choosingPageTemplate = true }
             Button("Index page…", systemImage: "list.bullet.rectangle") { closePanels(); editingIndex = IndexEdit(pageID: nil) }
+            Button("Swatch book", systemImage: "swatchpalette") { openSwatchBook() }
             Button("Paper…", systemImage: "doc.on.doc") {
                 refreshPaperPresets()
                 closePanels()
@@ -555,6 +556,17 @@ extension DomainWorkspace {
                     Button("Apply to all pages") { model.execute([.setPaperFinish(model.document.paperFinish)]) }
                     Button("Cancel", role: .cancel) {}
                 }
+        }
+        bothSidesControls
+    }
+
+    private var bothSidesControls: some View {
+        Section {
+            Toggle("Writing shows through", isOn: Binding(
+                get: { model.document.showsThrough == true },
+                set: { on in changeDefaults { $0.showsThrough = on ? true : nil } }))
+        } header: { Text("Both sides of the paper") } footer: {
+            Text("For every page of this notebook. What is on the back of a leaf shows faintly and mirrored: pages 1 and 2 share a leaf, then 3 and 4. It shows less on Cotton and Kraft, never in Calm mode or with Increase Contrast, and in an export only if you ask for it.")
         }
     }
 

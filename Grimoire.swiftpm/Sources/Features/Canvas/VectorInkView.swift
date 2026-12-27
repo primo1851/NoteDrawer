@@ -1,9 +1,9 @@
 import UIKit
 
 extension VectorInkStroke {
-    var outline:CGPath {
+    var outline:CGPath { swept(renderedSamples) }
+    private func swept(_ points:[VectorInkSample])->CGPath {
         let p=CGMutablePath()
-        let points=renderedSamples
         if let nib=brushProfile?.nib {
             nib.polygons(points) { q in p.addLines(between:q.map(\.cg));p.closeSubpath() }
             return p
@@ -11,10 +11,82 @@ extension VectorInkStroke {
         Self.quads(points) { q in p.addLines(between:q.map(\.cg));p.closeSubpath() }
         // Explicit clockwise circles, matching segment winding in page coordinates; only
         // where a join needs one, so dense strokes stay fast to fill.
-        for s in Self.joinDiscs(points).map({ points[$0] }) {let center=CGPoint(x:s.x,y:s.y);p.move(to:CGPoint(x:s.x+s.radius,y:s.y));p.addArc(center:center,radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);p.closeSubpath()}
+        for s in Self.joinDiscs(points).map({ points[$0] }) {p.addDisc(s)}
         return p
     }
-    var ink:CGColor {UIColor(red:CGFloat(rgba[0]),green:CGFloat(rgba[1]),blue:CGFloat(rgba[2]),alpha:CGFloat(rgba[3])).cgColor}
+    var ink:CGColor {Self.color(rgba,opacity:rgba[3])}
+    /// `rgb` is a red, green and blue; anything after them is ignored.
+    static func color(_ rgb:[Double],opacity:Double)->CGColor {UIColor(red:CGFloat(rgb[0]),green:CGFloat(rgb[1]),blue:CGFloat(rgb[2]),alpha:CGFloat(opacity)).cgColor}
+
+    /// One tone of a stroke: an area, its color, and how strongly the color fills it.
+    struct Tone {
+        var path:CGPath
+        var rgb:[Double]
+        var opacity:Double
+        /// Which of the stroke's tones it is; nil for flat ink.
+        var level:Int?
+        /// The faint rim under the line where paper lets ink creep.
+        var isRim=false
+        var color:CGColor {VectorInkStroke.color(rgb,opacity:opacity)}
+    }
+    /// What to fill, in order, to draw the stroke: any rim, its whole outline in its lightest tone,
+    /// then each darker part over it (KAN-147). Flat ink on crisp paper is the outline alone.
+    func tones(_ look:InkLook)->[Tone] {
+        let points=renderedSamples
+        let ink=look.ink(self)
+        func line(_ base:Tone)->[Tone] {
+            // On soft paper, the rim the ink creeps into lies under the line (KAN-151).
+            guard let rim=crept(points,on:look.paper) else {return [base]}
+            let opacity=Self.creepOpacities(base:base.opacity,ink:ink[3],paper:look.paper)
+            var edge=base, over=base
+            edge.path=rim.stroke.swept(rim.points);edge.opacity=opacity.rim;edge.isRim=true
+            over.opacity=opacity.line
+            return [edge,over]
+        }
+        guard look.shades, shades, let shade, let range=Self.toneRange(points,shade:shade) else {return line(Tone(path:swept(points),rgb:ink,opacity:ink[3]))}
+        var result=line(Tone(path:swept(points),rgb:shade.color(ink,range.lowerBound),opacity:ink[3]*shade.density(range.lowerBound),level:range.lowerBound))
+        guard range.upperBound>range.lowerBound else {return result}
+        let joins=brushProfile?.nib == nil ? Self.joinDiscs(points) : []
+        for level in (range.lowerBound+1)...range.upperBound {
+            result.append(Tone(path:darkerPath(points,to:level,joins:joins),rgb:shade.color(ink,level),opacity:shade.overlay(level,ink:ink[3]),level:level))
+        }
+        return result
+    }
+    func darkerPath(_ points:[VectorInkSample],to level:Int,joins:[Int])->CGMutablePath {
+        let p=CGMutablePath()
+        darken(points,to:level,joins:joins,polygon:{q in p.addLines(between:q.map(\.cg));p.closeSubpath()},disc:{p.addDisc($0)})
+        return p
+    }
+}
+extension CGMutablePath {
+    /// The round print of a nib at a sample, wound like the outline's other parts.
+    func addDisc(_ s:VectorInkSample){move(to:CGPoint(x:s.x+s.radius,y:s.y));addArc(center:CGPoint(x:s.x,y:s.y),radius:CGFloat(s.radius),startAngle:0,endAngle:2 * .pi,clockwise:false);closeSubpath()}
+}
+extension InkLook {
+    /// A look for one drawing, such as an export, in place of the settings'.
+    @MainActor private static var forced:InkLook?
+    /// Set when ink that is still drying is drawn, so that a kept picture of it is not kept too long.
+    @MainActor static var drewWetInk=false
+    /// The look ink is drawn with now.
+    @MainActor static var current:InkLook {
+        (forced ?? .chosen(calm:UserDefaults.standard.bool(forKey:ReleaseAppearance.calmKey),highContrast:UIAccessibility.isDarkerSystemColorsEnabled)).on(drawnPaper)
+    }
+    /// The paper of the page being drawn, for as long as it takes.
+    @MainActor private static var drawnPaper=PaperFinish.smooth
+    /// Draws on this page's paper, then goes back.
+    @MainActor static func onPaper<T>(of page:DomainPage,_ body:()->T)->T {
+        let before=drawnPaper
+        drawnPaper=page.inkPaper
+        defer {drawnPaper=before}
+        return body()
+    }
+    /// Draws with this look, then goes back.
+    @MainActor func drawing<T>(_ body:()->T)->T {
+        let before=Self.forced
+        Self.forced=self
+        defer {Self.forced=before}
+        return body()
+    }
 }
 /// Graphite on the paper's tooth: a fixed speckled tile in the ink's colour. Fixed to the page,
 /// as paper grain is, so strokes that cross share the same tooth.
@@ -75,6 +147,8 @@ final class VectorInkView:UIView {
     /// The pen's own pressure curve (KAN-80), read once as each stroke starts.
     private var strokeCurve: [BrushPressurePoint]?
     var erasing=false
+    /// Erase with the scribe's knife, which leaves a faint trace of the ink (KAN-152).
+    var knife=false
     private var touch:UITouch?
     private var active:VectorInkStroke?
     private var activePath=CGMutablePath()
@@ -86,6 +160,33 @@ final class VectorInkView:UIView {
     private let sections=CALayer()
     /// The stroke being written: its sections, the live path and the prediction.
     private let live=CALayer()
+    /// The live stroke's whole outline in its lightest tone, under the darker parts in `tones`.
+    private let liveBase=CALayer()
+    /// The darker parts of a stroke that shades (KAN-147), one per tone, lightest first. Each has
+    /// its finished sections and the part still being written, as the outline has.
+    private struct LiveTone {
+        var level:Int
+        let layer=CALayer()
+        let preview=CAShapeLayer()
+        var path=CGMutablePath()
+    }
+    private var tones:[LiveTone]=[]
+    private var flow=InkFlow()
+    /// The lightest tone the live stroke has reached.
+    private var lightest=0
+    /// How ink is shown: settings, Calm mode and Increase Contrast can change it while a page is open.
+    var look=InkLook.current {
+        didSet {
+            guard look != drawnLook, !writing else {return}
+            // Time alone changes only the ink that is still drying, and only its color.
+            if let drawnLook, look.settings == drawnLook.settings {dryFurther()} else {rebuild()}
+        }
+    }
+    /// The look the finished strokes were last drawn with.
+    private var drawnLook:InkLook?
+    private var dryingTimer:Timer?
+    /// The stroke being written, in the color it goes on in.
+    private var liveColor:[Double]=[0,0,0,1]
     /// Grain the live stroke shows through when writing with the pencil.
     private let liveGrain=CALayer()
     /// Pencil strokes, one grain layer per colour masked by its strokes.
@@ -168,18 +269,51 @@ final class VectorInkView:UIView {
     override init(frame:CGRect){
         super.init(frame:frame);isOpaque=false;backgroundColor = .clear;isMultipleTouchEnabled=true
         layer.addSublayer(committed);layer.addSublayer(pencils);layer.addSublayer(live);layer.addSublayer(liveGrain)
-        live.addSublayer(sections);live.addSublayer(preview);live.addSublayer(predicted)
+        live.addSublayer(liveBase);liveBase.addSublayer(sections);liveBase.addSublayer(preview);liveBase.addSublayer(predicted)
         liveGrain.isHidden=true
         preview.fillRule = .nonZero;predicted.fillRule = .nonZero
+        NotificationCenter.default.addObserver(self,selector:#selector(lookChanged),name:UIAccessibility.darkerSystemColorsStatusDidChangeNotification,object:nil)
     }
+    @objc private func lookChanged(){refreshLook()}
+    /// The look of this moment, on the same paper.
+    private func refreshLook(){look=InkLook.current.on(look.paper)}
     required init?(coder:NSCoder){fatalError()}
     override func layoutSubviews(){
         super.layoutSubviews()
-        for l in [committed,pencils,live,liveGrain,sections,preview,predicted]{l.frame=bounds}
+        for l in [committed,pencils,live,liveGrain,liveBase,sections,preview,predicted]{l.frame=bounds}
         for g in pencilGroups.values {g.frame=bounds;g.mask?.frame=bounds;for m in g.mask?.sublayers ?? [] {m.frame=bounds}}
     }
     func restore(_ data:Data?){guard let decoded=try? VectorInkArtwork.decode(data) else{artworkValid=false;artwork=VectorInkArtwork();rebuild();return};artworkValid=true;artwork=decoded;rebuild()}
-    private func shape(_ s:VectorInkStroke)->CAShapeLayer {let l=CAShapeLayer();l.name=s.id.uuidString;l.frame=bounds;l.path=s.outline;l.fillColor=s.ink;l.fillRule = .nonZero;return l}
+    private func shape(_ s:VectorInkStroke)->CAShapeLayer {
+        var parts=s.tones(look)
+        let whole=parts.removeFirst()
+        let l=filled(whole.path,whole.color)
+        l.name=s.id.uuidString
+        l.setValue(whole.level,forKey:Self.toneKey)
+        l.setValue(whole.isRim,forKey:Self.rimKey)
+        for part in parts {
+            let layer=filled(part.path,part.color)
+            layer.setValue(part.level,forKey:Self.toneKey)
+            l.addSublayer(layer)
+        }
+        return l
+    }
+    private static let toneKey="grimoireTone",rimKey="grimoireRim"
+    /// The layer that fills a finished stroke's own line. On soft paper the rim lies below it.
+    private func lineLayer(of drawn:CAShapeLayer)->CAShapeLayer {
+        guard drawn.value(forKey:Self.rimKey) as? Bool == true, let line=drawn.sublayers?.first as? CAShapeLayer else {return drawn}
+        return line
+    }
+    /// Gives a finished stroke the color its ink has now, keeping its paths.
+    private func recolor(_ drawn:CALayer,_ s:VectorInkStroke){
+        let ink=look.ink(s)
+        for case let part as CAShapeLayer in [drawn]+(drawn.sublayers ?? []) {
+            let level=part.value(forKey:Self.toneKey) as? Int
+            let rgb=level.flatMap {tone in s.shade?.color(ink,tone)} ?? ink
+            part.fillColor=VectorInkStroke.color(rgb,opacity:Double(part.fillColor?.alpha ?? 1))
+        }
+    }
+    private func filled(_ path:CGPath?,_ color:CGColor)->CAShapeLayer {let l=CAShapeLayer();l.frame=bounds;l.path=path;l.fillColor=color;l.fillRule = .nonZero;return l}
     private static func isPencil(_ s:VectorInkStroke)->Bool {s.brushProfile?.pen == .pencil}
     /// Puts a finished stroke where it draws: pencil strokes mask their colour's grain.
     @discardableResult private func place(_ s: VectorInkStroke) -> CAShapeLayer {
@@ -202,9 +336,47 @@ final class VectorInkView:UIView {
     private var strokeLayers:[CALayer] {(committed.sublayers ?? [])+pencilGroups.values.flatMap{$0.mask?.sublayers ?? []}}
     private func rebuild(){
         CATransaction.begin();CATransaction.setDisableActions(true)
-        committed.sublayers=nil;pencils.sublayers=nil;pencilGroups=[:]
+        committed.sublayers=nil;pencils.sublayers=nil;pencilGroups=[:];drawnLook=look
         for s in artwork.strokes {place(s)}
         CATransaction.commit()
+        watchDrying()
+    }
+    /// Colors the strokes that are still drying, or just finished drying, as they are now. Only the
+    /// colors change, so a full page costs little.
+    private func dryFurther(){
+        guard let before=drawnLook else {return}
+        drawnLook=look
+        let wet=artwork.strokes.filter {before.isWet($0) || look.isWet($0)}
+        if !wet.isEmpty {
+            let layers=Dictionary((committed.sublayers ?? []).compactMap {layer in layer.name.map {($0,layer)}},uniquingKeysWith:{first,_ in first})
+            CATransaction.begin();CATransaction.setDisableActions(true)
+            for s in wet {
+                if let drawn=layers[s.id.uuidString] {recolor(drawn,s)}
+            }
+            CATransaction.commit()
+        }
+        watchDrying()
+    }
+    /// Looks again when the next shade is due, while any ink here is still drying.
+    private func watchDrying(){
+        dryingTimer?.invalidate();dryingTimer=nil
+        guard window != nil, let pace=look.drying, artwork.strokes.contains(where:look.isWet) else {return}
+        let timer=Timer(timeInterval:max(5,pace.step),repeats:false) {[weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else {return}
+                self.dryingTimer=nil
+                self.refreshLook()
+                // Under a moving nib, or a moment too early, nothing was redrawn: look again later.
+                if self.dryingTimer == nil {self.watchDrying()}
+            }
+        }
+        timer.tolerance=pace.step/4
+        RunLoop.main.add(timer,forMode:.common)
+        dryingTimer=timer
+    }
+    override func didMoveToWindow(){
+        super.didMoveToWindow()
+        if window == nil {dryingTimer?.invalidate();dryingTimer=nil} else {refreshLook();watchDrying()}
     }
 
     private func force(_ t:UITouch)->Double {Double(max(0,min(1,t.maximumPossibleForce>0 ? t.force/t.maximumPossibleForce:1)))}
@@ -272,11 +444,16 @@ final class VectorInkView:UIView {
             let factor=PenFeel.pooling(pen,dwell:s.time-first.time)
             if factor>1 {pooled=factor;active?.samples[0].radius*=factor;rebuildPreview()}
         }
-        let previous=active?.samples.last
+        var previous=active?.samples.last
         // The line tapers in as it lands for some pens, and its width never jumps with the
         // Pencil's force jitter.
         let travelled=(travels.last ?? 0)+(previous.map{hypot(s.x-$0.x,s.y-$0.y)} ?? 0)
         s.radius=PenFeel.steadyRadius(s.radius*PenFeel.landingFactor(brushProfile?.pen,diameter:diameter,travelled:travelled,natural:stabilizer.natural),after:previous,at:s.x,s.y)
+        if active?.shade != nil {
+            s.flow=InkShading.rounded(flow.next(x:s.x,y:s.y,time:s.time,zoom:strokeZoom))
+            // The first touch says nothing about speed; it takes the tone the stroke sets out in.
+            if speeds.count==1 {active?.samples[0].flow=s.flow;previous?.flow=s.flow}
+        }
         active?.samples.append(s);speeds.append(speed);travels.append(travelled)
         if barrel != nil {
             rollHistory.append((before, t.roll))
@@ -286,8 +463,62 @@ final class VectorInkView:UIView {
         if pending.contains(.force) || (barrel != nil && !pending.isEmpty), let key = t.updateIndex {
             estimates[key] = speeds.count - 1
         }
-        addFragment(previous,s,to:activePath)
+        addLive(previous,s,starts:speeds.count-2==sectionStart)
         if speeds.count-sectionStart>=Self.sectionLength {setSectionAside()}
+    }
+    /// Adds the part between two samples to the live outline and to each tone it reaches.
+    /// `starts` marks a section's first part, whose first sample the section before rounds.
+    private func addLive(_ previous:VectorInkSample?,_ s:VectorInkSample,starts:Bool){
+        addFragment(previous,s,to:activePath)
+        guard !tones.isEmpty, let stroke=active, let shade=stroke.shade else {return}
+        guard let previous else {return}
+        lightest=min(lightest,shade.level(previous.flow ?? 1),shade.level(s.flow ?? 1))
+        let joins=starts && sectionStart>0 ? [] : [0]
+        for tone in tones {tone.path.addPath(stroke.darkerPath([previous,s],to:tone.level,joins:joins))}
+    }
+    private func clearLivePaths(){
+        activePath=CGMutablePath()
+        for i in tones.indices {tones[i].path=CGMutablePath()}
+    }
+    /// Layers for the tones a stroke can reach; none for flat ink.
+    private func prepareTones(_ stroke:VectorInkStroke?){
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        for tone in tones {tone.layer.removeFromSuperlayer()}
+        tones=[];liveBase.opacity=1
+        if look.shades, let stroke, stroke.shades, let shade=stroke.shade {
+            lightest=shade.darkest
+            for level in 1...shade.darkest {
+                let tone=LiveTone(level:level)
+                tone.layer.frame=bounds;tone.preview.frame=bounds;tone.preview.fillRule = .nonZero
+                tone.layer.addSublayer(tone.preview)
+                live.addSublayer(tone.layer)
+                tones.append(tone)
+            }
+        }
+        CATransaction.commit()
+    }
+    /// Shows the live tones exactly as the finished stroke will: the outline in the lightest tone
+    /// reached, and only the darker ones over it. `ahead` is the predicted part.
+    private func refreshTones(_ stroke:VectorInkStroke,ahead:[VectorInkSample]){
+        guard !tones.isEmpty, let shade=stroke.shade, let tip=stroke.samples.last else {return}
+        let base=VectorInkStroke.color(shade.color(liveColor,lightest),opacity:1)
+        preview.fillColor=base;predicted.fillColor=base
+        let density=Float(shade.density(lightest))
+        if liveBase.opacity != density {
+            liveBase.opacity=density
+            for case let section as CAShapeLayer in sections.sublayers ?? [] {section.fillColor=base}
+        }
+        for tone in tones {
+            tone.layer.isHidden=tone.level<=lightest
+            guard tone.level>lightest else {tone.preview.path=nil;continue}
+            // Parts filled solid, then faded as one, so a broad nib's sections do not show where they meet.
+            tone.layer.allowsGroupOpacity=stroke.brushProfile?.nib != nil && (tone.layer.sublayers?.count ?? 0)>1
+            tone.layer.opacity=Float(shade.overlay(tone.level))
+            let path=CGMutablePath()
+            path.addPath(tone.path)
+            path.addPath(stroke.darkerPath([tip]+ahead,to:tone.level,joins:stroke.brushProfile?.nib == nil ? Array(0...ahead.count) : []))
+            tone.preview.path=path;tone.preview.fillColor=toneInk(stroke,tone.level)
+        }
     }
     /// Moves the written part of the live path into a finished section.
     private func setSectionAside(){
@@ -295,28 +526,39 @@ final class VectorInkView:UIView {
         // A finished section is drawn as the stroke will be once lifted: smooth curves through
         // its samples rather than straight pieces, so nothing jumps when the nib leaves.
         let fitted: CGPath?
+        var darker: [CGPath] = []
         if !keepLiveOutline && a.samples.count - sectionStart > 2 {
-            let part = Array(a.samples[sectionStart...])
-            fitted = VectorInkStroke(samples: part, rgba: a.rgba, curveFit: true, brushProfile: a.brushProfile).outline
+            let part = VectorInkStroke(samples: Array(a.samples[sectionStart...]), rgba: a.rgba, curveFit: true, brushProfile: a.brushProfile, shade: a.shade)
+            fitted = part.outline
+            if !tones.isEmpty {
+                let points = part.renderedSamples
+                // The next section starts on this one's last sample, so only one of them rounds it.
+                let joins = a.brushProfile?.nib == nil ? VectorInkStroke.joinDiscs(points).filter { $0 < points.count - 1 && ($0 > 0 || sectionStart == 0) } : []
+                darker = tones.map { part.darkerPath(points, to: $0.level, joins: joins) }
+            }
         } else {
             fitted = activePath.copy()
+            darker = tones.map { $0.path }
         }
-        let finished=CAShapeLayer();finished.frame=bounds;finished.path=fitted;finished.fillColor=liveInk(a);finished.fillRule = .nonZero
-        CATransaction.begin();CATransaction.setDisableActions(true);sections.addSublayer(finished);CATransaction.commit()
-        activePath=CGMutablePath();sectionStart=speeds.count-1
+        CATransaction.begin();CATransaction.setDisableActions(true)
+        sections.addSublayer(filled(fitted,tones.isEmpty ? liveInk(a) : toneInk(a,lightest)))
+        for (tone,path) in zip(tones,darker) {tone.layer.insertSublayer(filled(path,toneInk(a,tone.level)),below:tone.preview)}
+        CATransaction.commit()
+        clearLivePaths();sectionStart=speeds.count-1
     }
     /// The live stroke's parts are filled solid and the whole live layer carries the ink's
     /// opacity, so where parts meet, and under the prediction, see-through ink does not
     /// darken in spots.
-    private func liveInk(_ a:VectorInkStroke)->CGColor {UIColor(red:CGFloat(a.rgba[0]),green:CGFloat(a.rgba[1]),blue:CGFloat(a.rgba[2]),alpha:1).cgColor}
+    private func liveInk(_ a:VectorInkStroke)->CGColor {VectorInkStroke.color(liveColor,opacity:1)}
+    private func toneInk(_ a:VectorInkStroke,_ level:Int)->CGColor {VectorInkStroke.color(a.shade?.color(liveColor,level) ?? liveColor,opacity:1)}
     /// A correction at the shared endpoint also affects the preceding section.
     private func rebuildPreview(firstChanged: Int = 0) {
         guard let stroke = active else { return }
-        activePath = CGMutablePath()
+        clearLivePaths()
         if sectionStart > 0, firstChanged > sectionStart, sectionStart < stroke.samples.count {
             var previous = stroke.samples[sectionStart]
-            for sample in stroke.samples.dropFirst(sectionStart + 1) {
-                addFragment(previous, sample, to: activePath)
+            for (index, sample) in stroke.samples.dropFirst(sectionStart + 1).enumerated() {
+                addLive(previous, sample, starts: index == 0)
                 previous = sample
             }
             return
@@ -324,11 +566,13 @@ final class VectorInkView:UIView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         sections.sublayers = nil
+        for tone in tones { tone.layer.sublayers = [tone.preview] }
         CATransaction.commit()
         sectionStart = 0
+        if let shade = stroke.shade { lightest = shade.darkest }
         var previous: VectorInkSample?
-        for sample in stroke.samples {
-            addFragment(previous, sample, to: activePath)
+        for (index, sample) in stroke.samples.enumerated() {
+            addLive(previous, sample, starts: index == 1)
             previous = sample
         }
     }
@@ -337,7 +581,8 @@ final class VectorInkView:UIView {
     private func eraseLive(){
         let recent=Array(erasePath.suffix(2))
         guard !recent.isEmpty else{return}
-        let hit=artwork.erase(path:recent,radius:max(0.1,diameter/2),whole:Self.eraseWhole)
+        let radius=max(0.1,diameter/2)
+        let hit=knife ? artwork.scrape(path:recent,radius:radius,whole:Self.eraseWhole) : artwork.erase(path:recent,radius:radius,whole:Self.eraseWhole)
         guard !hit.isEmpty else{return}
         CATransaction.begin();CATransaction.setDisableActions(true)
         var kept=Set<UUID>()
@@ -348,6 +593,7 @@ final class VectorInkView:UIView {
     private func refreshPreview(predictions:[PenInput]=[]){
         guard let a=active else{return}
         let ahead=CGMutablePath()
+        var aheadSamples:[VectorInkSample]=[]
         if !predictions.isEmpty {
             var probe=stabilizer
             var previous=a.samples.last
@@ -363,12 +609,15 @@ final class VectorInkView:UIView {
                     s.radius = PenFeel.steadyRadius(s.radius * factor, after: last, at: s.x, s.y)
                 }
                 addFragment(previous, s, to: ahead)
+                // The part not yet written keeps the tone the nib has now.
+                if !tones.isEmpty { s.flow = a.samples.last?.flow; aheadSamples.append(s) }
                 previous = s
             }
         }
         CATransaction.begin();CATransaction.setDisableActions(true)
         preview.path=activePath.copy();preview.fillColor=liveInk(a)
         predicted.path=predictions.isEmpty ? nil : ahead;predicted.fillColor=liveInk(a)
+        refreshTones(a,ahead:aheadSamples)
         CATransaction.commit()
     }
     override func touchesBegan(_ touches:Set<UITouch>,with event:UIEvent?){
@@ -424,6 +673,13 @@ final class VectorInkView:UIView {
             let profile = PenFeel.visibleHairline(chosen, diameter: diameter, zoom: zoom)
             keepLiveOutline = profile?.nib?.sweepVersion != nil || (corners && profile?.pen == .parallel)
             active=VectorInkStroke(samples:[],rgba:[Double(r),Double(g),Double(b),alpha].map{max(0,min(1,$0))},brushProfile:profile,written:VectorInkStroke.stamp())
+            // Imported tips and highlighters have a profile but no pen, and stay flat.
+            if brushProfile == nil || brushProfile?.pen != nil {
+                active?.shade=StrokeShade(strength:InkShading.strength(for:brushProfile?.pen),width:diameter)
+            }
+            liveColor=active.map(look.ink) ?? [0,0,0,1]
+            flow=InkFlow(width:diameter,zoom:zoom)
+            prepareTones(active)
             CATransaction.begin();CATransaction.setDisableActions(true);live.opacity=Float(active?.rgba[3] ?? 1);CATransaction.commit()
             showGrain(brushProfile?.pen == .pencil ? active?.rgba : nil)
         }
@@ -553,6 +809,7 @@ final class VectorInkView:UIView {
         var modified = strokeStartArtwork.map { $0 != artwork } ?? false
         strokeStartArtwork = nil
         var wet: (stroke: VectorInkStroke, path: CGPath)?
+        var soaking: CAShapeLayer?
         var carried: [VectorInkStroke] = []
         // Replace the live path and insert the finished path in the same frame.
         CATransaction.begin()
@@ -585,12 +842,16 @@ final class VectorInkView:UIView {
                 artwork.strokes.append(stroke)
                 noteLoop(stroke, lifted: touch.timestamp)
                 let layer = place(stroke)
-                if !Self.isPencil(stroke), let path = layer.path { wet = (stroke, path) }
+                if !Self.isPencil(stroke), let path = lineLayer(of: layer).path { wet = (stroke, path); soaking = layer }
             }
         }
         clear()
         CATransaction.commit()
-        if let wet { settle(wet.stroke, path: wet.path) }
+        if let wet {
+            if let soaking { soak(soaking) }
+            settle(wet.stroke, path: wet.path)
+            if dryingTimer == nil, look.isWet(wet.stroke) { watchDrying() }
+        }
 
         guard testSession == nil else { return }
         let saveStarted = CACurrentMediaTime()
@@ -607,10 +868,27 @@ final class VectorInkView:UIView {
     /// not every stroke on the page again.
     private var encodedStrokes=VectorInkArtwork.EncodedStrokes()
     private func encodedArtwork()->Data? {artwork.encoded(reusing:&encodedStrokes)}
+    /// On soft paper the finished line's ink creeps into the fibers just after the pen has left it.
+    /// The line gives up what the rim takes, so its own shade holds still.
+    private func soak(_ stroke: CAShapeLayer) {
+        let line = lineLayer(of: stroke)
+        guard line !== stroke, let rim = stroke.fillColor, let ink = line.fillColor,
+              UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true, !UIAccessibility.isReduceMotionEnabled else { return }
+        func fade(_ layer: CAShapeLayer, from: CGColor?) {
+            let change = CABasicAnimation(keyPath: "fillColor")
+            change.fromValue = from
+            change.duration = 0.7
+            change.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(change, forKey: "soaking")
+        }
+        fade(stroke, from: rim.copy(alpha: 0))
+        fade(line, from: ink.copy(alpha: 1 - (1 - ink.alpha) * (1 - rim.alpha)))
+    }
     /// Fresh ink looks a little darker and fuller, as wet ink does, then settles as it dries.
     private func settle(_ stroke: VectorInkStroke, path: CGPath) {
+        // Iron gall that is still pale darkens by itself; a dark flash first would be wrong.
         guard UserDefaults.standard.object(forKey: "grimoire.ink.drying") as? Bool ?? true,
-              !UIAccessibility.isReduceMotionEnabled,
+              !UIAccessibility.isReduceMotionEnabled, !look.isWet(stroke),
               stroke.rgba.count >= 4, stroke.rgba[3] > 0.6 else { return }
         let ink = stroke.rgba.map { CGFloat($0) }
         let darker = UIColor(red: ink[0] * 0.72, green: ink[1] * 0.72, blue: ink[2] * 0.72, alpha: 1).cgColor
@@ -691,7 +969,7 @@ final class VectorInkView:UIView {
         barrel = nil
         rotation = NibRoll()
         rollHistory.removeAll()
-        holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;scripted=false;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;CATransaction.commit()}
+        holdTimer?.invalidate();holdTimer=nil;restingAt=nil;straightSource=nil;touch=nil;scripted=false;active=nil;activePath=CGMutablePath();erasePath=[];speeds=[];travels=[];estimates=[:];sectionStart=0;CATransaction.begin();CATransaction.setDisableActions(true);preview.path=nil;predicted.path=nil;sections.sublayers=nil;prepareTones(nil);CATransaction.commit()}
     // MARK: Verification scripts (KAN-99)
 
     /// Puts `artwork` on the page, and saves it when `save` is set.
@@ -773,9 +1051,18 @@ final class VectorInkView:UIView {
     /// Draws finished ink for exports, thumbnails and replay. Pencil strokes show through the
     /// same graphite grain as on screen (KAN-80), anchored to the page, so crossing strokes share it.
     static func draw(_ a:VectorInkArtwork,in c:CGContext){
+        let look = InkLook.current
         for s in a.strokes {
+            if look.isWet(s) { InkLook.drewWetInk = true }
+            guard isPencil(s), s.rgba.count >= 4 else {
+                for part in s.tones(look) {
+                    c.addPath(part.path)
+                    c.setFillColor(part.color)
+                    c.fillPath()
+                }
+                continue
+            }
             c.addPath(s.outline)
-            guard isPencil(s), s.rgba.count >= 4 else { c.setFillColor(s.ink); c.fillPath(); continue }
             c.saveGState()
             c.clip()
             c.setAlpha(CGFloat(s.rgba[3]))

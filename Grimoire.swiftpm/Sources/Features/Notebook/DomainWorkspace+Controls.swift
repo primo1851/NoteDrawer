@@ -73,7 +73,7 @@ extension DomainWorkspace {
     var sizeFraction: Binding<Double> { Binding(get:{controlRange.fraction(toolSize)},set:{v in let value=controlRange.value(v);if eraseInk{eraserSize=value}else if smudgeInk{smudgeSize=value}else{sizeDraft=value}}) }
     var sideControls:some View { VStack(spacing:6){
         Image(systemName:"line.3.horizontal").font(.grimoireSymbol(.caption2)).frame(width:44,height:44).foregroundStyle(ReleaseAppearance.inkMuted).grimoireTip("Move sidebar").gesture(DragGesture().onChanged{_ in}.onEnded{v in sidebarPosition=ToolInteraction.movedSidebar(sidebarPosition,delta:Double(v.translation.height))})
-        Text(eraseInk ? "Eraser" : (smudgeInk ? "Smudge":"Size")).manuscriptText(.caption)
+        Text(scraping ? "Knife" : eraseInk ? "Eraser" : (smudgeInk ? "Smudge":"Size")).manuscriptText(.caption)
         if eraseInk && eraserBrush != nil {tool("circle", "Use round eraser") { eraserBrush = nil; eraserBrushKey = nil }}
         Slider(value:sizeFraction,in:0...1,onEditingChanged: commitToolSize).frame(width:126,height:44).rotationEffect(.degrees(-90)).frame(width:44,height:126).grimoireTip("Brush size")
         Text("\(Int((controlRange.fraction(toolSize)*100).rounded()))%").manuscriptText(.caption).monospacedDigit().accessibilityValue("\(toolSize.formatted(.number.precision(.fractionLength(0...2)))) points")
