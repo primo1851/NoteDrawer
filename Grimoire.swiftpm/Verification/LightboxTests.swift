@@ -306,5 +306,12 @@ func lightboxPracticeTest() {
     changed.repeats = false
     changed.fades = true
     precondition(LightboxSettings(stored: changed.stored) == changed)
+
+    // Turning sheets stops at the first and the last.
+    let three = tall(30)
+    precondition(three.sheets.count == 3 && three.sheet(0, turnedBy: 1) == 1 && three.sheet(1, turnedBy: -1) == 0)
+    precondition(three.sheet(2, turnedBy: 1) == nil && three.sheet(0, turnedBy: -1) == nil)
+    precondition(three.sheet(9, turnedBy: -1) == 1, "a sheet that is gone counts as the last one")
+    precondition(tall(1).sheet(0, turnedBy: 1) == nil && tall(1).sheet(0, turnedBy: -1) == nil)
     print("PASS: lightbox: whole copies, fading to guide lines, texts too long to repeat, blank lines, small windows and older settings")
 }

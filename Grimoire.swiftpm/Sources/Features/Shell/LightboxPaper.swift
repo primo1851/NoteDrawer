@@ -72,30 +72,43 @@ struct ScreenReader: UIViewRepresentable {
 }
 
 /// The sheet at real size, filling the screen, with paper on top of it. A hand resting on the paper
-/// changes nothing; only holding the top right corner closes it.
+/// changes nothing; only holding the controls in the top right corner turns the sheet or closes it.
 @MainActor struct LightboxPaper: View {
     let settings: LightboxSettings
-    let sheet: Int
     let pointsPerMillimetre: Double
-    let close: () -> Void
+    /// Takes the sheet that was showing.
+    let close: (Int) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var lamp = LightboxLamp()
-    @State private var holding = false
+    @State private var sheet: Int
 
-    static let holdSeconds = 2.0
+    static let holdSeconds = 2.0, turnSeconds = 1.0
+
+    init(settings: LightboxSettings, sheet: Int, pointsPerMillimetre: Double, close: @escaping (Int) -> Void) {
+        self.settings = settings
+        self.pointsPerMillimetre = pointsPerMillimetre
+        self.close = close
+        _sheet = State(initialValue: sheet)
+    }
 
     var body: some View {
         GeometryReader { proxy in
-            let sheets = LightboxLayout(settings, width: Double(proxy.size.width), height: Double(proxy.size.height),
-                                        pointsPerMillimetre: pointsPerMillimetre).sheets
-            LightboxSheetView(sheet: sheets[min(max(0, sheet), sheets.count - 1)], settings: settings)
+            let layout = LightboxLayout(settings, width: Double(proxy.size.width), height: Double(proxy.size.height),
+                                        pointsPerMillimetre: pointsPerMillimetre)
+            let shown = min(max(0, sheet), layout.sheets.count - 1)
+            LightboxSheetView(sheet: layout.sheets[shown], settings: settings)
                 .accessibilityElement()
                 .accessibilityLabel("Sheet to trace")
                 .accessibilityIdentifier("lightbox.paper")
+                .overlay(alignment: .topTrailing) {
+                    // A narrow window has no room for the words.
+                    ViewThatFits(in: .horizontal) {
+                        controls(layout, shown: shown, closeText: "Hold here to close")
+                        controls(layout, shown: shown, closeText: nil)
+                    }
+                }
         }
-        .overlay(alignment: .topTrailing) { corner }
         .background(SheetColor.glass)
         .ignoresSafeArea()
         .statusBarHidden(true)
@@ -108,33 +121,75 @@ struct ScreenReader: UIViewRepresentable {
         .onDisappear { lamp.turnOff() }
     }
 
-    private var corner: some View {
+    private func controls(_ layout: LightboxLayout, shown: Int, closeText: String?) -> some View {
+        HStack(spacing: 0) {
+            if layout.sheets.count > 1 {
+                Text("Sheet \(shown + 1) of \(layout.sheets.count)")
+                    .font(.grimoireSymbol(size: 10)).foregroundStyle(SheetColor.baseline)
+                    .accessibilityIdentifier("lightbox.count")
+                turn("Previous sheet", symbol: "chevron.left", identifier: "lightbox.previous", to: layout.sheet(shown, turnedBy: -1))
+                turn("Next sheet", symbol: "chevron.right", identifier: "lightbox.next", to: layout.sheet(shown, turnedBy: 1))
+            }
+            HoldControl(text: closeText, symbol: "xmark", seconds: Self.holdSeconds, name: "Close the sheet",
+                        hint: "Without VoiceOver, hold for two seconds", identifier: "lightbox.close") { close(shown) }
+        }
+    }
+
+    private func turn(_ name: String, symbol: String, identifier: String, to next: Int?) -> some View {
+        HoldControl(symbol: symbol, seconds: Self.turnSeconds, name: name, hint: "Without VoiceOver, hold for one second",
+                    identifier: identifier, enabled: next != nil) { if let next { sheet = next } }
+    }
+}
+
+/// A control for the paper mode: it works when held, once each time, and a tap does nothing. Its
+/// ring fills meanwhile.
+private struct HoldControl: View {
+    var text: String?
+    let symbol: String
+    let seconds: Double
+    let name: String
+    let hint: String
+    let identifier: String
+    var enabled = true
+    let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var holding = false
+
+    var body: some View {
         HStack(spacing: ReleaseAppearance.Spacing.small) {
-            Text("Hold here to close").font(.grimoireSymbol(size: 10))
+            if let text { Text(text).font(.grimoireSymbol(size: 10)) }
             ZStack {
                 Circle().stroke(SheetColor.guide, lineWidth: 1)
                 Circle().trim(from: 0, to: holding ? 1 : 0)
                     .stroke(SheetColor.mark, style: StrokeStyle(lineWidth: 2, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Image(systemName: "xmark").font(.grimoireSymbol(size: 9, weight: .semibold))
+                Image(systemName: symbol).font(.grimoireSymbol(size: 9, weight: .semibold))
             }
             .frame(width: 22, height: 22)
         }
         .foregroundStyle(SheetColor.baseline)
+        .opacity(enabled ? 1 : 0.35)
         .padding(.horizontal, ReleaseAppearance.Spacing.panel)
-        .frame(minWidth: 88, minHeight: ReleaseAppearance.touchTarget, alignment: .trailing)
+        .frame(minWidth: ReleaseAppearance.touchTarget, minHeight: ReleaseAppearance.touchTarget)
         .contentShape(Rectangle())
-        .onLongPressGesture(minimumDuration: Self.holdSeconds, maximumDistance: 40, perform: close) { pressing in
-            withAnimation(.calm(pressing ? .linear(duration: Self.holdSeconds) : .easeOut(duration: 0.15), reduceMotion: reduceMotion)) {
-                holding = pressing
-            }
-        }
+        .onLongPressGesture(minimumDuration: seconds, maximumDistance: 40) {
+            fill(false)
+            action()
+        } onPressingChanged: { fill($0) }
+        .disabled(!enabled)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Close the sheet")
-        .accessibilityHint("Without VoiceOver, hold for two seconds")
+        .accessibilityLabel(name)
+        .accessibilityHint(hint)
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { close() }
-        .accessibilityIdentifier("lightbox.close")
+        .accessibilityAction { if enabled { action() } }
+        .accessibilityIdentifier(identifier)
+    }
+
+    private func fill(_ pressing: Bool) {
+        withAnimation(.calm(pressing ? .linear(duration: seconds) : .easeOut(duration: 0.15), reduceMotion: reduceMotion)) {
+            holding = pressing
+        }
     }
 }
 

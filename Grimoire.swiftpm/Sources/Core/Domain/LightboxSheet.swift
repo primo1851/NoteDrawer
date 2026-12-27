@@ -153,6 +153,13 @@ struct LightboxLayout: Equatable {
         return lettered + [nil]
     }
 
+    /// The sheet `step` further on from the one shown, or nil past the first or the last. A sheet that
+    /// a shorter text or another window left behind counts as the last.
+    func sheet(_ shown: Int, turnedBy step: Int) -> Int? {
+        let next = min(max(0, shown), sheets.count - 1) + step
+        return sheets.indices.contains(next) ? next : nil
+    }
+
     private typealias Item = (letter: BroadLetter, strokes: Int, isStep: Bool)
     private typealias Row = [(item: Item, x: Double)]
     private typealias Line = (row: Row, fade: Double)

@@ -90,7 +90,7 @@ Open Lightbox in the sidebar. Tap Check the size, lay a bank card on the outline
 
 Write a phrase in My words, with accents. Try Dark, Light and Outline under your own paper and say which one shows through best. Turn on Stroke order, and Blank lines to write the next line without the model. Then try One letter, whose first line builds the letter up one stroke at a time.
 
-Turn on Fade in My words, One letter and Alphabet. Say which copy is the last you can still see through your paper.
+Turn on Fade in My words, One letter and Alphabet. Say which copy is the last you can still see through your paper. Then type a text longer than a sheet, tap Use with paper and hold an arrow in the top right corner for one second to turn to the next.
 
 Lay paper on the screen with a plastic sheet under it and trace with the 1.5 mm Parallel pen. Your strokes should be as wide as the model's. Rest your hand on the paper: nothing should move or close. Try once with Guided Access on. After closing, brightness and auto-lock should be as they were.
 

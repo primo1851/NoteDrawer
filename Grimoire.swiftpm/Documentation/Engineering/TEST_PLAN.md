@@ -353,6 +353,7 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Write a full line with your hand resting on the paper | Nothing moves and the sheet stays open | Pending |
 | Rest your hand on the bottom edge, with and without Guided Access | Without it, note any iPad gesture that gets through. With it, none does | Pending |
 | Hold the top right corner for one second, then for two | It closes only after two | Pending |
+| With a text of three sheets, hold each arrow for one second, then rest your hand near the corner while writing the first line | One sheet turns for each hold, and a resting hand turns none | Pending |
 | Set a low brightness, open the sheet, then close it. Repeat, leaving to the Home Screen instead | Full brightness while it is open, and the old brightness after | Pending |
 | Leave the sheet open for longer than Auto-Lock | The screen stays on. After closing, the iPad locks as usual | Pending |
 | Type a text longer than a screen, with an emoji in it | Several sheets, each opens under the paper, and the emoji is named as having no letter | Pending |

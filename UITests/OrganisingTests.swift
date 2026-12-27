@@ -136,6 +136,37 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertFalse(fade.isEnabled, "One copy can't fade")
     }
 
+    /// A text of three sheets: one hold turns one sheet, and the sheet is still there after leaving
+    /// the app and in the setup afterwards.
+    func testLightboxTurnsSheetsUnderPaper() {
+        openLightbox()
+        let words = app.descendants(matching: .any)["lightbox.words"].firstMatch
+        tapWhenReady(words)
+        words.typeText(String(repeating: "\na", count: 29))
+        XCTAssertTrue(app.staticTexts["Sheet 1 of 3"].waitForExistence(timeout: 5), "Thirty lines should take three sheets")
+
+        tapWhenReady(app.buttons["Use with paper"])
+        let count = app.staticTexts["lightbox.count"].firstMatch
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "The sheet does not say which one it is")
+        let next = app.descendants(matching: .any)["lightbox.next"].firstMatch
+        next.tap()
+        settle(1)
+        XCTAssertEqual(count.label, "Sheet 1 of 3", "A tap turned the sheet")
+        next.press(forDuration: 3.5)
+        settle(1)
+        XCTAssertEqual(count.label, "Sheet 2 of 3", "One hold turns one sheet")
+        capture("lightbox-second-sheet")
+
+        XCUIDevice.shared.press(.home)
+        settle(1)
+        app.activate()
+        XCTAssertTrue(count.waitForExistence(timeout: 10), "The sheet did not stay open")
+        XCTAssertEqual(count.label, "Sheet 2 of 3")
+        app.descendants(matching: .any)["lightbox.close"].firstMatch.press(forDuration: 2.6)
+        XCTAssertTrue(app.buttons["Use with paper"].waitForExistence(timeout: 5), "The sheet did not close")
+        XCTAssertTrue(app.staticTexts["Sheet 2 of 3"].waitForExistence(timeout: 5), "The setup went back to another sheet")
+    }
+
     /// A space added, renamed, chosen and removed again (KAN-122).
     func testAddRenameAndRemoveSpace() {
         launch(arguments: ["-grimoire.shell.startsAtHome", "YES"])

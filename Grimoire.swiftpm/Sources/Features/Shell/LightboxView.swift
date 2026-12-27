@@ -54,7 +54,7 @@ import SwiftUI
         }
         .onChange(of: layout.sheets.count) { _, count in sheet = min(sheet, count - 1) }
         .fullScreenCover(isPresented: $tracing) {
-            LightboxPaper(settings: settings, sheet: sheet, pointsPerMillimetre: scale) { tracing = false }
+            LightboxPaper(settings: settings, sheet: sheet, pointsPerMillimetre: scale) { sheet = $0; tracing = false }
         }
         .fullScreenCover(isPresented: $checkingSize) {
             LightboxSizeCheck(pointsPerMillimetre: iPadScale, correction: $correction)
@@ -254,9 +254,9 @@ import SwiftUI
                     .accessibilityLabel("Preview of the sheet")
                 if layout.sheets.count > 1 {
                     HStack(spacing: ReleaseAppearance.Spacing.inset) {
-                        turn("Previous sheet", symbol: "chevron.left", to: shown - 1, of: layout.sheets.count)
+                        turn("Previous sheet", symbol: "chevron.left", to: layout.sheet(shown, turnedBy: -1))
                         Text("Sheet \(shown + 1) of \(layout.sheets.count)")
-                        turn("Next sheet", symbol: "chevron.right", to: shown + 1, of: layout.sheets.count)
+                        turn("Next sheet", symbol: "chevron.right", to: layout.sheet(shown, turnedBy: 1))
                     }
                 }
                 Text("Smaller than it will be. Under the paper, every stroke is as wide as your pen.")
@@ -266,13 +266,13 @@ import SwiftUI
         .frame(maxWidth: .infinity)
     }
 
-    private func turn(_ name: String, symbol: String, to index: Int, of count: Int) -> some View {
-        Button { sheet = index } label: {
+    private func turn(_ name: String, symbol: String, to next: Int?) -> some View {
+        Button { if let next { sheet = next } } label: {
             Image(systemName: symbol).frame(width: ReleaseAppearance.touchTarget, height: ReleaseAppearance.touchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain).foregroundStyle(ReleaseAppearance.accent)
-        .disabled(index < 0 || index >= count)
+        .disabled(next == nil)
         .accessibilityLabel(name)
     }
 }
