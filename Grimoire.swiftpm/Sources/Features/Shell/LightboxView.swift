@@ -134,6 +134,18 @@ import SwiftUI
                     .accessibilityHint("Numbers the strokes and shows which way they go")
                 Toggle("Blank lines", isOn: $settings.blankLines)
                     .accessibilityHint("Leaves an empty line under each written one, to write without the model")
+                if settings.content == .alphabet || settings.content == .words {
+                    Toggle("Repeat", isOn: $settings.repeats)
+                        .accessibilityHint("Writes the whole text again until the sheet is full")
+                    if layout.cannotRepeat {
+                        Text("There isn't room on the sheet to repeat this text.").manuscriptNote()
+                    }
+                }
+                if settings.content != .drills {
+                    Toggle("Fade", isOn: $settings.fades)
+                        .disabled(layout.copies < 2)
+                        .accessibilityHint("Each copy is lighter than the one above, and the last is guide lines alone")
+                }
             }
         }
         penSection

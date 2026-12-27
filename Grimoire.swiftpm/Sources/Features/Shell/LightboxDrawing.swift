@@ -4,11 +4,16 @@ import SwiftUI
 /// it stays the same in dark mode.
 enum SheetColor {
     static let glass = Color.white // content color
-    static let ink = Color(white: 0.07) // content color
-    static let lightInk = Color(white: 0.72) // content color
+    static let ink = Color(white: SheetInk.dark) // content color
+    static let lightInk = Color(white: SheetInk.light) // content color
     static let mark = Color(red: 0.72, green: 0.10, blue: 0.09) // content color
     static let baseline = Color(red: 0.30, green: 0.47, blue: 0.62) // content color
     static let guide = Color(red: 0.66, green: 0.75, blue: 0.83) // content color
+
+    /// The model's ink in the chosen look, `fade` of the way to the faintest gray.
+    static func model(_ look: LightboxSettings.Look, fade: Double) -> Color {
+        Color(white: SheetInk.white(look, fade: fade)) // content color
+    }
 }
 
 /// A letter as paths, in nib widths with y down from the baseline.
@@ -50,9 +55,9 @@ struct LetterInk {
     private static func point(_ p: LassoPoint) -> CGPoint { CGPoint(x: p.x, y: -p.y) }
 
     /// Draws the first `shown` strokes with the letter's origin at `x` on `baseline`. As a step, the
-    /// newest stroke is dark over the ones before it.
+    /// newest stroke is dark over the ones before it. A copy that has faded has no numbers or arrows.
     func draw(in context: inout GraphicsContext, x: Double, baseline: Double, nib: Double, shown: Int, isStep: Bool = false,
-              look: LightboxSettings.Look, strokeOrder: Bool) {
+              look: LightboxSettings.Look, strokeOrder: Bool, fade: Double = 0) {
         let place = CGAffineTransform(a: nib, b: 0, c: 0, d: nib, tx: x, ty: baseline)
         let count = min(shown, strokes.count)
         guard count > 0 else { return }
@@ -65,17 +70,16 @@ struct LetterInk {
             context.fill(ink(0..<(count - 1)), with: .color(SheetColor.lightInk))
             context.fill(ink((count - 1)..<count), with: .color(SheetColor.ink))
         } else {
+            let path = ink(0..<count), color = SheetColor.model(look, fade: fade)
             switch look {
-            case .dark: context.fill(ink(0..<count), with: .color(SheetColor.ink))
-            case .light: context.fill(ink(0..<count), with: .color(SheetColor.lightInk))
+            case .dark, .light: context.fill(path, with: .color(color))
             case .outline:
                 // The white fill hides the inner half of the line and the seams between strokes.
-                let path = ink(0..<count)
-                context.stroke(path, with: .color(SheetColor.ink), style: StrokeStyle(lineWidth: 2.4, lineJoin: .miter, miterLimit: 3))
+                context.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: 2.4, lineJoin: .miter, miterLimit: 3))
                 context.fill(path, with: .color(SheetColor.glass))
             }
         }
-        guard strokeOrder || isStep else { return }
+        guard isStep || (strokeOrder && fade == 0) else { return }
         for index in (isStep ? count - 1 : 0)..<count {
             drawMark(index, in: &context, place: place, nib: nib, onDark: isStep || look == .dark)
         }
@@ -132,7 +136,7 @@ struct LetterInk {
             context.scaleBy(x: scale, y: scale)
             for item in sheet.letters {
                 inks[item.letter.name]?.draw(in: &context, x: item.x, baseline: item.baseline, nib: sheet.nib, shown: item.strokes,
-                                             isStep: item.isStep, look: settings.look, strokeOrder: settings.strokeOrder)
+                                             isStep: item.isStep, look: settings.look, strokeOrder: settings.strokeOrder, fade: item.fade)
             }
             context.stroke(Path(guides.light), with: .color(SheetColor.guide), lineWidth: 0.7)
             context.stroke(Path(guides.baseline), with: .color(SheetColor.baseline), lineWidth: 1)

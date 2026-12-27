@@ -97,6 +97,45 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
 
+    /// Opens the Lightbox with its usual settings, whatever an earlier test left.
+    private func openLightbox() {
+        launch(arguments: ["-grimoire.lightbox.settings", "none"])
+        tapWhenReady(sidebarItem("Lightbox"))
+        XCTAssertTrue(app.buttons["Use with paper"].waitForExistence(timeout: 5), "Lightbox did not open")
+    }
+
+    /// A switch of the Lightbox setup, scrolled into view.
+    private func lightboxSwitch(_ name: String) -> XCUIElement {
+        let toggle = app.switches[name].firstMatch
+        for _ in 0..<4 where !(toggle.exists && toggle.isHittable) {
+            onScreen(app.collectionViews).swipeUp()
+            settle(0.4)
+        }
+        return toggle
+    }
+
+    private func flip(_ toggle: XCUIElement) {
+        // The row is a switch too, but a tap on its name does nothing.
+        let knob = toggle.switches.firstMatch
+        if knob.exists { knob.tap() } else { toggle.tap() }
+        settle(0.5)
+    }
+
+    /// Repeat starts on and gives Fade the copies it needs.
+    func testLightboxRepeatAndFade() {
+        openLightbox()
+        let repeats = lightboxSwitch("Repeat"), fade = lightboxSwitch("Fade")
+        XCTAssertEqual(repeats.value as? String, "1", "Repeat starts on")
+        XCTAssertEqual(fade.value as? String, "0", "Fade starts off")
+        XCTAssertTrue(fade.isEnabled, "A short phrase has copies to fade")
+        flip(fade)
+        XCTAssertEqual(fade.value as? String, "1")
+        capture("lightbox-fade")
+        flip(repeats)
+        XCTAssertEqual(repeats.value as? String, "0")
+        XCTAssertFalse(fade.isEnabled, "One copy can't fade")
+    }
+
     /// A space added, renamed, chosen and removed again (KAN-122).
     func testAddRenameAndRemoveSpace() {
         launch(arguments: ["-grimoire.shell.startsAtHome", "YES"])

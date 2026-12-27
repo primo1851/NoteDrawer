@@ -349,6 +349,7 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Repeat the measurement with the display on More Space | The same lengths | Pending |
 | Trace a line with the 1.5 mm Parallel pen on 80 to 90 g/m² paper | Your strokes cover the model, no wider and no narrower | Pending |
 | Compare Dark, Light and Outline through the paper | All three can be followed. Note the best | Pending |
+| Trace a sheet with Fade on, 80 to 90 g/m² paper | Each copy is lighter than the one above, the last lettered copy can still be seen, and the final one is guide lines alone. Note the last copy you can see | Pending |
 | Write a full line with your hand resting on the paper | Nothing moves and the sheet stays open | Pending |
 | Rest your hand on the bottom edge, with and without Guided Access | Without it, note any iPad gesture that gets through. With it, none does | Pending |
 | Hold the top right corner for one second, then for two | It closes only after two | Pending |
