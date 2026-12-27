@@ -16,6 +16,8 @@ struct DomainWorkspace: View {
     }
 
     @StateObject var model=WorkspaceModel()
+    /// This window's Lightbox sheet, so that a link can take it off the screen first.
+    @StateObject var lightboxStage = LightboxStage()
     // E19 and E20: organising, Calm mode, the locked layout and the companion pad.
     @ObservedObject var organiser = Organiser.shared
     @State var showingNow = false

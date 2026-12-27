@@ -6,10 +6,10 @@ import SwiftUI
     @State private var settings: LightboxSettings
     @State private var screen = ScreenReader.Reading()
     @State private var sheet = 0
-    @State private var tracing = false
     @State private var checkingSize = false
     @AppStorage(LightboxSettings.correctionKey) private var correction = 0.0
     @AppStorage(LightboxSettings.heldStillKey) private var heldStill = false
+    @EnvironmentObject private var stage: LightboxStage
     @Environment(\.dynamicTypeSize) private var textSize
 
     init() {
@@ -54,9 +54,7 @@ import SwiftUI
             UserDefaults.standard.set(changed.stored, forKey: LightboxSettings.storageKey)
         }
         .onChange(of: layout.sheets.count) { _, count in sheet = min(sheet, count - 1) }
-        .background(LightboxPaperPresenter(isPresented: tracing) {
-            LightboxPaper(settings: settings, sheet: sheet, pointsPerMillimetre: scale) { sheet = $0; tracing = false }
-        } closed: { heldStill = $0 })
+        .background(LightboxStageView(stage: stage))
         .fullScreenCover(isPresented: $checkingSize) {
             LightboxSizeCheck(pointsPerMillimetre: iPadScale, correction: $correction)
         }
@@ -90,7 +88,7 @@ import SwiftUI
         Button("Use with paper") {
             // The keyboard would come back over the sheet when it closes.
             UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            tracing = true
+            stage.open(settings, sheet: sheet, pointsPerMillimetre: scale) { sheet = $0; heldStill = $1 }
         }
         .grimoirePrimaryButton()
     }

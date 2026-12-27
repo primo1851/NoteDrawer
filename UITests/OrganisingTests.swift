@@ -165,10 +165,14 @@ final class OrganisingTests: WorkspaceTestCase {
         app.descendants(matching: .any)["lightbox.close"].firstMatch.press(forDuration: 2.6)
         XCTAssertTrue(app.buttons["Use with paper"].waitForExistence(timeout: 5), "The sheet did not close")
         XCTAssertTrue(app.staticTexts["Sheet 2 of 3"].waitForExistence(timeout: 5), "The setup went back to another sheet")
+        tapWhenReady(app.buttons["Use with paper"])
+        XCTAssertTrue(count.waitForExistence(timeout: 5), "The sheet did not open a second time")
+        XCTAssertEqual(count.label, "Sheet 2 of 3")
     }
 
     /// The sheet stays under the paper when the iPad turns, and the app turns again after closing.
     func testLightboxSheetDoesNotTurnWithTheIPad() throws {
+        #if compiler(>=6.2)
         guard #available(iOS 26.0, *) else { throw XCTSkip("Before iPadOS 26 an app can't ask for this") }
         openLightbox()
         tapWhenReady(app.buttons["Use with paper"])
@@ -185,6 +189,19 @@ final class OrganisingTests: WorkspaceTestCase {
         let end = Date().addingTimeInterval(5)
         while Date() < end && window.frame.width < window.frame.height { settle(0.5) }
         XCTAssertGreaterThan(window.frame.width, window.frame.height, "The iPad stayed locked after closing")
+        #else
+        throw XCTSkip("Only Xcode 26 builds the request into the app")
+        #endif
+    }
+
+    /// A widget's link takes the sheet away and opens its screen.
+    func testLightboxClosesForAWidgetLink() throws {
+        openLightbox()
+        tapWhenReady(app.buttons["Use with paper"])
+        XCTAssertTrue(app.descendants(matching: .any)["lightbox.close"].firstMatch.waitForExistence(timeout: 5), "The sheet did not open")
+        app.open(try XCTUnwrap(URL(string: "grimoire://moon")))
+        XCTAssertTrue(app.navigationBars["Moon calendar"].waitForExistence(timeout: 10), "The calendar did not open over the Lightbox")
+        XCTAssertFalse(app.descendants(matching: .any)["lightbox.close"].firstMatch.exists, "The sheet is still there")
     }
 
     /// A space added, renamed, chosen and removed again (KAN-122).

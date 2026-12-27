@@ -23,6 +23,8 @@
 - **Straight to the UIKit controller.** Apple documents the lock as a property of the view controller on the screen and says nothing of SwiftUI covers, so the spec's fallback is the first choice here. Developers also report that `scenePhase` doesn't reach presented views reliably, so brightness follows the scene's own notifications.
 - **The Rotation Lock line shows until the lock has been seen to work.** iPadOS says whether it holds the orientation. The app reads that as the paper mode closes and hides the line only then. This covers earlier versions, windows smaller than the screen, and a request iPadOS ignores.
 
+- **Changed after the branch review:** `LightboxPaperPresenter` in Task 4 became `LightboxStage`, one per window. Each tap on Use with paper is a request of its own, the sheet closes itself, and a widget link waits until it is gone. Shown from a stored true or false, a refused request left the button dead.
+
 ## Review Focus
 
 1. The text is erased with Repeat on: a ruled sheet, and no note about room (Task 1).

@@ -356,6 +356,7 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | With a text of three sheets, hold each arrow for one second, then rest your hand near the corner while writing the first line | One sheet turns for each hold, and a resting hand turns none | Pending |
 | Set a low brightness, open the sheet, then close it. Repeat, leaving to the Home Screen instead | Full brightness while it is open, and the old brightness after | Pending |
 | Pull down Control Center with the sheet open, then return | The old brightness while it is open, full brightness after, on the same sheet | Pending |
+| With the sheet open, go to the Home Screen and tap the moon widget | The sheet closes, the calendar opens and the brightness is the old one | Pending |
 | Open the sheet and turn the iPad, then close it and look at Before you start | On iPadOS 26 or later, full screen, the sheet doesn't turn and the Rotation Lock line is gone. Otherwise the line is there | Pending |
 | Leave the sheet open for longer than Auto-Lock | The screen stays on. After closing, the iPad locks as usual | Pending |
 | Type a text longer than a screen, with an emoji in it | Several sheets, each opens under the paper, and the emoji is named as having no letter | Pending |

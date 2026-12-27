@@ -1,7 +1,7 @@
 # Lightbox: fuller sheets, and paper that stays put
 
-Status: direction agreed in conversation 27 Dec 2026 ("sounds right") · this document awaits the
-owner's review · Size: a small change to the [Lightbox](2026-12-24-lightbox-design.md)
+Status: approved by the owner on 27 Dec 2026, with the plan's two decisions beyond it ·
+Size: a small change to the [Lightbox](2026-12-24-lightbox-design.md)
 
 ## Why
 
@@ -85,8 +85,9 @@ Fade, with a text of one line            With a text of two lines
 - VoiceOver activates them without holding. Closing returns to the setup on the same sheet.
 
 **Rotation.** While the paper mode is open on iPadOS 26 or later, the app asks for the orientation to
-be locked, and lets go when it closes. On earlier versions, Before you start gains a line: "Turn on
-Rotation Lock in Control Center, so the sheet can't turn under the paper."
+be locked, and lets go when it closes. Before you start has a line: "Turn on Rotation Lock in Control
+Center, so the sheet can't turn under the paper." It goes away once iPadOS has kept the sheet still,
+and comes back if it stops doing so. On earlier versions it always shows.
 
 **Also updated:** Help, the test plan and the release notes. Settings saved before this change keep
 their values and take the starting ones for the two new switches.
@@ -101,6 +102,5 @@ their values and take the starting ones for the two new switches.
 ## Left to the builder
 
 The faintest gray (start near 85% white, adjust after the iPad test), exact copy, and how the
-rotation request reaches iPadOS: the paper mode is a SwiftUI cover, and it isn't confirmed that a
-request made inside one is honored. If it isn't, present the paper mode from a UIKit controller. If
-iPadOS still turns the sheet, show the Rotation Lock line on every version.
+rotation request reaches iPadOS. It is a property of the view controller on the screen, so the paper
+mode is presented from UIKit and not as a SwiftUI cover.

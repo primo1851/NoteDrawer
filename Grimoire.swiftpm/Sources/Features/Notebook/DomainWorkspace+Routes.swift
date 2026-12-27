@@ -5,6 +5,8 @@ extension DomainWorkspace {
     /// Takes the waiting route, if any; the first window to see it acts on it.
     func handlePendingRoute() {
         guard scenePhase != .background, let route = AppRouter.shared.pending else { return }
+        // While a Lightbox sheet is up, iPadOS shows nothing else: the route waits until it is gone.
+        if lightboxStage.clear(then: { handlePendingRoute() }) { return }
         AppRouter.shared.pending = nil
         switch route {
         case .openNotebook(let id):

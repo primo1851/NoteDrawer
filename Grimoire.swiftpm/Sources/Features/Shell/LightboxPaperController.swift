@@ -24,14 +24,20 @@ import UIKit
 /// The paper mode on the screen, and what it asks of iPadOS meanwhile: brightness, no auto-lock and
 /// no turning. It is a view controller because only the one on the screen can ask not to turn.
 @MainActor final class LightboxPaperController: UIHostingController<LightboxPaper> {
-    /// Told as the sheet closes, with whether iPadOS kept the screen from turning.
-    private let closed: (_ heldStill: Bool) -> Void
+    typealias Closed = (_ sheet: Int, _ heldStill: Bool) -> Void
+
+    private let closed: Closed
     private let lamp = LightboxLamp()
     private var watching: [AnyCancellable] = []
 
-    init(rootView: LightboxPaper, closed: @escaping (_ heldStill: Bool) -> Void) {
+    /// `closed` is told which sheet was showing, and whether iPadOS kept the screen from turning.
+    init(settings: LightboxSettings, sheet: Int, pointsPerMillimetre: Double, closed: @escaping Closed) {
         self.closed = closed
-        super.init(rootView: rootView)
+        func paper(_ close: @escaping (Int) -> Void) -> LightboxPaper {
+            LightboxPaper(settings: settings, sheet: sheet, pointsPerMillimetre: pointsPerMillimetre, close: close)
+        }
+        super.init(rootView: paper { _ in })
+        rootView = paper { [weak self] in self?.close(from: $0) }
         modalPresentationStyle = .fullScreen
     }
 
@@ -50,6 +56,14 @@ import UIKit
         return false
     }
 
+    /// Closes the sheet from here, not through the setup, which is off the screen meanwhile. Holding
+    /// the corner again tries again.
+    private func close(from sheet: Int) {
+        guard !isBeingDismissed else { return }
+        closed(sheet, heldStill)
+        dismiss(animated: true)
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard let scene = view.window?.windowScene else { return }
@@ -64,40 +78,48 @@ import UIKit
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
-        closed(heldStill)
         watching = []
         lamp.turnOff()
     }
 }
 
-/// Shows the paper mode over the setup while `isPresented` is true, as a full-screen cover would.
-struct LightboxPaperPresenter: UIViewControllerRepresentable {
-    let isPresented: Bool
-    let paper: () -> LightboxPaper
-    let closed: (_ heldStill: Bool) -> Void
+/// Opens the paper mode over a window's Lightbox. Each call is a request of its own: when iPadOS
+/// refuses one, as it does while a menu is still closing, the next one works.
+@MainActor final class LightboxStage: ObservableObject {
+    fileprivate weak var host: UIViewController?
+    private weak var paper: LightboxPaperController?
 
-    @MainActor final class Coordinator {
-        weak var shown: LightboxPaperController?
+    func open(_ settings: LightboxSettings, sheet: Int, pointsPerMillimetre: Double, closed: @escaping LightboxPaperController.Closed) {
+        guard let host, host.presentedViewController == nil else { return }
+        let paper = LightboxPaperController(settings: settings, sheet: sheet, pointsPerMillimetre: pointsPerMillimetre, closed: closed)
+        self.paper = paper
+        host.present(paper, animated: true)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Takes the sheet away at once, if there is one, and then does `next`. False when there is none.
+    @discardableResult func clear(then next: @escaping () -> Void = {}) -> Bool {
+        guard let paper, paper.presentingViewController != nil else { return false }
+        if !paper.isBeingDismissed { paper.dismiss(animated: false, completion: next) }
+        return true
+    }
+}
 
-    func makeUIViewController(context: Context) -> UIViewController { UIViewController() }
+/// The setup's own place among the view controllers, for `LightboxStage` to present from.
+struct LightboxStageView: UIViewControllerRepresentable {
+    let stage: LightboxStage
 
-    func updateUIViewController(_ host: UIViewController, context: Context) {
-        // One that was dismissed doesn't count, even if something still holds on to it.
-        let shown = context.coordinator.shown.flatMap { $0.presentingViewController == nil ? nil : $0 }
-        if isPresented, shown == nil {
-            let controller = LightboxPaperController(rootView: paper(), closed: closed)
-            context.coordinator.shown = controller
-            host.present(controller, animated: true)
-        } else if !isPresented, let shown, !shown.isBeingDismissed {
-            shown.dismiss(animated: true)
-        }
+    func makeCoordinator() -> LightboxStage { stage }
+
+    func makeUIViewController(context: Context) -> UIViewController {
+        let host = UIViewController()
+        stage.host = host
+        return host
     }
 
-    /// The setup can go away under the sheet, for one when a widget opens another place.
-    static func dismantleUIViewController(_ host: UIViewController, coordinator: Coordinator) {
-        coordinator.shown?.dismiss(animated: false)
+    func updateUIViewController(_ host: UIViewController, context: Context) {}
+
+    /// The setup can go away under the sheet.
+    static func dismantleUIViewController(_ host: UIViewController, coordinator stage: LightboxStage) {
+        stage.clear()
     }
 }
