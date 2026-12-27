@@ -92,7 +92,7 @@ Write a phrase in My words, with accents. Try Dark, Light and Outline under your
 
 Turn on Fade in My words, One letter and Alphabet. Say which copy is the last you can still see through your paper. Then type a text longer than a sheet, tap Use with paper and hold an arrow in the top right corner for one second to turn to the next.
 
-Lay paper on the screen with a plastic sheet under it and trace with the 1.5 mm Parallel pen. Your strokes should be as wide as the model's. Rest your hand on the paper: nothing should move or close. Try once with Guided Access on. After closing, brightness and auto-lock should be as they were.
+Lay paper on the screen with a plastic sheet under it and trace with the 1.5 mm Parallel pen. Your strokes should be as wide as the model's. Rest your hand on the paper: nothing should move or close. Try once with Guided Access on. With the sheet open, turn the iPad: on iPadOS 26 it should stay as it is. If it turns, say which iPad and version. After closing, brightness and auto-lock should be as they were.
 
 Letters are Textura only, drawn for this app rather than copied from a manuscript, so compare them with an exemplar you trust and report any that look wrong. Guide lines are also there for Rotunda, Fraktur, Uncial and Carolingian minuscule. The pen is 1.5 mm for now.
 

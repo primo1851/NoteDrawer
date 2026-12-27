@@ -355,6 +355,8 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Hold the top right corner for one second, then for two | It closes only after two | Pending |
 | With a text of three sheets, hold each arrow for one second, then rest your hand near the corner while writing the first line | One sheet turns for each hold, and a resting hand turns none | Pending |
 | Set a low brightness, open the sheet, then close it. Repeat, leaving to the Home Screen instead | Full brightness while it is open, and the old brightness after | Pending |
+| Pull down Control Center with the sheet open, then return | The old brightness while it is open, full brightness after, on the same sheet | Pending |
+| Open the sheet and turn the iPad, then close it and look at Before you start | On iPadOS 26 or later, full screen, the sheet doesn't turn and the Rotation Lock line is gone. Otherwise the line is there | Pending |
 | Leave the sheet open for longer than Auto-Lock | The screen stays on. After closing, the iPad locks as usual | Pending |
 | Type a text longer than a screen, with an emoji in it | Several sheets, each opens under the paper, and the emoji is named as having no letter | Pending |
 | Compare each letter with a Textura exemplar | Shape, stroke order and direction make sense. Note any that don't | Pending |

@@ -34,7 +34,12 @@ ticket yet.
 
 - Built in source, with iPad acceptance pending: guide lines, basic strokes, letters stroke by
   stroke, alphabets and typed words in Textura, for the Pilot Parallel 1.5 mm.
-- Next: Fraktur, Rotunda and Bastarda letters, then Uncial, Carolingian and Italic.
+- Also built, with iPad acceptance pending: Repeat and Fade, turning sheets without leaving the
+  paper mode, and a sheet that stays put when the iPad turns
+  ([design](../../../docs/superpowers/specs/2026-12-27-lightbox-practice-sheets-design.md),
+  [plan](../../../docs/superpowers/plans/2026-12-27-lightbox-practice-sheets.md)).
+- Next: a letter that draws itself. Then Fraktur, Rotunda and Bastarda letters, then Uncial,
+  Carolingian and Italic.
 - Later: the 2.4, 3.8 and 6.0 mm pens.
 
 ## Release plan · owner decision, 21 December 2026

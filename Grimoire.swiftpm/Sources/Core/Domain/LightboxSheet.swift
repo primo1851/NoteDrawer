@@ -47,6 +47,8 @@ struct LightboxSettings: Codable, Equatable {
     static let storageKey = "grimoire.lightbox.settings"
     /// The factor from the card check, kept apart so that resetting one keeps the other.
     static let correctionKey = "grimoire.lightbox.screenCorrection"
+    /// Whether iPadOS kept the screen from turning the last time the paper mode was open.
+    static let heldStillKey = "grimoire.lightbox.heldStill"
     /// The one pen of this first version: Pilot Parallel, 1.5 mm.
     static let penMillimetres = 1.5
 

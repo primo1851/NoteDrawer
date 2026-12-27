@@ -51,36 +51,15 @@ struct ScreenReader: UIViewRepresentable {
     }
 }
 
-/// Full brightness and no auto-lock while paper lies on the screen, then both as they were.
-@MainActor final class LightboxLamp {
-    private var before: (screen: UIScreen, brightness: CGFloat, staysOn: Bool)?
-
-    func turnOn() {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard before == nil, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
-        before = (scene.screen, scene.screen.brightness, UIApplication.shared.isIdleTimerDisabled)
-        scene.screen.brightness = 1
-        UIApplication.shared.isIdleTimerDisabled = true
-    }
-
-    func turnOff() {
-        guard let before else { return }
-        before.screen.brightness = before.brightness
-        UIApplication.shared.isIdleTimerDisabled = before.staysOn
-        self.before = nil
-    }
-}
-
 /// The sheet at real size, filling the screen, with paper on top of it. A hand resting on the paper
 /// changes nothing; only holding the controls in the top right corner turns the sheet or closes it.
+/// `LightboxPaperController` shows it.
 @MainActor struct LightboxPaper: View {
     let settings: LightboxSettings
     let pointsPerMillimetre: Double
     /// Takes the sheet that was showing.
     let close: (Int) -> Void
 
-    @Environment(\.scenePhase) private var scenePhase
-    @State private var lamp = LightboxLamp()
     @State private var sheet: Int
 
     static let holdSeconds = 2.0, turnSeconds = 1.0
@@ -114,11 +93,6 @@ struct ScreenReader: UIViewRepresentable {
         .statusBarHidden(true)
         .persistentSystemOverlays(.hidden)
         .defersSystemGestures(on: .all)
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            // Control Center and the app switcher get the usual brightness back too.
-            if phase == .active { lamp.turnOn() } else { lamp.turnOff() }
-        }
-        .onDisappear { lamp.turnOff() }
     }
 
     private func controls(_ layout: LightboxLayout, shown: Int, closeText: String?) -> some View {

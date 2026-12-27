@@ -167,6 +167,26 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertTrue(app.staticTexts["Sheet 2 of 3"].waitForExistence(timeout: 5), "The setup went back to another sheet")
     }
 
+    /// The sheet stays under the paper when the iPad turns, and the app turns again after closing.
+    func testLightboxSheetDoesNotTurnWithTheIPad() throws {
+        guard #available(iOS 26.0, *) else { throw XCTSkip("Before iPadOS 26 an app can't ask for this") }
+        openLightbox()
+        tapWhenReady(app.buttons["Use with paper"])
+        let corner = app.descendants(matching: .any)["lightbox.close"].firstMatch
+        XCTAssertTrue(corner.waitForExistence(timeout: 5), "The sheet did not open")
+        settle(1)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        settle(2)
+        let window = app.windows.firstMatch
+        XCTAssertGreaterThan(window.frame.height, window.frame.width, "The sheet turned with the iPad")
+        capture("lightbox-turned")
+        corner.press(forDuration: 2.6)
+        XCTAssertTrue(app.buttons["Use with paper"].waitForExistence(timeout: 5), "The sheet did not close")
+        let end = Date().addingTimeInterval(5)
+        while Date() < end && window.frame.width < window.frame.height { settle(0.5) }
+        XCTAssertGreaterThan(window.frame.width, window.frame.height, "The iPad stayed locked after closing")
+    }
+
     /// A space added, renamed, chosen and removed again (KAN-122).
     func testAddRenameAndRemoveSpace() {
         launch(arguments: ["-grimoire.shell.startsAtHome", "YES"])

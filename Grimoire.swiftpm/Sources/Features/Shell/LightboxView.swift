@@ -9,6 +9,7 @@ import SwiftUI
     @State private var tracing = false
     @State private var checkingSize = false
     @AppStorage(LightboxSettings.correctionKey) private var correction = 0.0
+    @AppStorage(LightboxSettings.heldStillKey) private var heldStill = false
     @Environment(\.dynamicTypeSize) private var textSize
 
     init() {
@@ -53,9 +54,9 @@ import SwiftUI
             UserDefaults.standard.set(changed.stored, forKey: LightboxSettings.storageKey)
         }
         .onChange(of: layout.sheets.count) { _, count in sheet = min(sheet, count - 1) }
-        .fullScreenCover(isPresented: $tracing) {
+        .background(LightboxPaperPresenter(isPresented: tracing) {
             LightboxPaper(settings: settings, sheet: sheet, pointsPerMillimetre: scale) { sheet = $0; tracing = false }
-        }
+        } closed: { heldStill = $0 })
         .fullScreenCover(isPresented: $checkingSize) {
             LightboxSizeCheck(pointsPerMillimetre: iPadScale, correction: $correction)
         }
@@ -225,6 +226,9 @@ import SwiftUI
                   systemImage: "square.on.square")
             Label("Your hand can rest on the paper. To keep the iPad's own gestures out too, turn on Guided Access in Settings › Accessibility, then triple-click the top button once the sheet is showing.",
                   systemImage: "hand.raised")
+            if !heldStill {
+                Label("Turn on Rotation Lock in Control Center, so the sheet can't turn under the paper.", systemImage: "lock.rotation")
+            }
             Label("Hold the top right corner for two seconds to close the sheet.", systemImage: "xmark.circle")
         }
         .manuscriptText(.callout)
