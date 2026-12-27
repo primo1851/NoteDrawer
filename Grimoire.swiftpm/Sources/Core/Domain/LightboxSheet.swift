@@ -62,6 +62,10 @@ struct LightboxSettings: Codable, Equatable {
     /// An empty ruled line under each written one.
     var blankLines = false
     var centered = false
+    /// The alphabet or the words again below themselves, as many times as they fit.
+    var repeats = true
+    /// Each copy lighter than the one above it, and the last one guide lines alone.
+    var fades = false
 
     init() {}
 
@@ -78,6 +82,8 @@ struct LightboxSettings: Codable, Equatable {
         strokeOrder = read(.strokeOrder, strokeOrder)
         blankLines = read(.blankLines, blankLines)
         centered = read(.centered, centered)
+        repeats = read(.repeats, repeats)
+        fades = read(.fades, fades)
     }
 
     init(stored: String) {
@@ -87,6 +93,19 @@ struct LightboxSettings: Codable, Equatable {
     var stored: String { (try? JSONEncoder().encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? "" }
 
     var writtenHand: PracticeHand { content == .guides ? hand : .textura }
+}
+
+/// How light the model's ink is, from 0, black, to 1, white.
+enum SheetInk {
+    static let dark = 0.07, light = 0.72
+    /// The faintest gray meant to show through paper.
+    static let faintest = 0.85
+
+    /// The ink of a copy: 0 is the look as chosen, 1 the faintest. An outline fades its line.
+    static func white(_ look: LightboxSettings.Look, fade: Double) -> Double {
+        let start = look == .light ? light : dark
+        return start + (faintest - start) * fade
+    }
 }
 
 /// One screenful: the ruling and the letters standing on it, in points from the top left.
@@ -100,6 +119,8 @@ struct LightboxSheet: Equatable {
         var strokes: Int
         /// Part of a letter being built up: its last stroke stands out from the ones before it.
         var isStep = false
+        /// How far its copy has faded, for `SheetInk`.
+        var fade = 0.0
     }
 
     var width: Double
@@ -119,9 +140,22 @@ struct LightboxLayout: Equatable {
     private(set) var sheets: [LightboxSheet]
     /// Characters that have no letter, in the order they were typed, each once.
     private(set) var missing: [Character] = []
+    /// How many times the letter or the text is on the sheet, counting a last copy faded to nothing.
+    private(set) var copies = 1
+    /// Repeat is on and the text fits only once.
+    private(set) var cannotRepeat = false
+
+    /// How far each copy fades, in even steps. Nil is guide lines alone; a copy on its own stays as
+    /// it is, or there would be nothing to trace.
+    static func fades(copies: Int) -> [Double?] {
+        guard copies > 1 else { return [0] }
+        let lettered = (0..<(copies - 1)).map { Double($0) / Double(max(1, copies - 2)) }
+        return lettered + [nil]
+    }
 
     private typealias Item = (letter: BroadLetter, strokes: Int, isStep: Bool)
     private typealias Row = [(item: Item, x: Double)]
+    private typealias Line = (row: Row, fade: Double)
 
     init(_ settings: LightboxSettings, width: Double, height: Double, pointsPerMillimetre: Double) {
         let width = width.isFinite ? max(0, width) : 0, height = height.isFinite ? max(0, height) : 0
@@ -187,41 +221,58 @@ struct LightboxLayout: Equatable {
 
         let baselines = ruling.baselines(height: height)
         let written = settings.blankLines && baselines.count > 1 ? baselines.enumerated().filter { $0.offset % 2 == 0 }.map(\.element) : baselines
-        var rows: [Row] = []
+        /// The rows again and again, each copy as light as it should be.
+        func copied(_ rows: [Row], times: Int) -> [Line] {
+            let fades = settings.fades ? Self.fades(copies: times) : Array(repeating: 0, count: times)
+            return fades.compactMap { $0 }.flatMap { fade in rows.map { ($0, fade) } }
+        }
+        var lines: [Line] = [], copies = 1, cannotRepeat = false
+        /// Whole copies of a text, as many as fit when it repeats.
+        func write(_ rows: [Row]) {
+            if settings.repeats, !rows.isEmpty {
+                copies = max(1, written.count / rows.count)
+                cannotRepeat = copies == 1
+            }
+            lines = copied(rows, times: copies)
+        }
         switch settings.content {
         case .guides:
             break
         case .drills:
-            rows = TexturaLetters.drills.compactMap { filled($0, gap: 0.8) }
+            lines = TexturaLetters.drills.compactMap { filled($0, gap: 0.8) }.map { ($0, 0) }
         case .letter:
             if let item = letters(settings.letter.prefix(1)).first {
                 let steps = (1...item.strokes).map { [(item.letter, $0, true)] }
-                if item.strokes > 1 { rows = Array(wrap(steps, space: 1.6).prefix(1)) }
-                if let row = filled(item.letter, gap: 1) {
-                    rows += Array(repeating: row, count: max(0, written.count - rows.count))
+                if item.strokes > 1 { lines = wrap(steps, space: 1.6).prefix(1).map { ($0, 0) } }
+                let left = written.count - lines.count
+                if left > 0, let row = filled(item.letter, gap: 1) {
+                    copies = left
+                    lines += copied([row], times: copies)
                 }
             }
         case .alphabet:
-            rows = wrap(letters(settings.set.characters).map { [$0] }, space: 1.2)
+            write(wrap(letters(settings.set.characters).map { [$0] }, space: 1.2))
         case .words:
-            for line in settings.words.replacingOccurrences(of: "…", with: "...").split(whereSeparator: \.isNewline) {
-                rows += wrap(line.split(whereSeparator: \.isWhitespace).map { letters($0) }, space: 1.4)
-            }
+            write(settings.words.replacingOccurrences(of: "…", with: "...").split(whereSeparator: \.isNewline).flatMap { line in
+                wrap(line.split(whereSeparator: \.isWhitespace).map { letters($0) }, space: 1.4)
+            })
         }
         self.missing = missing
+        self.copies = copies
+        self.cannotRepeat = cannotRepeat
 
         sheets = [blank]
-        guard !written.isEmpty, !rows.isEmpty else { return }
-        sheets = stride(from: 0, to: rows.count, by: written.count).map { start in
+        guard !written.isEmpty, !lines.isEmpty else { return }
+        sheets = stride(from: 0, to: lines.count, by: written.count).map { start in
             var sheet = blank
-            for (row, baseline) in zip(rows[start...], written) {
+            for ((row, fade), baseline) in zip(lines[start...], written) {
                 var left = blank.textLeft
                 if settings.centered, settings.content == .words, let last = row.last {
                     left += (room - last.x - box(last.item.letter).maxX) / 2 * nib
                 }
                 sheet.letters += row.map {
                     LightboxSheet.Placed(letter: $0.item.letter, x: left + $0.x * nib, baseline: baseline,
-                                         strokes: $0.item.strokes, isStep: $0.item.isStep)
+                                         strokes: $0.item.strokes, isStep: $0.item.isStep, fade: fade)
                 }
             }
             return sheet

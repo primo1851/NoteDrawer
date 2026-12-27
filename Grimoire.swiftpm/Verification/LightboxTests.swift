@@ -97,6 +97,7 @@ func lightboxSheetTest() throws {
 
     // Words wrap at spaces, keep every letter in order, and stand on the lines inside the margins.
     settings = LightboxSettings()
+    settings.repeats = false
     settings.content = .words
     settings.words = "A noite é longa e a lua, alta.\nOutra linha"
     let words = layout(settings)
@@ -147,6 +148,7 @@ func lightboxSheetTest() throws {
 
     // One letter: built up stroke by stroke on the first line, then repeated to the end of the sheet.
     settings = LightboxSettings()
+    settings.repeats = false
     settings.content = .letter
     settings.letter = "g"
     let one = layout(settings)
@@ -195,4 +197,114 @@ func lightboxSheetTest() throws {
     let partly = LightboxSettings(stored: #"{"words":"Lua","look":"Neon","hand":7}"#)
     precondition(partly.words == "Lua" && partly.look == LightboxSettings().look && partly.hand == .textura)
     print("PASS: lightbox: real size, guide lines alone, wrapping, sheets, missing characters, small windows and settings")
+}
+
+/// Repeat and Fade: whole copies, lighter one by one down to guide lines alone.
+func lightboxPracticeTest() {
+    let scale = ScreenScale.pointsPerMillimetre(model: "iPad14,8", nativeScale: 2)
+    func layout(_ settings: LightboxSettings, _ width: Double = 820, _ height: Double = 1180) -> LightboxLayout {
+        LightboxLayout(settings, width: width, height: height, pointsPerMillimetre: scale)
+    }
+    /// The letters on each ruled line of the first sheet; 820 × 1180 has 11 lines.
+    func lines(_ layout: LightboxLayout) -> [[LightboxSheet.Placed]] {
+        let sheet = layout.sheets[0]
+        return sheet.ruling.baselines(height: sheet.height).map { y in sheet.letters.filter { $0.baseline == y } }
+    }
+    func text(_ line: [LightboxSheet.Placed]) -> String { line.map(\.letter.name).joined() }
+    func words(_ words: String, fades: Bool = false) -> LightboxSettings {
+        var settings = LightboxSettings()
+        settings.words = words
+        settings.fades = fades
+        return settings
+    }
+
+    precondition(LightboxLayout.fades(copies: 1) == [0] && LightboxLayout.fades(copies: 2) == [0, nil])
+    precondition(LightboxLayout.fades(copies: 3) == [0, 1, nil] && LightboxLayout.fades(copies: 6) == [0, 0.25, 0.5, 0.75, 1, nil])
+    for look in LightboxSettings.Look.allCases { precondition(abs(SheetInk.white(look, fade: 1) - 0.85) < 1e-9) }
+    precondition(SheetInk.white(.dark, fade: 0) == 0.07 && SheetInk.white(.outline, fade: 0) == 0.07 && SheetInk.white(.light, fade: 0) == 0.72)
+    precondition(abs(SheetInk.white(.dark, fade: 0.5) - 0.46) < 1e-9)
+
+    // A line repeats to the end of the sheet, every copy in the same place, also with room for numbers.
+    for order in [false, true] {
+        var settings = words("lua")
+        settings.strokeOrder = order
+        let full = layout(settings)
+        precondition(full.copies == 11 && !full.cannotRepeat && lines(full).allSatisfy { text($0) == "lua" && $0.map(\.x) == lines(full)[0].map(\.x) })
+        precondition(full.sheets.count == 1 && full.sheets[0].letters.allSatisfy { $0.fade == 0 })
+    }
+    // Only whole copies: two lines go five times into 11, and the last line stays empty.
+    var alphabet = LightboxSettings()
+    alphabet.content = .alphabet
+    let small = layout(alphabet)
+    precondition(small.copies == 5 && lines(small).map(text).joined() == String(repeating: TexturaLetters.small, count: 5) && lines(small)[10].isEmpty)
+    // Up to half the sheet repeats; more than that appears once, whole, and says so.
+    func tall(_ count: Int) -> LightboxLayout { layout(words(Array(repeating: "lua", count: count).joined(separator: "\n"), fades: true)) }
+    precondition(tall(5).copies == 2 && !tall(5).cannotRepeat)
+    for (count, sheets) in [(6, 1), (11, 1), (12, 2)] {
+        let once = tall(count)
+        precondition(once.copies == 1 && once.cannotRepeat && once.sheets.count == sheets)
+        precondition(once.sheets.flatMap(\.letters).count == 3 * count && once.sheets.flatMap(\.letters).allSatisfy { $0.fade == 0 })
+    }
+    // Nothing to repeat is not a lack of room, and a missing character is named once.
+    precondition(layout(words("  ", fades: true)).sheets[0].letters.isEmpty && !layout(words("  ")).cannotRepeat)
+    precondition(layout(words("🌙 🌙")).missing == ["🌙"] && !layout(words("🌙 🌙")).cannotRepeat && layout(words("lua 🌙")).missing == ["🌙"])
+
+    // Fading goes by copy, in even steps, and the last copy is guide lines alone.
+    let faded = lines(layout(words("lua", fades: true)))
+    for (i, line) in faded.dropLast().enumerated() {
+        precondition(text(line) == "lua" && line.allSatisfy { abs($0.fade - Double(i) / 9) < 1e-9 }, "copy \(i)")
+    }
+    precondition(faded[10].isEmpty)
+    alphabet.fades = true
+    let steps = lines(layout(alphabet)).map { Set($0.map(\.fade)) }
+    precondition(steps[0] == [0] && steps[1] == [0] && steps[2] == steps[3] && steps[6] == [1] && steps[7] == [1])
+    precondition(steps[8...].allSatisfy(\.isEmpty) && layout(alphabet).copies == 5)
+    // Without Repeat there is one copy, and it doesn't fade.
+    alphabet.repeats = false
+    precondition(layout(alphabet).copies == 1 && !layout(alphabet).cannotRepeat && layout(alphabet).sheets[0].letters.allSatisfy { $0.fade == 0 })
+    // Copies stand on the written lines when every other one is blank.
+    var spaced = words("lua", fades: true)
+    spaced.blankLines = true
+    precondition(layout(spaced).copies == 6 && lines(layout(spaced)).map { text($0) } == ["lua", "", "lua", "", "lua", "", "lua", "", "lua", "", ""])
+
+    // One letter: the line that builds it up stays, and the ones below it fade.
+    var one = LightboxSettings()
+    one.content = .letter
+    one.letter = "g"
+    one.fades = true
+    let built = lines(layout(one))
+    precondition(layout(one).copies == 10 && built[0].map(\.strokes) == [1, 2, 3] && built[0].allSatisfy { $0.isStep && $0.fade == 0 })
+    precondition(built[1].allSatisfy { $0.fade == 0 } && built[9].allSatisfy { $0.fade == 1 } && !built[9].isEmpty && built[10].isEmpty)
+    // One line, or two with the first building the letter: what was asked for never disappears.
+    precondition(lines(layout(one, 820, 240))[1].allSatisfy { $0.fade == 0 } && !lines(layout(one, 820, 240))[1].isEmpty)
+    one.letter = "l"
+    for settings in [one, words("lua", fades: true)] {
+        precondition(layout(settings, 820, 150).copies == 1 && !layout(settings, 820, 150).sheets[0].letters.isEmpty)
+    }
+
+    // Basic strokes and guide lines ignore both.
+    for content in [LightboxSettings.Content.drills, .guides] {
+        var on = words("", fades: true), off = on
+        on.content = content
+        off.content = content
+        off.repeats = false
+        off.fades = false
+        precondition(layout(on) == layout(off))
+    }
+    for content in LightboxSettings.Content.allCases {
+        var settings = words("minim", fades: true)
+        settings.content = content
+        for (width, height) in [(0.0, 0.0), (100, 100), (320, 480), (1366, 1024), (.nan, 600)] {
+            precondition(layout(settings, width, height).copies >= 1 && layout(settings, width, height).sheets.count >= 1)
+        }
+    }
+
+    // Settings saved before these switches keep their values.
+    let old = LightboxSettings(stored: #"{"words":"Lua","look":"Outline"}"#)
+    precondition(old.words == "Lua" && old.look == .outline && old.repeats && !old.fades)
+    var changed = old
+    changed.repeats = false
+    changed.fades = true
+    precondition(LightboxSettings(stored: changed.stored) == changed)
+    print("PASS: lightbox: whole copies, fading to guide lines, texts too long to repeat, blank lines, small windows and older settings")
 }
