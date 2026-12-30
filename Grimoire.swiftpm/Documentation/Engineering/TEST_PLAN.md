@@ -340,6 +340,20 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Send a quote to a notebook, open it, then return | Both ways land on the passage and the note | Pending |
 | Open Links and backlinks on a page with more than four connections | Four on the map and all of them in the list | Pending |
 
+### Home leads to what it shows
+
+| Check | Expected | Build and result |
+|---|---|---|
+| Tap Today's page on Home with no Journal, then again later the same day | It makes the Journal and today's page, then opens that same page. Back returns to Home | Pending |
+| Open six other notebooks in tabs, then tap Today's page on Home | A message says to close a tab first, and Home stays | Pending |
+| Tap Today's sky | The moon calendar opens on today | Pending |
+| Leave a notebook with a line about where you stopped, then go to Home | Continue shows "Last time:" and the line. At most three lines show | Pending |
+| Pin pages from two notebooks to the desk, then open Home | They are under Pinned with the desk's name, the front one first. Each opens at its page | Pending |
+| Delete one of those pages, then its notebook | Home leaves out what is gone, with no gap or message | Pending |
+| Touch and hold the Continue card, a recent notebook and a pinned one | Each offers Pin or Unpin. The Library shows the same pins | Pending |
+| Choose each space, then All | Continue, Recent, Pinned and Themes keep to the space. The sky does not change | Pending |
+| Repeat with VoiceOver, and at the largest text size | The sky is one button that reads the sky. Pin and Unpin are in the Actions rotor. Nothing is cut off | Pending |
+
 ### Lightbox (tracing on paper)
 
 | Check | Expected | Build and result |

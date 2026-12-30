@@ -28,7 +28,7 @@ enum FeatureTour {
     static let chapters: [Chapter] = [
         Chapter(id: "start", title: "Finding your way", steps: [
             Step(id: "start.library", symbol: "books.vertical", title: "Home and the Library",
-                 text: "Home has the notebook to continue and recent ones. The sidebar has the Library, where every notebook and book lives, and a switcher for spaces such as Work, Reading and Grimoire. + New makes a notebook or imports a book.",
+                 text: "Home has the notebook to continue, today's page and recent notebooks. The sidebar has the Library, where every notebook and book lives, and a switcher for spaces such as Work, Reading and Grimoire. + New makes a notebook or imports a book.",
                  place: "Back, top bar far left; then the sidebar"),
             Step(id: "start.topbar", symbol: "menubar.rectangle", title: "One top bar",
                  text: "The notebook's title opens its menu. Undo and Redo sit in the middle; the pages pill, search, export and More are on the right.",
@@ -100,7 +100,7 @@ enum FeatureTour {
                  place: "More (⌘P)"),
             Step(id: "organize.favorites", symbol: "pin", title: "Pinned",
                  text: "Pin the notebooks you use most; they show on Home under Pinned and in the Library sidebar.",
-                 place: "A notebook's menu in the Library › Pin"),
+                 place: "Touch and hold a notebook on Home › Pin"),
             Step(id: "organize.focus", symbol: "timer", title: "Focus timer",
                  text: "Drag round the ring or tap 10, 25 or 45 minutes, then Start. A notification says when it ends.",
                  place: "Sidebar › Work › Focus timer"),

@@ -164,6 +164,57 @@ final class OrganisingTests: WorkspaceTestCase {
         tapWhenReady(calendar.buttons["Done"])
     }
 
+    /// Each part of Home opens what it shows, Back returns to Home, and a notebook is pinned there.
+    func testHomeLeadsToWhatItShows() {
+        launch(orientation: .landscapeLeft)
+        XCTAssertTrue(openPageMenu())
+        tapWhenReady(menuItem("Pin to desk"))
+        settle()
+        tapWhenReady(sidebarItem("Home"))
+        func onHome(_ element: XCUIElement) -> XCUIElement {
+            _ = element.waitForExistence(timeout: 10)
+            let list = app.scrollViews.containing(.button, identifier: "Today's sky").firstMatch
+            for _ in 0..<5 where !(element.exists && element.isHittable) { list.swipeUp(); settle(0.4) }
+            return element
+        }
+        let search = app.buttons["Search notebooks, books, pages"]
+
+        let deskPage = onHome(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', on My desk'")).firstMatch)
+        XCTAssertTrue(deskPage.exists, "Pinned does not list the page on the desk")
+        capture("home-desk-page")
+        tapWhenReady(deskPage)
+        XCTAssertTrue(waitOnScreen("Back", timeout: 10), "The desk page did not open")
+        settle()
+        tapWhenReady(back)
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "Back from a desk page did not return to Home")
+
+        tapWhenReady(app.buttons["Today's sky"])
+        let calendar = app.navigationBars["Moon calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 10), "Today's sky did not open the calendar")
+        tapWhenReady(calendar.buttons["Done"])
+        settle()
+
+        tapWhenReady(app.buttons["Today's page"])
+        XCTAssertTrue(waitOnScreen("Back", timeout: 10), "Today's page did not open")
+        settle()
+        XCTAssertEqual(onScreenButton("Notebook menu").value as? String, "Journal", "Today's page opened another notebook")
+        capture("home-today-page")
+        tapWhenReady(back)
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "Back from today's page did not return to Home")
+        settle()
+
+        // The Journal is the notebook to continue now.
+        app.staticTexts["Journal"].firstMatch.press(forDuration: 1.2)
+        tapWhenReady(menuItem("Pin"))
+        settle()
+        let pinned = onHome(app.buttons["Journal, pinned"])
+        XCTAssertTrue(pinned.exists, "The Journal is not under Pinned")
+        capture("home-pinned")
+        pinned.press(forDuration: 1.2)
+        tapWhenReady(menuItem("Unpin"))
+        XCTAssertTrue(pinned.waitForNonExistence(timeout: 5), "Unpin left the Journal under Pinned")
+    }
+
     /// Sort your notebooks shows by itself on Home, and Not now leaves every notebook alone (KAN-122).
     func testSortNotebooksOffer() {
         // Starts in the notebook: the sheet would cover what launch() looks for on Home.

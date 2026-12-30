@@ -331,7 +331,7 @@ import SwiftUI
     }
 
     private var deskHeading: some View {
-        let name = Text("On \(desks.state.current.name)").manuscriptText(.headline)
+        let name = Text(desks.state.current.name).manuscriptText(.headline)
             .foregroundStyle(ReleaseAppearance.inkMuted)
             .accessibilityAddTraits(.isHeader)
         let link = Button("Open desk", action: onDesk)
