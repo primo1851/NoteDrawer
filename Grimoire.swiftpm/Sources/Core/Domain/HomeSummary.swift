@@ -37,6 +37,12 @@ enum HomeContinue: Equatable {
         }
         return .write(notebook: n.id, title: n.title, with: page)
     }
+
+    /// "Last time: dry the mugwort", the line written on leaving the notebook, if any.
+    static func lastTime(_ note: StopNote?) -> String? {
+        guard let text = note?.text.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return "Last time: " + text
+    }
 }
 
 enum HomeTile {
@@ -49,13 +55,16 @@ enum HomeTile {
 }
 
 enum HomePinned {
-    /// The pinned notebooks still in the library: the recently opened first, then in stored
-    /// order (the Library stores the list sorted by id). `stored` is the Library's comma list (`grimoire.gallery.favorites`).
-    static func ids(stored: String, recent: [String], available: [UUID], limit: Int = 8) -> [UUID] {
+    /// The pinned notebooks still in the library and in the chosen space (nil is All): the
+    /// recently opened first, then in stored order (the list is kept sorted by id). `stored` is
+    /// the comma list shared with the Library (`grimoire.gallery.favorites`).
+    static func ids(stored: String, recent: [String], available: [UUID], spaces: [UUID: LibrarySpace] = [:],
+                    in space: LibrarySpace? = nil, limit: Int = 8) -> [UUID] {
         let present = Set(available)
         var pinned: [UUID] = []
         for part in stored.split(separator: ",") {
-            if let id = UUID(uuidString: part.trimmingCharacters(in: .whitespaces)), present.contains(id), !pinned.contains(id) {
+            if let id = UUID(uuidString: part.trimmingCharacters(in: .whitespaces)), present.contains(id),
+               space == nil || spaces[id] == space, !pinned.contains(id) {
                 pinned.append(id)
             }
         }
@@ -64,5 +73,57 @@ enum HomePinned {
         var ordered: [UUID] = []
         for id in first + pinned where !ordered.contains(id) { ordered.append(id) }
         return Array(ordered.prefix(limit))
+    }
+
+    static func contains(_ id: UUID, in stored: String) -> Bool { list(stored).contains(id.uuidString) }
+
+    /// The stored list with a notebook pinned, or unpinned if it was.
+    static func toggled(_ id: UUID, in stored: String) -> String {
+        var pinned = list(stored)
+        if !pinned.insert(id.uuidString).inserted { pinned.remove(id.uuidString) }
+        return pinned.sorted().joined(separator: ",")
+    }
+
+    /// What the empty card says; `space` is the chosen space's name, nil for All.
+    static func emptyText(space: String?) -> String {
+        guard let space else { return "Touch and hold a notebook to pin it here." }
+        return "Nothing pinned in \(space). Touch and hold a notebook to pin it here."
+    }
+
+    private static func list(_ stored: String) -> Set<String> { Set(stored.split(separator: ",").map(String.init)) }
+}
+
+/// A page on the current desk, as Home lists it under Pinned.
+struct HomeDeskPage: Equatable, Identifiable {
+    let address: PageAddress
+    let notebook: String
+    let page: String
+    var id: PageAddress { address }
+    /// "Herbal notes · Page 3".
+    var title: String { "\(notebook) · \(page)" }
+}
+
+enum HomeDesk {
+    static let limit = 6
+
+    /// The desk's pages in the chosen space (nil is All), the front of the desk first, without
+    /// those whose notebook is gone.
+    static func addresses(_ desk: PersonalDesk, available: [UUID], spaces: [UUID: LibrarySpace],
+                          in space: LibrarySpace?) -> [PageAddress] {
+        let present = Set(available)
+        return desk.items.reversed().map(\.id).filter { address in
+            present.contains(address.notebookID) && (space == nil || spaces[address.notebookID] == space)
+        }
+    }
+
+    /// The first pages that can still be found; it stops looking once it has enough.
+    static func pages(_ addresses: [PageAddress], limit: Int = limit,
+                      find: (PageAddress) -> HomeDeskPage?) -> [HomeDeskPage] {
+        var found: [HomeDeskPage] = []
+        for address in addresses {
+            guard found.count < limit else { break }
+            if let page = find(address) { found.append(page) }
+        }
+        return found
     }
 }

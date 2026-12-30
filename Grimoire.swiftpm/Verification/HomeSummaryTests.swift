@@ -42,3 +42,63 @@ func homeSummaryTest() throws {
     precondition(!HomeNotebook.bookIsAvailable(featured: false, loaded: false, fileExists: false))
     print("PASS: Home summaries: Continue study or writing, tile subtitles and the Pinned list")
 }
+
+/// Home's lists follow the chosen space, and a notebook can be pinned from Home as in the Library.
+func homePinningTest() {
+    let a = UUID(), b = UUID(), c = UUID(), loose = UUID()
+    let stored = [a, b, c, loose].map(\.uuidString).joined(separator: ",")
+    let spaces: [UUID: LibrarySpace] = [a: .work, b: .reading, c: .work]
+    let library = [a, b, c, loose]
+    precondition(HomePinned.ids(stored: stored, recent: [c.uuidString], available: library, spaces: spaces, in: .work) == [c, a],
+                 "a space shows its own pins only")
+    precondition(HomePinned.ids(stored: stored, recent: [], available: library, spaces: spaces, in: nil) == library,
+                 "All shows every pin, with or without a space")
+    // The limit counts after the space: other spaces' pins do not use up the places.
+    let reading = (0..<10).map { _ in UUID() }
+    let many = Dictionary(uniqueKeysWithValues: reading.map { ($0, LibrarySpace.reading) }).merging([a: .work]) { old, _ in old }
+    precondition(HomePinned.ids(stored: (reading + [a]).map(\.uuidString).joined(separator: ","), recent: [],
+                                available: reading + [a], spaces: many, in: .work) == [a])
+
+    // Pinning writes the list as the Library does: sorted ids, commas, nothing else lost.
+    let one = HomePinned.toggled(a, in: "")
+    precondition(one == a.uuidString && HomePinned.contains(a, in: one) && !HomePinned.contains(b, in: one))
+    let two = HomePinned.toggled(b, in: one)
+    precondition(two == [a, b].map(\.uuidString).sorted().joined(separator: ","))
+    precondition(HomePinned.toggled(a, in: two) == b.uuidString, "a second toggle takes the pin off")
+    precondition(HomePinned.toggled(b, in: b.uuidString) == "")
+
+    precondition(HomePinned.emptyText(space: nil) == "Touch and hold a notebook to pin it here.")
+    precondition(HomePinned.emptyText(space: "Work") == "Nothing pinned in Work. Touch and hold a notebook to pin it here.")
+
+    func note(_ text: String) -> StopNote { StopNote(text: text, date: Date(timeIntervalSince1970: 0)) }
+    precondition(HomeContinue.lastTime(note(" dry the mugwort\n")) == "Last time: dry the mugwort")
+    precondition(HomeContinue.lastTime(note("  ")) == nil && HomeContinue.lastTime(nil) == nil)
+    print("PASS: Home's pins follow the space, are written as the Library writes them, and Continue shows the last note")
+}
+
+/// The pages on the current desk, as Home lists them under Pinned.
+func homeDeskTest() {
+    let herbal = UUID(), journal = UUID(), deleted = UUID()
+    func page(_ notebook: UUID) -> PageAddress { PageAddress(notebookID: notebook, pageID: UUID()) }
+    let first = page(herbal), gone = page(deleted), second = page(journal), front = page(herbal)
+    var desk = PersonalDesk(name: "My desk")
+    for address in [first, gone, second, front] { desk.pin(address) }
+    let spaces: [UUID: LibrarySpace] = [herbal: .grimoire, deleted: .grimoire]
+    precondition(HomeDesk.addresses(desk, available: [herbal, journal], spaces: spaces, in: nil) == [front, second, first],
+                 "the front of the desk first, without a deleted notebook's page")
+    precondition(HomeDesk.addresses(desk, available: [herbal, journal], spaces: spaces, in: .grimoire) == [front, first])
+    precondition(HomeDesk.addresses(desk, available: [herbal, journal], spaces: spaces, in: .work).isEmpty)
+    precondition(HomeDesk.addresses(PersonalDesk(name: "Empty"), available: [herbal], spaces: [:], in: nil).isEmpty)
+
+    // A page that is gone gives its place to the next, and nothing is read past the last place.
+    let all = (0..<10).map { _ in page(herbal) }
+    var asked = 0
+    let shown = HomeDesk.pages(all, limit: 3) { address in
+        asked += 1
+        return address == all[1] ? nil : HomeDeskPage(address: address, notebook: "Herbal notes", page: "Page 3")
+    }
+    precondition(shown.map(\.address) == [all[0], all[2], all[3]] && asked == 4)
+    precondition(shown[0].title == "Herbal notes · Page 3")
+    precondition(HomeDesk.pages(all) { HomeDeskPage(address: $0, notebook: "", page: "") }.count == HomeDesk.limit)
+    print("PASS: Home lists the current desk's pages: front first, in the space, without missing ones")
+}
