@@ -12,12 +12,13 @@ extension DomainWorkspace {
     // MARK: Daily note
 
     /// Opens today's page in the journal notebook, creating the notebook or the page when missing.
-    func openTodayPage() {
+    /// False when the journal could not open; the model's status then says why.
+    @discardableResult func openTodayPage() -> Bool {
         closePanels()
         let today = DailyNote.title(for: Date())
         let remembered = UUID(uuidString: dailyNotebookID)
         guard let journal = DailyNote.notebook(ids: model.books, remembered: remembered, title: { model.title($0) }) else {
-            guard model.newBook(title: DailyNote.notebookTitle, paper: "Ruled") else { return }
+            guard model.newBook(title: DailyNote.notebookTitle, paper: "Ruled") else { return false }
             rememberToolMode(.write)
             dailyNotebookID = model.document.id.uuidString
             var first = model.document.pages[0]
@@ -25,21 +26,22 @@ extension DomainWorkspace {
             model.execute([.replacePage(first)])
             Haptics.tap()
             showToast("New Journal · " + today, symbol: "calendar.badge.plus")
-            return
+            return true
         }
-        guard model.open(journal) else { return }
+        guard model.open(journal) else { return false }
         dailyNotebookID = journal.uuidString
         if let existing = DailyNote.page(in: model.document, titled: today) {
             if existing != page.id { model.execute([.selectPage(existing)]) }
             showToast(today, symbol: "calendar")
-            return
+            return true
         }
-        guard let last = model.document.pages.last else { return }
+        guard let last = model.document.pages.last else { return false }
         var created = model.document.newPage(following: last, layers: [.vectorInk()]).page
         created.name = today
         model.execute([.addPage(created), .selectPage(created.id)])
         Haptics.tap()
         showToast("Today's page added", symbol: "calendar.badge.plus")
+        return true
     }
 
     // MARK: Command palette

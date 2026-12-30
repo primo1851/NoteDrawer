@@ -16,6 +16,8 @@ import SwiftUI
     let newNotebook: (LibrarySpace?) -> Void
     /// Reopens a notebook beside its book (Resume study, KAN-104), from Home's Continue.
     let resumeStudy: (UUID) -> Void
+    /// Opens today's page in the journal, from Home.
+    let openToday: () -> Void
     let openSearch: () -> Void
     let onTheme: (String?) -> Void
 
@@ -199,8 +201,9 @@ import SwiftUI
             switch place ?? .home {
             case .home:
                 ShellHomeView(model: model, space: space, onOpen: openNotebook, onStudy: resumeStudy,
-                              onNew: { newNotebook(space) }, onSearch: openSearch,
-                              onSeeAll: { place = .library }, onTheme: onTheme,
+                              onPage: openDeskPage, onNew: { newNotebook(space) }, onToday: openToday,
+                              onSearch: openSearch, onCalendar: { run("notebook.calendar") },
+                              onSeeAll: { place = .library }, onDesk: { place = .desks }, onTheme: onTheme,
                               onBackup: { run("library.backup") })
             case .desks:
                 DeskView(model: model, open: openDeskPage, study: resumeStudy, library: { place = .library })
