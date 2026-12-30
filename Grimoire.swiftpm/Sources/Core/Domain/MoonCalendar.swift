@@ -197,7 +197,8 @@ struct DatedPage: Equatable, Identifiable {
     var created: Date
     var id: String { "\(notebookID)/\(pageID)" }
     /// The page's name, or its number when it was never named.
-    var title: String { name.isEmpty || name == "Page" ? "Page \(number)" : name }
+    var title: String { Self.title(name, number: number) }
+    static func title(_ name: String, number: Int) -> String { name.isEmpty || name == "Page" ? "Page \(number)" : name }
 }
 
 /// One day of the calendar.

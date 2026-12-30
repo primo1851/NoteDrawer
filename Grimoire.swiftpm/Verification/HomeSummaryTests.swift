@@ -102,3 +102,32 @@ func homeDeskTest() {
     precondition(HomeDesk.pages(all) { HomeDeskPage(address: $0, notebook: "", page: "") }.count == HomeDesk.limit)
     print("PASS: Home lists the current desk's pages: front first, in the space, without missing ones")
 }
+
+/// A desk page's name for Home, read without the rest of its notebook.
+func homeDeskTitleTest() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("grimoire-desk-titles-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    var herbal = DomainDocument(title: "Herbal notes")
+    herbal.pages = [DomainPage(), DomainPage(), DomainPage()]
+    herbal.pages[0].name = "Of Mugwort"
+    herbal.pages[1].name = ""
+    let package = DomainPackage(root: root.appendingPathComponent(herbal.id.uuidString + ".grimoire"))
+    try package.save(herbal)
+    PackageCache.shared.forget(package.root)
+    func check(_ from: String) throws {
+        let titles = try herbal.pages.map { try package.deskPage($0.id)?.title }
+        precondition(titles == ["Herbal notes · Of Mugwort", "Herbal notes · Page 2", "Herbal notes · Page 3"],
+                     "\(from): a page never named goes by its number")
+        let address = try package.deskPage(herbal.pages[2].id)?.address
+        precondition(address == PageAddress(notebookID: herbal.id, pageID: herbal.pages[2].id), from)
+        let gone = try package.deskPage(UUID())
+        precondition(gone == nil, "\(from): a page that is gone is left out")
+    }
+    try check("read from disk")
+    _ = try package.load()
+    try check("read from memory")
+    let open = HomeDeskPage(herbal.pages[1].id, in: herbal)
+    precondition(open?.title == "Herbal notes · Page 2" && HomeDeskPage(UUID(), in: herbal) == nil, "from an open notebook")
+    precondition(DatedPage.title("Page", number: 4) == "Page 4" && DatedPage.title("Yule", number: 4) == "Yule")
+    print("PASS: Home names a desk page as the calendar does, and leaves out one that is gone")
+}

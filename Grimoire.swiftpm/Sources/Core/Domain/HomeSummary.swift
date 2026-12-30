@@ -103,6 +103,16 @@ struct HomeDeskPage: Equatable, Identifiable {
     var title: String { "\(notebook) · \(page)" }
 }
 
+extension HomeDeskPage {
+    /// A page of a notebook in memory, or nil when it is gone. A page never named goes by its
+    /// number, as in the calendar.
+    init?(_ pageID: UUID, in document: DomainDocument) {
+        guard let index = document.pages.firstIndex(where: { $0.id == pageID }) else { return nil }
+        self.init(address: PageAddress(notebookID: document.id, pageID: pageID), notebook: document.title,
+                  page: DatedPage.title(document.pages[index].name, number: index + 1))
+    }
+}
+
 enum HomeDesk {
     static let limit = 6
 
