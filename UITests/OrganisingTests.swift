@@ -204,7 +204,10 @@ final class OrganisingTests: WorkspaceTestCase {
         settle()
 
         // The Journal is the notebook to continue now.
-        app.staticTexts["Journal"].firstMatch.press(forDuration: 1.2)
+        let writing = onHome(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue writing Journal'")).firstMatch)
+        XCTAssertTrue(writing.exists, "Continue does not show the Journal")
+        // Just above the button, on the card.
+        writing.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6)).press(forDuration: 1.2)
         tapWhenReady(menuItem("Pin"))
         settle()
         let pinned = onHome(app.buttons["Journal, pinned"])

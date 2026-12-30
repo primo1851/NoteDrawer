@@ -16,7 +16,7 @@ it shows and agree with the rest of the app.
   as Notebook title › Today's page does.
 - **Today's sky:** the whole card opens the moon calendar, on today.
 - **Continue:** shows the line written on leaving the notebook, "Last time: …", when there is one.
-- **Pinned:** notebooks first, then "On <desk name>" with the pages on the current desk. A page
+- **Pinned:** notebooks first, then the pages on the current desk under the desk's name. A page
   opens at that page; Open desk goes to Desks.
 - **Pin from Home:** touch and hold a notebook in Continue, Recent or Pinned to pin or unpin it.
 - **The chosen space** applies to Continue, Recent, Pinned (notebooks and desk pages) and Themes.
@@ -32,7 +32,7 @@ Monday, the 21st of December          [ Search… ]
 └─────────────────────────────┘ └───────────────────────┘
 Recent              See all     ┌ Pinned ───────────────┐
 [cover] [cover] [cover]         │ Moon journal          │
-                                │ On My desk  Open desk │
+                                │ My desk     Open desk │
                                 │ Herbal notes · Page 3 │
                                 └───────────────────────┘
                                   Themes
