@@ -73,20 +73,14 @@ final class ScreenTourTests: WorkspaceTestCase {
         if snapshot(tag, "Colors", showing: app.buttons["Close colors"]) { close("Close colors") }
         tapCenter(pages)
         snapshot(tag, "Pages", showing: app.buttons["Page thumbnails"])
-        dismissTransientUI()
+        closeMenu(showing: "Page thumbnails")
 
         openNotebookMenu()
-        // As in moreItem: a menu still closing can swallow the first tap.
-        if !onScreenButton("Notebook outline").waitForExistence(timeout: 4) {
-            capture("\(prefix)-\(tag)-notebook-menu-first-tap", hierarchy: true)
-            dismissTransientUI()
-            openNotebookMenu()
-        }
         snapshot(tag, "Notebook menu", showing: app.buttons["Notebook outline"])
-        dismissTransientUI()
+        closeMenu(showing: "Notebook outline")
         openMore()
         snapshot(tag, "More", showing: app.buttons["Tool controls"])
-        dismissTransientUI()
+        closeMenu(showing: "Tool controls")
 
         // moreItem routes by the same notebook and page menu labels checked by polish-lint.
         for (row, title) in [

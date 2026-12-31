@@ -145,6 +145,31 @@ class WorkspaceTestCase: XCTestCase {
         settle()
     }
 
+    /// Closes an open menu that shows `item`. Escape may not reach the app, and the next tap would
+    /// then only close this menu, so one still open is closed by a tap beside it.
+    func closeMenu(showing item: String) {
+        dismissTransientUI()
+        guard isOnScreen(item) else { return }
+        record("Menu with \(item): Escape left it open, closed with a tap beside it.")
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+        settle()
+        XCTAssertFalse(isOnScreen(item), "The menu with \(item) did not close")
+    }
+
+    /// The element's frame once it is inside the window and has stopped moving.
+    func settledFrame(of element: XCUIElement, timeout: TimeInterval = 5) -> CGRect {
+        let window = app.windows.firstMatch.frame
+        let end = Date().addingTimeInterval(timeout)
+        var last = element.frame
+        while Date() < end {
+            settle(0.4)
+            let now = element.frame
+            if now == last && window.contains(now) { return now }
+            last = now
+        }
+        return last
+    }
+
     /// Presses Escape until `done`, and says which key did it. XCUITest's own Escape is reported
     /// not to reach an app in the simulator, so a lost press says nothing about the app (KAN-91).
     /// iPadOS is reported to pass ⌘. on as Escape, so that is tried next. Nil when neither worked.
