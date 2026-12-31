@@ -45,10 +45,11 @@ final class LaunchTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO",
                                "-grimoire.session.open", "NO", "-grimoire.shell.startsAtHome", "YES",
-                               "-grimoire.gallery.sortOffered", "YES",
-                               "-grimoire.shell.space", ""]
+                               "-grimoire.gallery.sortOffered", "YES"]
         app.launch()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 30), "The app did not open on Home")
+        // Chosen here: a launch argument would hold the space at All whatever is picked later.
+        choose(app, space: "All")
         for name in ["Library", "Calendar", "Search", "Settings", "Return to notebook"] {
             XCTAssertTrue(app.buttons[name].exists, "\(name) is missing from the sidebar")
         }
@@ -72,6 +73,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 10), "The notebook has no Back button")
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10), "Back did not return to Home")
+        choose(app, space: "All")
 
         // A narrow window: the sidebar waits behind a button.
         app.terminate()

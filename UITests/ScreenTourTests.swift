@@ -76,6 +76,12 @@ final class ScreenTourTests: WorkspaceTestCase {
         dismissTransientUI()
 
         openNotebookMenu()
+        // As in moreItem: a menu still closing can swallow the first tap.
+        if !onScreenButton("Notebook outline").waitForExistence(timeout: 4) {
+            capture("\(prefix)-\(tag)-notebook-menu-first-tap", hierarchy: true)
+            dismissTransientUI()
+            openNotebookMenu()
+        }
         snapshot(tag, "Notebook menu", showing: app.buttons["Notebook outline"])
         dismissTransientUI()
         openMore()
@@ -105,8 +111,9 @@ final class ScreenTourTests: WorkspaceTestCase {
     }
 
     private func tour(_ tag: String, appearance: String, orientation: UIDeviceOrientation, extra: [String] = []) {
-        let arguments = ["-grimoire.appearance", appearance, "-grimoire.shell.startsAtHome", "YES",
-                         "-grimoire.shell.space", ""] + extra
+        // No "-grimoire.shell.space" here: as a launch argument it would hold the space at one
+        // value whatever the tour picks.
+        let arguments = ["-grimoire.appearance", appearance, "-grimoire.shell.startsAtHome", "YES"] + extra
         launch(orientation: orientation, arguments: arguments)
         shellTour(tag)
         if extra.contains("-UIPreferredContentSizeCategoryName") {

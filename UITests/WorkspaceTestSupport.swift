@@ -331,6 +331,9 @@ class WorkspaceTestCase: XCTestCase {
             return matches.allElementsBoundByIndex.first { $0.exists && $0.isHittable } ?? onScreen(matches)
         }
         var item = find()
+        // Dragging before the menu has opened closes it, so give it time first.
+        let end = Date().addingTimeInterval(2)
+        while !(item.exists && item.isHittable) && Date() < end { settle(0.3); item = find() }
         let window = app.windows.firstMatch
         var tries = 0
         while !(item.exists && item.isHittable) && tries < 6 {

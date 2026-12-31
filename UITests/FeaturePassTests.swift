@@ -33,7 +33,8 @@ final class FeaturePassTests: WorkspaceTestCase {
     /// Closes whatever is open and returns to the bare page, relaunching if nothing closes it.
     private func backToPage(_ arguments: [String] = []) {
         for _ in 0..<3 {
-            if isOnScreen("More") && isOnScreen("Back") && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
+            // Home and the Library cover the notebook, whose buttons XCUITest still lists.
+            if isOnScreen("More") && isOnScreen("Back") && !shellCoversPage && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
                 && app.navigationBars.count == 0 { return }
             var closed = false
             for name in ["Done", "Close", "Cancel", "Close colors", "Close pen and brushes"] {
@@ -42,8 +43,10 @@ final class FeaturePassTests: WorkspaceTestCase {
             }
             if !closed { dismissTransientUI() }
         }
-        if !(isOnScreen("More") && isOnScreen("Back")) { relaunch(arguments: arguments) }
+        if shellCoversPage || !(isOnScreen("More") && isOnScreen("Back")) { relaunch(arguments: arguments) }
     }
+
+    private var shellCoversPage: Bool { isOnScreen("Return to notebook") || isOnScreen("Show sidebar") }
 
     private func slug(_ name: String) -> String {
         name.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
@@ -139,7 +142,12 @@ final class FeaturePassTests: WorkspaceTestCase {
             let opacity = app.sliders["pen.quick.opacity"]
             XCTAssertTrue(width.waitForExistence(timeout: 5))
             XCTAssertTrue(opacity.exists)
+            // A tap while the popover is still moving lands outside it and closes it.
+            settle()
+            capture("2203-quick-pen-open", hierarchy: true)
             tapWhenReady(app.buttons["1.5 mm"])
+            settle(0.4)
+            capture("2203-quick-pen-width", hierarchy: true)
             XCTAssertEqual(width.value as? String, "1.5 mm")
             XCTAssertTrue(app.buttons["1.5 mm"].isSelected)
             tapWhenReady(app.buttons["Increase pen width"])
@@ -421,7 +429,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         let first = onScreenButton("Finding your way")
         if first.waitForExistence(timeout: 3) { tapCenter(first); settle(0.6) }
         capture("2210-tour-first", hierarchy: true)
-        XCTAssertTrue(app.staticTexts["The Library"].exists, "The tour starts at The Library")
+        XCTAssertTrue(app.staticTexts["Home and the Library"].exists, "The tour starts at Home and the Library")
         for _ in 0..<3 {
             let next = onScreenButton("Next")
             XCTAssertTrue(next.waitForExistence(timeout: 3), "The tour has Next")
@@ -543,6 +551,12 @@ final class FeaturePassTests: WorkspaceTestCase {
         XCTAssertTrue(shows("Free on this iPad"), "Settings › Storage shows free space")
         let breakdown = onScreenButton("What takes space")
         XCTAssertTrue(breakdown.waitForExistence(timeout: 3), "Settings › Storage has What takes space")
+        // The row can sit across the sheet's bottom edge, where a tap closes Settings instead.
+        if let list = app.collectionViews.allElementsBoundByIndex.filter({ $0.exists && $0.frame.width > 0 }).last,
+           breakdown.frame.maxY > list.frame.maxY - 60 {
+            list.swipeUp(velocity: .slow)
+            settle(0.4)
+        }
         tapCenter(breakdown)
         settle(1.5)
         capture("2209-storage")
@@ -575,7 +589,9 @@ final class FeaturePassTests: WorkspaceTestCase {
         let toggle = app.switches["Back up automatically"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 4), "Automatic backups has its switch")
         XCTAssertEqual(toggle.value as? String, "0", "Automatic backups start off")
-        XCTAssertFalse(app.buttons["Back up now"].exists, "There is no folder to back up to yet")
+        // The Library behind the sheet has a Back up now of its own, which can't be tapped from here.
+        XCTAssertFalse(app.buttons.matching(identifier: "Back up now").allElementsBoundByIndex.contains { $0.isHittable },
+                       "There is no folder to back up to yet")
         capture("2212-automatic-backups")
     }
 

@@ -131,10 +131,18 @@ final class OrganisingTests: WorkspaceTestCase {
         tapWhenReady(app.buttons["Garden notes"].firstMatch)
         let remove = app.buttons["Remove space"]
         for _ in 0..<4 where !(remove.firstMatch.exists && remove.firstMatch.isHittable) { app.swipeUp(); settle(0.4) }
+        let row = remove.firstMatch.frame
         tapWhenReady(remove.firstMatch)
         settle()
-        tapWhenReady(app.buttons.matching(identifier: "Remove space").allElementsBoundByIndex.last ?? remove)
-        XCTAssertFalse(app.buttons["Garden notes"].waitForExistence(timeout: 2), "The space was not removed")
+        capture("space-remove", hierarchy: true)
+        // The question has a button of the same name as the row under it.
+        let confirm = app.buttons.matching(identifier: "Remove space").allElementsBoundByIndex
+            .first { $0.isHittable && $0.frame != row }
+        XCTAssertNotNil(confirm, "Remove space did not ask first")
+        if let confirm { tapWhenReady(confirm) }
+        XCTAssertTrue(app.navigationBars["Edit space"].waitForNonExistence(timeout: 5), "Removing a space did not close its page")
+        capture("space-removed", hierarchy: true)
+        XCTAssertFalse(app.buttons["Garden notes"].exists, "The space was not removed")
         tapWhenReady(app.navigationBars["Spaces"].buttons["Done"])
         settle()
         XCTAssertEqual(onScreenButton("Space").value as? String, "All", "Removing the chosen space should show All")
@@ -229,6 +237,8 @@ final class OrganisingTests: WorkspaceTestCase {
         capture("sort-notebooks")
         XCTAssertFalse(bar.buttons["Save"].isEnabled, "There is nothing to save before a choice")
         tapWhenReady(app.buttons["Put the rest in…"])
+        settle()
+        capture("sort-notebooks-menu", hierarchy: true)
         tapWhenReady(menuItem("Reading"))
         settle()
         XCTAssertTrue(bar.buttons["Save"].isEnabled, "Put the rest in should fill in every notebook")
