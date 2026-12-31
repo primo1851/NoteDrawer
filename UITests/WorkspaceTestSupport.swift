@@ -151,7 +151,10 @@ class WorkspaceTestCase: XCTestCase {
         dismissTransientUI()
         guard isOnScreen(item) else { return }
         record("Menu with \(item): Escape left it open, closed with a tap beside it.")
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75)).tap()
+        // On the other side of the screen: at large text a menu reaches past the middle.
+        let window = app.windows.firstMatch
+        let onLeft = onScreenButton(item).frame.midX < window.frame.midX
+        window.coordinate(withNormalizedOffset: CGVector(dx: onLeft ? 0.95 : 0.05, dy: 0.6)).tap()
         settle()
         XCTAssertFalse(isOnScreen(item), "The menu with \(item) did not close")
     }
