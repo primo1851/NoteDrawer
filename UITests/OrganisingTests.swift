@@ -236,24 +236,11 @@ final class OrganisingTests: WorkspaceTestCase {
         settle()
         capture("sort-notebooks")
         XCTAssertFalse(bar.buttons["Save"].isEnabled, "There is nothing to save before a choice")
-        tapWhenReady(app.buttons["Put the rest in…"])
+        // By position, the way a finger does: a tap on the element itself did not open this menu.
+        tapCenter(app.buttons["Put the rest in…"])
         settle()
         capture("sort-notebooks-menu", hierarchy: true)
-        let opened = isOnScreen("Reading")
-        if !opened {
-            // Tells a lost first tap from a menu that never opens, and that from every menu in the sheet.
-            tapCenter(app.buttons["Put the rest in…"])
-            settle()
-            record("Sort your notebooks · Put the rest in, second tap: \(isOnScreen("Reading") ? "opened" : "did not open").")
-            capture("sort-notebooks-second-tap", hierarchy: true)
-            if !isOnScreen("Reading") {
-                button(startingWith: "Journal, ").coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-                settle()
-                record("Sort your notebooks · a notebook's own choice: \(isOnScreen("Reading") ? "opened" : "did not open").")
-                capture("sort-notebooks-row-tap", hierarchy: true)
-            }
-        }
-        XCTAssertTrue(opened, "Put the rest in did not open its menu on the first tap")
+        XCTAssertTrue(isOnScreen("Reading"), "Put the rest in did not open its menu on the first tap")
         tapWhenReady(menuItem("Reading"))
         settle()
         XCTAssertTrue(bar.buttons["Save"].isEnabled, "Put the rest in should fill in every notebook")
