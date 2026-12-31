@@ -307,12 +307,20 @@ class WorkspaceTestCase: XCTestCase {
         }
         let row = onScreenButton(name)
         // The rows scroll independently of the fixed Space picker and Settings footer.
-        if row.waitForExistence(timeout: 3), !row.isHittable {
-            let list = app.scrollViews.containing(.button, identifier: "Home").firstMatch
-            if list.exists {
-                for _ in 0..<5 where !row.isHittable {
-                    if row.frame.midY < list.frame.midY { list.swipeDown() } else { list.swipeUp() }
-                }
+        let list = app.scrollViews.containing(.button, identifier: "Home").firstMatch
+        if row.waitForExistence(timeout: 3), list.exists, list.buttons[name].exists {
+            // At the largest text the list is short and its rows tall: a row's middle can be under the
+            // footer, and a swipe goes past it. So this drags by the distance left, without a fling.
+            for _ in 0..<8 {
+                let area = list.frame
+                let away = row.frame.midY - area.midY
+                if row.isHittable && abs(away) < area.height / 2 { break }
+                let step = max(-area.height * 0.7, min(area.height * 0.7, away))
+                let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: area.midX, dy: step > 0 ? area.maxY - 20 : area.minY + 20))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -step)),
+                            withVelocity: .default, thenHoldForDuration: 0.2)
+                settle(0.4)
             }
         }
         return row

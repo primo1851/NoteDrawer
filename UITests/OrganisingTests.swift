@@ -395,6 +395,8 @@ final class SortingAndGraphTests: WorkspaceTestCase {
         moreItem("Links and backlinks").tap()
         XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Connections did not open")
         app.segmentedControls.buttons["Graph"].tap()
+        // The tab opens on the page's local map; the switches and full screen belong to the library's graph.
+        tapWhenReady(app.segmentedControls.buttons["Library graph"])
         settle(1.5)
         XCTAssertTrue(onScreenButton("Tags").waitForExistence(timeout: 5), "Graph has no Tags switch")
         XCTAssertTrue(onScreenButton("Pictures").exists, "Graph has no Pictures switch")
