@@ -3,7 +3,7 @@ import Foundation
 /// The Lightbox's letters: every character has strokes a Parallel pen can write, inside the ruling.
 func lightboxLetterTest() {
     let all = TexturaLetters.small + TexturaLetters.capitals + TexturaLetters.numerals + TexturaLetters.accented
-    for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,;:!?-'\"()áàâãçéêíóôõúüÁÀÂÃÇÉÊÍÓÔÕÚÜ" {
+    for c in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,;:!?-'\"()áàâãçéêíóôõúüÁÀÂÃÇÉÊÍÓÔÕÚÜ&/«»+=*·•ſßæœäèëìîïñòöùûÿÄÈËÌÎÏÑÒÖÙÛŸ" {
         precondition(all.contains(c), "\(c) is not in a set")
     }
     precondition(Set(all).count == all.count, "a character is listed twice")
@@ -28,7 +28,11 @@ func lightboxLetterTest() {
         let box = TexturaLetters.letter(c)!.bounds
         precondition(abs(box.minY) <= 0.35 && abs(box.maxY - 5) <= 0.35, "\(c): \(box.minY)...\(box.maxY)")
     }
-    for c in "bdfhkl" { precondition(TexturaLetters.letter(c)!.bounds.maxY > 6, "\(c) needs an ascender") }
+    for c in "æœ" {
+        let box = TexturaLetters.letter(c)!.bounds
+        precondition(abs(box.minY) <= 0.35 && abs(box.maxY - 5) <= 0.35, "\(c): \(box.minY)...\(box.maxY)")
+    }
+    for c in "bdfhklſß" { precondition(TexturaLetters.letter(c)!.bounds.maxY > 6, "\(c) needs an ascender") }
     for c in "gjpqy" { precondition(TexturaLetters.letter(c)!.bounds.minY < -1, "\(c) needs a descender") }
     // The model is as wide as the pen: a downstroke at 40° covers cos 40° of the nib, plus the
     // thickness of its edge.
@@ -47,10 +51,14 @@ func lightboxLetterTest() {
     precondition(TexturaLetters.letter("l")!.strokes[0].arrow!.degrees < 0, "a downstroke's arrow points down")
     // The same letter however the accent was typed; nothing for what was never drawn.
     precondition(TexturaLetters.letter("\u{E9}") == TexturaLetters.letter("e\u{301}"))
-    precondition(TexturaLetters.letter("€") == nil && TexturaLetters.letter("🌙") == nil && TexturaLetters.letter(" ") == nil)
+    precondition(TexturaLetters.letter("€") == nil && TexturaLetters.letter("%") == nil && TexturaLetters.letter("🌙") == nil && TexturaLetters.letter(" ") == nil)
     // An accent adds strokes and keeps the letter and its spacing.
     let plain = TexturaLetters.letter("a")!, accented = TexturaLetters.letter("ã")!
     precondition(Array(accented.strokes.prefix(plain.strokes.count)) == plain.strokes && accented.advance == plain.advance)
+    // The accent takes the place of the dot of i.
+    for (c, strokes) in [("í", 2), ("ì", 2), ("î", 2), ("ï", 3)] {
+        precondition(TexturaLetters.letter(Character(c))!.strokes.count == strokes, c)
+    }
     precondition(TexturaLetters.drills.count >= 6 && Set(TexturaLetters.drills.map(\.name)).count == TexturaLetters.drills.count)
     print("PASS: lightbox: \(all.count) Textura letters inside the ruling, stroke width, accents and missing characters")
 }

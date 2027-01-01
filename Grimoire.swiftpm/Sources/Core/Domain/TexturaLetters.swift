@@ -3,10 +3,11 @@ import Foundation
 /// Textura quadrata for a broad pen held at 40°: x-height five nib widths, ascenders two more.
 /// Drawn for the Lightbox from the hand's general forms, not copied from one manuscript.
 enum TexturaLetters {
-    static let small = "abcdefghijklmnopqrstuvwxyz"
+    /// After z: the long s, ß and the joined vowels.
+    static let small = "abcdefghijklmnopqrstuvwxyzſßæœ"
     static let capitals = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    static let numerals = "0123456789.,;:!?-'\"()"
-    static let accented = "áàâãçéêíóôõúüÁÀÂÃÇÉÊÍÓÔÕÚÜ"
+    static let numerals = "0123456789.,;:!?-'\"()&/«»+=*·•"
+    static let accented = "áàâãäçéèêëíìîïñóòôõöúùûüÿÁÀÂÃÄÇÉÈÊËÍÌÎÏÑÓÒÔÕÖÚÙÛÜŸ"
 
     /// The letter for a character, however its accent was typed. Nil when it was never drawn.
     static func letter(_ character: Character) -> BroadLetter? { all[key(character)] }
@@ -163,6 +164,27 @@ enum TexturaLetters {
         ]),
         ("z", 1.3 + next, [
             NibPath(-0.05, 4.3).line(0.2, 4.6).line(1.4, 4.6).line(0, 0.4).line(1.45, 0.4).stroke,
+        ]),
+        // The long s is f without its crossbar, only a spur on the left.
+        ("ſ", 0.75 + next, [
+            NibPath(0.7, 6.6).line(0, 6.01).foot(0).stroke,
+            flag(0.7, 6.6),
+            NibPath(-0.55, 4.5).line(-0.2, 4.1).stroke,
+        ]),
+        ("ß", 1.6 + next, [
+            NibPath(0.75, 6.6).line(0, 5.97).foot(0).stroke,
+            NibPath(0.75, 6.6).line(1.5, 5.71).line(1.5, 5.0).line(0.8, 4.3).stroke,
+            NibPath(0.8, 4.3).line(1.6, 3.35).line(1.6, 1.07).line(0.8, 0.4).stroke,
+        ]),
+        ("æ", stem + 1.1 + next, [
+            NibPath(0.1, 4.05).line(0.75, 4.6).line(stem, 3.71).line(stem, 1.29).line(stem + 0.75, 0.4).stroke,
+            NibPath(stem, 3.05).line(0.65, 2.75).line(0, 2.2).line(0, 1.29).line(0.75, 0.4).line(1.4, 0.95).stroke,
+            NibPath(stem + 0.75, 4.6).line(stem + 1.35, 3.88).line(stem + 1.35, 3.55).line(stem + 0.1, 2.5).stroke,
+        ]),
+        ("œ", stem + 1.1 + next, [
+            NibPath(0.75, 4.6).line(0, 3.97).line(0, 1.29).line(0.75, 0.4).line(stem, 1.03).stroke,
+            NibPath(0.75, 4.6).line(stem, 3.71).line(stem, 1.29).line(stem + 0.75, 0.4).stroke,
+            NibPath(stem + 0.75, 4.6).line(stem + 1.35, 3.88).line(stem + 1.35, 3.55).line(stem + 0.1, 2.5).stroke,
         ]),
     ]
 
@@ -363,6 +385,29 @@ enum TexturaLetters {
         ("\"", 1.2 + next, [NibPath(0.1, 6.5).line(-0.1, 5.3).stroke, NibPath(1.1, 6.5).line(0.9, 5.3).stroke]),
         ("(", 0.8 + next, [NibPath(0.9, 6.4).curve(-0.3, 4.8, -0.3, 1.2, 0.9, -0.6).stroke]),
         (")", 0.8 + next, [NibPath(0, 6.4).curve(1.2, 4.8, 1.2, 1.2, 0, -0.6).stroke]),
+        ("&", 2.9 + next, [
+            NibPath(1.5, 6.1).line(0.75, 5.47).line(0.75, 4.8).line(2.9, 1.2).line(3.3, 0.7).stroke,
+            NibPath(1.5, 6.1).line(2.1, 5.38).line(2.1, 4.8).line(0.1, 2.9).stroke,
+            NibPath(0.3, 3.1).line(0.1, 2.9).line(0.1, 1.35).line(0.9, 0.4).line(3.0, 2.7).stroke,
+        ]),
+        ("/", 1.5 + next, [NibPath(1.5, 6.5).line(0, -0.3).stroke]),
+        ("«", 2.4 + next, [
+            NibPath(0.75, 3.9).line(0, 3.2).line(0.75, 1.9).stroke,
+            NibPath(2.5, 3.9).line(1.75, 3.2).line(2.5, 1.9).stroke,
+        ]),
+        ("»", 2.4 + next, [
+            NibPath(0, 3.9).line(0.75, 2.6).line(0, 1.9).stroke,
+            NibPath(1.75, 3.9).line(2.5, 2.6).line(1.75, 1.9).stroke,
+        ]),
+        ("+", 1.9 + next, [NibPath(0, 2.5).line(1.9, 2.5).stroke, NibPath(0.95, 3.8).line(0.95, 1.2).stroke]),
+        ("=", 1.7 + next, [NibPath(0, 3.3).line(1.7, 3.3).stroke, NibPath(0, 1.7).line(1.7, 1.7).stroke]),
+        ("*", 1.6 + next, [
+            NibPath(0.8, 6.5).line(0.8, 4.3).hairline,
+            NibPath(-0.15, 5.95).line(1.75, 4.85).hairline,
+            NibPath(1.75, 5.95).line(-0.15, 4.85).hairline,
+        ]),
+        ("·", 0.3 + next, [NibPath(-0.1, 2.62).line(0.12, 2.36).stroke]),
+        ("•", 0.5 + next, [NibPath(0, 2.82).line(0.52, 2.2).stroke]),
     ]
 
     // MARK: Accents
