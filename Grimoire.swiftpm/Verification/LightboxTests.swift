@@ -229,3 +229,89 @@ func lightboxPasteTest() {
     precondition(LightboxSettings.pasted([most])! == (most, false) && LightboxSettings.pasted([most + "b"])! == (most, true))
     print("PASS: lightbox: pasted text without its unseen characters, joined letters, and the limit")
 }
+
+/// The Lightbox as a reference: which letters it shows, and pages that hold them step by step.
+func lightboxReferenceTest() {
+    func shown(_ content: LightboxSettings.Content, _ change: (inout LightboxSettings) -> Void = { _ in }) -> [BroadLetter] {
+        var settings = LightboxSettings()
+        settings.content = content
+        change(&settings)
+        return settings.referenceLetters
+    }
+    func words(_ text: String) -> [BroadLetter] { shown(.words) { $0.words = text } }
+    func names(_ letters: [BroadLetter]) -> String { letters.map(\.name).joined() }
+    // Each different letter once, in the order it first appears.
+    precondition(names(words("gothic hands")) == "gothicands")
+    precondition(names(words("Aa é e\u{301} “”…")) == "Aaé\".", names(words("Aa é e\u{301} “”…")))
+    precondition(words(" \n").isEmpty && words("€ 🌙").isEmpty && names(words("o\u{200B}o")) == "o")
+    precondition(names(shown(.letter) { $0.letter = "g" }) == "g" && shown(.letter) { $0.letter = "" }.isEmpty)
+    for set in LightboxSettings.LetterSet.allCases {
+        precondition(names(shown(.alphabet) { $0.set = set }) == set.characters, set.rawValue)
+    }
+    precondition(shown(.drills) == TexturaLetters.drills && shown(.guides).isEmpty)
+
+    /// A figure's ink, with its number when it is a step, in nib widths.
+    func extent(_ figure: LightboxSheet.Placed) -> LetterBounds {
+        var box = figure.letter.bounds
+        guard figure.isStep else { return box }
+        let spot = figure.letter.numberSpots[figure.strokes - 1], half = BroadLetter.numberSize / 2
+        box.minX = min(box.minX, spot.x - half)
+        box.maxX = max(box.maxX, spot.x + half)
+        box.minY = min(box.minY, spot.y - half)
+        box.maxY = max(box.maxY, spot.y + half)
+        return box
+    }
+    func apart(_ a: LightboxReference.Cell, _ b: LightboxReference.Cell) -> Bool {
+        let beside = a.left + a.width <= b.left + 0.01 || b.left + b.width <= a.left + 0.01
+        return beside || a.top + a.height <= b.top + 0.01 || b.top + b.height <= a.top + 0.01
+    }
+    func check(_ reference: LightboxReference, _ letters: [BroadLetter], _ width: Double, _ height: Double, caption: Double = 0) -> [LightboxReference.Page] {
+        let pages = reference.pages(width: width, height: height)
+        let label = "\(names(letters).prefix(12)) at \(width) by \(height)"
+        precondition(!pages.isEmpty, label)
+        let cells = pages.flatMap(\.cells)
+        if width >= 100, height >= 100 { precondition(cells.map(\.letter) == letters, label + ": every letter once, in order") }
+        for page in pages {
+            let nib = page.nib
+            precondition(nib.isFinite && nib >= 0 && nib <= LightboxReference.largestNib, label)
+            for (i, cell) in page.cells.enumerated() {
+                let name = label + ": " + cell.letter.name
+                precondition(cell.left >= -0.01 && cell.left + cell.width <= width + 0.01, name + " leaves the page")
+                precondition(cell.top >= -0.01 && cell.top + cell.height <= height + 0.01, name + " leaves the page")
+                precondition(page.cells[..<i].allSatisfy { apart($0, cell) }, name + " overlaps another")
+                // The finished letter, then its strokes one more at a time.
+                let count = cell.letter.strokes.count
+                precondition(cell.figures.map(\.strokes) == [count] + Array(1...count), name)
+                precondition(cell.figures.map(\.isStep) == [false] + Array(repeating: true, count: count), name)
+                var right = 0.0
+                for figure in cell.figures {
+                    let box = extent(figure)
+                    precondition(figure.baseline == cell.baseline, name)
+                    precondition(figure.x + box.minX * nib >= right - 0.01, name + ": figures overlap")
+                    right = figure.x + box.maxX * nib
+                    precondition(cell.baseline - box.maxY * nib >= caption - 0.01, name + " is taller than its row")
+                    precondition(cell.baseline - box.minY * nib <= cell.height + 0.01, name + " is lower than its row")
+                }
+                precondition(right <= cell.width + 0.01, name + " is wider than its cell")
+                precondition(cell.divider > cell.figures[0].x && cell.divider < cell.figures[1].x, name)
+            }
+        }
+        return pages
+    }
+    let sets = LightboxSettings.LetterSet.allCases.map { set in shown(.alphabet) { $0.set = set } }
+    let sizes = [(1194.0, 700.0), (834, 1060), (375, 600), (600, 120), (1, 1), (0, 0), (.nan, 600)]
+    for letters in [words("g"), words("adeghs"), words("K"), words("W"), TexturaLetters.drills] + sets {
+        let caption = letters == TexturaLetters.drills ? 24.0 : 0
+        let reference = LightboxReference(letters, captionHeight: caption)
+        for (width, height) in sizes { _ = check(reference, letters, width, height, caption: caption) }
+    }
+    precondition(LightboxReference([]).pages(width: 800, height: 600) == [LightboxReference.Page(nib: 0)])
+    // A few letters fill the screen, the fewer the larger; many go on to more pages.
+    func pages(_ letters: [BroadLetter]) -> [LightboxReference.Page] { LightboxReference(letters).pages(width: 1194, height: 700) }
+    let one = pages(words("g")), six = pages(words("adeghs")), small = pages(shown(.alphabet))
+    precondition(one.count == 1 && six.count == 1 && one[0].nib > six[0].nib && six[0].nib >= LightboxReference.smallestNib)
+    precondition(Set(six[0].cells.map(\.left)).count == 2, "two columns")
+    precondition(small.count > 1 && small.allSatisfy { $0.nib == LightboxReference.smallestNib && $0.cells.count >= 2 })
+    precondition(small.count <= 7, "about six letters a page, not \(small.map(\.cells.count))")
+    print("PASS: lightbox: reference letters, steps, pages and small windows")
+}

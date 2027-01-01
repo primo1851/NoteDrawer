@@ -67,8 +67,8 @@ struct LightboxReference: Equatable {
     }
     struct Page: Equatable { var nib: Double; var cells: [Cell] }
     static let smallestNib = 18.0, largestNib = 72.0
-    private(set) var pages: [Page]                  // at least one
-    init(_ letters: [BroadLetter], captionHeight: Double = 0, width: Double, height: Double)
+    init(_ letters: [BroadLetter], captionHeight: Double = 0)      // measures the letters once
+    func pages(width: Double, height: Double) -> [Page]             // at least one
 }
 extension LightboxSettings { var referenceLetters: [BroadLetter] }
 ```
