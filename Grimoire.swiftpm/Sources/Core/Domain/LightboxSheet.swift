@@ -89,6 +89,37 @@ struct LightboxSettings: Codable, Equatable {
     var writtenHand: PracticeHand { content == .guides ? hand : .textura }
 }
 
+extension LightboxSettings {
+    /// The most characters the Paste button takes: about 14 sheets on an upright 11-inch iPad.
+    static let pasteLimit = 4000
+
+    /// Text as the letters need it: without the unseen characters that copied text brings, such as
+    /// soft hyphens, and with the joined letters and hyphens of a PDF as plain ones.
+    static func plain(_ text: String) -> String {
+        var result = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            switch scalar {
+            case "\u{FB00}"..."\u{FB06}": result.append(contentsOf: joined[Int(scalar.value - 0xFB00)].unicodeScalars)
+            case "\u{2010}", "\u{2011}", "\u{2212}": result.append("-")
+            default:
+                let kind = scalar.properties.generalCategory
+                if kind != .format, kind != .control || scalar.properties.isWhitespace { result.append(scalar) }
+            }
+        }
+        return String(result)
+    }
+
+    private static let joined = ["ff", "fi", "fl", "ffi", "ffl", "ſt", "st"]
+
+    /// What the Paste button puts in My words, and whether the text was longer than it takes. Nil
+    /// when there is nothing to write, so the words already there stay.
+    static func pasted(_ strings: [String]) -> (words: String, cut: Bool)? {
+        let text = plain(strings.joined(separator: "\n")).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        return (String(text.prefix(pasteLimit)), text.count > pasteLimit)
+    }
+}
+
 /// One screenful: the ruling and the letters standing on it, in points from the top left.
 struct LightboxSheet: Equatable {
     struct Placed: Equatable {
@@ -204,7 +235,7 @@ struct LightboxLayout: Equatable {
         case .alphabet:
             rows = wrap(letters(settings.set.characters).map { [$0] }, space: 1.2)
         case .words:
-            for line in settings.words.replacingOccurrences(of: "…", with: "...").split(whereSeparator: \.isNewline) {
+            for line in LightboxSettings.plain(settings.words).replacingOccurrences(of: "…", with: "...").split(whereSeparator: \.isNewline) {
                 rows += wrap(line.split(whereSeparator: \.isWhitespace).map { letters($0) }, space: 1.4)
             }
         }

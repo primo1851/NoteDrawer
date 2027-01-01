@@ -196,3 +196,28 @@ func lightboxSheetTest() throws {
     precondition(partly.words == "Lua" && partly.look == LightboxSettings().look && partly.hand == .textura)
     print("PASS: lightbox: real size, guide lines alone, wrapping, sheets, missing characters, small windows and settings")
 }
+
+/// Text pasted into the Lightbox: what comes along unseen is dropped, and the rest is kept.
+func lightboxPasteTest() {
+    func layout(_ words: String) -> LightboxLayout {
+        var settings = LightboxSettings()
+        settings.words = words
+        return LightboxLayout(settings, width: 820, height: 1180, pointsPerMillimetre: 5.2)
+    }
+    func text(_ layout: LightboxLayout) -> String { layout.sheets.flatMap(\.letters).map(\.letter.name).joined() }
+    // Soft hyphens, zero-width spaces and a byte order mark, as web pages and PDFs leave them.
+    for (words, expected) in [("co\u{AD}op\u{200B} \u{FEFF}lua", "cooplua"), ("\u{FB01}m \u{FB02}or o\u{FB03}cina", "fimflorofficina"),
+                              ("a\u{2011}b\u{2010}c\u{2212}d", "a-b-c-d"), ("lua\u{A0}cheia\tnova", "luacheianova")] {
+        let sheet = layout(words)
+        precondition(text(sheet) == expected && sheet.missing.isEmpty, "\(text(sheet)), missing \(sheet.missing)")
+    }
+    // Nothing worth pasting leaves the words alone.
+    precondition(LightboxSettings.pasted([]) == nil && LightboxSettings.pasted(["  \n "]) == nil && LightboxSettings.pasted(["\u{200B}"]) == nil)
+    precondition(LightboxSettings.pasted([" um\r\ndois\n"])! == ("um\r\ndois", false), "line breaks inside are kept")
+    precondition(LightboxSettings.pasted(["um", "dois"])! == ("um\ndois", false))
+    // A very long text is cut, and says so.
+    let most = String(repeating: "a", count: LightboxSettings.pasteLimit)
+    precondition(LightboxSettings.pasteLimit == 4000)
+    precondition(LightboxSettings.pasted([most])! == (most, false) && LightboxSettings.pasted([most + "b"])! == (most, true))
+    print("PASS: lightbox: pasted text without its unseen characters, joined letters, and the limit")
+}
