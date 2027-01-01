@@ -1,6 +1,6 @@
 # Lightbox as a reference, and pasted text
 
-Status: waiting for the owner's approval · Builds on
+Status: approved in conversation 1 Jan 2027 ("Please build it") · Builds on
 [Lightbox: calligraphy under the paper](2026-12-24-lightbox-design.md).
 
 Points marked *(my call)* were not discussed with the owner.
