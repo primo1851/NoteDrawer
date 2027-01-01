@@ -199,10 +199,18 @@ final class FeaturePassTests: WorkspaceTestCase {
             XCTAssertEqual(width.value as? String, "1.5 mm")
             XCTAssertEqual(opacity.value as? String, value)
             panelsFit("Quick pen adjustments")
+            // The panel has opened again, so let it stop moving again.
+            settle()
             tapWhenReady(app.buttons["Nib and Pencil response"])
-            XCTAssertTrue(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5))
-            XCTAssertTrue(penName.contains("Parallel"))
+            let menuOpened = app.buttons["Close pen and brushes"].waitForExistence(timeout: 5)
             capture("2203-quick-pen-response")
+            check(menuOpened, "Nib and Pencil response opens the pen menu")
+            if !menuOpened {
+                // A menu that was asked for but never shown takes one pen tap to put away.
+                tapCenter(pen)
+                record("- The pen menu \(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5) ? "opens" : "stays shut") on the next pen tap")
+            }
+            XCTAssertTrue(penName.contains("Parallel"))
             tapWhenReady(app.buttons["Close pen and brushes"])
             app.terminate()
         }
