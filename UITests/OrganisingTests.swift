@@ -97,6 +97,24 @@ final class OrganisingTests: WorkspaceTestCase {
         XCTAssertTrue(start.waitForExistence(timeout: 5))
     }
 
+    /// The Lightbox beside the paper: it stays open through a stray touch and closes with a tap.
+    func testLightboxReferenceOpensAndCloses() {
+        launch()
+        tapWhenReady(sidebarItem("Lightbox"))
+        let open = app.buttons["Use as reference"]
+        XCTAssertTrue(open.waitForExistence(timeout: 5), "Lightbox did not open")
+        tapWhenReady(open)
+        let close = app.buttons["lightbox.reference.close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5), "The reference did not open")
+        capture("lightbox-reference")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        settle(1)
+        XCTAssertTrue(close.exists, "A touch on a letter closed the reference")
+        tapWhenReady(close)
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "Close did not close the reference")
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+    }
+
     /// A space added, renamed, chosen and removed again (KAN-122).
     func testAddRenameAndRemoveSpace() {
         launch(arguments: ["-grimoire.shell.startsAtHome", "YES"])

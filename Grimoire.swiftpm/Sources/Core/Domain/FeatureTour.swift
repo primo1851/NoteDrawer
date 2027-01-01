@@ -45,7 +45,7 @@ enum FeatureTour {
                  text: "A flat nib for blackletter and italic, in four widths and three angles. With Apple Pencil Pro the nib can follow the barrel's turn.",
                  place: "Pen › Parallel pen"),
             Step(id: "write.lightbox", symbol: "pencil.and.outline", title: "Lightbox",
-                 text: "Learn blackletter on real paper. Lay a thin sheet on the iPad and write over the letters, or just the guide lines, at the size of your 1.5 mm pen.",
+                 text: "Learn blackletter on real paper. Lay a thin sheet on the iPad and write over the letters, or just the guide lines, at the size of your 1.5 mm pen. Or use it as a reference beside the paper, with each letter built up stroke by stroke.",
                  place: "Sidebar › Lightbox"),
             Step(id: "write.color", symbol: "paintpalette", title: "Color",
                  text: "The ringed dot is the current ink. Tap it for the wheel, palettes and manuscript inks; touch and hold the page to pick a color from it.",

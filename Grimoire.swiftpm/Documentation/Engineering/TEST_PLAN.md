@@ -355,5 +355,11 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Set a low brightness, open the sheet, then close it. Repeat, leaving to the Home Screen instead | Full brightness while it is open, and the old brightness after | Pending |
 | Leave the sheet open for longer than Auto-Lock | The screen stays on. After closing, the iPad locks as usual | Pending |
 | Type a text longer than a screen, with an emoji in it | Several sheets, each opens under the paper, and the emoji is named as having no letter | Pending |
+| Type gothic hands in My words and tap Use as reference, with the iPad beside the paper | Each letter once, finished and then stroke by stroke. Numbers and arrows can be read from where you write | Pending |
+| Leave the reference open for longer than Auto-Lock, then change the brightness in Control Center and close it | The screen stays on, the brightness you chose stays, and the iPad locks as usual afterwards | Pending |
+| In the reference, show an alphabet, swipe between pages and turn the iPad | Pages turn both ways, and every letter stays whole on the screen | Pending |
+| Copy a paragraph from a web page and one from a PDF, and tap Paste in My words | The text takes the place of what was there, accents and joined letters included. Only characters with no letter are named | Pending |
+| Paste a text longer than 4,000 characters | It is cut, and a line under the field says so | Pending |
+| Compare the new characters with an exemplar: & / « » + = * · • ß æ œ ſ and the new accents | Shape, stroke order and direction make sense. Note any that don't | Pending |
 | Compare each letter with a Textura exemplar | Shape, stroke order and direction make sense. Note any that don't | Pending |
 | Use the setup and close the sheet with VoiceOver, and the setup at the largest text size | Every choice is spoken, Close the sheet works with a double tap, and nothing is cut off | Pending |

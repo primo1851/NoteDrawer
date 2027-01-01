@@ -30,6 +30,8 @@ struct LightboxReference: Equatable {
         var baseline: Double
         /// The finished letter, then one figure for each stroke.
         var figures: [LightboxSheet.Placed]
+        /// Where each step's number goes, in nib widths from the letter's origin, y up.
+        var numbers: [LassoPoint]
         /// Between the finished letter and its steps.
         var divider: Double
     }
@@ -49,15 +51,17 @@ struct LightboxReference: Equatable {
         var letter: BroadLetter
         /// The finished letter's ink, then what any one step can take.
         var ink: LetterBounds, step: LetterBounds
+        var numbers: [LassoPoint]
         /// Around the cell, on each side of the divider, and between steps.
         static let edge = 0.4, aside = 0.9, between = 0.8
 
         init(_ letter: BroadLetter) {
             self.letter = letter
             ink = letter.bounds
+            numbers = letter.clearNumberSpots
             step = ink
             let half = BroadLetter.numberSize / 2
-            for spot in letter.numberSpots {
+            for spot in numbers {
                 step.minX = min(step.minX, spot.x - half); step.maxX = max(step.maxX, spot.x + half)
                 step.minY = min(step.minY, spot.y - half); step.maxY = max(step.maxY, spot.y + half)
             }
@@ -74,27 +78,29 @@ struct LightboxReference: Equatable {
     }
 
     private let measures: [Measure]
-    private let captionHeight: Double
     /// The highest and lowest any letter reaches, so every row is the same.
     private let high: Double, low: Double
 
-    /// `captionHeight` is the room over each letter for its name, in points.
-    init(_ letters: [BroadLetter], captionHeight: Double = 0) {
+    init(_ letters: [BroadLetter]) {
         measures = letters.map(Measure.init)
-        self.captionHeight = captionHeight
         high = (measures.map(\.step.maxY).max() ?? 0) + 0.5
         low = (measures.map(\.step.minY).min() ?? 0) - 0.5
     }
 
-    /// At least one page, even when there is nothing to show or no room for it.
-    func pages(width: Double, height: Double) -> [Page] {
+    /// At least one page, even when there is nothing to show or no room for it. `captionHeight` is
+    /// the room over each letter for its name, in points.
+    func pages(width: Double, height: Double, captionHeight: Double = 0) -> [Page] {
+        func rowHeight(_ nib: Double) -> Double { captionHeight + (high - low) * nib }
+        func page(_ rows: [[Int]], of room: Int, nib: Double, columns: Int, centered: Bool) -> Page {
+            self.page(rows, of: room, nib: nib, columns: columns, width: width, height: height, captionHeight: captionHeight, centered: centered)
+        }
         let width = width.isFinite ? max(0, width) : 0, height = height.isFinite ? max(0, height) : 0
         guard let widest = measures.map(\.width).max() else { return [Page(nib: 0)] }
         // As large as lets every letter fit on one page.
         for nib in stride(from: Self.largestNib, through: Self.smallestNib, by: -1) {
             for columns in 1...Self.mostColumns {
                 if let rows = rows(nib: nib, columns: columns, width: width), Double(rows.count) * rowHeight(nib) <= height {
-                    return [page(rows, of: rows.count, nib: nib, columns: columns, width: width, height: height, centered: true)]
+                    return [page(rows, of: rows.count, nib: nib, columns: columns, centered: true)]
                 }
             }
         }
@@ -110,12 +116,9 @@ struct LightboxReference: Equatable {
         }
         guard let best else { return [Page(nib: 0)] }
         return stride(from: 0, to: best.rows.count, by: held).map { start in
-            page(Array(best.rows[start..<min(start + held, best.rows.count)]), of: held, nib: nib, columns: best.columns,
-                 width: width, height: height, centered: false)
+            page(Array(best.rows[start..<min(start + held, best.rows.count)]), of: held, nib: nib, columns: best.columns, centered: false)
         }
     }
-
-    private func rowHeight(_ nib: Double) -> Double { captionHeight + (high - low) * nib }
 
     private func columnWidth(_ columns: Int, in width: Double) -> Double {
         (width - Double(columns - 1) * Self.gutter) / Double(columns)
@@ -142,8 +145,9 @@ struct LightboxReference: Equatable {
     }
 
     /// `room` is how many rows share the height.
-    private func page(_ rows: [[Int]], of room: Int, nib: Double, columns: Int, width: Double, height: Double, centered: Bool) -> Page {
-        let tall = rowHeight(nib), column = columnWidth(columns, in: width)
+    private func page(_ rows: [[Int]], of room: Int, nib: Double, columns: Int, width: Double, height: Double,
+                      captionHeight: Double, centered: Bool) -> Page {
+        let tall = captionHeight + (high - low) * nib, column = columnWidth(columns, in: width)
         let pitch = max(tall, min(height / Double(room), tall * 1.3))
         let first = centered ? (height - Double(rows.count) * pitch) / 2 : 0
         var page = Page(nib: nib)
@@ -158,7 +162,7 @@ struct LightboxReference: Equatable {
                 page.cells.append(Cell(letter: letter, left: Double(taken) * (column + Self.gutter),
                                        top: first + Double(r) * pitch + (pitch - tall) / 2,
                                        width: Double(span) * (column + Self.gutter) - Self.gutter, height: tall,
-                                       baseline: baseline, figures: figures, divider: measure.divider * nib))
+                                       baseline: baseline, figures: figures, numbers: measure.numbers, divider: measure.divider * nib))
                 taken += span
             }
         }

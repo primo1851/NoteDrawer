@@ -51,23 +51,32 @@ struct ScreenReader: UIViewRepresentable {
     }
 }
 
-/// Full brightness and no auto-lock while paper lies on the screen, then both as they were.
+/// No auto-lock while the owner writes, and full brightness while paper lies on the screen, then
+/// both as they were.
 @MainActor final class LightboxLamp {
-    private var before: (screen: UIScreen, brightness: CGFloat, staysOn: Bool)?
+    private var before: (screen: UIScreen, brightness: CGFloat)?
+    /// Whether auto-lock was off already. Nil while the lamp is off.
+    private var stayedOn: Bool?
 
-    func turnOn() {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard before == nil, let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
-        before = (scene.screen, scene.screen.brightness, UIApplication.shared.isIdleTimerDisabled)
-        scene.screen.brightness = 1
+    /// Without full brightness the screen keeps the owner's, even if they change it meanwhile.
+    func turnOn(fullBrightness: Bool = true) {
+        guard stayedOn == nil else { return }
+        if fullBrightness {
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+            before = (scene.screen, scene.screen.brightness)
+            scene.screen.brightness = 1
+        }
+        stayedOn = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
     func turnOff() {
-        guard let before else { return }
-        before.screen.brightness = before.brightness
-        UIApplication.shared.isIdleTimerDisabled = before.staysOn
-        self.before = nil
+        guard let stayedOn else { return }
+        if let before { before.screen.brightness = before.brightness }
+        UIApplication.shared.isIdleTimerDisabled = stayedOn
+        before = nil
+        self.stayedOn = nil
     }
 }
 

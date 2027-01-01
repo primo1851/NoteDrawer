@@ -93,8 +93,7 @@ struct BroadLetter: Equatable {
     /// nearer to its own stroke than to any other. Strokes that start at the same point get their
     /// numbers further along.
     var numberSpots: [LassoPoint] {
-        var ink: [[LassoPoint]] = []
-        for stroke in strokes { stroke.polygons { ink.append($0.map { LassoPoint(x: $0.x, y: -$0.y) }) } }
+        let ink = inkPolygons
         var spots: [LassoPoint] = []
         for (i, stroke) in strokes.enumerated() {
             let others = strokes.indices.filter { $0 != i }.map { strokes[$0] }
@@ -109,6 +108,43 @@ struct BroadLetter: Equatable {
             spots.append(own ?? clear.first ?? open.first ?? stroke.points.first ?? LassoPoint(x: 0, y: 0))
         }
         return spots
+    }
+
+    /// The same for a figure with room around it: the whole number off the ink wherever a place
+    /// beside the stroke allows, and as far from it as possible where none does.
+    var clearNumberSpots: [LassoPoint] {
+        let ink = inkPolygons
+        var spots: [LassoPoint] = []
+        for (i, stroke) in strokes.enumerated() {
+            let others = strokes.indices.filter { $0 != i }.map { strokes[$0] }
+            let open = Self.numberCandidates(stroke).filter { spot in
+                spots.allSatisfy { hypot($0.x - spot.x, $0.y - spot.y) >= Self.numberSize }
+            }.map { (spot: $0, room: Self.distance(from: $0, to: ink)) }
+            let own = open.filter { place in
+                let near = stroke.distance(to: place.spot)
+                return others.allSatisfy { $0.distance(to: place.spot) - near >= 0.25 }
+            }
+            let best = own.first { $0.room >= 0.45 } ?? own.first { $0.room >= 0.3 }
+                ?? open.first { $0.room >= 0.3 } ?? open.max { $0.room < $1.room }
+            spots.append(best?.spot ?? stroke.points.first ?? LassoPoint(x: 0, y: 0))
+        }
+        return spots
+    }
+
+    /// How far a point is from the letter's ink, in nib widths; 0 on it.
+    func inkDistance(to p: LassoPoint) -> Double { Self.distance(from: p, to: inkPolygons) }
+
+    /// The ink as polygons, with y up like the strokes.
+    private var inkPolygons: [[LassoPoint]] {
+        var ink: [[LassoPoint]] = []
+        for stroke in strokes { stroke.polygons { ink.append($0.map { LassoPoint(x: $0.x, y: -$0.y) }) } }
+        return ink
+    }
+
+    private static func distance(from p: LassoPoint, to ink: [[LassoPoint]]) -> Double {
+        ink.map { polygon in
+            contains(polygon, p) ? 0 : NibStroke(points: polygon + polygon.prefix(1)).distance(to: p)
+        }.min() ?? .infinity
     }
 
     /// The room a number takes, in nib widths.

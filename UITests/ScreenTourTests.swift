@@ -220,6 +220,11 @@ final class ScreenTourTests: WorkspaceTestCase {
 
         open(tag, "Desks", from: sidebarItem("Desks"), showing: app.buttons["Switch desk"])
         open(tag, "Lightbox", from: sidebarItem("Lightbox"), showing: app.buttons["Use with paper"])
+        let closeReference = app.buttons["lightbox.reference.close"]
+        if open(tag, "Lightbox reference", from: app.buttons["Use as reference"], showing: closeReference) {
+            tapWhenReady(closeReference, timeout: 4)
+            settle()
+        }
         if open(tag, "Calendar", from: sidebarItem("Calendar"), showing: app.navigationBars["Moon calendar"]) {
             closeSheet("Moon calendar", "Done")
         }

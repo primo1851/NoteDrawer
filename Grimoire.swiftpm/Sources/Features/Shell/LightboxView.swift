@@ -1,12 +1,16 @@
 import SwiftUI
 
-/// Lightbox: the iPad under a sheet of paper, with calligraphy at the pen's real size to write
-/// over. Here the owner chooses what lies under the paper; `LightboxPaper` shows it.
+/// Lightbox: calligraphy for a real pen, under the paper at the pen's real size or beside it stroke
+/// by stroke. Here the owner chooses the letters; `LightboxPaper` and `LightboxReferenceView` show
+/// them.
 @MainActor struct LightboxView: View {
     @State private var settings: LightboxSettings
     @State private var screen = ScreenReader.Reading()
     @State private var sheet = 0
     @State private var tracing = false
+    @State private var lookingUp = false
+    /// The words as the Paste button left them, when they had to be cut.
+    @State private var cutWords: String?
     @State private var checkingSize = false
     @AppStorage(LightboxSettings.correctionKey) private var correction = 0.0
     @Environment(\.dynamicTypeSize) private var textSize
@@ -56,6 +60,11 @@ import SwiftUI
         .fullScreenCover(isPresented: $tracing) {
             LightboxPaper(settings: settings, sheet: sheet, pointsPerMillimetre: scale) { tracing = false }
         }
+        .fullScreenCover(isPresented: $lookingUp) {
+            LightboxReferenceView(letters: settings.referenceLetters, hand: settings.writtenHand, named: settings.content == .drills) {
+                lookingUp = false
+            }
+        }
         .fullScreenCover(isPresented: $checkingSize) {
             LightboxSizeCheck(pointsPerMillimetre: iPadScale, correction: $correction)
         }
@@ -66,11 +75,11 @@ import SwiftUI
             HStack(spacing: ReleaseAppearance.Spacing.inset) {
                 title
                 Spacer(minLength: ReleaseAppearance.Spacing.inset)
-                start
+                actions
             }
             VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
                 title
-                start
+                actions
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -81,17 +90,47 @@ import SwiftUI
     private var title: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Lightbox").manuscriptText(.title2).accessibilityAddTraits(.isHeader)
-            Text("Lay paper on the iPad and write over the letters.").manuscriptNote()
+            Text("Write over the letters, or keep them beside your paper.").manuscriptNote()
+        }
+    }
+
+    private var actions: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
+                reference
+                start
+            }
+            VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.control) {
+                start
+                reference
+            }
         }
     }
 
     private var start: some View {
         Button("Use with paper") {
-            // The keyboard would come back over the sheet when it closes.
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            hideKeyboard()
             tracing = true
         }
         .grimoirePrimaryButton()
+    }
+
+    @ViewBuilder private var reference: some View {
+        // Guide lines have no letters to look up.
+        if settings.content != .guides {
+            Button("Use as reference") {
+                hideKeyboard()
+                lookingUp = true
+            }
+            .grimoireSecondaryButton()
+            .disabled(settings.referenceLetters.isEmpty)
+            .accessibilityHint("Shows each letter stroke by stroke, to keep beside your paper")
+        }
+    }
+
+    /// It would come back over the sheet when that closes.
+    private func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     // MARK: Choices
@@ -164,7 +203,7 @@ import SwiftUI
                                                         lineWidth: chosen ? 3 : 1))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(character.isUppercase ? "Capital \(character)" : String(character))
+                    .accessibilityLabel(letter.spokenName)
                     .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
@@ -176,6 +215,12 @@ import SwiftUI
             TextField("Words to trace", text: $settings.words, axis: .vertical)
                 .lineLimit(2...8)
                 .accessibilityIdentifier("lightbox.words")
+            PasteButton(payloadType: String.self) { strings in
+                Task { @MainActor in paste(strings) }
+            }
+            if let cutWords, cutWords == settings.words {
+                Text("Only the first \(LightboxSettings.pasteLimit.formatted()) characters were pasted.").manuscriptNote()
+            }
             if !layout.missing.isEmpty {
                 Label("No letter yet for \(layout.missing.map(String.init).joined(separator: " "))", systemImage: "exclamationmark.triangle")
                     .manuscriptText(.footnote).foregroundStyle(ReleaseAppearance.accent)
@@ -187,6 +232,13 @@ import SwiftUI
             }
             .pickerStyle(.segmented)
         }
+    }
+
+    /// Takes the place of the words there, unless there is nothing to paste.
+    private func paste(_ strings: [String]) {
+        guard let pasted = LightboxSettings.pasted(strings) else { return }
+        settings.words = pasted.words
+        cutWords = pasted.cut ? pasted.words : nil
     }
 
     private var penSection: some View {
@@ -229,7 +281,7 @@ import SwiftUI
                     .overlay(RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card)
                         .strokeBorder(ReleaseAppearance.border, lineWidth: 1))
                     .accessibilityElement()
-                    .accessibilityLabel("\(letter.name), \(letter.strokes.count) \(letter.strokes.count == 1 ? "stroke" : "strokes")")
+                    .accessibilityLabel(letter.spokenStrokes)
             }
             // Before the window is known there is nothing to show a size for.
             if screen.size.width > 0, screen.size.height > 0 {

@@ -203,6 +203,7 @@ check_tokens() {
         Features/Shell/LightboxView.swift
         Features/Shell/LightboxDrawing.swift
         Features/Shell/LightboxPaper.swift
+        Features/Shell/LightboxReferenceView.swift
         Features/Canvas/ImageAdjustmentPanel.swift
         Features/Canvas/PixelArtwork.swift
         Features/Canvas/ReferenceFillPanel.swift

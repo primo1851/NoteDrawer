@@ -92,6 +92,8 @@ Write a phrase in My words, with accents. Try Dark, Light and Outline under your
 
 Lay paper on the screen with a plastic sheet under it and trace with the 1.5 mm Parallel pen. Your strokes should be as wide as the model's. Rest your hand on the paper: nothing should move or close. Try once with Guided Access on. After closing, brightness and auto-lock should be as they were.
 
+Type or paste a few letters in My words and tap Use as reference, with the iPad beside your paper. Each letter shows finished and then stroke by stroke, and the screen stays on until you tap Close. Try an alphabet too, swiping between pages. Paste takes the place of the words already there. Textura now has & / « » + = * · • ß æ œ ſ and the accents of Spanish, French, Italian and German.
+
 Letters are Textura only, drawn for this app rather than copied from a manuscript, so compare them with an exemplar you trust and report any that look wrong. Guide lines are also there for Rotunda, Fraktur, Uncial and Carolingian minuscule. The pen is 1.5 mm for now.
 
 ## Low storage warnings · device test candidate

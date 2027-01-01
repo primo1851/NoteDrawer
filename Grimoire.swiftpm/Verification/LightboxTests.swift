@@ -250,11 +250,27 @@ func lightboxReferenceTest() {
     }
     precondition(shown(.drills) == TexturaLetters.drills && shown(.guides).isEmpty)
 
+    var known: [String: [LassoPoint]] = [:]
+    func spots(_ letter: BroadLetter) -> [LassoPoint] {
+        if let found = known[letter.name] { return found }
+        known[letter.name] = letter.clearNumberSpots
+        return known[letter.name]!
+    }
+    // The numbers stand off the ink, where they can be read, and apart from each other.
+    for letter in TexturaLetters.small.compactMap(TexturaLetters.letter) {
+        let places = spots(letter)
+        precondition(places.count == letter.strokes.count, letter.name)
+        for (i, a) in places.enumerated() {
+            precondition(places[..<i].allSatisfy { hypot(a.x - $0.x, a.y - $0.y) >= 0.99 }, letter.name + ": numbers overlap")
+            // Inside m and w there is no room between the stems.
+            if !"mw".contains(letter.name) { precondition(letter.inkDistance(to: a) >= 0.3, "\(letter.name): number \(i + 1) is on the ink") }
+        }
+    }
     /// A figure's ink, with its number when it is a step, in nib widths.
     func extent(_ figure: LightboxSheet.Placed) -> LetterBounds {
         var box = figure.letter.bounds
         guard figure.isStep else { return box }
-        let spot = figure.letter.numberSpots[figure.strokes - 1], half = BroadLetter.numberSize / 2
+        let spot = spots(figure.letter)[figure.strokes - 1], half = BroadLetter.numberSize / 2
         box.minX = min(box.minX, spot.x - half)
         box.maxX = max(box.maxX, spot.x + half)
         box.minY = min(box.minY, spot.y - half)
@@ -266,7 +282,7 @@ func lightboxReferenceTest() {
         return beside || a.top + a.height <= b.top + 0.01 || b.top + b.height <= a.top + 0.01
     }
     func check(_ reference: LightboxReference, _ letters: [BroadLetter], _ width: Double, _ height: Double, caption: Double = 0) -> [LightboxReference.Page] {
-        let pages = reference.pages(width: width, height: height)
+        let pages = reference.pages(width: width, height: height, captionHeight: caption)
         let label = "\(names(letters).prefix(12)) at \(width) by \(height)"
         precondition(!pages.isEmpty, label)
         let cells = pages.flatMap(\.cells)
@@ -283,6 +299,7 @@ func lightboxReferenceTest() {
                 let count = cell.letter.strokes.count
                 precondition(cell.figures.map(\.strokes) == [count] + Array(1...count), name)
                 precondition(cell.figures.map(\.isStep) == [false] + Array(repeating: true, count: count), name)
+                precondition(cell.numbers == spots(cell.letter), name)
                 var right = 0.0
                 for figure in cell.figures {
                     let box = extent(figure)
@@ -302,7 +319,7 @@ func lightboxReferenceTest() {
     let sizes = [(1194.0, 700.0), (834, 1060), (375, 600), (600, 120), (1, 1), (0, 0), (.nan, 600)]
     for letters in [words("g"), words("adeghs"), words("K"), words("W"), TexturaLetters.drills] + sets {
         let caption = letters == TexturaLetters.drills ? 24.0 : 0
-        let reference = LightboxReference(letters, captionHeight: caption)
+        let reference = LightboxReference(letters)
         for (width, height) in sizes { _ = check(reference, letters, width, height, caption: caption) }
     }
     precondition(LightboxReference([]).pages(width: 800, height: 600) == [LightboxReference.Page(nib: 0)])

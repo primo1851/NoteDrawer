@@ -34,7 +34,12 @@ ticket yet.
 
 - Built in source, with iPad acceptance pending: guide lines, basic strokes, letters stroke by
   stroke, alphabets and typed words in Textura, for the Pilot Parallel 1.5 mm.
-- Next: Fraktur, Rotunda and Bastarda letters, then Uncial, Carolingian and Italic.
+- Added on 1 January 2027, with iPad acceptance pending: a reference beside the paper, a Paste
+  button and 37 more characters
+  ([design](../../../docs/superpowers/specs/2027-01-01-lightbox-reference-design.md),
+  [plan](../../../docs/superpowers/plans/2027-01-01-lightbox-reference.md)).
+- Next, because the owner wants square styles: Fraktur, then Textura with flat feet, then Bastarda.
+  Rotunda, Uncial, Carolingian and Italic letters wait.
 - Later: the 2.4, 3.8 and 6.0 mm pens.
 
 ## Release plan · owner decision, 21 December 2026

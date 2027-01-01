@@ -11,6 +11,12 @@ enum SheetColor {
     static let guide = Color(red: 0.66, green: 0.75, blue: 0.83) // content color
 }
 
+extension BroadLetter {
+    /// What VoiceOver calls the letter.
+    var spokenName: String { name.count == 1 && name.first?.isUppercase == true ? "Capital \(name)" : name }
+    var spokenStrokes: String { "\(spokenName), \(strokes.count) \(strokes.count == 1 ? "stroke" : "strokes")" }
+}
+
 /// A letter as paths, in nib widths with y down from the baseline.
 struct LetterInk {
     struct Stroke {
@@ -50,9 +56,10 @@ struct LetterInk {
     private static func point(_ p: LassoPoint) -> CGPoint { CGPoint(x: p.x, y: -p.y) }
 
     /// Draws the first `shown` strokes with the letter's origin at `x` on `baseline`. As a step, the
-    /// newest stroke is dark over the ones before it.
+    /// newest stroke is dark over the ones before it. Numbers grow with the pen up to `numberLimit`; `number` is
+    /// a better place for a step's than the usual one.
     func draw(in context: inout GraphicsContext, x: Double, baseline: Double, nib: Double, shown: Int, isStep: Bool = false,
-              look: LightboxSettings.Look, strokeOrder: Bool) {
+              look: LightboxSettings.Look, strokeOrder: Bool, numberLimit: Double = 17, number: CGPoint? = nil) {
         let place = CGAffineTransform(a: nib, b: 0, c: 0, d: nib, tx: x, ty: baseline)
         let count = min(shown, strokes.count)
         guard count > 0 else { return }
@@ -77,12 +84,14 @@ struct LetterInk {
         }
         guard strokeOrder || isStep else { return }
         for index in (isStep ? count - 1 : 0)..<count {
-            drawMark(index, in: &context, place: place, nib: nib, onDark: isStep || look == .dark)
+            drawMark(index, in: &context, place: place, nib: nib, onDark: isStep || look == .dark, numberLimit: numberLimit,
+                     spot: isStep ? number : nil)
         }
     }
 
     /// A stroke's number, and a line with an arrow showing which way the pen goes.
-    private func drawMark(_ index: Int, in context: inout GraphicsContext, place: CGAffineTransform, nib: Double, onDark: Bool) {
+    private func drawMark(_ index: Int, in context: inout GraphicsContext, place: CGAffineTransform, nib: Double, onDark: Bool,
+                          numberLimit: Double, spot: CGPoint?) {
         let stroke = strokes[index]
         let line = StrokeStyle(lineWidth: max(0.9, nib * 0.11), lineCap: .round, lineJoin: .round)
         context.stroke((onDark ? stroke.wideWay : stroke.way).applying(place),
@@ -96,9 +105,9 @@ struct LetterInk {
             }
             context.stroke(head, with: .color(onDark && stroke.arrowOnInk ? SheetColor.glass : SheetColor.mark), style: line)
         }
-        let number = Text(String(index + 1)).font(.grimoireSymbol(size: min(17, max(8.5, nib * 1.05)), weight: .semibold))
+        let number = Text(String(index + 1)).font(.grimoireSymbol(size: min(numberLimit, max(8.5, nib * 1.05)), weight: .semibold))
             .foregroundColor(SheetColor.mark)
-        context.draw(number, at: stroke.number.applying(place), anchor: .center)
+        context.draw(number, at: (spot ?? stroke.number).applying(place), anchor: .center)
     }
 
     /// Letters already turned into paths: they are the same in every sheet.
