@@ -250,6 +250,8 @@ extension DomainWorkspace {
         .modifier(WorkspacePanelStyle(radius: ReleaseAppearance.Radius.sheet))
         .fixedSize()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { islandSize = $0 }
+        // Before .position: after it this view is as large as the page, and the popover opens squeezed above that.
+        .popover(isPresented: $showingQuickPen, arrowEdge: penPopoverEdge) { quickAdjustmentPopover }
         .position(x: frame.midX, y: frame.midY)
         .animation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: vertical)
         .onChange(of: writingPresetsData, initial: true) { _, data in
@@ -301,7 +303,6 @@ extension DomainWorkspace {
         }
         .onChange(of: active) { _, _ in showingQuickPen = false }
         .onChange(of: quickAdjustmentTitle) { _, _ in showingQuickPen = false }
-        .popover(isPresented: $showingQuickPen, arrowEdge: penPopoverEdge) { quickAdjustmentPopover }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tools")
     }

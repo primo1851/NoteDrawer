@@ -354,6 +354,16 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 | Choose each space, then All | Continue, Recent, Pinned and Themes keep to the space. The sky does not change | Pending |
 | Repeat with VoiceOver, and at the largest text size | The sky is one button that reads the sky. Pin and Unpin are in the Actions rotor. Nothing is cut off | Pending |
 
+### Adjustments beside the floating tools
+
+`test2214_AdjustmentsOpenBesideTheTools` covers the pen and the highlighter at each edge in portrait.
+
+| Check | Expected | Build and result |
+|---|---|---|
+| With the tools at the bottom, top, left and right, tap Pen adjustments and change the width | The panel opens whole beside the tools, and the next stroke has the new width | Pending |
+| In Draw, do the same for the eraser, smudge and a brush | The size panel opens whole beside the tools | Pending |
+| Repeat in landscape, in Split View and beside a book | The panel stays on screen and can be closed | Pending |
+
 ### Lightbox (tracing on paper)
 
 | Check | Expected | Build and result |

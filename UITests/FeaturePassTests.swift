@@ -130,7 +130,7 @@ final class FeaturePassTests: WorkspaceTestCase {
     }
 
     /// Pen adjustments and the highlighter's size open whole and beside the tools, wherever those are.
-    func test2204_AdjustmentsOpenBesideTheTools() throws {
+    func test2214_AdjustmentsOpenBesideTheTools() throws {
         record("### Feature pass · Adjustments placement")
         let places: [(String, [String])] = [
             ("bottom", []),
@@ -153,7 +153,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         let size = app.sliders[slider]
         check(size.waitForExistence(timeout: 5), "\(name) opens with the tools at the \(place)")
         settle()
-        capture("2204-\(slug(name))-\(place)", hierarchy: true)
+        capture("2214-\(slug(name))-\(place)", hierarchy: true)
         let panel = app.popovers.firstMatch.frame, tools = app.otherElements["Tools"].firstMatch.frame
         check(fits(size) && fits(app.buttons[close]), "\(name) is whole on screen (tools at the \(place))", "panel \(panel)")
         // The arrow fills the gap between them.

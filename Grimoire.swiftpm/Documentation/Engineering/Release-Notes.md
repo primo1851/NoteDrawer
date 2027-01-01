@@ -35,6 +35,9 @@ HOME
 - Continue shows the line you wrote about where you stopped.
 - Pinned also lists the pages on your current desk. Tap one to open it. Touch and hold any notebook on Home to pin or unpin it.
 - Choose a space. Continue, Recent, Pinned and Themes should all keep to it. Is anything on Home still a dead end?
+
+FLOATING TOOLS
+- Pen adjustments and the highlighter, eraser and brush sizes open beside the tools again. Before, they showed as a thin line at the top of the screen. Move the tools to each edge and try them.
 ```
 
 ## 1.0 · What to Test (draft)
