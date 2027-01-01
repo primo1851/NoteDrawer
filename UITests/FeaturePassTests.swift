@@ -129,6 +129,40 @@ final class FeaturePassTests: WorkspaceTestCase {
         }
     }
 
+    /// Pen adjustments and the highlighter's size open whole and beside the tools, wherever those are.
+    func test2204_AdjustmentsOpenBesideTheTools() throws {
+        record("### Feature pass · Adjustments placement")
+        let places: [(String, [String])] = [
+            ("bottom", []),
+            ("top", ["-grimoire.tools.island.y", "0.08"]),
+            ("left", ["-grimoire.tools.island.x", "0.04", "-grimoire.tools.island.y", "0.5"]),
+            ("right", ["-grimoire.tools.island.x", "0.96", "-grimoire.tools.island.y", "0.5"]),
+        ]
+        for (place, arguments) in places {
+            launch(arguments: ["-grimoire.tools.floating", "YES", "-grimoire.tools.favoritePens", "NO"] + arguments)
+            choosePen()
+            adjustmentsOpen("Pen adjustments", slider: "pen.quick.width", close: "Close pen adjustments", at: place)
+            tapWhenReady(onScreenButton("Highlighter"))
+            adjustmentsOpen("Highlighter size", slider: "drawing.quick.size", close: "Close size controls", at: place)
+            app.terminate()
+        }
+    }
+
+    private func adjustmentsOpen(_ name: String, slider: String, close: String, at place: String) {
+        tapWhenReady(onScreenButton(name))
+        let size = app.sliders[slider]
+        check(size.waitForExistence(timeout: 5), "\(name) opens with the tools at the \(place)")
+        settle()
+        capture("2204-\(slug(name))-\(place)", hierarchy: true)
+        let panel = app.popovers.firstMatch.frame, tools = app.otherElements["Tools"].firstMatch.frame
+        check(fits(size) && fits(app.buttons[close]), "\(name) is whole on screen (tools at the \(place))", "panel \(panel)")
+        // The arrow fills the gap between them.
+        let gap = max(panel.minX - tools.maxX, tools.minX - panel.maxX, panel.minY - tools.maxY, tools.minY - panel.maxY)
+        check(gap < 40, "\(name) opens beside the tools (tools at the \(place))", "panel \(panel), tools \(tools)")
+        tapWhenReady(app.buttons[close])
+        XCTAssertTrue(size.waitForNonExistence(timeout: 5), "\(name) did not close")
+    }
+
     func test2203_QuickParallelAdjustmentsAndResponse() throws {
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             launch(orientation: orientation, arguments: ["-grimoire.tools.floating", "YES",
