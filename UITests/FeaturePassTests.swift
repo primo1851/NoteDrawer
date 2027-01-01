@@ -202,18 +202,28 @@ final class FeaturePassTests: WorkspaceTestCase {
             // The panel has opened again, so let it stop moving again.
             settle()
             tapWhenReady(app.buttons["Nib and Pencil response"])
-            let menuOpened = app.buttons["Close pen and brushes"].waitForExistence(timeout: 5)
+            check(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5), "Nib and Pencil response opens the pen menu")
+            settle()
             capture("2203-quick-pen-response")
-            check(menuOpened, "Nib and Pencil response opens the pen menu")
-            if !menuOpened {
-                // A menu that was asked for but never shown takes one pen tap to put away.
-                tapCenter(pen)
-                record("- The pen menu \(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5) ? "opens" : "stays shut") on the next pen tap")
-            }
             XCTAssertTrue(penName.contains("Parallel"))
             tapWhenReady(app.buttons["Close pen and brushes"])
             app.terminate()
         }
+    }
+
+    /// The same button, with the tools docked in the bar at the top.
+    func test2215_NibAndPencilResponseFromTheDockedBar() throws {
+        launch(orientation: .landscapeLeft, arguments: ["-grimoire.tools.floating", "NO", "-grimoire.tools.favoritePens", "NO"])
+        choosePen()
+        tapWhenReady(onScreenButton("Pen adjustments"))
+        XCTAssertTrue(app.sliders["pen.quick.width"].waitForExistence(timeout: 5))
+        settle()
+        capture("2215-docked-pen-adjustments")
+        panelsFit("Docked pen adjustments")
+        tapWhenReady(app.buttons["Nib and Pencil response"])
+        check(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5), "Nib and Pencil response opens the pen menu from the docked bar")
+        settle()
+        capture("2215-docked-pen-menu", hierarchy: true)
     }
 
     /// Every pen in the menu becomes the pen in use when tapped.

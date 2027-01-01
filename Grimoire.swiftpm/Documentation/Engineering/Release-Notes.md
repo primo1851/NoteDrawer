@@ -37,7 +37,8 @@ HOME
 - Choose a space. Continue, Recent, Pinned and Themes should all keep to it. Is anything on Home still a dead end?
 
 FLOATING TOOLS
-- Pen adjustments and the highlighter, eraser and brush sizes open beside the tools again. Before, they showed as a thin line at the top of the screen. Move the tools to each edge and try them.
+- Pen adjustments and the highlighter, eraser and brush sizes now open beside the tools. Before, they showed as a thin line at the top of the screen. Move the tools to each edge and try them.
+- In Pen adjustments, Nib and Pencil response now opens the pen menu.
 ```
 
 ## 1.0 · What to Test (draft)

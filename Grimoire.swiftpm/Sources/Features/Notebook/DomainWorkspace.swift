@@ -715,6 +715,8 @@ struct DomainWorkspace: View {
     @State var showingToolControls = false
     @State var showingQuickPen = false
     @State var quickPenOwner: UUID?
+    /// The pen menu opens once Pen adjustments has closed.
+    @State var penMenuFollows = false
 
     // MARK: Highlighter
 

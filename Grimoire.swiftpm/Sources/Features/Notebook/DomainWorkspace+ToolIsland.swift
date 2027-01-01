@@ -104,18 +104,23 @@ extension DomainWorkspace {
         return WritingQuickControls(profile: original, ink: inkColor, width: $sizeDraft, opacity: $opacityDraft,
             commit: { commitQuickPen(owner) },
             details: {
+                penMenuFollows = true
                 showingQuickPen = false
-                // Present the selector after this popover has finished dismissing.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                    guard active == owner else { return }
-                    parallelDraft = ParallelSettings(angle: parallelAngle, followsRoll: parallelFollowsRoll,
-                        relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
-                        streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"),
-                        direction: UserDefaults.standard.bool(forKey: ParallelSettings.directionKey)).forPen(currentLayer?.vectorBrushProfile)
-                    showPenPresets = true
-                }
             }, dismiss: { showingQuickPen = false })
             .presentationCompactAdaptation(.popover)
+            // A popover asked for while this one is still closing never shows, so wait until it is gone.
+            .onDisappear { DispatchQueue.main.async { openFollowingPenMenu(owner) } }
+    }
+
+    private func openFollowingPenMenu(_ owner: UUID?) {
+        guard penMenuFollows else { return }
+        penMenuFollows = false
+        guard active == owner else { return }
+        parallelDraft = ParallelSettings(angle: parallelAngle, followsRoll: parallelFollowsRoll,
+            relative: UserDefaults.standard.bool(forKey: "grimoire.parallel.relative"),
+            streaky: UserDefaults.standard.bool(forKey: "grimoire.parallel.streaky"),
+            direction: UserDefaults.standard.bool(forKey: ParallelSettings.directionKey)).forPen(currentLayer?.vectorBrushProfile)
+        showPenPresets = true
     }
 
     func commitQuickPen(_ owner: UUID?) {

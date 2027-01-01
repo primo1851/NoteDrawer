@@ -362,6 +362,7 @@ Use a full page on Laid paper with iron gall, carbon black, red lead, verdigris 
 |---|---|---|
 | With the tools at the bottom, top, left and right, tap Pen adjustments and change the width | The panel opens whole beside the tools, and the next stroke has the new width | Pending |
 | In Draw, do the same for the eraser, smudge and a brush | The size panel opens whole beside the tools | Pending |
+| In Pen adjustments, tap Nib and Pencil response, with the tools floating and then docked | The panel closes, then the pen menu opens | Pending |
 | Repeat in landscape, in Split View and beside a book | The panel stays on screen and can be closed | Pending |
 
 ### Lightbox (tracing on paper)
