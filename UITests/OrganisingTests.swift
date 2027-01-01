@@ -131,10 +131,18 @@ final class OrganisingTests: WorkspaceTestCase {
         tapWhenReady(app.buttons["Garden notes"].firstMatch)
         let remove = app.buttons["Remove space"]
         for _ in 0..<4 where !(remove.firstMatch.exists && remove.firstMatch.isHittable) { app.swipeUp(); settle(0.4) }
+        let row = remove.firstMatch.frame
         tapWhenReady(remove.firstMatch)
         settle()
-        tapWhenReady(app.buttons.matching(identifier: "Remove space").allElementsBoundByIndex.last ?? remove)
-        XCTAssertFalse(app.buttons["Garden notes"].waitForExistence(timeout: 2), "The space was not removed")
+        capture("space-remove", hierarchy: true)
+        // The question has a button of the same name as the row under it.
+        let confirm = app.buttons.matching(identifier: "Remove space").allElementsBoundByIndex
+            .first { $0.isHittable && $0.frame != row }
+        XCTAssertNotNil(confirm, "Remove space did not ask first")
+        if let confirm { tapWhenReady(confirm) }
+        XCTAssertTrue(app.navigationBars["Edit space"].waitForNonExistence(timeout: 5), "Removing a space did not close its page")
+        capture("space-removed", hierarchy: true)
+        XCTAssertFalse(app.buttons["Garden notes"].exists, "The space was not removed")
         tapWhenReady(app.navigationBars["Spaces"].buttons["Done"])
         settle()
         XCTAssertEqual(onScreenButton("Space").value as? String, "All", "Removing the chosen space should show All")
@@ -164,6 +172,60 @@ final class OrganisingTests: WorkspaceTestCase {
         tapWhenReady(calendar.buttons["Done"])
     }
 
+    /// Each part of Home opens what it shows, Back returns to Home, and a notebook is pinned there.
+    func testHomeLeadsToWhatItShows() {
+        launch(orientation: .landscapeLeft)
+        XCTAssertTrue(openPageMenu())
+        tapWhenReady(menuItem("Pin to desk"))
+        settle()
+        tapWhenReady(sidebarItem("Home"))
+        func onHome(_ element: XCUIElement) -> XCUIElement {
+            _ = element.waitForExistence(timeout: 10)
+            let list = app.scrollViews.containing(.button, identifier: "Today's sky").firstMatch
+            for _ in 0..<5 where !(element.exists && element.isHittable) { list.swipeUp(); settle(0.4) }
+            return element
+        }
+        let search = app.buttons["Search notebooks, books, pages"]
+
+        let deskPage = onHome(app.buttons.matching(NSPredicate(format: "label ENDSWITH ', on My desk'")).firstMatch)
+        XCTAssertTrue(deskPage.exists, "Pinned does not list the page on the desk")
+        capture("home-desk-page")
+        tapWhenReady(deskPage)
+        XCTAssertTrue(waitOnScreen("Back", timeout: 10), "The desk page did not open")
+        settle()
+        tapWhenReady(back)
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "Back from a desk page did not return to Home")
+
+        tapWhenReady(app.buttons["Today's sky"])
+        let calendar = app.navigationBars["Moon calendar"]
+        XCTAssertTrue(calendar.waitForExistence(timeout: 10), "Today's sky did not open the calendar")
+        tapWhenReady(calendar.buttons["Done"])
+        settle()
+
+        tapWhenReady(app.buttons["Today's page"])
+        XCTAssertTrue(waitOnScreen("Back", timeout: 10), "Today's page did not open")
+        settle()
+        XCTAssertEqual(onScreenButton("Notebook menu").value as? String, "Journal", "Today's page opened another notebook")
+        capture("home-today-page")
+        tapWhenReady(back)
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "Back from today's page did not return to Home")
+        settle()
+
+        // The Journal is the notebook to continue now.
+        let writing = onHome(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Continue writing Journal'")).firstMatch)
+        XCTAssertTrue(writing.exists, "Continue does not show the Journal")
+        // Just above the button, on the card.
+        writing.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.6)).press(forDuration: 1.2)
+        tapWhenReady(menuItem("Pin"))
+        settle()
+        let pinned = onHome(app.buttons["Journal, pinned"])
+        XCTAssertTrue(pinned.exists, "The Journal is not under Pinned")
+        capture("home-pinned")
+        pinned.press(forDuration: 1.2)
+        tapWhenReady(menuItem("Unpin"))
+        XCTAssertTrue(pinned.waitForNonExistence(timeout: 5), "Unpin left the Journal under Pinned")
+    }
+
     /// Sort your notebooks shows by itself on Home, and Not now leaves every notebook alone (KAN-122).
     func testSortNotebooksOffer() {
         // Starts in the notebook: the sheet would cover what launch() looks for on Home.
@@ -174,7 +236,11 @@ final class OrganisingTests: WorkspaceTestCase {
         settle()
         capture("sort-notebooks")
         XCTAssertFalse(bar.buttons["Save"].isEnabled, "There is nothing to save before a choice")
-        tapWhenReady(app.buttons["Put the rest in…"])
+        // By position, the way a finger does: a tap on the element itself did not open this menu.
+        tapCenter(app.buttons["Put the rest in…"])
+        settle()
+        capture("sort-notebooks-menu", hierarchy: true)
+        XCTAssertTrue(isOnScreen("Reading"), "Put the rest in did not open its menu on the first tap")
         tapWhenReady(menuItem("Reading"))
         settle()
         XCTAssertTrue(bar.buttons["Save"].isEnabled, "Put the rest in should fill in every notebook")
@@ -329,6 +395,8 @@ final class SortingAndGraphTests: WorkspaceTestCase {
         moreItem("Links and backlinks").tap()
         XCTAssertTrue(app.navigationBars["Connections"].waitForExistence(timeout: 5), "Connections did not open")
         app.segmentedControls.buttons["Graph"].tap()
+        // The tab opens on the page's local map; the switches and full screen belong to the library's graph.
+        tapWhenReady(app.segmentedControls.buttons["Library graph"])
         settle(1.5)
         XCTAssertTrue(onScreenButton("Tags").waitForExistence(timeout: 5), "Graph has no Tags switch")
         XCTAssertTrue(onScreenButton("Pictures").exists, "Graph has no Pictures switch")

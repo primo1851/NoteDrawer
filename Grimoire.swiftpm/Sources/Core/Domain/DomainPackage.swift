@@ -244,6 +244,21 @@ struct DomainPackage {
         return page
     }
 
+    /// One page as Home lists it, reading only that page's name; nil when the page is gone.
+    func deskPage(_ pageID: UUID) throws -> HomeDeskPage? {
+        let pointer = try currentPointer()
+        if let stamp = PackageCache.stamp(manifest: manifest, revision: pointer.revision),
+           let document = PackageCache.shared.document(root, stamp: stamp), document.id == pointer.id {
+            return HomeDeskPage(pageID, in: document)
+        }
+        guard let entry = index(pointer.revision) else { return HomeDeskPage(pageID, in: try load()) }
+        guard entry.metadata.id == pointer.id else { throw DomainError.invalid }
+        guard let place = entry.pageReferences.firstIndex(where: { $0.id == pageID }) else { return nil }
+        let page = try JSONDecoder().decode(PageFacts.self, from: Data(contentsOf: pageURL(entry.pageReferences[place].file)))
+        return HomeDeskPage(address: PageAddress(notebookID: pointer.id, pageID: pageID), notebook: entry.metadata.title,
+                            page: DatedPage.title(page.name ?? "", number: place + 1))
+    }
+
     private struct PageOutline: Decodable {
         var id: UUID; var name: String?; var tags: [String]?
         var links: [PageAddress]?; var objectLinks: [NotebookObjectLink]?

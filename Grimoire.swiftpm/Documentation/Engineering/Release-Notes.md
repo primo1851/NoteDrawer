@@ -28,6 +28,17 @@ LIVING INK
 - Pages › From template › Swatch book makes a page of your inks and pens. Write in an empty row and it is labeled with the ink, pen, width and day. Tap a swatch with a finger to pick up its pen. Is it the same pen you wrote it with?
 - Touch and hold the eraser for the scribe's knife. It scrapes ink and leaves a faint trace that you can write over. Search skips the trace, and the eraser removes it. Can you always tell which of the two you hold?
 - Settings › Drawing › Living ink turns it all off. Calm mode and Increase Contrast always show plain, dark ink.
+
+HOME
+- Today's page, under the date, opens today's page in your Journal and makes it if there isn't one. Back returns to Home.
+- Tap Today's sky to open the calendar on today.
+- Continue shows the line you wrote about where you stopped.
+- Pinned also lists the pages on your current desk. Tap one to open it. Touch and hold any notebook on Home to pin or unpin it.
+- Choose a space. Continue, Recent, Pinned and Themes should all keep to it. Is anything on Home still a dead end?
+
+FLOATING TOOLS
+- Pen adjustments and the highlighter, eraser and brush sizes now open beside the tools. Before, they showed as a thin line at the top of the screen. Move the tools to each edge and try them.
+- In Pen adjustments, Nib and Pencil response now opens the pen menu.
 ```
 
 ## 1.0 · What to Test (draft)

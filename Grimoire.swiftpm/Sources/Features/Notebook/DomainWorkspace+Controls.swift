@@ -137,6 +137,19 @@ extension DomainWorkspace {
         notesOpen = false
     }
 
+    /// Today's page from Home. Home stays up unless the journal opened, so it never gives way to
+    /// some other notebook.
+    func openTodayFromHome() {
+        let preserveReader = keepBookOnSwitch
+        guard openTodayPage() else { statusAlert = true; return }
+        if let shellPlace { returnPlace = shellPlace }
+        studyResumeRequest = nil
+        closeShell()
+        guard !preserveReader else { return }
+        readingBookID = nil
+        notesOpen = false
+    }
+
     /// Validate the source off the main thread before restoring the study layout.
     func resumeStudy(_ id: UUID) {
         openFromLibrary(id)
@@ -191,6 +204,7 @@ extension DomainWorkspace {
                           if let shellPlace { returnPlace = shellPlace }
                           resumeStudy(id)
                       },
+                      openToday: openTodayFromHome,
                       openSearch: { runPaletteCommand("notebook.search") },
                       onTheme: { name in themesFocus = name; showingThemes = true })
             .modifier(SortingOffer(model: model, welcomed: welcomeSeen, waiting: showingWhatsNew))

@@ -971,7 +971,7 @@ import UIKit
     }
 
     static func notebookCount(_ count: Int) -> String { count == 1 ? "1 notebook" : "\(count) notebooks" }
-    func toggleFavorite(_ id:UUID){var set=favorites;if !set.insert(id.uuidString).inserted{set.remove(id.uuidString)};favoriteStorage=set.sorted().joined(separator:",")}
+    func toggleFavorite(_ id: UUID) { favoriteStorage = HomePinned.toggled(id, in: favoriteStorage) }
     /// Reads each notebook's title, page count and tags off the main thread, from the
     /// package summary rather than every page's artwork. Open notebooks use memory.
     func reload() async {

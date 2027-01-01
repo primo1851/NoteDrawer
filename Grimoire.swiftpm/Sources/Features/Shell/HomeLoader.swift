@@ -1,18 +1,28 @@
 import Foundation
 
+/// What Home shows once it has loaded.
+struct HomeContents {
+    var notebooks: [UUID: HomeNotebook] = [:]
+    var deskPages: [HomeDeskPage] = []
+}
+
 /// Fills Home's notebooks (KAN-130) off the main thread: open notebooks from memory, closed ones
 /// from their summaries, and their books' progress. Only the featured notebook's book is read
-/// whole, for its title and chapter, as the Library's Continue does.
+/// whole, for its title and chapter, as the Library's Continue does. `desk` lists the current
+/// desk's pages, front first; the ones shown get their names.
 @MainActor enum HomeLoader {
-    static func load(model: WorkspaceModel, ids: [UUID], featured: UUID?) async -> [UUID: HomeNotebook] {
+    static func load(model: WorkspaceModel, ids: [UUID], featured: UUID?, desk: [PageAddress]) async -> HomeContents {
         let open = Dictionary(ids.compactMap { id in model.openDocument(id).map { (id, NotebookSummary($0)) } },
                               uniquingKeysWith: { first, _ in first })
         let packages = ids.filter { open[$0] == nil }.map { ($0, model.package($0)) }
         let books = BookLibrary(notebooks: model.root)
-        return await Task.detached(priority: .userInitiated) { () -> [UUID: HomeNotebook] in
+        let deskNotebooks = Set(desk.map(\.notebookID))
+        let openDocuments = Dictionary(uniqueKeysWithValues: deskNotebooks.compactMap { id in model.openDocument(id).map { (id, $0) } })
+        let deskPackages = Dictionary(uniqueKeysWithValues: deskNotebooks.map { ($0, model.package($0)) })
+        return await Task.detached(priority: .userInitiated) { () -> HomeContents in
             var summaries = open
             for (id, package) in packages {
-                guard !Task.isCancelled else { return [:] }
+                guard !Task.isCancelled else { return HomeContents() }
                 if let summary = try? package.summary() { summaries[id] = summary }
             }
             let featuredBook = featured.flatMap { summaries[$0]?.bookID }
@@ -41,7 +51,11 @@ import Foundation
                 }
                 result[id] = notebook
             }
-            return result
+            let pages = HomeDesk.pages(desk) { address in
+                if let document = openDocuments[address.notebookID] { return HomeDeskPage(address.pageID, in: document) }
+                return try? deskPackages[address.notebookID]?.deskPage(address.pageID)
+            }
+            return HomeContents(notebooks: result, deskPages: pages)
         }.value
     }
 }

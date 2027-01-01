@@ -1,18 +1,24 @@
 import os
 import SwiftUI
 
-/// Home (KAN-130): the date, today's sky, the notebook to continue, recent and pinned notebooks.
-/// Everything on the first frame comes from memory and settings; titles, books and covers load
-/// after it, off the main thread.
+/// Home (KAN-130): the date, today's sky, the notebook to continue, recent and pinned notebooks
+/// and the pages on the current desk. Each part leads to what it shows, and every list keeps to
+/// the chosen space. Everything on the first frame comes from memory and settings; titles, books,
+/// covers and desk pages load after it, off the main thread.
 @MainActor struct ShellHomeView: View {
     @ObservedObject var model: WorkspaceModel
     let space: LibrarySpace?
     let onOpen: (UUID) -> Void
     /// Reopens a notebook beside its book at the same passage (Resume study, KAN-104).
     let onStudy: (UUID) -> Void
+    /// Opens a page of the current desk in its notebook.
+    let onPage: (PageAddress) -> Void
     let onNew: () -> Void
+    let onToday: () -> Void
     let onSearch: () -> Void
+    let onCalendar: () -> Void
     let onSeeAll: () -> Void
+    let onDesk: () -> Void
     let onTheme: (String?) -> Void
     let onBackup: () -> Void
 
@@ -22,21 +28,35 @@ import SwiftUI
     private var spaceList: SpaceList { SpaceList(stored: spaceListData) }
     /// The Library's pinned notebooks; the key predates the name Pinned.
     @AppStorage("grimoire.gallery.favorites") private var pinnedStorage = ""
+    @ObservedObject private var desks = DeskStore.shared
+    /// Holds the line written on leaving each notebook (E19).
+    @ObservedObject private var organiser = Organiser.shared
     @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage(NotebookJacket.storageKey) private var coverData = "{}"
     @State private var coverStyles: [String: String] = [:]
     @State private var loaded: [UUID: HomeNotebook] = [:]
+    /// The current desk's pages with their names, and the references they were read for.
+    @State private var deskPages: [HomeDeskPage] = []
+    @State private var deskRead: [PageAddress] = []
     @State private var now = Date()
     @State private var signpost: OSSignpostIntervalState?
 
     private static let signposter = OSSignposter(subsystem: Bundle.main.bundleIdentifier ?? "Grimoire", category: "Home")
 
+    /// What to load again for when it changes.
+    private struct Request: Equatable {
+        let notebooks: [UUID]
+        let desk: [PageAddress]
+    }
+
     private var recentIDs: [String] { UserDefaults.standard.stringArray(forKey: "grimoire.gallery.recentIDs") ?? [] }
 
     var body: some View {
-        let shown = ShellHome.recent(recent: recentIDs, available: model.books,
-                                     spaces: LibrarySpace.decode(spaceData, in: spaceList), in: space)
-        let pinned = HomePinned.ids(stored: pinnedStorage, recent: recentIDs, available: model.books)
+        let spaces = LibrarySpace.decode(spaceData, in: spaceList)
+        let shown = ShellHome.recent(recent: recentIDs, available: model.books, spaces: spaces, in: space)
+        let pinned = HomePinned.ids(stored: pinnedStorage, recent: recentIDs, available: model.books,
+                                    spaces: spaces, in: space)
+        let desk = HomeDesk.addresses(desks.state.current, available: model.books, spaces: spaces, in: space)
         let ids = uniqued([shown.continuing].compactMap { $0 } + shown.others + pinned)
         GeometryReader { proxy in
             let wide = proxy.size.width >= 900 && !textSize.isAccessibilitySize
@@ -50,18 +70,18 @@ import SwiftUI
                     }
                     if wide {
                         HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.section) {
-                            SkyCard()
+                            SkyCard(onCalendar: onCalendar)
                             continueSection(shown.continuing).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.section) {
                             recentSection(shown.continuing, shown.others)
-                            pinnedSection(pinned).frame(width: 280)
+                            pinnedSection(pinned, desk).frame(width: 280)
                         }
                     } else {
-                        SkyCard()
+                        SkyCard(onCalendar: onCalendar)
                         continueSection(shown.continuing)
                         recentSection(shown.continuing, shown.others)
-                        pinnedSection(pinned)
+                        pinnedSection(pinned, desk)
                     }
                 }
                 .padding(ReleaseAppearance.Spacing.margin)
@@ -70,6 +90,7 @@ import SwiftUI
         }
         .background(ReleaseAppearance.shelf)
         .onAppear {
+            organiser.attach(notebooks: model.root)
             Self.signposter.emitEvent("first frame")
             if signpost == nil { signpost = Self.signposter.beginInterval("Home") }
         }
@@ -79,10 +100,12 @@ import SwiftUI
         .onChange(of: coverData, initial: true) { _, data in
             coverStyles = (try? JSONDecoder().decode([String: String].self, from: Data(data.utf8))) ?? [:]
         }
-        .task(id: ids) {
-            let found = await HomeLoader.load(model: model, ids: ids, featured: shown.continuing)
+        .task(id: Request(notebooks: ids, desk: desk)) {
+            let found = await HomeLoader.load(model: model, ids: ids, featured: shown.continuing, desk: desk)
             guard !Task.isCancelled else { return }
-            loaded = found
+            loaded = found.notebooks
+            deskPages = found.deskPages
+            deskRead = desk
             if let state = signpost {
                 Self.signposter.endInterval("Home", state)
                 signpost = nil
@@ -97,6 +120,9 @@ import SwiftUI
             Text("Grimoire · \(space.map(spaceList.name) ?? "Home")").manuscriptText(.rubric)
                 .foregroundStyle(ReleaseAppearance.inkMuted).textCase(nil)
             ManuscriptDropCapHeading(SkyToday.heading(now, calendar: .current))
+            Button("Today's page", systemImage: "calendar", action: onToday).grimoireSecondaryButton()
+                .padding(.top, ReleaseAppearance.Spacing.control)
+                .accessibilityHint("Opens today's page in your journal, or makes it")
         }
         if wide {
             HStack(alignment: .top, spacing: ReleaseAppearance.Spacing.section) {
@@ -199,11 +225,17 @@ import SwiftUI
                 ForEach(lines, id: \.self) { line in
                     Text(line).manuscriptText(.callout).foregroundStyle(ReleaseAppearance.inkMuted)
                 }
+                if let last = HomeContinue.lastTime(organiser.state.stopNotes[id.uuidString]) {
+                    Text(last).manuscriptText(.callout).foregroundStyle(ReleaseAppearance.ink).lineLimit(3)
+                }
                 action().padding(.top, ReleaseAppearance.Spacing.control)
+                    .accessibilityAction(named: Text(pinTitle(id))) { togglePin(id) }
             }
             Spacer(minLength: 0)
         }
         .manuscriptCard()
+        .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: ReleaseAppearance.Radius.card))
+        .contextMenu { pinButton(id) }
     }
 
     // MARK: Recent
@@ -248,18 +280,25 @@ import SwiftUI
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .contextMenu { pinButton(id) }
         .accessibilityLabel("\(item.title), \(HomeTile.subtitle(item))")
+        .accessibilityAction(named: Text(pinTitle(id))) { togglePin(id) }
     }
 
     // MARK: Pinned
 
-    private func pinnedSection(_ pinned: [UUID]) -> some View {
-        VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
+    /// Pinned notebooks, then the pages on the current desk. Below them, the space's themes.
+    private func pinnedSection(_ pinned: [UUID], _ desk: [PageAddress]) -> some View {
+        // Until a new space's pages have been read, the old ones that belong here show, and the
+        // card doesn't say that nothing is pinned.
+        let pages = deskPages.filter { desk.contains($0.address) }
+        let waiting = deskRead != desk
+        return VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.panel) {
             VStack(alignment: .leading, spacing: ReleaseAppearance.Spacing.small) {
                 Text("Pinned").manuscriptText(.rubric).foregroundStyle(ReleaseAppearance.accent).textCase(nil)
                     .accessibilityAddTraits(.isHeader)
-                if pinned.isEmpty {
-                    Text("Pin a notebook from its menu in the Library.").manuscriptText(.callout)
+                if pinned.isEmpty && pages.isEmpty && !waiting {
+                    Text(HomePinned.emptyText(space: space.map(spaceList.name))).manuscriptText(.callout)
                         .foregroundStyle(ReleaseAppearance.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -276,15 +315,66 @@ import SwiftUI
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .contextMenu { pinButton(id) }
                     .accessibilityLabel("\(notebook(id).title), pinned")
+                    .accessibilityAction(named: Text(pinTitle(id))) { togglePin(id) }
+                }
+                if !pages.isEmpty {
+                    deskHeading
+                    ForEach(pages) { page in deskRow(page) }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .manuscriptCard(framed: true)
-            if space == nil {
-                ThemeGraphCard(model: model, onTheme: onTheme)
+            ThemeGraphCard(model: model, onTheme: onTheme)
+        }
+    }
+
+    private var deskHeading: some View {
+        let name = Text(desks.state.current.name).manuscriptText(.headline)
+            .foregroundStyle(ReleaseAppearance.inkMuted)
+            .accessibilityAddTraits(.isHeader)
+        let link = Button("Open desk", action: onDesk)
+            .manuscriptText(.callout).foregroundStyle(ReleaseAppearance.accent)
+            .frame(minHeight: ReleaseAppearance.touchTarget)
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: ReleaseAppearance.Spacing.control) {
+                name
+                Spacer(minLength: 0)
+                link
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                name.fixedSize(horizontal: false, vertical: true)
+                link
             }
         }
+        .padding(.top, ReleaseAppearance.Spacing.control)
+    }
+
+    private func deskRow(_ page: HomeDeskPage) -> some View {
+        Button { onPage(page.address) } label: {
+            HStack(spacing: ReleaseAppearance.Spacing.control) {
+                Image(systemName: "doc.text").foregroundStyle(ReleaseAppearance.gilt)
+                    .accessibilityHidden(true)
+                Text(page.title).manuscriptText(.body).foregroundStyle(ReleaseAppearance.ink)
+                    .lineLimit(2)
+                Spacer(minLength: 0)
+            }
+            .frame(minHeight: ReleaseAppearance.touchTarget)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(page.title), on \(desks.state.current.name)")
+    }
+
+    // Touch and hold pins or unpins a notebook, as its menu in the Library does; VoiceOver gets
+    // the same as an action.
+    private func pinTitle(_ id: UUID) -> String { HomePinned.contains(id, in: pinnedStorage) ? "Unpin" : "Pin" }
+
+    private func togglePin(_ id: UUID) { pinnedStorage = HomePinned.toggled(id, in: pinnedStorage) }
+
+    private func pinButton(_ id: UUID) -> some View {
+        Button(pinTitle(id), systemImage: HomePinned.contains(id, in: pinnedStorage) ? "pin.slash" : "pin") { togglePin(id) }
     }
 
     // MARK: Data

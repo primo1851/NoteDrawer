@@ -33,7 +33,8 @@ final class FeaturePassTests: WorkspaceTestCase {
     /// Closes whatever is open and returns to the bare page, relaunching if nothing closes it.
     private func backToPage(_ arguments: [String] = []) {
         for _ in 0..<3 {
-            if isOnScreen("More") && isOnScreen("Back") && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
+            // Home and the Library cover the notebook, whose buttons XCUITest still lists.
+            if isOnScreen("More") && isOnScreen("Back") && !shellCoversPage && !isOnScreen("Close colors") && !isOnScreen("Close pen and brushes")
                 && app.navigationBars.count == 0 { return }
             var closed = false
             for name in ["Done", "Close", "Cancel", "Close colors", "Close pen and brushes"] {
@@ -42,8 +43,10 @@ final class FeaturePassTests: WorkspaceTestCase {
             }
             if !closed { dismissTransientUI() }
         }
-        if !(isOnScreen("More") && isOnScreen("Back")) { relaunch(arguments: arguments) }
+        if shellCoversPage || !(isOnScreen("More") && isOnScreen("Back")) { relaunch(arguments: arguments) }
     }
+
+    private var shellCoversPage: Bool { isOnScreen("Return to notebook") || isOnScreen("Show sidebar") }
 
     private func slug(_ name: String) -> String {
         name.lowercased().map { $0.isLetter || $0.isNumber ? String($0) : "-" }.joined()
@@ -126,6 +129,40 @@ final class FeaturePassTests: WorkspaceTestCase {
         }
     }
 
+    /// Pen adjustments and the highlighter's size open whole and beside the tools, wherever those are.
+    func test2214_AdjustmentsOpenBesideTheTools() throws {
+        record("### Feature pass · Adjustments placement")
+        let places: [(String, [String])] = [
+            ("bottom", []),
+            ("top", ["-grimoire.tools.island.y", "0.08"]),
+            ("left", ["-grimoire.tools.island.x", "0.04", "-grimoire.tools.island.y", "0.5"]),
+            ("right", ["-grimoire.tools.island.x", "0.96", "-grimoire.tools.island.y", "0.5"]),
+        ]
+        for (place, arguments) in places {
+            launch(arguments: ["-grimoire.tools.floating", "YES", "-grimoire.tools.favoritePens", "NO"] + arguments)
+            choosePen()
+            adjustmentsOpen("Pen adjustments", slider: "pen.quick.width", close: "Close pen adjustments", at: place)
+            tapWhenReady(onScreenButton("Highlighter"))
+            adjustmentsOpen("Highlighter size", slider: "drawing.quick.size", close: "Close size controls", at: place)
+            app.terminate()
+        }
+    }
+
+    private func adjustmentsOpen(_ name: String, slider: String, close: String, at place: String) {
+        tapWhenReady(onScreenButton(name))
+        let size = app.sliders[slider]
+        check(size.waitForExistence(timeout: 5), "\(name) opens with the tools at the \(place)")
+        settle()
+        capture("2214-\(slug(name))-\(place)", hierarchy: true)
+        let panel = app.popovers.firstMatch.frame, tools = app.otherElements["Tools"].firstMatch.frame
+        check(fits(size) && fits(app.buttons[close]), "\(name) is whole on screen (tools at the \(place))", "panel \(panel)")
+        // The arrow fills the gap between them.
+        let gap = max(panel.minX - tools.maxX, tools.minX - panel.maxX, panel.minY - tools.maxY, tools.minY - panel.maxY)
+        check(gap < 40, "\(name) opens beside the tools (tools at the \(place))", "panel \(panel), tools \(tools)")
+        tapWhenReady(app.buttons[close])
+        XCTAssertTrue(size.waitForNonExistence(timeout: 5), "\(name) did not close")
+    }
+
     func test2203_QuickParallelAdjustmentsAndResponse() throws {
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             launch(orientation: orientation, arguments: ["-grimoire.tools.floating", "YES",
@@ -139,7 +176,12 @@ final class FeaturePassTests: WorkspaceTestCase {
             let opacity = app.sliders["pen.quick.opacity"]
             XCTAssertTrue(width.waitForExistence(timeout: 5))
             XCTAssertTrue(opacity.exists)
+            // A tap while the popover is still moving lands outside it and closes it.
+            settle()
+            capture("2203-quick-pen-open", hierarchy: true)
             tapWhenReady(app.buttons["1.5 mm"])
+            settle(0.4)
+            capture("2203-quick-pen-width", hierarchy: true)
             XCTAssertEqual(width.value as? String, "1.5 mm")
             XCTAssertTrue(app.buttons["1.5 mm"].isSelected)
             tapWhenReady(app.buttons["Increase pen width"])
@@ -157,13 +199,31 @@ final class FeaturePassTests: WorkspaceTestCase {
             XCTAssertEqual(width.value as? String, "1.5 mm")
             XCTAssertEqual(opacity.value as? String, value)
             panelsFit("Quick pen adjustments")
+            // The panel has opened again, so let it stop moving again.
+            settle()
             tapWhenReady(app.buttons["Nib and Pencil response"])
-            XCTAssertTrue(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5))
-            XCTAssertTrue(penName.contains("Parallel"))
+            check(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5), "Nib and Pencil response opens the pen menu")
+            settle()
             capture("2203-quick-pen-response")
+            XCTAssertTrue(penName.contains("Parallel"))
             tapWhenReady(app.buttons["Close pen and brushes"])
             app.terminate()
         }
+    }
+
+    /// The same button, with the tools docked in the bar at the top.
+    func test2215_NibAndPencilResponseFromTheDockedBar() throws {
+        launch(orientation: .landscapeLeft, arguments: ["-grimoire.tools.floating", "NO", "-grimoire.tools.favoritePens", "NO"])
+        choosePen()
+        tapWhenReady(onScreenButton("Pen adjustments"))
+        XCTAssertTrue(app.sliders["pen.quick.width"].waitForExistence(timeout: 5))
+        settle()
+        capture("2215-docked-pen-adjustments")
+        panelsFit("Docked pen adjustments")
+        tapWhenReady(app.buttons["Nib and Pencil response"])
+        check(app.buttons["Close pen and brushes"].waitForExistence(timeout: 5), "Nib and Pencil response opens the pen menu from the docked bar")
+        settle()
+        capture("2215-docked-pen-menu", hierarchy: true)
     }
 
     /// Every pen in the menu becomes the pen in use when tapped.
@@ -421,7 +481,7 @@ final class FeaturePassTests: WorkspaceTestCase {
         let first = onScreenButton("Finding your way")
         if first.waitForExistence(timeout: 3) { tapCenter(first); settle(0.6) }
         capture("2210-tour-first", hierarchy: true)
-        XCTAssertTrue(app.staticTexts["The Library"].exists, "The tour starts at The Library")
+        XCTAssertTrue(app.staticTexts["Home and the Library"].exists, "The tour starts at Home and the Library")
         for _ in 0..<3 {
             let next = onScreenButton("Next")
             XCTAssertTrue(next.waitForExistence(timeout: 3), "The tour has Next")
@@ -543,6 +603,12 @@ final class FeaturePassTests: WorkspaceTestCase {
         XCTAssertTrue(shows("Free on this iPad"), "Settings › Storage shows free space")
         let breakdown = onScreenButton("What takes space")
         XCTAssertTrue(breakdown.waitForExistence(timeout: 3), "Settings › Storage has What takes space")
+        // The row can sit across the sheet's bottom edge, where a tap closes Settings instead.
+        if let list = app.collectionViews.allElementsBoundByIndex.filter({ $0.exists && $0.frame.width > 0 }).last,
+           breakdown.frame.maxY > list.frame.maxY - 60 {
+            list.swipeUp(velocity: .slow)
+            settle(0.4)
+        }
         tapCenter(breakdown)
         settle(1.5)
         capture("2209-storage")
@@ -575,7 +641,9 @@ final class FeaturePassTests: WorkspaceTestCase {
         let toggle = app.switches["Back up automatically"].firstMatch
         XCTAssertTrue(toggle.waitForExistence(timeout: 4), "Automatic backups has its switch")
         XCTAssertEqual(toggle.value as? String, "0", "Automatic backups start off")
-        XCTAssertFalse(app.buttons["Back up now"].exists, "There is no folder to back up to yet")
+        // The Library behind the sheet has a Back up now of its own, which can't be tapped from here.
+        XCTAssertFalse(app.buttons.matching(identifier: "Back up now").allElementsBoundByIndex.contains { $0.isHittable },
+                       "There is no folder to back up to yet")
         capture("2212-automatic-backups")
     }
 

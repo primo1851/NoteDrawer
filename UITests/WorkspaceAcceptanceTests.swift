@@ -71,16 +71,20 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
     func test103_FingerGesturesLeaveNoInk() throws {
         launch()
         let position = pagePosition
-        let page = pageSnapshot()
+        // Without the floating tools: touching and holding the page picks its color, so the ink there changes.
+        let page = pageSnapshot(top: 0.88)
+        capture("103-before-finger-input")
+        let couldUndo = undo.isEnabled
 
         pageCoordinate(0.3, 0.3).tap()
         pageCoordinate(0.3, 0.4).press(forDuration: 0.1, thenDragTo: pageCoordinate(0.7, 0.6))
         pageCoordinate(0.5, 0.5).press(forDuration: 0.6)
         settle(1.5)
 
-        let change = pageSnapshot().changedFraction(from: page)
+        let change = pageSnapshot(top: 0.88).changedFraction(from: page)
         record("GRI-103 · Page change after a finger tap, drag and long press: \(String(format: "%.2f", change * 100))%.")
         XCTAssertLessThan(change, 0.01, "Finger input changed the page; it should not lay ink")
+        XCTAssertEqual(undo.isEnabled, couldUndo, "Finger input left a change to undo")
         XCTAssertEqual(pagePosition.current, position.current)
         XCTAssertTrue(back.exists, "Finger input hid the toolbar")
         capture("103-after-finger-input")
@@ -433,13 +437,13 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
             XCTAssertFalse(onScreenButton(group).exists, "More still has a \(group) group")
         }
         capture("129-more-one-level")
-        dismissTransientUI()
+        closeMenu(showing: "Tool controls")
         openNotebookMenu()
         for name in ["Notebook outline", "Export notebook", "Replay page"] {
             XCTAssertTrue(menuItem(name).exists, "The notebook title menu has \(name)")
         }
         capture("129-notebook-menu")
-        dismissTransientUI()
+        closeMenu(showing: "Notebook outline")
     }
 
     // MARK: KAN-129 · Key commands (KAN-92)
@@ -512,6 +516,12 @@ final class WorkspaceAcceptanceTests: WorkspaceTestCase {
         let wasOn = (rail.value as? String) == "1"
         if !wasOn { rail.switches.firstMatch.exists ? rail.switches.firstMatch.tap() : rail.tap(); settle() }
         let right = app.segmentedControls.buttons["Right"]
+        // The sheet opens at half height, with this row below the fold.
+        for _ in 0..<3 where !(right.exists && right.isHittable) {
+            let from = rail.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.2))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -220)))
+            settle()
+        }
         XCTAssertTrue(right.waitForExistence(timeout: 3), "No Left/Right choice for the painting controls")
         XCTAssertTrue(app.segmentedControls.buttons["Left"].exists)
         right.tap()

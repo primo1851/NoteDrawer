@@ -250,8 +250,8 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "this book's notes")).firstMatch)
         let card = app.buttons["Passage actions"]
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        settle(0.6)
-        let previous = card.frame
+        // The card slides in with the notes, so its place counts once it has stopped.
+        let previous = settledFrame(of: card)
         tapWhenReady(app.buttons["Notes actions"])
         tapWhenReady(app.buttons["Page only"])
         let exit = app.buttons["Return to study"]
@@ -259,14 +259,14 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         XCTAssertFalse(card.exists)
         tapWhenReady(exit)
         XCTAssertTrue(card.waitForExistence(timeout: 5))
-        settle(0.6)
-        XCTAssertEqual(card.frame, previous)
+        XCTAssertEqual(settledFrame(of: card), previous)
         tapWhenReady(app.buttons["Notes actions"])
         tapWhenReady(app.buttons["Move tools"])
         tapWhenReady(app.buttons["Move to the bottom"])
         XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
         tapWhenReady(app.buttons["Notes actions"])
-        tapWhenReady(app.buttons["Dock passage above notes"])
+        // The floating passage has a button of the same name; this is the one in the menu.
+        tapWhenReady(menuItem("Dock passage above notes"))
         XCTAssertTrue(app.buttons["Return to passage"].waitForExistence(timeout: 5))
         settle(0.6)
         let canvas = app.descendants(matching: .any)["study.canvas"]
@@ -295,7 +295,10 @@ final class BookAcceptanceTests: WorkspaceTestCase {
         if !expand.waitForExistence(timeout: 2) || !expand.isHittable { app.swipeUp() }
         tapWhenReady(expand)
         XCTAssertTrue(app.buttons["Restore split"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Close book"].exists)
+        settle(0.6)
+        // The book stays laid out under the notes: see testExpandNotesAndRestoreReadingSplit.
+        XCTAssertFalse(app.buttons.matching(identifier: "Close book").allElementsBoundByIndex.contains { $0.isHittable },
+                       "Close book can still be tapped with the notes expanded")
         tapWhenReady(app.buttons["Restore split"])
         XCTAssertTrue(grip.waitForExistence(timeout: 5))
         settle(0.6)

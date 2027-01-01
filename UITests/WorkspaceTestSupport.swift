@@ -145,6 +145,34 @@ class WorkspaceTestCase: XCTestCase {
         settle()
     }
 
+    /// Closes an open menu that shows `item`. Escape may not reach the app, and the next tap would
+    /// then only close this menu, so one still open is closed by a tap beside it.
+    func closeMenu(showing item: String) {
+        dismissTransientUI()
+        guard isOnScreen(item) else { return }
+        record("Menu with \(item): Escape left it open, closed with a tap beside it.")
+        // On the other side of the screen: at large text a menu reaches past the middle.
+        let window = app.windows.firstMatch
+        let onLeft = onScreenButton(item).frame.midX < window.frame.midX
+        window.coordinate(withNormalizedOffset: CGVector(dx: onLeft ? 0.95 : 0.05, dy: 0.6)).tap()
+        settle()
+        XCTAssertFalse(isOnScreen(item), "The menu with \(item) did not close")
+    }
+
+    /// The element's frame once it is inside the window and has stopped moving.
+    func settledFrame(of element: XCUIElement, timeout: TimeInterval = 5) -> CGRect {
+        let window = app.windows.firstMatch.frame
+        let end = Date().addingTimeInterval(timeout)
+        var last = element.frame
+        while Date() < end {
+            settle(0.4)
+            let now = element.frame
+            if now == last && window.contains(now) { return now }
+            last = now
+        }
+        return last
+    }
+
     /// Presses Escape until `done`, and says which key did it. XCUITest's own Escape is reported
     /// not to reach an app in the simulator, so a lost press says nothing about the app (KAN-91).
     /// iPadOS is reported to pass ⌘. on as Escape, so that is tried next. Nil when neither worked.
@@ -279,12 +307,20 @@ class WorkspaceTestCase: XCTestCase {
         }
         let row = onScreenButton(name)
         // The rows scroll independently of the fixed Space picker and Settings footer.
-        if row.waitForExistence(timeout: 3), !row.isHittable {
-            let list = app.scrollViews.containing(.button, identifier: "Home").firstMatch
-            if list.exists {
-                for _ in 0..<5 where !row.isHittable {
-                    if row.frame.midY < list.frame.midY { list.swipeDown() } else { list.swipeUp() }
-                }
+        let list = app.scrollViews.containing(.button, identifier: "Home").firstMatch
+        if row.waitForExistence(timeout: 3), list.exists, list.buttons[name].exists {
+            // At the largest text the list is short and its rows tall: a row's middle can be under the
+            // footer, and a swipe goes past it. So this drags by the distance left, without a fling.
+            for _ in 0..<8 {
+                let area = list.frame
+                let away = row.frame.midY - area.midY
+                if row.isHittable && abs(away) < area.height / 2 { break }
+                let step = max(-area.height * 0.7, min(area.height * 0.7, away))
+                let start = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+                    .withOffset(CGVector(dx: area.midX, dy: step > 0 ? area.maxY - 20 : area.minY + 20))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -step)),
+                            withVelocity: .default, thenHoldForDuration: 0.2)
+                settle(0.4)
             }
         }
         return row
@@ -331,6 +367,9 @@ class WorkspaceTestCase: XCTestCase {
             return matches.allElementsBoundByIndex.first { $0.exists && $0.isHittable } ?? onScreen(matches)
         }
         var item = find()
+        // Dragging before the menu has opened closes it, so give it time first.
+        let end = Date().addingTimeInterval(2)
+        while !(item.exists && item.isHittable) && Date() < end { settle(0.3); item = find() }
         let window = app.windows.firstMatch
         var tries = 0
         while !(item.exists && item.isHittable) && tries < 6 {

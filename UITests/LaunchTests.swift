@@ -45,16 +45,17 @@ final class LaunchTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         app.launchArguments = ["-grimoire.welcome.seen", "YES", "-grimoire.stopnote.ask", "NO",
                                "-grimoire.session.open", "NO", "-grimoire.shell.startsAtHome", "YES",
-                               "-grimoire.gallery.sortOffered", "YES",
-                               "-grimoire.shell.space", ""]
+                               "-grimoire.gallery.sortOffered", "YES"]
         app.launch()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 30), "The app did not open on Home")
+        // Chosen here: a launch argument would hold the space at All whatever is picked later.
+        choose(app, space: "All")
         for name in ["Library", "Calendar", "Search", "Settings", "Return to notebook"] {
             XCTAssertTrue(app.buttons[name].exists, "\(name) is missing from the sidebar")
         }
         // Home itself (KAN-130): today's sky, search, Continue or the empty line, Recent, Pinned.
-        XCTAssertTrue(app.otherElements["Today's sky"].waitForExistence(timeout: 10)
-                      || app.staticTexts["Today's sky"].exists, "Home has no Today's sky")
+        XCTAssertTrue(app.buttons["Today's sky"].waitForExistence(timeout: 10), "Home has no Today's sky")
+        XCTAssertTrue(app.buttons["Today's page"].exists, "Home has no Today's page")
         XCTAssertTrue(app.buttons["Search notebooks, books, pages"].exists, "Home has no search field")
         XCTAssertTrue(app.buttons["See all"].exists || app.staticTexts["No notebooks yet."].exists,
                       "Home has neither Recent's See all nor the empty line")
@@ -72,6 +73,7 @@ final class LaunchTests: XCTestCase {
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 10), "The notebook has no Back button")
         app.buttons["Back"].tap()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 10), "Back did not return to Home")
+        choose(app, space: "All")
 
         // A narrow window: the sidebar waits behind a button.
         app.terminate()
@@ -100,8 +102,11 @@ final class LaunchTests: XCTestCase {
                                "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         app.launch()
         XCTAssertTrue(app.buttons["Home"].waitForExistence(timeout: 30), "The app did not open on Home")
-        let sky = app.otherElements["Today's sky"].exists ? app.otherElements["Today's sky"] : app.staticTexts["Today's sky"]
-        XCTAssertTrue(sky.waitForExistence(timeout: 10) && sky.isHittable, "Today's sky is not on screen first")
+        let today = app.buttons["Today's page"]
+        XCTAssertTrue(today.waitForExistence(timeout: 10) && today.isHittable, "Today's page is not on screen first")
+        let sky = app.buttons["Today's sky"]
+        for _ in 0..<4 where !(sky.exists && sky.isHittable) { app.swipeUp() }
+        XCTAssertTrue(sky.exists && sky.isHittable, "Today's sky cannot be reached at the largest text size")
         let next = app.staticTexts["Continue"].exists ? app.staticTexts["Continue"] : app.staticTexts["No notebooks yet."]
         for _ in 0..<6 where !(next.exists && next.isHittable) { app.swipeUp() }
         XCTAssertTrue(next.exists && next.isHittable, "Continue cannot be reached at the largest text size")
