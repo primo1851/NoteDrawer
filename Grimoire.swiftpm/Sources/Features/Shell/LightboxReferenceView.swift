@@ -97,7 +97,7 @@ import UIKit
         }
     }
 
-    /// Keeps its room when there is one page, so the letters don't move as the window changes.
+    /// Takes the same room with one page as with more, since the number of pages depends on it.
     @ViewBuilder private func footer(_ shown: Int, of count: Int) -> some View {
         HStack(spacing: ReleaseAppearance.Spacing.inset) {
             if count > 1 {

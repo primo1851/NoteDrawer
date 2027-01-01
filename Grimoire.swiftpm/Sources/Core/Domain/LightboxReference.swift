@@ -90,11 +90,11 @@ struct LightboxReference: Equatable {
     /// At least one page, even when there is nothing to show or no room for it. `captionHeight` is
     /// the room over each letter for its name, in points.
     func pages(width: Double, height: Double, captionHeight: Double = 0) -> [Page] {
+        let width = width.isFinite ? max(0, width) : 0, height = height.isFinite ? max(0, height) : 0
         func rowHeight(_ nib: Double) -> Double { captionHeight + (high - low) * nib }
         func page(_ rows: [[Int]], of room: Int, nib: Double, columns: Int, centered: Bool) -> Page {
             self.page(rows, of: room, nib: nib, columns: columns, width: width, height: height, captionHeight: captionHeight, centered: centered)
         }
-        let width = width.isFinite ? max(0, width) : 0, height = height.isFinite ? max(0, height) : 0
         guard let widest = measures.map(\.width).max() else { return [Page(nib: 0)] }
         // As large as lets every letter fit on one page.
         for nib in stride(from: Self.largestNib, through: Self.smallestNib, by: -1) {
